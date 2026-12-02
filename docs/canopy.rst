@@ -1,7 +1,7 @@
 Forest canopy
 =============
 
-A forest slows the wind inside and above it. GUST represents a forest as a drag field: each cell holds the product
+A forest slows the wind inside and above it. STEER represents a forest as a drag field: each cell holds the product
 of a drag coefficient and the leaf area density of the trees in it. This page describes how that field is built
 from the ``canopy`` inputs (:doc:`inputs`).
 
@@ -276,9 +276,9 @@ dependence on the wind is lagged, as the shear production's. So neither term lim
 
 **Steady form.** ERF integrates :math:`P_c` and :math:`D_c` together and exactly over each time stage (an
 exponential update), so that an explicit step never removes more :math:`k` than there is, and it needs
-``erf.implicit_tke_dissipation`` with the cap. GUST's diagonal does both jobs in pseudo-time: the point update
+``erf.implicit_tke_dissipation`` with the cap. STEER's diagonal does both jobs in pseudo-time: the point update
 :math:`k^+ = (k + \Delta\tau P)/(1 + \Delta\tau\,a)`, with :math:`a` the diagonal, stays positive for any
-:math:`\Delta\tau`. GUST's fixed point is ERF's in the limit :math:`\Delta t \to 0`; at a finite step ERF's
+:math:`\Delta\tau`. STEER's fixed point is ERF's in the limit :math:`\Delta t \to 0`; at a finite step ERF's
 exponential form weights the canopy pair by :math:`\varphi_1(\beta_d f |U| \Delta t)` against the other terms, so
 the two agree exactly only where the canopy pair is alone.
 
@@ -286,7 +286,7 @@ the two agree exactly only where the canopy pair is alone.
 0.1 m). A forest-sized :math:`z_0` (about :math:`h/10`) counts the forest twice; the run warns when a column with
 canopy has a ground :math:`z_0` of 0.5 m or more.
 
-``canopy.tke = off`` keeps the drag only, the behaviour of ERF before #4340 and of GUST before this term (#75). With
+``canopy.tke = off`` keeps the drag only, the behaviour of ERF before #4340 and of STEER before this term (#75). With
 the default ``on``, a run with a canopy gives other answers than it did with #75. These inputs are not part of the
 checkpoint's canopy hash: like the ``turb.*`` inputs, they may change across a restart, which then converges to the
 new inputs' answer (except the frozen-decision case above).
@@ -313,7 +313,7 @@ erf-model/ERF#3897, from the ICLASS canopy model). The :math:`\theta` equation g
 
 ERF adds :math:`2\rho c_p (T_l - T)\,a / (r_b\,c_p\,\Pi)` to :math:`\rho\theta`, with :math:`T = \Pi\theta`; the
 density, :math:`c_p` and the Exner function :math:`\Pi` cancel. ERF's transpiration term (with moisture) is not here:
-GUST carries no water vapour.
+STEER carries no water vapour.
 
 **Implicit side.** :math:`\lambda` does not depend on :math:`\theta`, so the :math:`\theta` rows' diagonal gains
 :math:`\lambda`, the exact derivative. Its dependence on the wind is lagged, as the drag's is. :math:`\lambda \ge 0`,
@@ -508,16 +508,16 @@ the iterations, not the fixed point, so it may change across a restart.
 Differences from ERF
 --------------------
 
-- ERF takes :math:`a(z)` at the cell centre; GUST takes its mean over the cell. On fine layers the two agree. On
+- ERF takes :math:`a(z)` at the cell centre; STEER takes its mean over the cell. On fine layers the two agree. On
   layers of :math:`h/4` or thicker the centre value's column integral departs from :math:`C_d\,\mathrm{LAI}`: for
   :math:`h` = 20 m and :math:`\eta_m` = 0.8 it is 1.11 LAI with 5 m layers, 1.43 with 10 m and 0.15 with 15 m. The
   mean gives LAI exactly.
-- ERF normalises the Lalic–Mihailovic profile with a 100-point sum; GUST uses the closed form. ERF's :math:`N` is
+- ERF normalises the Lalic–Mihailovic profile with a 100-point sum; STEER uses the closed form. ERF's :math:`N` is
   within 0.8 % of the exact value for :math:`\eta_m \le 0.97` (0.73 % at 0, 0.01 % at the default 0.8); it departs
   as :math:`\eta_m` approaches 1 (−10 % at 0.99).
-- ERF reads gridded maps from NetCDF on a uniform grid and interpolates them bilinearly; GUST reads point files and
+- ERF reads gridded maps from NetCDF on a uniform grid and interpolates them bilinearly; STEER reads point files and
   uses inverse-distance weighting, as for the terrain and the roughness map, and needs no NetCDF.
-- In a periodic direction GUST uses the nearest periodic image of a patch; ERF uses the plain distance.
+- In a periodic direction STEER uses the nearest periodic image of a patch; ERF uses the plain distance.
 - The leaf heat (``canopy.heat``) uses the cell mean of the leaf area density, as the drag does, so drag and heat
   see the same leaves; ERF uses the centre value of its frontal area density. ERF's transpiration term (with
   moisture) is not ported. The constants of the leaf resistance are ERF's (:math:`C_b` = 100): its

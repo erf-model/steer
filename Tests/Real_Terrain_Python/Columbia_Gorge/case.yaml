@@ -1,7 +1,7 @@
 # Columbia River Gorge near Wasco, Oregon: the river at about 50 m above sea
 # level, the Columbia Hills to the north up to about 900 m, the plateau to the
 # south at 300 m. tools/fetch_terrain.py case.yaml writes dem.asc (SRTM
-# 1 arc-second, AWS Terrain Tiles) beside this file; tools/make_gust_case.py
+# 1 arc-second, AWS Terrain Tiles) beside this file; tools/make_steer_case.py
 # case.yaml then writes the case folder. The domain and the wind are those of
 # Tests/Real_Terrain/Columbia_Gorge, without its nest.
 case:

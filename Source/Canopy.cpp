@@ -21,13 +21,13 @@
 #include <memory>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
 const char* const kCanopyKeys[] = {"type", "file", "height_file", "lai_file", "cd", "cd_file", "profile", "laimax", "drag_diagonal", "tke", "beta_p", "beta_d",
                                   "length_alpha", "heat", "leaf_theta", "heat_frozen"};
-constexpr const char* kCanopyMagic = "gust_canopy";
+constexpr const char* kCanopyMagic = "gust_canopy";  // kept from the GUST name: part of the restart hash and file header
 constexpr int kCanopyVersion = 1;
 
 bool has (const std::vector<std::string>& v, const std::string& s)
@@ -70,7 +70,7 @@ std::string file_hash (const std::string& file, const std::string& key)
     std::string h;
     if (amrex::ParallelDescriptor::IOProcessor()) { h = sha256_file(file); }
     bcast(h);
-    if (h.empty()) { amrex::Abort("gust: " + key + " = " + file + ": cannot be read"); }
+    if (h.empty()) { amrex::Abort("steer: " + key + " = " + file + ": cannot be read"); }
     return h;
 }
 
@@ -92,7 +92,7 @@ TerrainPoints read_map_points (const std::string& file, const std::string& key, 
                       + std::to_string(n) + ")");
     }
     if (!err.empty()) {
-        std::string all = "gust: " + key + " = " + file + ":";
+        std::string all = "steer: " + key + " = " + file + ":";
         for (const auto& e : err) { all += "\n  " + e; }
         amrex::Abort(all);
     }
@@ -187,7 +187,7 @@ void fill_patch_drag (amrex::MultiFab& f, const amrex::Geometry& geom, const amr
         hmax = std::max(hmax, p.height);
         for (int d = 0; d < 2; ++d) {
             if (geom.isPeriodic(d) && p.diameter > static_cast<double>(geom.ProbLength(d))) {
-                amrex::Abort("gust: canopy.file: patch " + std::to_string(n + 1) + " (x " + std::to_string(p.x) + ", y "
+                amrex::Abort("steer: canopy.file: patch " + std::to_string(n + 1) + " (x " + std::to_string(p.x) + ", y "
                              + std::to_string(p.y) + ") has a diameter of " + std::to_string(p.diameter)
                              + " m, wider than the periodic domain in " + (d == 0 ? "x" : "y") + " ("
                              + std::to_string(static_cast<double>(geom.ProbLength(d))) + " m)");
@@ -484,7 +484,7 @@ std::vector<CanopyPatch> read_canopy_patches (const std::string& file, const std
         if (err.empty() && flat.empty()) { err = "holds no patch"; }
     }
     bcast(err);
-    if (!err.empty()) { amrex::Abort("gust: " + key + " = " + file + ": " + err); }
+    if (!err.empty()) { amrex::Abort("steer: " + key + " = " + file + ": " + err); }
     long n = static_cast<long>(flat.size());
     const int root = amrex::ParallelDescriptor::IOProcessorNumber();
     amrex::ParallelDescriptor::Bcast(&n, 1, root);
@@ -517,7 +517,7 @@ std::string Canopy::hash_inputs (const CanopyOptions& opt)
 void Canopy::build (const CanopyOptions& opt, const amrex::Geometry& geom, const amrex::MultiFab& z_nd,
                     const amrex::BoxArray& cell_ba, const amrex::DistributionMapping& dm)
 {
-    if (!opt.active()) { amrex::Abort("gust: Canopy::build needs canopy.type = patches or map"); }
+    if (!opt.active()) { amrex::Abort("steer: Canopy::build needs canopy.type = patches or map"); }
     m_active = true;
     m_hash = hash_inputs(opt);
     m_diagonal = opt.drag_diagonal;
@@ -590,18 +590,18 @@ void Canopy::build (const CanopyOptions& opt, const amrex::Geometry& geom, const
 void Canopy::restrict_from (const Canopy& fine, const amrex::MultiFab& fine_detJ, const amrex::Geometry& geom,
                             const Mesh& mesh, const amrex::BoxArray& cell_ba, const amrex::DistributionMapping& dm)
 {
-    if (!fine.active()) { amrex::Abort("gust: Canopy::restrict_from: the fine level has no canopy"); }
+    if (!fine.active()) { amrex::Abort("steer: Canopy::restrict_from: the fine level has no canopy"); }
     const amrex::MultiFab& ff = fine.m_drag;
     if (fine_detJ.boxArray() != ff.boxArray() || fine_detJ.DistributionMap() != ff.DistributionMap()
         || mesh.detJ.boxArray() != cell_ba || mesh.detJ.DistributionMap() != dm) {
-        amrex::Abort("gust: Canopy::restrict_from: detJ is not on the canopy's layout");
+        amrex::Abort("steer: Canopy::restrict_from: detJ is not on the canopy's layout");
     }
     const amrex::Box fdom = ff.boxArray().minimalBox();
     const amrex::Box& cdom = geom.Domain();
     const int rx = fdom.length(0) / cdom.length(0), ry = fdom.length(1) / cdom.length(1);
     if (rx < 1 || rx != ry || fdom.length(0) != rx * cdom.length(0) || fdom.length(1) != ry * cdom.length(1)
         || fdom.length(2) != cdom.length(2) || !ff.boxArray().coarsenable(amrex::IntVect(rx, ry, 1))) {
-        amrex::Abort("gust: Canopy::restrict_from: the level does not coarsen level 0 by one ratio in x and y");
+        amrex::Abort("steer: Canopy::restrict_from: the level does not coarsen level 0 by one ratio in x and y");
     }
     m_active = true;
     m_hash = fine.m_hash;
@@ -615,13 +615,13 @@ void Canopy::restrict_from (const Canopy& fine, const amrex::MultiFab& fine_detJ
 
 std::vector<double> Canopy::column_profile (const amrex::Geometry& geom, double& spread) const
 {
-    if (!m_active) { amrex::Abort("gust: Canopy::column_profile needs an active canopy"); }
+    if (!m_active) { amrex::Abort("steer: Canopy::column_profile needs an active canopy"); }
     const amrex::Box& dom = geom.Domain();
     const int klo = dom.smallEnd(2), nz = dom.length(2);
     // The layer means: the fixed-order sums of the valid cells (one copy of each cell: the field has no z ghosts
     // and its x, y ghost columns are outside the valid boxes), over the domain's columns.
     std::vector<double> prof = deterministic_level_sums(m_drag, 0, owner_mask(m_drag, geom.periodicity()), dom);
-    if (static_cast<int>(prof.size()) != nz) { amrex::Abort("gust: Canopy::column_profile: the level sums are not one per layer"); }
+    if (static_cast<int>(prof.size()) != nz) { amrex::Abort("steer: Canopy::column_profile: the level sums are not one per layer"); }
     const double ncols = static_cast<double>(dom.length(0)) * static_cast<double>(dom.length(1));
     double fmean_max = 0;
     for (double& v : prof) { v /= ncols; fmean_max = std::max(fmean_max, v); }
@@ -737,7 +737,7 @@ void Canopy::check_restart (const std::string& dir, const std::string& hash)
         }
     }
     bcast(rec);
-    const std::string where = "gust: io.restart = " + dir + ": ";
+    const std::string where = "steer: io.restart = " + dir + ": ";
     if (rec == "?") { amrex::Abort(where + "its Canopy file cannot be read"); }
     if (active && rec.empty()) {
         amrex::Abort(where + "the checkpoint was written without a canopy; a restart cannot add one (canopy.type = none, or "
@@ -752,4 +752,4 @@ void Canopy::check_restart (const std::string& dir, const std::string& hash)
     }
 }
 
-} // namespace gust
+} // namespace steer

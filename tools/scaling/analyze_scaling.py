@@ -165,8 +165,10 @@ def setup_text(rows):
     ok = [r for r in rows if r["ok"]] or rows
 
     def distinct(k):
-        return ", ".join(sorted({r[k] for r in ok if r[k]}))
-    return distinct("gust_sha"), distinct("node"), distinct("iters_short"), distinct("iters_long")
+        return ", ".join(sorted({r.get(k) for r in ok if r.get(k)}))
+    # gust_sha: the column's name in results written while the solver was called GUST (October to December 2026)
+    sha = distinct("steer_sha") or distinct("gust_sha")
+    return sha, distinct("node"), distinct("iters_short"), distinct("iters_long")
 
 
 def counts_text(rows):
@@ -189,7 +191,7 @@ def readme_md(rows, fig_dir, docs_url, written):
     shas, _, _, _ = setup_text(rows)
     lines = ["## Performance", "",
              "Seconds per iteration on %s and on %s, the 3-D hill on " % (NODES["cpu"], NODES["gpu"]) +
-             "power-of-2 meshes (GUST %s). The analysis, the minimum cells per rank and per GPU and the full "
+             "power-of-2 meshes (STEER %s). The analysis, the minimum cells per rank and per GPU and the full "
              "tables are in the [scaling page](%s) of the documentation." % (shas, docs_url), ""]
     for f, alt in (("cpu_seconds_per_iter.png", "CPU seconds per iteration"),
                    ("gpu_seconds_per_iter.png", "GPU seconds per iteration")):
@@ -211,7 +213,7 @@ def scaling_rst(rows, fig_dir, written):
     shas, nodes, ns, nl = setup_text(rows)
     title = "Performance and scaling"
     lines = [title, "=" * len(title), "",
-             "Strong scaling of GUST: %s; one rank per GPU. GUST %s on %s." % (counts_text(rows), shas, nodes),
+             "Strong scaling of STEER: %s; one rank per GPU. STEER %s on %s." % (counts_text(rows), shas, nodes),
              "", "Set-up", "------", ""]
     lines += rst_table(["Item", "Value"], [
         ["Case", "``Tests/Canonical_RANS/Neutral_Hill_3D/inputs_steady_hill3d``: the 3-D Agnesi hill, periodic, "
@@ -222,7 +224,7 @@ def scaling_rst(rows, fig_dir, written):
         ["Boxes", "one per rank: x and y split in powers of 2 (``mesh.max_grid_size``), whole columns in z"],
         ["Launch", "CPU ``srun --cpu-bind=cores``; GPU ``srun --gpus-per-task=1 --gpu-bind=none``"],
         ["Timing", "seconds per iteration from the difference of a %s- and a %s-iteration run, using the "
-                   "solver's stage time (``gust: stage account``); set-up, the first guess and CUDA start-up "
+                   "solver's stage time (``steer: stage account``); set-up, the first guess and CUDA start-up "
                    "are left out" % (ns, nl)],
         ["Throughput", "cell-iterations per second (cells / seconds per iteration), in millions (Mcell-it/s); per "
                        "rank or per GPU, divided by the count"],
@@ -277,7 +279,7 @@ def scaling_rst(rows, fig_dir, written):
             if f in written:
                 lines += [".. figure:: %s/%s" % (fig_dir, f), "   :width: 90%", "", "   %s" % cap, ""]
     lines += ["Reproducing", "-----------", "",
-              "``run_scaling.sh`` (in a one-node allocation; ``CPU_TARGET=spr`` on a CPU node) builds GUST for CPU and "
+              "``run_scaling.sh`` (in a one-node allocation; ``CPU_TARGET=spr`` on a CPU node) builds STEER for CPU and "
               "CUDA, runs every point and writes ``results.csv``; ``analyze_scaling.py results.csv`` writes the plots "
               "into ``--out`` and this page and the README section (``scaling.rst``, ``readme_scaling.md``) next to "
               "``results.csv``; copy the plots to ``docs/figures/scaling/``, the page to ``docs/`` and the section "
@@ -446,7 +448,7 @@ def main():
                     help="where README.md finds the plots (from the repository root)")
     ap.add_argument("--docs-figures", default="figures/scaling",
                     help="where docs/scaling.rst finds the plots (from docs/)")
-    ap.add_argument("--docs-url", default="https://erf-model.github.io/gust-abl/scaling.html",
+    ap.add_argument("--docs-url", default="https://erf-model.github.io/steer/scaling.html",
                     help="the scaling page, linked from the README section")
     ap.add_argument("--cpu-node", default=NODES["cpu"], help="where the CPU runs ran, for the text")
     ap.add_argument("--gpu-node", default=NODES["gpu"], help="where the GPU runs ran, for the text")

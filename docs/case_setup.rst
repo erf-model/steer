@@ -1,11 +1,11 @@
 Case set-up from a YAML file
 ============================
 
-``tools/make_gust_case.py`` writes a GUST case folder from a short YAML case description: the deck (or decks), the
-terrain and roughness files GUST reads, a run script and a summary. It then checks every deck it wrote with the deck
-checker, ``tools/check_gust_inputs.py``, which can also be run on any deck by hand. The workflow follows the YAML
-case set-up of amrTerrain (a private case set-up tool written for AMR-Wind), with GUST's own
-inputs, cleaner key names and the capabilities GUST has that amrTerrain does not set up (named drives, a column
+``tools/make_steer_case.py`` writes a STEER case folder from a short YAML case description: the deck (or decks), the
+terrain and roughness files STEER reads, a run script and a summary. It then checks every deck it wrote with the deck
+checker, ``tools/check_steer_inputs.py``, which can also be run on any deck by hand. The workflow follows the YAML
+case set-up of amrTerrain (a private case set-up tool written for AMR-Wind), with STEER's own
+inputs, cleaner key names and the capabilities STEER has that amrTerrain does not set up (named drives, a column
 first guess, nested patches, canopy and buildings).
 
 .. contents:: On this page
@@ -21,16 +21,16 @@ pixel-is-point); with it, any GeoTIFF that rasterio reads. Latitude and longitud
 conversion (Karney's series, below 1 mm within a zone); pyproj is not needed. The deck checker needs only the
 standard library.
 The terrain download (``tools/fetch_terrain.py``) needs PyYAML, numpy and an internet connection. The case set-up window
-(``tools/gust_gui.py``) also needs PySide6 and pyqtgraph (``pip install PySide6 pyqtgraph numpy pyyaml``).
+(``tools/steer_gui.py``) also needs PySide6 and pyqtgraph (``pip install PySide6 pyqtgraph numpy pyyaml``).
 
 A first case
 ------------
 
 .. code-block:: bash
 
-   python3 tools/make_gust_case.py --example > case.yaml
-   python3 tools/make_gust_case.py case.yaml
-   cd flat_west && GUST=../build-rel/gust ./run.sh
+   python3 tools/make_steer_case.py --example > case.yaml
+   python3 tools/make_steer_case.py case.yaml
+   cd flat_west && STEER=../build-rel/steer ./run.sh
 
 ``--example`` prints a starter case: wind from the west, 8 m/s at 10 m, over 4 km of flat ground. Add a
 ``terrain.file`` and a ``domain.center`` to move it onto real terrain:
@@ -121,11 +121,11 @@ What the tool does
 - **Sweeps.** ``wind.directions`` (a list, or ``start``, ``stop``, ``step``) writes one folder ``dir_<deg>`` per
   direction with its own deck; ``run.sh`` runs them in turn and skips those that already hold their answer
   (`Stopping and going on`_).
-- **Anything else.** ``gust_inputs`` writes GUST inputs as they are, after everything else: a key the tool also
+- **Anything else.** ``steer_inputs`` writes STEER inputs as they are, after everything else: a key the tool also
   writes is replaced, and ``null`` removes it. They go to the 3-D decks (the run folder's and each patch's), not to
   ``column/inputs``, the 1-D column run, which has its own mesh and keys.
 
-Every key is checked before anything is written: an unknown key, a value out of range or a combination GUST would
+Every key is checked before anything is written: an unknown key, a value out of range or a combination STEER would
 refuse stops the tool with a message that names the key. Nothing is written then (exit status 2).
 
 The case folder
@@ -147,21 +147,21 @@ The case folder
    * - ``terrain.xyz``, ``roughness.xyz``
      - The ground and the roughness map, in the case frame.
    * - ``run.sh``
-     - Runs everything in order. ``GUST=/path/to/gust`` and ``MPI="srun -n 64"`` change the executable and the
+     - Runs everything in order. ``STEER=/path/to/steer`` and ``MPI="srun -n 64"`` change the executable and the
        launcher (``MPI=`` runs without one); ``./run.sh key=value ...`` passes more inputs to the 3-D runs (for
-       example ``steady.max_iterations=1``). A key the deck already holds stops GUST (a key given twice); change it
-       in the YAML file, with ``--set``, or with ``gust_inputs``. A direction that already holds its answer is
+       example ``steady.max_iterations=1``). A key the deck already holds stops STEER (a key given twice); change it
+       in the YAML file, with ``--set``, or with ``steer_inputs``. A direction that already holds its answer is
        skipped (below); ``RESUME=0 ./run.sh`` runs every direction.
    * - ``case_summary.txt``
      - Domain, mesh, wind, notes and the deck checker's findings. With a geostrophic drive, ``run.sh`` adds a
        section "Library" after the runs (below).
    * - ``library.json``
-     - Written by ``run.sh`` after the runs of a geostrophic drive (``make_gust_case.py --collect``): for each
+     - Written by ``run.sh`` after the runs of a geostrophic drive (``make_steer_case.py --collect``): for each
        direction the geostrophic wind :math:`G` the column run found, the turning angle, the column's wind at
        ``wind.height``, its :math:`u_*`, and, for a neutral column, the neutral drag law's :math:`G` and angle for
        that :math:`u_*` (below).
    * - ``wind_library/``
-     - Written by ``tools/make_gust_library.py build`` after the runs of a sweep: each direction's wind at heights
+     - Written by ``tools/make_steer_library.py build`` after the runs of a sweep: each direction's wind at heights
        above the ground, for the blend between directions (below).
    * - ``case_resolved.yaml``
      - The case description with every default filled in.
@@ -173,11 +173,11 @@ A sweep of many directions can be stopped (a laptop closed, a job out of time) a
 the window's **Run** skip each direction that already holds its answer (``run.resume = true``, the default), and
 print a line for each. A direction holds its answer when
 
-- its record ``.gust_ran`` (in ``dir_<deg>/``, or in the case folder for one direction) equals its decks now (the
+- its record ``.steer_ran`` (in ``dir_<deg>/``, or in the case folder for one direction) equals its decks now (the
   run's, ``column/inputs`` and each ``nest_<name>/inputs``, byte for byte), the case's data list
-  ``.gust_case_data`` (the SHA-256 of each data file the tool wrote: ``terrain.xyz``, ``roughness.xyz``, the patch
+  ``.steer_case_data`` (the SHA-256 of each data file the tool wrote: ``terrain.xyz``, ``roughness.xyz``, the patch
   terrains and the copied files) and the ``key=value`` arguments given to ``run.sh`` now (the window gives none); and
-- the run's ``log.txt`` and each patch's end in GUST's steady verdict (``gust: steady after N iterations``) followed
+- the run's ``log.txt`` and each patch's end in STEER's steady verdict (``steer: steady after N iterations``) followed
   by a plotfile ``<io.plot_file><step>`` that is still there with its ``Header``.
 
 Everything else runs again: a run that stopped at ``steady.max_iterations`` (``not steady``), diverged, was stopped
@@ -194,15 +194,23 @@ arguments, skipped``.
 
 The test does not see:
 
-- another GUST executable (``GUST=``, ``run.executable`` or a rebuild) or a data file edited by hand after the case
+- another STEER executable (``STEER=``, ``run.executable`` or a rebuild) or a data file edited by hand after the case
   was written: use ``RESUME=0`` (or ``run.resume = false``) to run again;
 - an ``io.plot_file`` given as a ``run.sh`` argument, a run that writes no plotfile (``io.write_plotfile = 0``)
-  and an unsteady run (``gust: unsteady run ended``): these always run again.
+  and an unsteady run (``steer: unsteady run ended``): these always run again.
 
-A joint run's verdict (``gust: joint run: <name> steady after N joint iterations``) counts like the run's own. The
+A case folder written while the solver was called GUST (until December 2026) holds ``.gust_ran`` records and logs
+with the ``gust:`` prefix, which the test does not read: its directions run again. ``--overwrite`` on such a folder
+removes the files its ``.gust_case_files`` manifest lists and its ``.gust_ran`` and ``.gust_case_data`` records, as
+for a folder written under the new name. A case file that names the ``gust_inputs`` section (``--set gust_inputs.*``
+too) is read as ``steer_inputs``; the default case name is now ``steer_case``. Downloaded terrain tiles are kept in
+``STEER_DEM_CACHE`` (else ``GUST_DEM_CACHE``), else ``~/.cache/steer/terrain_tiles``, or
+``~/.cache/gust/terrain_tiles`` when only that folder exists.
+
+A joint run's verdict (``steer: joint run: <name> steady after N joint iterations``) counts like the run's own. The
 check is per direction: a patch that stopped part-way runs the direction's column and terrain runs again too.
 
-A steady verdict is what GUST itself accepts: every residual below ``steady.residual_tol`` and four orders below
+A steady verdict is what STEER itself accepts: every residual below ``steady.residual_tol`` and four orders below
 its reference, and the monitors settled, or the confidence stop when ``steady.confidence`` is set.
 
 Starting a direction from the converged neighbouring direction was measured and is not offered. On the hill of
@@ -211,7 +219,7 @@ the 265 degree checkpoint (the same inflow and outflow faces) took 128 level-0 i
 guess it took 45 iterations on the coarse level and 148 on level 0, about 160 level-0 iterations of work. The
 restart saved about 20 % of the work and reached the same answer: the two differ by at most
 :math:`4\times10^{-5}` m/s, which is the iteration error at :math:`r = 10^{-4}` (both are within
-:math:`4\times10^{-5}` m/s of the same run taken to :math:`r < 10^{-6}`). GUST refuses ``io.restart`` with the
+:math:`4\times10^{-5}` m/s of the same run taken to :math:`r < 10^{-6}`). STEER refuses ``io.restart`` with the
 convection blend of the recommended lee setting (``convection.hybrid_sigma_max``), and the blend moves the wind by
 about 0.8 % of the reference speed at 10 m (1 % in the first cell), so the restart cannot give the recommended
 setting's answer. Where the faces differ (for example 265 to 270 degrees, where the y faces change from inflow and
@@ -223,15 +231,15 @@ The geostrophic wind of each direction
 A geostrophic drive runs a 1-D column for every direction before its 3-D run; each column finds the geostrophic
 wind :math:`G` that gives ``wind.speed`` at ``wind.height`` from that direction. The last step of ``run.sh`` reads
 what the columns left and writes ``library.json`` and a table at the end of ``case_summary.txt``
-(``tools/make_gust_case.py --collect <case folder>`` does the same by hand; a second collect replaces the table).
-The window (``gust_gui.py``) does the same after its last run.
+(``tools/make_steer_case.py --collect <case folder>`` does the same by hand; a second collect replaces the table).
+The window (``steer_gui.py``) does the same after its last run.
 
 - ``run.sh`` removes ``library.json`` before its first run, and ``--overwrite`` removes it too, so a file left
   from earlier runs never stays beside new ones.
 - A failed collect does not fail ``run.sh``: the runs are done, and ``run.sh`` prints why ``library.json`` was not
   written and how to collect again.
-- The collect step needs the case tool's Python packages (PyYAML and numpy). ``GUST_CASE_TOOL`` names another
-  ``make_gust_case.py`` (the path written into ``run.sh`` is that of the tool that wrote it) and ``PYTHON``
+- The collect step needs the case tool's Python packages (PyYAML and numpy). ``STEER_CASE_TOOL`` names another
+  ``make_steer_case.py`` (the path written into ``run.sh`` is that of the tool that wrote it) and ``PYTHON``
   another interpreter.
 - ``--collect`` reads a written case folder only; it is refused with a case file or any other option but
   ``--quiet``. Exit status: 0 written, 2 refused (nothing written).
@@ -257,11 +265,11 @@ direction:
        the column deck.
    * - ``wind_at_height``
      - ``height`` (m), ``u``, ``v``, ``speed`` (m/s) and ``direction`` (degrees, from): the column table's wind at
-       ``wind.height``, computed as GUST's column computes it to meet its target (``wind_at`` in
+       ``wind.height``, computed as STEER's column computes it to meet its target (``wind_at`` in
        ``Source/ColumnGuess.cpp``): linear in :math:`\ln(z + z_0)` between the two cell centres around the height;
        below the first centre the log law along the first centre's wind (a stratified column is refused there,
        as its profile needs :math:`\psi_m`). It must match the wind asked for to :math:`10^{-3}` and 0.06 degrees
-       (GUST stops at :math:`|R - 1| < 10^{-4}`), or the table is refused as one from another run. It is the
+       (STEER stops at :math:`|R - 1| < 10^{-4}`), or the table is refused as one from another run. It is the
        reference wind of the upstream flat column, not a point on the terrain. Null without a wind asked for.
    * - ``turning_deg``
      - The angle from ``wind_at_height`` to :math:`G` (degrees, counter-clockwise positive): negative in the
@@ -386,21 +394,21 @@ across the domain.
 A wind library from a sweep
 ---------------------------
 
-A sweep (``wind.directions``) runs one direction per folder. ``tools/make_gust_library.py`` turns the finished
+A sweep (``wind.directions``) runs one direction per folder. ``tools/make_steer_library.py`` turns the finished
 runs into a wind library: each direction's wind at fixed heights above the ground, and the wind for any direction
 in between, blended from the two directions either side. It needs PyYAML and numpy.
 
 .. code-block:: bash
 
-   tools/make_gust_library.py build CASE_DIR --heights 10 50 [--reference-point X Y] [--directions D ...]
-   tools/make_gust_library.py query CASE_DIR --direction 272 --speed 6 --height 10 [--point X Y] [--out wind.npz]
+   tools/make_steer_library.py build CASE_DIR --heights 10 50 [--reference-point X Y] [--directions D ...]
+   tools/make_steer_library.py query CASE_DIR --direction 272 --speed 6 --height 10 [--point X Y] [--out wind.npz]
 
 ``build`` reads each ``dir_<deg>/`` run of the case folder and writes ``CASE_DIR/wind_library/``. It is not the
 ``library.json`` of a geostrophic drive (above), which holds the columns' geostrophic winds. Every run is read
 before anything is written; the new library is written beside the old one and replaces it whole, so a refused
 build leaves the previous library as it was and a build of fewer directions leaves no stale sector files.
 
-Positions (``--reference-point``, ``--point``, and ``x``, ``y`` in the files) are in the case frame, GUST's mesh
+Positions (``--reference-point``, ``--point``, and ``x``, ``y`` in the files) are in the case frame, STEER's mesh
 coordinates: :math:`x` and :math:`y` measured from ``domain.center``, heights shifted by ``terrain.zero_level``.
 
 .. list-table::
@@ -425,7 +433,7 @@ coordinates: :math:`x` and :math:`y` measured from ``domain.center``, heights sh
      - off
      - Print nothing when the build succeeds.
 
-For each run the tool reads ``log.txt`` (GUST's verdict, the iterations, the last relative residual :math:`r`)
+For each run the tool reads ``log.txt`` (STEER's verdict, the iterations, the last relative residual :math:`r`)
 and the last plotfile ``<io.plot_file><step>`` written after the verdict (cell fields ``u``, ``v``, ``w``,
 ``tke``, ``z`` and the node heights ``Level_0/z_phys_nd``; the prefix is the deck's, so an ``io.plot_file`` given on
 the command line is not seen). Refused, with the run folder named: a run with no ``inputs``, no verdict, or no
@@ -462,7 +470,7 @@ first height), ``grid``, ``frame``, ``stored`` and one entry per direction, sort
    * - ``direction``, ``folder``, ``file``
      - The sweep's direction (degrees the wind comes from, clockwise from north), its run folder and its ``.npz``.
    * - ``status``, ``converged``, ``iterations``, ``last_r``
-     - GUST's verdict (``steady``, ``not steady``, ``diverged``), whether it is ``steady``, the iterations and
+     - STEER's verdict (``steady``, ``not steady``, ``diverged``), whether it is ``steady``, the iterations and
        the last :math:`r` of the iteration table before the verdict (``null`` when the log has none).
    * - ``plotfile``
      - The plotfile read, relative to the case folder.
@@ -508,20 +516,20 @@ the reference point); ``--out`` writes the fields at the height (``u``, ``v``, `
 
 .. code-block:: python
 
-   from gust_library import Library        # tools/ on sys.path
+   from steer_library import Library        # tools/ on sys.path
    w = Library("CASE_DIR").wind(272.0, 6.0, 10.0)   # direction from, speed at the reference point, height
    w["u"], w["v"], w["k"]                            # arrays (nx, ny)
 
-Exit status of ``make_gust_library.py``: 0 done; 2 refused, with the option or run folder named.
+Exit status of ``make_steer_library.py``: 0 done; 2 refused, with the option or run folder named.
 
 **Ensemble statistics.** ``ensemble`` gives statistics of the wind over a distribution of directions and speeds,
 from the library alone (no new runs):
 
 .. code-block:: bash
 
-   tools/make_gust_library.py ensemble CASE_DIR --height 10 --members members.txt [--percentiles 10 50 90]
+   tools/make_steer_library.py ensemble CASE_DIR --height 10 --members members.txt [--percentiles 10 50 90]
        [--thresholds 10 15] [--grids DIR] [--points points.txt] [--out stats.npz]
-   tools/make_gust_library.py ensemble CASE_DIR --height 10 --directions 240 270 300 --direction-weights 1 2 1
+   tools/make_steer_library.py ensemble CASE_DIR --height 10 --directions 240 270 300 --direction-weights 1 2 1
        --speeds 5 10 --speed-weights 3 1
 
 A member is a direction (degrees the wind comes from, the sweep's inflow direction), a speed :math:`S` at the
@@ -583,7 +591,7 @@ each member is a blend and scaling of the library's runs, with the limits below.
 
 A weight, speed or direction that is not a finite number, a negative weight, weights that sum to 0, and a
 percentile or threshold out of range are refused, with the option named (exit status 2). A member whose
-direction the library cannot give (a neighbouring run without GUST's steady verdict) is refused with the member's
+direction the library cannot give (a neighbouring run without STEER's steady verdict) is refused with the member's
 number and direction. The weights of ``--members`` need not sum to 1. The columns are taken a few rows at a time,
 so the memory does not grow with the number of members times the columns.
 
@@ -648,7 +656,7 @@ difference is the same convergence. The same is available from Python:
 
 .. code-block:: python
 
-   from gust_library import Library, ensemble, grids
+   from steer_library import Library, ensemble, grids
    lib = Library("CASE_DIR")
    st = ensemble.ensemble(lib, ensemble.parse(["240 5 1", "270 10 2"]), 10.0, percentiles=(50,), thresholds=(8,))
    grids.export_grids(lib, "out", "mycase", st, ("mean_speed", "mean_u", "mean_v"), ["p50", "preversal"],
@@ -737,7 +745,7 @@ A few keys can be changed on the command line without editing the YAML file; eac
    * - ``--max-iterations``, ``--ranks``, ``--executable``
      - ``solver.max_iterations``, ``run.ranks``, ``run.executable``
    * - ``--set section.key=value``
-     - Any key (the value read as YAML); ``--set gust_inputs.steady.cfl_max=8`` sets one GUST input.
+     - Any key (the value read as YAML); ``--set steer_inputs.steady.cfl_max=8`` sets one STEER input.
 
 ``--dry-run`` checks the case and prints the summary and the decks without writing; ``--overwrite`` writes into a
 folder that exists; ``--no-check`` skips the deck checker; ``--strict`` makes a checker warning count as a failure;
@@ -746,13 +754,13 @@ a warning with ``--strict``), 2 refused.
 
 .. code-block:: bash
 
-   python3 tools/make_gust_case.py case.yaml --direction 240 --name from_240
-   python3 tools/make_gust_case.py case.yaml --directions 0 90 180 270 --set mesh.layers=48
+   python3 tools/make_steer_case.py case.yaml --direction 240 --name from_240
+   python3 tools/make_steer_case.py case.yaml --directions 0 90 180 270 --set mesh.layers=48
 
 Checking a deck before a run
 ----------------------------
 
-``tools/check_gust_inputs.py`` reads a deck the way GUST does and reports, without running GUST, what would stop the
+``tools/check_steer_inputs.py`` reads a deck the way STEER does and reports, without running STEER, what would stop the
 run and what is likely not what was meant. It follows the design of ERF's ``check_erf_inputs.py``: a deck parser,
 derived facts of the run, and independent checkers, each reporting findings of four levels.
 
@@ -763,10 +771,10 @@ derived facts of the run, and independent checkers, each reporting findings of f
    * - Level
      - Meaning
    * - ERROR
-     - GUST would stop at start-up (unknown or repeated key, value out of range, a key with no effect, a missing
+     - STEER would stop at start-up (unknown or repeated key, value out of range, a key with no effect, a missing
        file, a combination the named set-ups refuse).
    * - WARNING
-     - GUST starts, but the setting is very likely not what was meant (for example an inflow face the wind leaves
+     - STEER starts, but the setting is very likely not what was meant (for example an inflow face the wind leaves
        through).
    * - ADVICE
      - A setting that could be chosen better (boxes per rank, the sweep for the build).
@@ -775,13 +783,13 @@ derived facts of the run, and independent checkers, each reporting findings of f
 
 .. code-block:: bash
 
-   python3 tools/check_gust_inputs.py inputs
-   python3 tools/check_gust_inputs.py inputs io.plot_file=test_plt       # command-line keys, as for gust
-   python3 tools/check_gust_inputs.py --ranks 16 --min-severity WARNING --strict Tests/*/*/inputs*
+   python3 tools/check_steer_inputs.py inputs
+   python3 tools/check_steer_inputs.py inputs io.plot_file=test_plt       # command-line keys, as for steer
+   python3 tools/check_steer_inputs.py --ranks 16 --min-severity WARNING --strict Tests/*/*/inputs*
 
-A command-line key the deck already holds is an ERROR, as in GUST: the decks this tool writes hold
+A command-line key the deck already holds is an ERROR, as in STEER: the decks this tool writes hold
 ``steady.max_iterations``, so change it in the YAML file instead. Files named in a deck are looked up from the current
-directory, as GUST does: run the checker from the folder GUST will run in (``run.sh`` runs each deck from its own
+directory, as STEER does: run the checker from the folder STEER will run in (``run.sh`` runs each deck from its own
 folder). ``FILE = name`` lines are read in place from that folder, as AMReX does; a file that cannot be
 opened, or that includes itself, is an ERROR.
 
@@ -816,7 +824,7 @@ command-line error.
 The ranges and defaults come from ``Tests/inputs_reference``, which is generated from :doc:`inputs`, so the checker
 follows the readers. ``--made-by-run PATH`` names a file or checkpoint an earlier step of the run writes (the case
 tool passes the column table and the parent checkpoint this way). The checker reads the deck only; a deck it passes
-can still stop in GUST on something only the run knows, such as the terrain file's coverage at every node.
+can still stop in STEER on something only the run knows, such as the terrain file's coverage at every node.
 
 Downloading terrain
 -------------------
@@ -848,7 +856,7 @@ is needed.
      - Over the sea the tiles hold the sea floor (below 0 m). ``zero`` (default) sets points below 0 m to 0 m;
        ``keep`` leaves them, for land below sea level.
    * - ``--cache DIR``
-     - Where the raw tiles are kept (default ``GUST_DEM_CACHE`` or ``~/.cache/gust/terrain_tiles``); a cached tile
+     - Where the raw tiles are kept (default ``STEER_DEM_CACHE`` or ``~/.cache/steer/terrain_tiles``); a cached tile
        is not fetched again.
    * - ``--box S N W E``
      - A box in degrees instead of a case file.
@@ -861,12 +869,12 @@ download reports their number and the builder refuses a domain that holds one. B
 The case set-up window
 ----------------------
 
-``tools/gust_gui.py`` is a window over the builder and the checker:
+``tools/steer_gui.py`` is a window over the builder and the checker:
 
 .. code-block:: bash
 
-   python3 tools/gust_gui.py                          # the starter case
-   python3 tools/gust_gui.py case.yaml                # a case file
+   python3 tools/steer_gui.py                          # the starter case
+   python3 tools/steer_gui.py case.yaml                # a case file
 
 - **Basic mode.** The window opens with only the settings a case needs: the case name and folder, the centre in
   latitude and longitude, the half-width and top, the elevation file, the cell size and layers, the wind speed,
@@ -881,7 +889,7 @@ The case set-up window
   ``[0, 500, 1000]`` is read too. File and folder keys have a **Browse** button; a choice inside the case file's
   folder is written relative to it. Nested patches are added and removed on the ``nests`` tab. Keys the form does
   not know are kept when the file is saved.
-- **Open and Save** read and write the same YAML as ``make_gust_case.py``; a file read and saved again holds the same
+- **Open and Save** read and write the same YAML as ``make_steer_case.py``; a file read and saved again holds the same
   values.
 - **Check** resolves the case without writing it. A refused key marks its field in red (the refusal is in its
   tooltip) and the refusals fill the Findings table. The Map tab draws the terrain, the domain, the flat border and
@@ -890,10 +898,10 @@ The case set-up window
 - **Write case** saves the file, writes the case folder and fills the Findings table with the deck checker's
   findings for every deck written.
 - **Download terrain** runs the download above and sets ``terrain.file``.
-- **Run** writes the case and runs gust step by step in ``run.sh``'s order (the column, the run, each patch from
+- **Run** writes the case and runs steer step by step in ``run.sh``'s order (the column, the run, each patch from
   the run's newest checkpoint). The log streams into the Run tab and into each step's ``log.txt``, and the residual
   columns of the iteration table are plotted as they come (from the aligned table of ``io.iteration_log = table``,
-  the default; with ``full`` nothing is plotted). gust is ``run.executable``, a relative path taken from the case
+  the default; with ``full`` nothing is plotted). steer is ``run.executable``, a relative path taken from the case
   folder; ``run.ranks`` above 1 uses ``run.mpi_launcher``. **Stop** asks the step to end and ends it after 5 s if
   it has not; the steps after it do not run. As ``run.sh``, it skips the directions that already hold their answer
   (`Stopping and going on`_) unless ``run.resume = false``.
@@ -903,19 +911,19 @@ The case set-up window
   ``ensemble``), then **Show** draws the chosen field on the case frame. **Export grids** writes the WindNinja-format
   grids of `A wind library from a sweep`_ (in the speed units chosen) and **Export points** the CSV at the points of a
   file. Both export what the last **Show** drew. A refusal shows above the map. The tab has no ``--prj``: for a
-  centre given as ``domain.center`` it writes no ``.prj`` (use ``make_gust_library.py --prj``). The tab reads a
-  library; ``make_gust_library.py build`` writes it.
+  centre given as ``domain.center`` it writes no ``.prj`` (use ``make_steer_library.py --prj``). The tab reads a
+  library; ``make_steer_library.py build`` writes it.
 
-On Windows, the window can be frozen into a folder with PyInstaller (``tools/gust_gui.spec``: one folder, no console
+On Windows, the window can be frozen into a folder with PyInstaller (``tools/steer_gui.spec``: one folder, no console
 window, rasterio left out):
 
 .. code-block:: bash
 
    cd tools
-   pyinstaller --noconfirm gust_gui.spec              # dist/gust_gui/gust_gui.exe
+   pyinstaller --noconfirm steer_gui.spec              # dist/steer_gui/steer_gui.exe
 
-Put the CPU ``gust.exe`` in ``dist/gust_gui/`` beside ``gust_gui.exe``. When the case does not give
-``run.executable``, the frozen window runs that gust; when it does, it runs the one named and falls back to the one
+Put the CPU ``steer.exe`` in ``dist/steer_gui/`` beside ``steer_gui.exe``. When the case does not give
+``run.executable``, the frozen window runs that steer; when it does, it runs the one named and falls back to the one
 beside it. The frozen window reads GeoTIFF terrain with its built-in reader only.
 
 Data and acknowledgements
@@ -939,9 +947,9 @@ Case keys
 
 ``Tests/inputs_yaml_reference`` holds the same keys as a commented YAML file to copy lines from: remove the leading
 ``# `` of the lines needed and what is left is a case file, with each key's meaning still a comment. It is written by
-``tools/make_gust_case.py --write-yaml-reference Tests/inputs_yaml_reference``; the CTest ``gust_case_selftest``
+``tools/make_steer_case.py --write-yaml-reference Tests/inputs_yaml_reference``; the CTest ``steer_case_selftest``
 fails when the file differs from what the tool writes, when the uncommented file is not YAML, or when a key or a
-default in it differs from the table below. ``Tests/inputs_reference`` is its counterpart for GUST's own deck
+default in it differs from the table below. ``Tests/inputs_reference`` is its counterpart for STEER's own deck
 inputs (:doc:`inputs`).
 
 .. include:: case_setup_keys.inc
@@ -955,7 +963,7 @@ Limits
   patch is its own deck with ``nest`` faces. The tool does not write the nests of one run (``nest.names``) or a
   two-way option (``nest.feedback``).
 - The tool writes steady decks (``steady.stage = simplec``). For the Newton stage or an unsteady run, change the
-  stage through ``gust_inputs`` and set ``model.lee_setting: none``, since both stages refuse the upwind blend of
+  stage through ``steer_inputs`` and set ``model.lee_setting: none``, since both stages refuse the upwind blend of
   the recommended setting; an unsteady deck also needs the ``unsteady.*`` keys and no steady-stop keys
-  (:doc:`howto`). ``tools/check_gust_inputs.py`` checks decks of every stage and with nests.
+  (:doc:`howto`). ``tools/check_steer_inputs.py`` checks decks of every stage and with nests.
 - A terrain file must cover the domain and its margin; the tool refuses one with gaps rather than filling them.

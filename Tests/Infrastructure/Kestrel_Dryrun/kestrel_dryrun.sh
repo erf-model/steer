@@ -27,7 +27,8 @@ echo "terrain" > "$case_dir/askervein.txt"
 # modules of the caller (ctest on a GPU node).
 unset -f module ml 2>/dev/null || true
 unset BASH_ENV
-export PATH="$work/bin:$PATH" GUST_REF_WORK="$work" GUST_ACCOUNT=test GUST_REFAVG="$refavg"
+for v in $(compgen -v GUST_); do unset "$v"; done   # the old names (GUST) would still be read
+export PATH="$work/bin:$PATH" STEER_REF_WORK="$work" STEER_ACCOUNT=test STEER_REFAVG="$refavg"
 script="$src/tools/kestrel/erf_references.sh"
 
 "$script" submit cpu Askervein

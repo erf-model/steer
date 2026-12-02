@@ -73,10 +73,10 @@ def record(chk, table_path, log, z0):
     path = os.path.join(chk, "InflowColumn")
     with open(path) as f:
         tok = f.read().split()
-    # GustInflowColumn 1 / z0 <z0> <map> / forcing <target> <ug> <vg> <px> <py> / coriolis <on> <lat> <period> / rows <n>
-    if (tok[:2] != ["GustInflowColumn", "1"] or tok[2] != "z0" or tok[5] != "forcing" or tok[11] != "coriolis"
+    # SteerInflowColumn 1 / z0 <z0> <map> / forcing <target> <ug> <vg> <px> <py> / coriolis <on> <lat> <period> / rows <n>
+    if (tok[:2] != ["SteerInflowColumn", "1"] or tok[2] != "z0" or tok[5] != "forcing" or tok[11] != "coriolis"
             or tok[15] != "rows"):
-        sys.exit("%s: not a GustInflowColumn 1 record" % path)
+        sys.exit("%s: not a SteerInflowColumn 1 record" % path)
     if abs(float(tok[3]) - float(z0)) > 1e-6 * float(z0):   # 1e-6: Z0 as a single-precision build stores it
         sys.exit("%s: z0 %s, expected %s" % (path, tok[3], z0))
     if tok[4] != "0":

@@ -10,11 +10,11 @@
 
 #include <fstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
-constexpr const char* kMagic = "gust_immersed_terrain";
+constexpr const char* kMagic = "gust_immersed_terrain";  // kept from the GUST name: part of the restart hash and file header
 constexpr int kVersion = 3;   // 1: a flat ground (flat_height, small_volfrac, z0); 2: roofs with the
                               // buildings' tolerance; 3: roofs with none (ground_roof)
 
@@ -84,7 +84,7 @@ std::string immersed_terrain_advice (const TerrainInputs& t)
 BuildingsOptions immersed_terrain_options (const TerrainInputs& t, double z0, bool z0_map)
 {
     if (!t.ground_immersed()) {
-        amrex::Abort("gust: immersed_terrain_options needs terrain.representation = immersed_forcing or hybrid");
+        amrex::Abort("steer: immersed_terrain_options needs terrain.representation = immersed_forcing or hybrid");
     }
     BuildingsOptions o;
     o.type = BuildingsType::immersed_forcing;
@@ -109,7 +109,7 @@ BuildingsOptions immersed_terrain_options (const TerrainInputs& t, double z0, bo
 
 void fill_immersed_ground (amrex::MultiFab& z_nd, const amrex::Geometry& geom, const TerrainInputs& t)
 {
-    if (z_nd.nComp() < 2) { amrex::Abort("gust: fill_immersed_ground needs node heights with a ground component"); }
+    if (z_nd.nComp() < 2) { amrex::Abort("steer: fill_immersed_ground needs node heights with a ground component"); }
     // The terrain's height in the ground component's k0 slab, ghost columns included (each ghost node
     // takes the height of the node it stands for, and a node shared by two boxes is one expression of
     // its index: no sync is needed); then the base level, and the same height at every k of the column.
@@ -120,7 +120,7 @@ void fill_immersed_ground (amrex::MultiFab& z_nd, const amrex::Geometry& geom, c
     for (amrex::MFIter mfi(g, false); mfi.isValid(); ++mfi) {
         const amrex::Box bx = mfi.fabbox();
         if (bx.smallEnd(2) > k0 || bx.bigEnd(2) < k0) {
-            amrex::Abort("gust: fill_immersed_ground: every box must span the column (the mesh's layout does)");
+            amrex::Abort("steer: fill_immersed_ground: every box must span the column (the mesh's layout does)");
         }
         const auto a = g.array(mfi);
         amrex::Box slab = bx;
@@ -171,7 +171,7 @@ std::string immersed_terrain_hash (const TerrainInputs& t, double z0, const std:
     const std::string map_sha = z0_file.empty() ? std::string() : sha256_file(z0_file);
     if (!z0_file.empty() && map_sha.empty()) {
         // A run with no stage does not read the map; its checkpoint would hold the hash of no file.
-        amrex::Abort("gust: bc.surface_z0_file = " + z0_file + " cannot be read (the immersed ground's restart record needs it)");
+        amrex::Abort("steer: bc.surface_z0_file = " + z0_file + " cannot be read (the immersed ground's restart record needs it)");
     }
     const std::string rough = z0_file.empty() ? hexfloat_canonical(z0)
                                               : "file " + map_sha + " idw " + std::to_string(t.idw_neighbors) + " " + hx(t.idw_power);
@@ -220,7 +220,7 @@ void check_immersed_terrain_restart (const std::string& dir, const std::string& 
         }
     }
     bcast_string(rec);
-    const std::string where = "gust: io.restart = " + dir + ": ";
+    const std::string where = "steer: io.restart = " + dir + ": ";
     if (rec == "?") { amrex::Abort(where + "its ImmersedTerrain file cannot be read"); }
     if (!rec.empty() && rec[0] == 'v') {
         amrex::Abort(where + "its ImmersedTerrain record is version " + rec.substr(1) + ", this build's is " + std::to_string(kVersion)
@@ -242,4 +242,4 @@ void check_immersed_terrain_restart (const std::string& dir, const std::string& 
     }
 }
 
-}   // namespace gust
+}   // namespace steer

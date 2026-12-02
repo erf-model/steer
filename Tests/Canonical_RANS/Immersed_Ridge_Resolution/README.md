@@ -38,7 +38,7 @@ for nx in 512 256 128; do
     python3 $case/make_levels.py 2 $top > zlevels.txt
     sed -e "s/^mesh.n_cell .*/mesh.n_cell = $nx 1 149/" \
         -e "s/^mesh.max_grid_size .*/mesh.max_grid_size = $((nx / 4)) 1/" $case/inputs_ridge_$kind > deck
-    mpirun -np 4 <build>/gust deck > log
+    mpirun -np 4 <build>/steer deck > log
     cd ../..
   done
 done

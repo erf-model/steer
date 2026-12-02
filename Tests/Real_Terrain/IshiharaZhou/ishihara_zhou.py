@@ -141,7 +141,7 @@ def compare(a):
                 w.writerow(["station", xr, z, um, f"{mm:.4f}"])
 
 
-GUST, TUNNEL, MWT, LES = "#2ca02c", "black", "#1f77b4", "grey"
+STEER, TUNNEL, MWT, LES = "#2ca02c", "black", "#1f77b4", "grey"
 
 
 def plot(a):
@@ -163,7 +163,7 @@ def plot(a):
     xst = sorted({float(r["x"]) for r in st})
     fig = plt.figure(figsize=(13, 5.5))
     ax = fig.add_subplot(1, 3, 1)
-    ax.plot(xs, us, color=GUST, label="GUST - CFD")
+    ax.plot(xs, us, color=STEER, label="STEER - CFD")
     line = [(float(r["x"]), float(r["U"])) for r in st if abs(float(r["z"]) - s["zline"]) < 1e-6]
     ax.plot([p[0] for p in line], [p[1] for p in line], "o", color=TUNNEL, label=f"tunnel (z = {s['zline']:g} m)")
     ref = REF[a.surface]
@@ -184,8 +184,8 @@ def plot(a):
         zz = [z for z in zs if z - g <= 200]
         uu = u[:len(zz)]
         sc = 1 / 10.0                      # 10 m/s per station spacing
-        ax2.plot([x + uu[k] * sc * 50 for k in range(len(zz))], zz, color=GUST, lw=1.2,
-                 label="GUST - CFD" if x == xst[0] else None)
+        ax2.plot([x + uu[k] * sc * 50 for k in range(len(zz))], zz, color=STEER, lw=1.2,
+                 label="STEER - CFD" if x == xst[0] else None)
         ax2.plot([x + p[1] * sc * 50 for p in pts], [p[0] for p in pts], "o", ms=3, color=TUNNEL,   # z: absolute
                  label="tunnel" if x == xst[0] else None)
         ax2.axvline(x, color="0.85", lw=0.6)

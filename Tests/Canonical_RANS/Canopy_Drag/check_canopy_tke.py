@@ -51,14 +51,14 @@ def run(cmd, where, extra):
 
 def verdict(stdout):
     for ln in stdout.splitlines():
-        if ln.startswith("gust: steady after "):
+        if ln.startswith("steer: steady after "):
             return int(ln.split()[3])
     return None
 
 
 def last_written(stdout, where, tag):
     wrote = [ln.split()[-1] for ln in stdout.splitlines()
-             if ln.startswith("gust: wrote ") and tag in ln and "_level" not in ln]
+             if ln.startswith("steer: wrote ") and tag in ln and "_level" not in ln]
     if not wrote:
         raise SystemExit("check_canopy_tke: no %s written in %s/" % (tag, where))
     return os.path.join(where, wrote[-1])

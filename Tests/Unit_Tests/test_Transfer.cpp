@@ -45,30 +45,30 @@ namespace {
 constexpr bool kDouble = std::is_same_v<amrex::Real, double>;
 constexpr double tol (double dbl, double flt) { return kDouble ? dbl : flt; }
 
-using gust::FaceType;
+using steer::FaceType;
 
 // The run's level 0 (as App.cpp lays it out) and the hierarchy built on it.
 struct TCase
 {
-    gust::Inputs in;
+    steer::Inputs in;
     amrex::Geometry geom;
     amrex::BoxArray ba;
     amrex::DistributionMapping dm;
     amrex::MultiFab z;
-    gust::Mesh mesh;
-    std::unique_ptr<gust::MeshHierarchy> h;
+    steer::Mesh mesh;
+    std::unique_ptr<steer::MeshHierarchy> h;
 
     //! rank_map: level 0's ranks (the default distribution otherwise).
     void make (int gather_from = 0, const amrex::DistributionMapping* rank_map = nullptr)
     {
-        geom = gust::make_geometry(in.mesh);
-        ba = gust::hierarchy_box_array(in.mesh);
+        geom = steer::make_geometry(in.mesh);
+        ba = steer::hierarchy_box_array(in.mesh);
         dm = (rank_map != nullptr) ? *rank_map : amrex::DistributionMapping(ba);
-        z.define(amrex::convert(ba, amrex::IntVect(1)), dm, 1, gust::ngrow_nodal);
+        z.define(amrex::convert(ba, amrex::IntVect(1)), dm, 1, steer::ngrow_nodal);
         z.setVal(0.0);
         mesh.define(ba, dm);
         mesh.build(in, geom, z);
-        h = std::make_unique<gust::MeshHierarchy>(in, geom, z, mesh, gather_from);
+        h = std::make_unique<steer::MeshHierarchy>(in, geom, z, mesh, gather_from);
     }
 };
 
@@ -181,15 +181,15 @@ void fill_ijk (amrex::MultiFab& mf, const std::function<double(int, int, int)>& 
     }
 }
 
-void define_level (const TCase& c, int l, gust::State& q)
+void define_level (const TCase& c, int l, steer::State& q)
 {
     q.define(c.h->boxArray(l), c.h->DistributionMap(l));
-    amrex::MultiFab::Copy(q.z_phys_nd, c.h->z_phys_nd(l), 0, 0, 1, gust::ngrow_nodal);
+    amrex::MultiFab::Copy(q.z_phys_nd, c.h->z_phys_nd(l), 0, 0, 1, steer::ngrow_nodal);
 }
 
 // A smooth, non-uniform state on level l (ghosts included): a wind with
 // shear and a horizontal wave, w from a small wave, theta, k and p'.
-void smooth_state (const TCase& c, int l, gust::State& q)
+void smooth_state (const TCase& c, int l, steer::State& q)
 {
     const amrex::Geometry& g = c.h->geom(l);
     const double Lx = 3200, Ly = 2400, pi = 3.14159265358979;
@@ -229,17 +229,17 @@ TEST (Transfer, RestrictionConservesFaceFlux)
         for (const auto& [lf, lc] : pairs) {
             const std::string where = std::string(hill ? "hill" : "flat") + ", " + std::to_string(lf) + " -> " + std::to_string(lc);
             const int r = 1 << (lc - lf);
-            gust::State qf, qc;
+            steer::State qf, qc;
             define_level(c, lf, qf);
             define_level(c, lc, qc);
             smooth_state(c, lf, qf);
             amrex::MultiFab om_c;
-            gust::restrict_state(*c.h, lf, qf, lc, qc, &om_c);
+            steer::restrict_state(*c.h, lf, qf, lc, qc, &om_c);
 
-            const gust::Mesh& mf = c.h->mesh(lf);
-            const gust::Mesh& mc = c.h->mesh(lc);
+            const steer::Mesh& mf = c.h->mesh(lf);
+            const steer::Mesh& mc = c.h->mesh(lc);
             amrex::MultiFab om_f(qf.w.boxArray(), qf.w.DistributionMap(), 1, 0);
-            gust::omega_from_w(qf.u, qf.v, qf.w, c.h->z_phys_nd(lf), mf, c.h->geom(lf), om_f, 0);
+            steer::omega_from_w(qf.u, qf.v, qf.w, c.h->z_phys_nd(lf), mf, c.h->geom(lf), om_f, 0);
             const HostField uf = gather(qf.u), vf = gather(qf.v), of = gather(om_f);
             const HostField axf = gather(mf.ax), ayf = gather(mf.ay), azf = gather(mf.az), Jf = gather(mf.detJ);
             const HostField uc = gather(qc.u), vc = gather(qc.v), oc = gather(om_c);
@@ -324,8 +324,8 @@ TEST (Transfer, RestrictionConservesFaceFlux)
 
             // The divergence: r^2 J_c D_c = sum J_f D_f.
             amrex::MultiFab Df(qf.p.boxArray(), qf.p.DistributionMap(), 1, 0), Dc(qc.p.boxArray(), qc.p.DistributionMap(), 1, 0);
-            gust::velocity_divergence(qf.u, qf.v, qf.w, c.h->z_phys_nd(lf), mf, c.h->geom(lf), Df);
-            gust::face_divergence(mc, c.h->geom(lc), {&qc.u, &qc.v, &om_c}, Dc);
+            steer::velocity_divergence(qf.u, qf.v, qf.w, c.h->z_phys_nd(lf), mf, c.h->geom(lf), Df);
+            steer::face_divergence(mc, c.h->geom(lc), {&qc.u, &qc.v, &om_c}, Dc);
             const HostField df = gather(Df), dc = gather(Dc);
             double ed = 0, sd = 0;
             for (int k = 0; k < NZ; ++k) {
@@ -364,7 +364,7 @@ TEST (Transfer, ProlongationOfBilinearFieldsIsExact)
         const std::pair<int, int> pairs[] = {{0, 1}, {1, 2}, {0, 2}};
         for (const auto& [lf, lc] : pairs) {
             const amrex::Geometry& gc = c.h->geom(lc);
-            gust::State qf, qc;
+            steer::State qf, qc;
             define_level(c, lf, qf);
             define_level(c, lc, qc);
             amrex::MultiFab* cf[6] = {&qc.u, &qc.v, &qc.w, &qc.theta, &qc.tke, &qc.p};
@@ -394,7 +394,7 @@ TEST (Transfer, ProlongationOfBilinearFieldsIsExact)
                 cf[n]->setBndry(amrex::Real(1e30));
                 ff[n]->setVal(amrex::Real(-1e30));
             }
-            gust::prolong_fields(*c.h, lc, qc, lf, qf);
+            steer::prolong_fields(*c.h, lc, qc, lf, qf);
             const amrex::Geometry& gf = c.h->geom(lf);
             for (int n = 0; n < 6; ++n) {
                 const HostField h = gather(*ff[n]);
@@ -443,7 +443,7 @@ TEST (Transfer, RoundTripIsTheClosedFormSmoother)
         TCase c = case_inputs(px, !px, false);
         c.make();
         const int lf = 0, lc = 1;
-        gust::State qc, qf, back;
+        steer::State qc, qf, back;
         define_level(c, lc, qc);
         define_level(c, lf, qf);
         define_level(c, lc, back);
@@ -452,16 +452,16 @@ TEST (Transfer, RoundTripIsTheClosedFormSmoother)
         const char* names[6] = {"u", "v", "w", "theta", "k", "p"};
         for (int n = 0; n < 6; ++n) {
             fill_ijk(*cf[n], [n] (int i, int j, int k) {
-                return 1.0 + static_cast<double>(gust::test::pattern(i + 40, j + 40, k + 40, n)) * 1e-5;
+                return 1.0 + static_cast<double>(steer::test::pattern(i + 40, j + 40, k + 40, n)) * 1e-5;
             });
         }
         // The periodic seam faces are one face: give them one value.
         qc.u.OverrideSync(c.h->geom(lc).periodicity());
         qc.v.OverrideSync(c.h->geom(lc).periodicity());
-        gust::prolong_fields(*c.h, lc, qc, lf, qf);
+        steer::prolong_fields(*c.h, lc, qc, lf, qf);
         qf.u.FillBoundary(c.h->geom(lf).periodicity());
         qf.v.FillBoundary(c.h->geom(lf).periodicity());
-        gust::restrict_state(*c.h, lf, qf, lc, back);
+        steer::restrict_state(*c.h, lf, qf, lc, back);
         const amrex::Box& cd = c.h->geom(lc).Domain();
         const int NX = cd.length(0), NY = cd.length(1);
         for (int n = 0; n < 6; ++n) {
@@ -501,7 +501,7 @@ TEST (Transfer, ProlongedTkeIsAboveTheFloor)
     c.make();
     const int lf = 0, lc = 1;
     const amrex::Real floor = amrex::Real(1e-4);
-    gust::State qc, qf, interp;
+    steer::State qc, qf, interp;
     define_level(c, lc, qc);
     define_level(c, lf, qf);
     define_level(c, lf, interp);
@@ -511,15 +511,15 @@ TEST (Transfer, ProlongedTkeIsAboveTheFloor)
         return 1e-4 * (0.6 + 1.2 * std::sin(2 * pi * x / 3200 + 0.4 * k) * std::cos(2 * pi * y / 2400));
     });
     // Periodic x, walls in y, slip ground and top: no wall model needed.
-    gust::BoundaryInputs bin;
+    steer::BoundaryInputs bin;
     bin.face = {FaceType::periodic, FaceType::slip_wall, FaceType::slip_wall, FaceType::periodic, FaceType::slip_wall,
                 FaceType::slip_wall};
-    const gust::BoundaryConditions bc(bin, c.h->geom(lf), c.h->mesh(lf), gust::CoriolisOptions{});
-    gust::PoissonOptions popt;
+    const steer::BoundaryConditions bc(bin, c.h->geom(lf), c.h->mesh(lf), steer::CoriolisOptions{});
+    steer::PoissonOptions popt;
     auto solver = c.h->make_poisson(lf, popt);
-    const gust::ProlongResult res = gust::prolong_state(*c.h, lc, qc, lf, qf, bc, nullptr,
-                                                                   gust::BuoyancyOptions{}, *solver, floor);
-    gust::prolong_fields(*c.h, lc, qc, lf, interp);
+    const steer::ProlongResult res = steer::prolong_state(*c.h, lc, qc, lf, qf, bc, nullptr,
+                                                                   steer::BuoyancyOptions{}, *solver, floor);
+    steer::prolong_fields(*c.h, lc, qc, lf, interp);
     const HostField k = gather(qf.tke), ki = gather(interp.tke);
     long below = 0;
     double err = 0, kmin = 1e30, kimin = 1e30;
@@ -539,7 +539,7 @@ TEST (Transfer, ProlongedTkeIsAboveTheFloor)
     for (const amrex::Real bad : {amrex::Real(-1e-6), std::numeric_limits<amrex::Real>::quiet_NaN(),
                                   std::numeric_limits<amrex::Real>::infinity()}) {
         try {
-            (void)gust::prolong_state(*c.h, lc, qc, lf, qf, bc, nullptr, gust::BuoyancyOptions{}, *solver, bad);
+            (void)steer::prolong_state(*c.h, lc, qc, lf, qf, bc, nullptr, steer::BuoyancyOptions{}, *solver, bad);
             ADD_FAILURE() << "no abort for tke_floor = " << bad;
         } catch (const std::runtime_error& e) {
             EXPECT_NE(std::string(e.what()).find("turb.tke_floor"), std::string::npos) << e.what();
@@ -573,32 +573,32 @@ TEST (Transfer, ProlongationAndProjectionIsDivergenceFree)
             c.make();
             const int lf = 0, lc = 1;
             const std::string where = std::string(hill ? "hill" : "flat") + ", " + backend;
-            gust::State qc, qf, ref;
+            steer::State qc, qf, ref;
             define_level(c, lc, qc);
             define_level(c, lf, qf);
             define_level(c, lf, ref);
             smooth_state(c, lc, qc);
-            gust::BoundaryInputs bin;
+            steer::BoundaryInputs bin;
             bin.face = {FaceType::inflow, FaceType::periodic, FaceType::surface_layer, FaceType::outflow,
                         FaceType::periodic, FaceType::slip_wall};
-            const gust::BoundaryConditions bc(bin, c.h->geom(lf), c.h->mesh(lf), gust::CoriolisOptions{});
-            const gust::SurfaceLayerOptions so;
-            const gust::BuoyancyOptions buoy;
-            gust::PoissonOptions popt;
+            const steer::BoundaryConditions bc(bin, c.h->geom(lf), c.h->mesh(lf), steer::CoriolisOptions{});
+            const steer::SurfaceLayerOptions so;
+            const steer::BuoyancyOptions buoy;
+            steer::PoissonOptions popt;
             popt.backend = backend;
             popt.reltol = amrex::Real(tol(1e-9, 1e-4));
             auto solver = c.h->make_poisson(lf, popt);
-            const gust::ProlongResult res = gust::prolong_state(*c.h, lc, qc, lf, qf, bc, &so, buoy, *solver,
+            const steer::ProlongResult res = steer::prolong_state(*c.h, lc, qc, lf, qf, bc, &so, buoy, *solver,
                                                                            amrex::Real(1e-6));
             // The interpolation and the boundary fill alone.
-            gust::prolong_fields(*c.h, lc, qc, lf, ref);
+            steer::prolong_fields(*c.h, lc, qc, lf, ref);
             bc.fill_ghosts(ref, &so, buoy);
 
-            const gust::Mesh& m = c.h->mesh(lf);
+            const steer::Mesh& m = c.h->mesh(lf);
             const amrex::Geometry& g = c.h->geom(lf);
             amrex::MultiFab D0(qf.p.boxArray(), qf.p.DistributionMap(), 1, 0), D1(qf.p.boxArray(), qf.p.DistributionMap(), 1, 0);
-            gust::velocity_divergence(ref.u, ref.v, ref.w, ref.z_phys_nd, m, g, D0);
-            gust::velocity_divergence(qf.u, qf.v, qf.w, qf.z_phys_nd, m, g, D1);
+            steer::velocity_divergence(ref.u, ref.v, ref.w, ref.z_phys_nd, m, g, D0);
+            steer::velocity_divergence(qf.u, qf.v, qf.w, qf.z_phys_nd, m, g, D1);
             const bool weighted = (backend != "gmres_fft");
             const double n0 = norm2_weighted(D0, m.detJ, weighted), n1 = norm2_weighted(D1, m.detJ, weighted);
             EXPECT_GT(res.projection.divergence_before, 1e-4) << "not vacuous, " << where;
@@ -613,7 +613,7 @@ TEST (Transfer, ProlongationAndProjectionIsDivergenceFree)
             const HostField u = gather(qf.u), ur = gather(ref.u), w = gather(qf.w), wr = gather(ref.w);
             const HostField om = [&] {
                 amrex::MultiFab o(qf.w.boxArray(), qf.w.DistributionMap(), 1, 0);
-                gust::omega_from_w(qf.u, qf.v, qf.w, qf.z_phys_nd, m, g, o, 0);
+                steer::omega_from_w(qf.u, qf.v, qf.w, qf.z_phys_nd, m, g, o, 0);
                 return gather(o);
             }();
             double eu = 0, eo = 0, du = 0;
@@ -631,8 +631,8 @@ TEST (Transfer, ProlongationAndProjectionIsDivergenceFree)
             EXPECT_EQ(eu, 0.0) << "inflow u, " << where;
             EXPECT_LT(eo, tol(1e-12, 1e-5) * max_abs(u.v)) << "no flux through the ground and the top, " << where;
             EXPECT_GT(du, 1e-3) << "the projection moved the interior faces, " << where;
-            EXPECT_EQ(gust::test::count_bit_differences(qf.p, ref.p, 0), 0) << where;
-            EXPECT_EQ(gust::test::count_bit_differences(qf.theta, ref.theta, 0), 0) << where;
+            EXPECT_EQ(steer::test::count_bit_differences(qf.p, ref.p, 0), 0) << where;
+            EXPECT_EQ(steer::test::count_bit_differences(qf.theta, ref.theta, 0), 0) << where;
         }
     }
 }
@@ -664,62 +664,62 @@ TEST (Transfer, GatheredLevelEqualsDistributed)
         out.ParallelCopy(src, 0, 0, 1);
         return out;
     };
-    auto diffs = [&] (const gust::State& qa, const gust::State& qb) {
+    auto diffs = [&] (const steer::State& qa, const steer::State& qb) {
         long n = 0;
         const amrex::MultiFab* fa[6] = {&qa.u, &qa.v, &qa.w, &qa.theta, &qa.tke, &qa.p};
         const amrex::MultiFab* fb[6] = {&qb.u, &qb.v, &qb.w, &qb.theta, &qb.tke, &qb.p};
-        for (int f = 0; f < 6; ++f) { n += gust::test::count_bit_differences(back(*fb[f], *fa[f]), *fa[f], 0); }
+        for (int f = 0; f < 6; ++f) { n += steer::test::count_bit_differences(back(*fb[f], *fa[f]), *fa[f], 0); }
         return n;
     };
     const std::pair<int, int> pairs[] = {{0, 1}, {1, 2}, {0, 2}};
     for (const auto& [lf, lc] : pairs) {
         const std::string where = std::to_string(lf) + " <-> " + std::to_string(lc);
         {
-            gust::State fa, fb, ca, cb;
+            steer::State fa, fb, ca, cb;
             define_level(a, lf, fa);
             define_level(b, lf, fb);
             define_level(a, lc, ca);
             define_level(b, lc, cb);
             smooth_state(a, lf, fa);
             smooth_state(b, lf, fb);
-            gust::restrict_state(*a.h, lf, fa, lc, ca);
-            gust::restrict_state(*b.h, lf, fb, lc, cb);
+            steer::restrict_state(*a.h, lf, fa, lc, ca);
+            steer::restrict_state(*b.h, lf, fb, lc, cb);
             EXPECT_EQ(diffs(ca, cb), 0) << "restriction, " << where;
         }
         {
-            gust::State fa, fb, ca, cb;
+            steer::State fa, fb, ca, cb;
             define_level(a, lf, fa);
             define_level(b, lf, fb);
             define_level(a, lc, ca);
             define_level(b, lc, cb);
             smooth_state(a, lc, ca);
             smooth_state(b, lc, cb);
-            gust::prolong_fields(*a.h, lc, ca, lf, fa);
-            gust::prolong_fields(*b.h, lc, cb, lf, fb);
+            steer::prolong_fields(*a.h, lc, ca, lf, fa);
+            steer::prolong_fields(*b.h, lc, cb, lf, fb);
             EXPECT_EQ(diffs(fa, fb), 0) << "interpolation, " << where;
         }
     }
     // The whole prolongation into level 0 (distributed in both).
     for (const int lc : {1, 2}) {
-        gust::State fa, fb, ca, cb;
+        steer::State fa, fb, ca, cb;
         define_level(a, 0, fa);
         define_level(b, 0, fb);
         define_level(a, lc, ca);
         define_level(b, lc, cb);
         smooth_state(a, lc, ca);
         smooth_state(b, lc, cb);
-        gust::BoundaryInputs bin;
+        steer::BoundaryInputs bin;
         bin.face = {FaceType::inflow, FaceType::periodic, FaceType::surface_layer, FaceType::outflow, FaceType::periodic,
                     FaceType::slip_wall};
-        const gust::SurfaceLayerOptions so;
-        const gust::BuoyancyOptions buoy;
-        const gust::BoundaryConditions bca(bin, a.geom, a.mesh, gust::CoriolisOptions{});
-        const gust::BoundaryConditions bcb(bin, b.geom, b.mesh, gust::CoriolisOptions{});
-        gust::PoissonOptions popt;
+        const steer::SurfaceLayerOptions so;
+        const steer::BuoyancyOptions buoy;
+        const steer::BoundaryConditions bca(bin, a.geom, a.mesh, steer::CoriolisOptions{});
+        const steer::BoundaryConditions bcb(bin, b.geom, b.mesh, steer::CoriolisOptions{});
+        steer::PoissonOptions popt;
         auto sa = a.h->make_poisson(0, popt);
         auto sb = b.h->make_poisson(0, popt);
-        gust::prolong_state(*a.h, lc, ca, 0, fa, bca, &so, buoy, *sa, amrex::Real(1e-6));
-        gust::prolong_state(*b.h, lc, cb, 0, fb, bcb, &so, buoy, *sb, amrex::Real(1e-6));
+        steer::prolong_state(*a.h, lc, ca, 0, fa, bca, &so, buoy, *sa, amrex::Real(1e-6));
+        steer::prolong_state(*b.h, lc, cb, 0, fb, bcb, &so, buoy, *sb, amrex::Real(1e-6));
         EXPECT_EQ(diffs(fa, fb), 0) << "prolong_state, " << lc << " -> 0";
     }
 }
@@ -746,12 +746,12 @@ TEST (Transfer, RatioFourIsRatioTwoWithoutTheMiddleLevel)
     ASSERT_TRUE(b.h->boxArray(1) == a.h->boxArray(2));
     ASSERT_EQ(b.h->ground_passes(1), a.h->ground_passes(2));
     ASSERT_EQ(b.h->ground_passes(1), 3);
-    using gust::test::count_bit_differences;
-    EXPECT_EQ(count_bit_differences(b.h->z_phys_nd(1), a.h->z_phys_nd(2), gust::ngrow_nodal), 0);
+    using steer::test::count_bit_differences;
+    EXPECT_EQ(count_bit_differences(b.h->z_phys_nd(1), a.h->z_phys_nd(2), steer::ngrow_nodal), 0);
     EXPECT_EQ(count_bit_differences(b.h->mesh(1).detJ, a.h->mesh(2).detJ, 0), 0);
     // The coarse ground is not level 0's (the comparison is not of flat grounds).
     EXPECT_GT(b.h->mesh(1).quality().max_ground_height, 50);
-    auto diffs = [] (const gust::State& qa, const gust::State& qb) {
+    auto diffs = [] (const steer::State& qa, const steer::State& qb) {
         long n = 0;
         const amrex::MultiFab* fa[6] = {&qa.u, &qa.v, &qa.w, &qa.theta, &qa.tke, &qa.p};
         const amrex::MultiFab* fb[6] = {&qb.u, &qb.v, &qb.w, &qb.theta, &qb.tke, &qb.p};
@@ -759,51 +759,51 @@ TEST (Transfer, RatioFourIsRatioTwoWithoutTheMiddleLevel)
         return n;
     };
     {
-        gust::State fa, fb, ca, cb;
+        steer::State fa, fb, ca, cb;
         define_level(a, 0, fa);
         define_level(b, 0, fb);
         define_level(a, 2, ca);
         define_level(b, 1, cb);
         smooth_state(a, 0, fa);
         smooth_state(b, 0, fb);
-        gust::restrict_state(*a.h, 0, fa, 2, ca);
-        gust::restrict_state(*b.h, 0, fb, 1, cb);
+        steer::restrict_state(*a.h, 0, fa, 2, ca);
+        steer::restrict_state(*b.h, 0, fb, 1, cb);
         EXPECT_EQ(diffs(ca, cb), 0) << "restriction";
     }
     {
-        gust::State fa, fb, ca, cb;
+        steer::State fa, fb, ca, cb;
         define_level(a, 0, fa);
         define_level(b, 0, fb);
         define_level(a, 2, ca);
         define_level(b, 1, cb);
         smooth_state(a, 2, ca);
         smooth_state(b, 1, cb);
-        gust::prolong_fields(*a.h, 2, ca, 0, fa);
-        gust::prolong_fields(*b.h, 1, cb, 0, fb);
+        steer::prolong_fields(*a.h, 2, ca, 0, fa);
+        steer::prolong_fields(*b.h, 1, cb, 0, fb);
         EXPECT_EQ(diffs(fa, fb), 0) << "interpolation";
         // Not vacuous: the interpolated field varies.
         EXPECT_GT(fa.theta.max(0) - fa.theta.min(0), 1e-3);
     }
     {
-        gust::State fa, fb, ca, cb;
+        steer::State fa, fb, ca, cb;
         define_level(a, 0, fa);
         define_level(b, 0, fb);
         define_level(a, 2, ca);
         define_level(b, 1, cb);
         smooth_state(a, 2, ca);
         smooth_state(b, 1, cb);
-        gust::BoundaryInputs bin;
+        steer::BoundaryInputs bin;
         bin.face = {FaceType::inflow, FaceType::periodic, FaceType::surface_layer, FaceType::outflow, FaceType::periodic,
                     FaceType::slip_wall};
-        const gust::SurfaceLayerOptions so;
-        const gust::BuoyancyOptions buoy;
-        const gust::BoundaryConditions bca(bin, a.geom, a.mesh, gust::CoriolisOptions{});
-        const gust::BoundaryConditions bcb(bin, b.geom, b.mesh, gust::CoriolisOptions{});
-        gust::PoissonOptions popt;
+        const steer::SurfaceLayerOptions so;
+        const steer::BuoyancyOptions buoy;
+        const steer::BoundaryConditions bca(bin, a.geom, a.mesh, steer::CoriolisOptions{});
+        const steer::BoundaryConditions bcb(bin, b.geom, b.mesh, steer::CoriolisOptions{});
+        steer::PoissonOptions popt;
         auto sa = a.h->make_poisson(0, popt);
         auto sb = b.h->make_poisson(0, popt);
-        gust::prolong_state(*a.h, 2, ca, 0, fa, bca, &so, buoy, *sa, amrex::Real(1e-6));
-        gust::prolong_state(*b.h, 1, cb, 0, fb, bcb, &so, buoy, *sb, amrex::Real(1e-6));
+        steer::prolong_state(*a.h, 2, ca, 0, fa, bca, &so, buoy, *sa, amrex::Real(1e-6));
+        steer::prolong_state(*b.h, 1, cb, 0, fb, bcb, &so, buoy, *sb, amrex::Real(1e-6));
         EXPECT_EQ(diffs(fa, fb), 0) << "prolong_state";
     }
 }
@@ -816,28 +816,28 @@ TEST (Transfer, TargetNodeHeightsComeFromTheHierarchy)
 {
     TCase c = case_inputs(false, true, true);
     c.make();
-    const int ng = gust::ngrow_nodal;
+    const int ng = steer::ngrow_nodal;
     const std::pair<int, int> pairs[] = {{0, 1}, {1, 2}, {0, 2}};
     for (const auto& [lf, lc] : pairs) {
         const std::string where = std::to_string(lf) + " <-> " + std::to_string(lc);
         {
-            gust::State qf, qc;
+            steer::State qf, qc;
             define_level(c, lf, qf);
             qc.define(c.h->boxArray(lc), c.h->DistributionMap(lc));
             qc.z_phys_nd.setVal(-1.0);
             smooth_state(c, lf, qf);
-            gust::restrict_state(*c.h, lf, qf, lc, qc);
-            EXPECT_EQ(gust::test::count_bit_differences(qc.z_phys_nd, c.h->z_phys_nd(lc), ng), 0)
+            steer::restrict_state(*c.h, lf, qf, lc, qc);
+            EXPECT_EQ(steer::test::count_bit_differences(qc.z_phys_nd, c.h->z_phys_nd(lc), ng), 0)
                 << "restrict_state, " << where;
         }
         {
-            gust::State qf, qc;
+            steer::State qf, qc;
             define_level(c, lc, qc);
             qf.define(c.h->boxArray(lf), c.h->DistributionMap(lf));
             qf.z_phys_nd.setVal(-1.0);
             smooth_state(c, lc, qc);
-            gust::prolong_fields(*c.h, lc, qc, lf, qf);
-            EXPECT_EQ(gust::test::count_bit_differences(qf.z_phys_nd, c.h->z_phys_nd(lf), ng), 0)
+            steer::prolong_fields(*c.h, lc, qc, lf, qf);
+            EXPECT_EQ(steer::test::count_bit_differences(qf.z_phys_nd, c.h->z_phys_nd(lf), ng), 0)
                 << "prolong_fields, " << where;
         }
     }
@@ -869,7 +869,7 @@ TEST (Transfer, OneCellDirectionIsConstant)
     ASSERT_EQ(c.h->geom(lc).Domain().length(1), 1);
     for (const int lf : {0, 1}) {
         const amrex::Geometry& gc = c.h->geom(lc);
-        gust::State qf, qc;
+        steer::State qf, qc;
         define_level(c, lf, qf);
         define_level(c, lc, qc);
         amrex::MultiFab* cf[6] = {&qc.u, &qc.v, &qc.w, &qc.theta, &qc.tke, &qc.p};
@@ -891,7 +891,7 @@ TEST (Transfer, OneCellDirectionIsConstant)
             cf[n]->setBndry(amrex::Real(1e30));
             ff[n]->setVal(amrex::Real(-1e30));
         }
-        gust::prolong_fields(*c.h, lc, qc, lf, qf);
+        steer::prolong_fields(*c.h, lc, qc, lf, qf);
         const amrex::Geometry& gf = c.h->geom(lf);
         for (int n = 0; n < 6; ++n) {
             const HostField h = gather(*ff[n]);
@@ -923,19 +923,19 @@ TEST (Transfer, WrongLevelPairsAbort)
     for (const auto& [lf, lc] : bad) {
         const std::string where = std::to_string(lf) + ", " + std::to_string(lc);
         const int sf = std::clamp(lf, 0, 2), sc = std::clamp(lc, 0, 2);
-        gust::State qf, qc;
+        steer::State qf, qc;
         define_level(c, sf, qf);
         define_level(c, sc, qc);
         smooth_state(c, sf, qf);
         smooth_state(c, sc, qc);
         try {
-            gust::restrict_state(*c.h, lf, qf, lc, qc);
+            steer::restrict_state(*c.h, lf, qf, lc, qc);
             ADD_FAILURE() << "restrict_state: no abort for " << where;
         } catch (const std::runtime_error& e) {
             EXPECT_NE(std::string(e.what()).find("the levels must satisfy"), std::string::npos) << e.what();
         }
         try {
-            gust::prolong_fields(*c.h, lc, qc, lf, qf);
+            steer::prolong_fields(*c.h, lc, qc, lf, qf);
             ADD_FAILURE() << "prolong_fields: no abort for " << where;
         } catch (const std::runtime_error& e) {
             EXPECT_NE(std::string(e.what()).find("the levels must satisfy"), std::string::npos) << e.what();

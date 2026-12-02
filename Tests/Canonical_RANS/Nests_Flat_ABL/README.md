@@ -42,7 +42,7 @@ would change the column's start (the buoyant column moved 0.26 K off the table).
 column's u, v and k and carry the deck's sounding theta:
 ```bash
 python3 make_column_table.py inputs_buoyant_b --column-deck column_deck
-mpiexec -n 2 <build>/gust column_deck            # writes column_guess.dat
+mpiexec -n 2 <build>/steer column_deck            # writes column_guess.dat
 python3 make_column_table.py inputs_buoyant_b --table column_guess.dat --out column_buoyant_b.dat
 ```
 `--column-deck` writes the deck without its nest, its table and its layer on u and v, stopped after one iteration.
@@ -75,8 +75,8 @@ ctest --test-dir <build> -L nightly -R rt_nests_flat_abl_stable_joint
 ```
 By hand, in a scratch directory:
 ```bash
-python3 check_nests_flat_abl.py -- mpiexec -n 2 <build>/gust inputs_buoyant_b
-python3 check_nests_flat_abl.py --one-way -- mpiexec -n 2 <build>/gust inputs_stable_gabls1
+python3 check_nests_flat_abl.py -- mpiexec -n 2 <build>/steer inputs_buoyant_b
+python3 check_nests_flat_abl.py --one-way -- mpiexec -n 2 <build>/steer inputs_stable_gabls1
 ```
 The script copies the deck's table into the current directory and appends `nest.feedback = defect` (or `none` with
 `--one-way`).

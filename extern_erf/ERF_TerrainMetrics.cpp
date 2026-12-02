@@ -139,7 +139,7 @@ make_terrain_fitted_coords (int lev,
             z_phys_nd.ParallelCopy(z_phys_nd_new,0,0,1,z_phys_nd.nGrowVect(),z_phys_nd.nGrowVect());
         }
     } else {
-        // GUST builds every grid level as its own full-domain mesh (lev = 0);
+        // STEER builds every grid level as its own full-domain mesh (lev = 0);
         // ERF's refined-level path is not copied.
         Abort("make_terrain_fitted_coords: only lev = 0 is supported");
     }
@@ -258,7 +258,7 @@ init_which_terrain_grid (int lev,
                          Real terrain_gamma_m,
                          int* n_capped_out)
 {
-    // GUST: the method and gamma_m come from the caller (terrain.smoothing,
+    // STEER: the method and gamma_m come from the caller (terrain.smoothing,
     // terrain.gamma_m) instead of ParmParse, and only lev = 0 is built.
     if (n_capped_out != nullptr) { *n_capped_out = 0; }
 
@@ -331,7 +331,7 @@ init_which_terrain_grid (int lev,
             {
                 int ii = amrex::max(amrex::min(i,imax),imin);
                 int jj = amrex::max(amrex::min(j,jmax),jmin);
-                // GUST: the ground layer k0 inside the domain is not rewritten.
+                // STEER: the ground layer k0 inside the domain is not rewritten.
                 // ERF writes z_sfc z_top / z_top there while other threads read
                 // z_arr(ii,jj,k0), a race on GPU; the value differs from z_sfc by at
                 // most 1 ulp. Ghost columns outside a non-periodic side were set to
@@ -351,7 +351,7 @@ init_which_terrain_grid (int lev,
                 Real z_sfc     = z_arr(ii,jj,k0);
                 Real z_lev_sfc = z_lev[k0];
 
-                // GUST: ERF's ((z_sfc - z_lev_sfc) z_top + (z_top - z_sfc) z) / (z_top - z_lev_sfc),
+                // STEER: ERF's ((z_sfc - z_lev_sfc) z_top + (z_top - z_sfc) z) / (z_top - z_lev_sfc),
                 // rearranged so that no product feeds an addition. gcc contracts a * b + c * d
                 // into a fused multiply-add, and the vectorised loop and its scalar remainder
                 // can fuse it differently, so a node shared by two boxes got copies that

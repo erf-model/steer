@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -33,7 +33,7 @@ FaceType face_type_from_name (const std::string& name, const std::string& key)
     }
     std::string all;
     for (int n = 0; n < kNumTypes; ++n) { all += std::string(n ? ", " : "") + kNames[n]; }
-    amrex::Abort("gust: " + key + " = " + name + ": unknown face type (one of " + all + ")");
+    amrex::Abort("steer: " + key + " = " + name + ": unknown face type (one of " + all + ")");
     return FaceType::periodic;
 }
 
@@ -80,7 +80,7 @@ BoundaryInputs read_boundary_inputs ()
     for (const char* key : kSurfaceKeys) {
         if (pp.contains(key)) { in.given.emplace_back(key); }   // read by read_surface_layer_options
     }
-    if (!errs.empty()) { amrex::Abort("gust: invalid inputs:\n  " + errs.front()); }
+    if (!errs.empty()) { amrex::Abort("steer: invalid inputs:\n  " + errs.front()); }
     for (int o = 0; o < 6; ++o) {
         std::string name;
         if (pp.query(kFaceKeys[o], name)) { in.face[o] = face_type_from_name(name, std::string("bc.") + kFaceKeys[o]); }
@@ -92,7 +92,7 @@ BoundaryInputs read_boundary_inputs ()
     else if (kind == "power_law") { in.inflow.kind = K::power_law; }
     else if (kind == "file") { in.inflow.kind = K::file; }
     else if (kind == "column") { in.inflow.kind = K::column; }
-    else { amrex::Abort("gust: bc.inflow_profile = " + kind + ": must be log_law, power_law, file or column"); }
+    else { amrex::Abort("steer: bc.inflow_profile = " + kind + ": must be log_law, power_law, file or column"); }
     pp.query("inflow_ustar", in.inflow.ustar);
     pp.query("inflow_z0", in.inflow.z0);
     pp.query("inflow_speed", in.inflow.speed_ref);
@@ -104,7 +104,7 @@ BoundaryInputs read_boundary_inputs ()
     if (pp.query("inflow_tke_length", length)) {
         if (length == "closure") { in.inflow.length = InflowProfileOptions::Length::closure; }
         else if (length == "unbounded") { in.inflow.length = InflowProfileOptions::Length::unbounded; }
-        else { amrex::Abort("gust: bc.inflow_tke_length = " + length + ": must be closure or unbounded"); }
+        else { amrex::Abort("steer: bc.inflow_tke_length = " + length + ": must be closure or unbounded"); }
     }
     amrex::Vector<amrex::Real> tz, tt;
     pp.queryarr("theta_profile_z", tz);
@@ -127,20 +127,20 @@ BoundaryInputs read_boundary_inputs ()
         if (pp.query("rayleigh_height", rh)) {
             if (rh == "absolute") { in.rayleigh_above_ground = false; }
             else if (rh == "above_ground") { in.rayleigh_above_ground = true; }
-            else { amrex::Abort("gust: bc.rayleigh_height = " + rh + ": must be absolute or above_ground"); }
+            else { amrex::Abort("steer: bc.rayleigh_height = " + rh + ": must be absolute or above_ground"); }
         }
         std::string transport = "mirror";
         if (pp.query("outflow_transport", transport)) {
             if (transport == "mirror") { in.outflow_mirror_transport = true; }
             else if (transport == "from_velocity") { in.outflow_mirror_transport = false; }
-            else { amrex::Abort("gust: bc.outflow_transport = " + transport + ": must be mirror or from_velocity"); }
+            else { amrex::Abort("steer: bc.outflow_transport = " + transport + ": must be mirror or from_velocity"); }
         }
         std::vector<std::string> names;
         if (pp.queryarr("rayleigh_fields", names)) {
             in.rayleigh_fields = {false, false, false, false, false};
             for (const auto& n : names) {
                 const int f = (n == "u") ? 0 : (n == "v") ? 1 : (n == "w") ? 2 : (n == "theta") ? 3 : (n == "tke") ? 4 : -1;
-                if (f < 0) { amrex::Abort("gust: bc.rayleigh_fields = " + n + ": must be among u, v, w, theta, tke"); }
+                if (f < 0) { amrex::Abort("steer: bc.rayleigh_fields = " + n + ": must be among u, v, w, theta, tke"); }
                 in.rayleigh_fields[static_cast<std::size_t>(f)] = true;
             }
         }
@@ -148,7 +148,7 @@ BoundaryInputs read_boundary_inputs ()
     pp.query("sponge_width", in.sponge_width);
     pp.query("sponge_strength", in.sponge_strength);
     if (pp.query("nest_parent", in.nest_parent) && in.nest_parent.empty()) {
-        amrex::Abort("gust: bc.nest_parent: the parent checkpoint's directory must not be empty");
+        amrex::Abort("steer: bc.nest_parent: the parent checkpoint's directory must not be empty");
     }
     pp.query("nest_relax_width", in.nest_relax_width);
     pp.query("nest_relax_factor", in.nest_relax_factor);
@@ -381,4 +381,4 @@ PoissonBC poisson_bc_from_faces (const BoundaryInputs& in, const amrex::Geometry
     return bc;
 }
 
-} // namespace gust
+} // namespace steer

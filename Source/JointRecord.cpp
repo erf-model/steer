@@ -15,11 +15,13 @@
 #include <limits>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
-constexpr const char* kJointMagic = "GUST_JOINT";
+constexpr const char* kJointMagic = "STEER_JOINT";
+//! The record's first word while the solver was called GUST (October to December 2026); still read.
+constexpr const char* kOldJointMagic = "GUST_JOINT";
 constexpr int kJointVersion = 3;
 constexpr const char* kFeedbackNames[5] = {"u", "v", "w", "theta", "tke"};
 
@@ -56,7 +58,7 @@ void write_joint_record (const std::string& dir, const JointRecord& r)
             os << "nest " << n.name << " " << hexfloat_canonical(static_cast<double>(n.cfl_floor)) << " " << n.chk << "\n";
         }
         os.close();
-        if (!os.good()) { amrex::Abort("gust: cannot write " + name); }
+        if (!os.good()) { amrex::Abort("steer: cannot write " + name); }
     }
     amrex::ParallelDescriptor::Barrier();
 }
@@ -82,12 +84,12 @@ bool read_joint_record (const std::string& dir, JointRecord& r)
                           amrex::ParallelDescriptor::Communicator());
     text.assign(buf.begin(), buf.end());
 
-    const std::string bad = "gust: io.restart = " + dir + ": its Joint file cannot be read";
+    const std::string bad = "steer: io.restart = " + dir + ": its Joint file cannot be read";
     std::istringstream is(text);
     std::string magic, key, floor;
     int version = 0;
     r = JointRecord{};
-    if (!(is >> magic >> version) || magic != kJointMagic || version < 1 || version > kJointVersion) {
+    if (!(is >> magic >> version) || (magic != kJointMagic && magic != kOldJointMagic) || version < 1 || version > kJointVersion) {
         amrex::Abort(bad + " (expected " + kJointMagic + " 1 to " + std::to_string(kJointVersion) + ")");
     }
     if (!(is >> key >> r.feedback) || key != "feedback"
@@ -135,7 +137,7 @@ bool read_joint_record (const std::string& dir, JointRecord& r)
 
 std::string joint_restore_refusal (const JointRecord& prior, const std::string& feedback, amrex::Real factor)
 {
-    if (!prior.has_feedback) { return "its joint record (GUST_JOINT 1) holds no feedback"; }
+    if (!prior.has_feedback) { return "its joint record (STEER_JOINT 1) holds no feedback"; }
     if (prior.feedback != feedback) { return "its joint record holds the feedback of nest.feedback = " + prior.feedback; }
     if (prior.has_factor && prior.factor != factor) {
         const auto text = [] (amrex::Real v, int digits) {
@@ -164,7 +166,7 @@ void read_joint_feedback (const std::string& dir, const std::array<const amrex::
     for (int n = 0; n < 5; ++n) {
         const auto i = static_cast<std::size_t>(n);
         const std::string file = feedback_file(dir, n);
-        const std::string what = "gust: io.restart = " + dir + ": its joint record has a window, but the feedback field "
+        const std::string what = "steer: io.restart = " + dir + ": its joint record has a window, but the feedback field "
                                  + std::string("joint_feedback_") + kFeedbackNames[n];
         if (!amrex::VisMF::Exist(file)) { amrex::Abort(what + " is missing"); }
         amrex::MultiFab src;   // defined from the file's own layout
@@ -178,4 +180,4 @@ void read_joint_feedback (const std::string& dir, const std::array<const amrex::
     }
 }
 
-} // namespace gust
+} // namespace steer

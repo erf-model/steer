@@ -14,11 +14,11 @@
 #include <fstream>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
-constexpr const char* kCheckpointMagic = "gust-checkpoint";
+constexpr const char* kCheckpointMagic = "steer-checkpoint";
 
 // Hex-float text, so a restart reads back the exact bits.
 std::string hexfloat (amrex::Real x)
@@ -30,7 +30,7 @@ std::string hexfloat (amrex::Real x)
 
 [[noreturn]] void header_error (const std::string& key, const std::string& dir, const std::string& what)
 {
-    amrex::Abort("gust: " + key + " = " + dir + ": " + what);
+    amrex::Abort("steer: " + key + " = " + dir + ": " + what);
     std::abort();   // amrex::Abort throws or exits; never reached
 }
 
@@ -56,7 +56,7 @@ std::string write_plotfile (const std::string& prefix, const State& state,
 {
     const int n_extra = (extra != nullptr) ? extra->nComp() : 0;
     if (extra != nullptr && (extra_names == nullptr || static_cast<int>(extra_names->size()) != n_extra)) {
-        amrex::Abort("gust: write_plotfile: one name per extra field");
+        amrex::Abort("steer: write_plotfile: one name per extra field");
     }
     const std::string name = amrex::Concatenate(prefix, state.step, 5);
     const amrex::BoxArray& ba = state.p.boxArray();
@@ -127,7 +127,7 @@ std::string write_checkpoint (const std::string& prefix, State& state, const Mes
 {
     const amrex::Vector<amrex::Real> zl = (zlevels != nullptr) ? *zlevels : make_zlevels(mesh, make_geometry(mesh));
     if (static_cast<int>(zl.size()) != mesh.n_cell[2] + 1) {
-        amrex::Abort("gust: write_checkpoint: " + std::to_string(zl.size()) + " z-levels for "
+        amrex::Abort("steer: write_checkpoint: " + std::to_string(zl.size()) + " z-levels for "
                      + std::to_string(mesh.n_cell[2]) + " layers");
     }
     const std::string name = amrex::Concatenate(prefix, state.step, 5);
@@ -187,7 +187,7 @@ CheckpointHeader read_checkpoint_header (const std::string& dir, const std::stri
     int version = 0;
     is >> magic >> version;
     if (!is || !is_file_magic(magic, kCheckpointMagic) || version < 1 || version > kCheckpointFormatVersion) {
-        header_error(key, dir, "not a GUST checkpoint of format version 1 to "
+        header_error(key, dir, "not a STEER checkpoint of format version 1 to "
                            + std::to_string(kCheckpointFormatVersion));
     }
     CheckpointHeader h;
@@ -308,4 +308,4 @@ bool same_directory (const std::string& target, const std::string& restart)
     return !ec && same;
 }
 
-} // namespace gust
+} // namespace steer

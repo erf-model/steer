@@ -1,5 +1,5 @@
-#ifndef GUST_HILL_TEST_HELPERS_H_
-#define GUST_HILL_TEST_HELPERS_H_
+#ifndef STEER_HILL_TEST_HELPERS_H_
+#define STEER_HILL_TEST_HELPERS_H_
 
 // The 2-D hill case of test_Smoothness.cpp and test_NewtonStage.cpp, run as
 // the application runs it (LevelSolver).
@@ -14,12 +14,12 @@
 #include <cmath>
 #include <memory>
 
-namespace gust::hilltest {
+namespace steer::hilltest {
 
-using gust::FaceType;
-using gust::Limiter;
-using gust::Loc;
-using gust::ptest::PCase;
+using steer::FaceType;
+using steer::Limiter;
+using steer::Loc;
+using steer::ptest::PCase;
 
 // The 2-D periodic hill with a capping inversion, run as the application
 // runs it (LevelSolver, the SIMPLEC stage under its driver): nx x 2 x nz
@@ -33,17 +33,17 @@ using gust::ptest::PCase;
 struct HillRun
 {
     PCase c;
-    gust::RunSetup s;
-    std::unique_ptr<gust::NestInject> inject;   // before ls, which points to it
-    std::unique_ptr<gust::LevelSolver> ls;
-    gust::State q;
+    steer::RunSetup s;
+    std::unique_ptr<steer::NestInject> inject;   // before ls, which points to it
+    std::unique_ptr<steer::LevelSolver> ls;
+    steer::State q;
     static constexpr double kPi = 3.14159265358979323846;
     static constexpr double Lx = 1000, Ly = 125, H = 500;
     //! rank_map: the boxes' ranks (another run's, so the two compare bit for
     //! bit through the Poisson solve's rank partial sums); the default
     //! distribution otherwise.
     HillRun (double lapse, int nx, int nz, int max_grid, double ri_gate = 0, Limiter lim = Limiter::van_leer,
-             gust::StageKind stage = gust::StageKind::simplec, const amrex::DistributionMapping* rank_map = nullptr,
+             steer::StageKind stage = steer::StageKind::simplec, const amrex::DistributionMapping* rank_map = nullptr,
              bool with_inject = false)
     {
         c.in.mesh.n_cell = amrex::IntVect(nx, 2, nz);
@@ -54,7 +54,7 @@ struct HillRun
         c.make([] (double x, double) { return 20 * (1 - std::cos(2 * kPi * x / Lx)); });
         c.z.FillBoundary(c.geom.periodicity());
         c.mesh.build_from_ground(c.in, c.geom, c.z);
-        gust::trtest::smooth_vertical_ghost_nodes(c);
+        steer::trtest::smooth_vertical_ghost_nodes(c);
         s.bin.face = {FaceType::periodic, FaceType::periodic, FaceType::surface_layer, FaceType::periodic,
                       FaceType::periodic, FaceType::slip_wall};
         s.bin.theta_ref = {amrex::Vector<amrex::Real>{0, amrex::Real(0.6 * H), amrex::Real(H)},
@@ -71,7 +71,7 @@ struct HillRun
         s.cin.momentum.limiter = lim;
         s.cin.theta.limiter = lim;
         s.sopt.stage = stage;
-        s.sopt.sweep = gust::SweepKind::lusgs;
+        s.sopt.sweep = steer::SweepKind::lusgs;
         s.sopt.zline_sweeps = 2;
         s.sopt.cfl_max = 8;
         s.sopt.max_iterations = 100000;
@@ -79,23 +79,23 @@ struct HillRun
         s.sopt.criterion.residual_drop_orders = 12;
         // The Newton stage (steady.stage = simplec_newton): the SER ramp of the
         // driver's keys, GMRES(200) on this small case.
-        s.newton.continuation = gust::continuation_options(s.sopt);
+        s.newton.continuation = steer::continuation_options(s.sopt);
         s.newton.newton.gmres_restart = 200;
-        gust::use_closure_constants(s.bin, s.surf, s.copt.Cmu0, s.copt.kappa, s.copt.max_geom_lscale);
+        steer::use_closure_constants(s.bin, s.surf, s.copt.Cmu0, s.copt.kappa, s.copt.max_geom_lscale);
         // with_inject: the nests' injection (NestInject.H, inactive until set) in the level's residual.
-        if (with_inject) { inject = std::make_unique<gust::NestInject>(c.ba, c.dm, c.geom); }
-        ls = std::make_unique<gust::LevelSolver>(s, c.mesh, c.geom, c.z, c.ba, c.dm, "",
-                                                      stage == gust::StageKind::simplec_newton, nullptr, nullptr, nullptr,
+        if (with_inject) { inject = std::make_unique<steer::NestInject>(c.ba, c.dm, c.geom); }
+        ls = std::make_unique<steer::LevelSolver>(s, c.mesh, c.geom, c.z, c.ba, c.dm, "",
+                                                      stage == steer::StageKind::simplec_newton, nullptr, nullptr, nullptr,
                                                       nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, inject.get());
         q.define(c.ba, c.dm);
         amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
-        gust::trtest::fill_loc(q.u, Loc::xface, c, [] (double, double, double z) {
+        steer::trtest::fill_loc(q.u, Loc::xface, c, [] (double, double, double z) {
             return 8 * std::log((std::max(z, 0.0) + 0.1) / 0.1) / std::log(5000.0);   // ghosts below the ground: z < 0
         });
         q.v.setVal(0.0);
         q.w.setVal(0.0);
         q.p.setVal(0.0);
-        gust::trtest::fill_loc(q.theta, Loc::cell, c, [=] (double, double, double z) { return 300 + lapse * std::max(0.0, z - 0.6 * H); });
+        steer::trtest::fill_loc(q.theta, Loc::cell, c, [=] (double, double, double z) { return 300 + lapse * std::max(0.0, z - 0.6 * H); });
         q.tke.setVal(amrex::Real(0.2));
         ls->bc.fill_ghosts(q, ls->surface(), s.fopt.buoyancy);
     }
@@ -112,6 +112,6 @@ struct HillRun
     }
 };
 
-} // namespace gust::hilltest
+} // namespace steer::hilltest
 
 #endif

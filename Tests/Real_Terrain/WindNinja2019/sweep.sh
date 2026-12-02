@@ -1,5 +1,5 @@
 #!/bin/bash
-# One-change sensitivity runs of a WindNinja2019 case (GUST - CFD), then the samples, a plot and the statistics.
+# One-change sensitivity runs of a WindNinja2019 case (STEER - CFD), then the samples, a plot and the statistics.
 # Usage (from the repository root, after run_all.sh has prepared RUNDIR):
 #   Tests/Real_Terrain/WindNinja2019/sweep.sh BUILD_DIR RUNDIR CASE VARIANTS [NP]
 # VARIANTS is a file of lines "name key=value [key=value ...]"; a key the deck sets is replaced in the
@@ -8,7 +8,7 @@
 # (<CASE>_rans_van_leer.csv) and every variant; the statistics go to RUNDIR/<CASE>_sweep_stats.md.
 set -u
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-BIN=$(cd "$1" && pwd)/gust; RUN=$(cd "$2" && pwd); c=$3; VARS=$4; NP=${5:-8}
+BIN=$(cd "$1" && pwd)/steer; RUN=$(cd "$2" && pwd); c=$3; VARS=$4; NP=${5:-8}
 D=$ROOT/Tests/Real_Terrain/WindNinja2019
 T=$ROOT/Tests/Real_Terrain/WindNinja2019/windninja2019.py
 . "$D/timed_run.sh"

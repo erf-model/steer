@@ -23,11 +23,11 @@
 
 namespace {
 
-using gust::Loc;
-using gust::PoissonFace;
-using gust::SurfaceLayerOptions;
-using gust::ptest::PCase;
-using gust::trtest::tol;
+using steer::Loc;
+using steer::PoissonFace;
+using steer::SurfaceLayerOptions;
+using steer::ptest::PCase;
+using steer::trtest::tol;
 
 // ERF's similarity functions (the copied ERF_MOSTUtils.H; the drift
 // check keeps the file byte-identical to ERF's) against a table computed
@@ -52,7 +52,7 @@ TEST(SimilarityFunctions, MatchTheReferenceTable)
     const double t = tol(1e-14, 1e-6);
     // ERF's functions select between their branches; the compiler may evaluate
     // the unstable sqrt(1 - 16 zeta) for a stable zeta too (ERF builds without
-    // -fno-math-errno, where sqrt cannot be hoisted; GUST with it), which
+    // -fno-math-errno, where sqrt cannot be hoisted; STEER with it), which
     // would raise the invalid trap on a discarded value. Off while they are called.
     const auto prev_fpe = amrex::disableFPExcept(amrex::FPExcept::invalid);
     for (const Row& r : rows) {
@@ -64,17 +64,17 @@ TEST(SimilarityFunctions, MatchTheReferenceTable)
             EXPECT_NEAR(got[n], want[n], t * (1 + std::abs(want[n]))) << names[n] << " at z/L = " << r.zeta;
         }
     }
-    // GUST's branch-safe most_phi (the ground ghost fill) equals the
+    // STEER's branch-safe most_phi (the ground ghost fill) equals the
     // table's phi at every row and ERF's functions in between.
     for (const Row& r : rows) {
         amrex::Real pm, ph;
-        gust::most_phi(static_cast<amrex::Real>(r.zeta), pm, ph);
+        steer::most_phi(static_cast<amrex::Real>(r.zeta), pm, ph);
         EXPECT_NEAR(pm, r.phi_m, t * (1 + std::abs(r.phi_m))) << r.zeta;
         EXPECT_NEAR(ph, r.phi_h, t * (1 + std::abs(r.phi_h))) << r.zeta;
     }
     for (double zeta = -5; zeta <= 5; zeta += 0.125) {
         amrex::Real pm, ph;
-        gust::most_phi(static_cast<amrex::Real>(zeta), pm, ph);
+        steer::most_phi(static_cast<amrex::Real>(zeta), pm, ph);
         const auto z = static_cast<amrex::Real>(zeta);
         EXPECT_NEAR(pm, sf.calc_phi_m(z), t * (1 + std::abs(double(pm)))) << zeta;
         EXPECT_NEAR(ph, sf.calc_phi_h(z), t * (1 + std::abs(double(ph)))) << zeta;
@@ -118,15 +118,15 @@ TEST(SurfaceLayer, ReferenceIntervalIsHalfOpen)
     const std::vector<double> h = centres(10, 1.1, n);
     auto H = [&] (int k) { return static_cast<amrex::Real>(h[static_cast<std::size_t>(k)]); };
     for (int k = 0; k < n - 1; ++k) {
-        EXPECT_EQ(gust::reference_interval(H, n, H(k)), k) << "centre " << k;
+        EXPECT_EQ(steer::reference_interval(H, n, H(k)), k) << "centre " << k;
         const double face = h[static_cast<std::size_t>(k)] + 0.5 * 10 * std::pow(1.1, k);   // top face of cell k
-        EXPECT_EQ(gust::reference_interval(H, n, static_cast<amrex::Real>(face)), k) << "face above centre " << k;
+        EXPECT_EQ(steer::reference_interval(H, n, static_cast<amrex::Real>(face)), k) << "face above centre " << k;
     }
-    EXPECT_EQ(gust::reference_interval(H, n, H(n - 1)), n - 2);
-    EXPECT_EQ(gust::reference_interval(H, n, amrex::Real(10)), 0);
-    EXPECT_EQ(gust::reference_interval(H, n, amrex::Real(55.3)), 4);   // [53.7, 69.1)
-    EXPECT_EQ(gust::reference_interval(H, n, amrex::Real(4.9)), -1);
-    EXPECT_EQ(gust::reference_interval(H, n, H(n - 1) * amrex::Real(1.01)), n - 1);
+    EXPECT_EQ(steer::reference_interval(H, n, H(n - 1)), n - 2);
+    EXPECT_EQ(steer::reference_interval(H, n, amrex::Real(10)), 0);
+    EXPECT_EQ(steer::reference_interval(H, n, amrex::Real(55.3)), 4);   // [53.7, 69.1)
+    EXPECT_EQ(steer::reference_interval(H, n, amrex::Real(4.9)), -1);
+    EXPECT_EQ(steer::reference_interval(H, n, H(n - 1) * amrex::Real(1.01)), n - 1);
 }
 
 
@@ -151,14 +151,14 @@ PCase flat_column (int nz, int nx = 4, double dz0 = 10)
 // The 120 m cosine hill of the transport tests, 16 x 12 x 8 cells.
 PCase hill ()
 {
-    gust::ptest::Manufactured ms;
+    steer::ptest::Manufactured ms;
     ms.Lx = 1000;
     ms.Ly = 800;
     ms.H0 = 120;
-    return gust::ptest::make_case(16, 12, 8, PoissonFace::periodic, PoissonFace::periodic, ms, 0, true);
+    return steer::ptest::make_case(16, 12, 8, PoissonFace::periodic, PoissonFace::periodic, ms, 0, true);
 }
 
-void define_state (gust::State& q, const PCase& c)
+void define_state (steer::State& q, const PCase& c)
 {
     q.define(c.ba, c.dm);
     amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
@@ -175,7 +175,7 @@ double at00 (const amrex::MultiFab& mf)
     return v;
 }
 
-const gust::BuoyancyOptions kBuoyancy{};
+const steer::BuoyancyOptions kBuoyancy{};
 
 // u* from the log law at z_ref on the stretched column (dz0 = 10 m,
 // ratio 1.1, 24 layers): the state carries u = (u*/kappa) ln((z + z0)/z0) at
@@ -187,21 +187,21 @@ const gust::BuoyancyOptions kBuoyancy{};
 TEST(SurfaceLayer, LogLawFrictionVelocityOnAStretchedColumn)
 {
     PCase c = flat_column(24);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     const double us = 0.45, z0 = 0.1, kappa = 0.41;
     // Clamped at 0: ghost cells below the ground (z < 0) are not used.
     auto logu = [&] (double z) { return us / kappa * std::log((std::max(z, 0.0) + z0) / z0) / std::sqrt(2.0); };
-    gust::trtest::fill_loc(q.u, Loc::xface, c, [&] (double, double, double z) { return logu(z); });
-    gust::trtest::fill_loc(q.v, Loc::yface, c, [&] (double, double, double z) { return logu(z); });
+    steer::trtest::fill_loc(q.u, Loc::xface, c, [&] (double, double, double z) { return logu(z); });
+    steer::trtest::fill_loc(q.v, Loc::yface, c, [&] (double, double, double z) { return logu(z); });
     q.w.setVal(0.0);
     const std::vector<double> h = centres(10, 1.1, 24);
     for (double zr : {0.0, 10.0, 55.3, h[6]}) {
         SurfaceLayerOptions opt;
         opt.z0 = static_cast<amrex::Real>(z0);
         opt.zref = static_cast<amrex::Real>(zr);
-        gust::SurfaceState s;
-        gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+        steer::SurfaceState s;
+        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
         EXPECT_NEAR(at00(s.ustar), us, tol(2e-5, 1e-4) * us) << "zref " << zr;
     }
 }
@@ -235,7 +235,7 @@ double most_ustar (double U, double d, double z0, double qs, double m, bool qnse
 TEST(SurfaceLayer, MostFrictionVelocityWithAHeatFlux)
 {
     PCase c = flat_column(24);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     q.v.setVal(0.0);
     q.w.setVal(0.0);
@@ -248,8 +248,8 @@ TEST(SurfaceLayer, MostFrictionVelocityWithAHeatFlux)
         opt.z0 = static_cast<amrex::Real>(z0);
         opt.stability = SurfaceLayerOptions::Stability::heat_flux;
         opt.heat_flux = static_cast<amrex::Real>(cs.qs);
-        gust::SurfaceState s;
-        gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+        steer::SurfaceState s;
+        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
         const double want = most_ustar(cs.U, d, z0, cs.qs, 1.0);   // ln((d + z0)/z0) = 3.9: both floors are 1
         EXPECT_GT(at00(s.ustar), 0.0);
         EXPECT_NEAR(at00(s.ustar), want, tol(1e-10, 1e-4) * want) << "U " << cs.U << " q " << cs.qs;
@@ -264,7 +264,7 @@ TEST(SurfaceLayer, MostFrictionVelocityWithAHeatFlux)
 TEST(SurfaceLayer, QnseFrictionVelocity)
 {
     PCase c = flat_column(24);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     q.v.setVal(0.0);
     q.w.setVal(0.0);
@@ -277,10 +277,10 @@ TEST(SurfaceLayer, QnseFrictionVelocity)
         opt.z0 = static_cast<amrex::Real>(z0);
         opt.stability = SurfaceLayerOptions::Stability::heat_flux;
         opt.heat_flux = static_cast<amrex::Real>(cs.qs);
-        gust::SurfaceState bd, qn;
-        gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, bd);
+        steer::SurfaceState bd, qn;
+        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, bd);
         opt.stable_functions = SurfaceLayerOptions::StableFunctions::qnse;
-        gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, qn);
+        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, qn);
         const double want = most_ustar(cs.U, d, z0, cs.qs, 1.0, true);
         EXPECT_NEAR(at00(qn.ustar), want, tol(1e-10, 1e-4) * want) << "U " << cs.U << " q " << cs.qs;
         if (cs.qs < 0) {
@@ -305,12 +305,12 @@ TEST(SurfaceLayer, QnseFrictionVelocity)
 TEST(SurfaceLayer, RoughWallFollowsTheLogLaw)
 {
     PCase c = flat_column(24, 4, 1.0);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     const double us = 0.45, z0 = 0.5, kappa = 0.41;
     auto logu = [&] (double z) { return us / kappa * std::log((std::max(z, 0.0) + z0) / z0) / std::sqrt(2.0); };
-    gust::trtest::fill_loc(q.u, Loc::xface, c, [&] (double, double, double z) { return logu(z); });
-    gust::trtest::fill_loc(q.v, Loc::yface, c, [&] (double, double, double z) { return logu(z); });
+    steer::trtest::fill_loc(q.u, Loc::xface, c, [&] (double, double, double z) { return logu(z); });
+    steer::trtest::fill_loc(q.v, Loc::yface, c, [&] (double, double, double z) { return logu(z); });
     q.w.setVal(0.0);
     const double d = centres(1, 1.1, 24)[0];
     const double lz = std::log((d + z0) / z0);
@@ -320,16 +320,16 @@ TEST(SurfaceLayer, RoughWallFollowsTheLogLaw)
         SurfaceLayerOptions opt;
         opt.z0 = static_cast<amrex::Real>(z0);
         opt.zref = static_cast<amrex::Real>(zr);
-        gust::SurfaceState s;
-        gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+        steer::SurfaceState s;
+        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
         EXPECT_NEAR(at00(s.ustar), us, tol(2e-5, 1e-4) * us) << "log_law, zref " << zr;
     }
     {
         SurfaceLayerOptions opt;
         opt.z0 = static_cast<amrex::Real>(z0);
         opt.denominator_floor = Floor::one;
-        gust::SurfaceState s;
-        gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+        steer::SurfaceState s;
+        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
         EXPECT_NEAR(at00(s.ustar), us * lz, tol(2e-5, 1e-4) * us) << "one";
     }
     struct Case { double U, qs; };
@@ -342,8 +342,8 @@ TEST(SurfaceLayer, RoughWallFollowsTheLogLaw)
             opt.stability = SurfaceLayerOptions::Stability::heat_flux;
             opt.heat_flux = static_cast<amrex::Real>(cs.qs);
             opt.denominator_floor = fl;
-            gust::SurfaceState s;
-            gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+            steer::SurfaceState s;
+            steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
             const double want = most_ustar(cs.U, d, z0, cs.qs, fl == Floor::one ? 1.0 : std::min(lz, 1.0));
             EXPECT_GT(at00(s.ustar), 0.0);
             EXPECT_NEAR(at00(s.ustar), want, tol(1e-10, 1e-4) * want)
@@ -359,7 +359,7 @@ TEST(SurfaceLayer, DenominatorFloorKeyIsChecked)
     pp.add("surface_denominator_floor", std::string("two"));
     std::string what;
     try {
-        (void) gust::read_surface_layer_options();
+        (void) steer::read_surface_layer_options();
     } catch (const std::runtime_error& e) {
         what = e.what();
     }
@@ -372,7 +372,7 @@ TEST(SurfaceLayer, StableFunctionsKeysAreRead)
 {
     amrex::ParmParse pp("bc");
     auto message = [] () {
-        try { (void) gust::read_surface_layer_options(); } catch (const std::runtime_error& e) { return std::string(e.what()); }
+        try { (void) steer::read_surface_layer_options(); } catch (const std::runtime_error& e) { return std::string(e.what()); }
         return std::string();
     };
     pp.add("surface_stable_functions", std::string("louis"));
@@ -382,7 +382,7 @@ TEST(SurfaceLayer, StableFunctionsKeysAreRead)
     EXPECT_NE(message().find("bc.surface_qnse_bh is set"), std::string::npos);
     pp.add("surface_stable_functions", std::string("qnse"));
     pp.add("surface_qnse_ah", amrex::Real(4));
-    const SurfaceLayerOptions o = gust::read_surface_layer_options();
+    const SurfaceLayerOptions o = steer::read_surface_layer_options();
     EXPECT_EQ(o.stable_functions, SurfaceLayerOptions::StableFunctions::qnse);
     EXPECT_EQ(o.stable_coefficients().ah, amrex::Real(4));
     EXPECT_EQ(o.stable_coefficients().bh, amrex::Real(0.3));
@@ -397,7 +397,7 @@ TEST(SurfaceLayer, StableFunctionsKeysAreRead)
 TEST(SurfaceLayer, WallKAndWallViscosity)
 {
     PCase c = flat_column(24);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     q.u.setVal(6.0);
     q.v.setVal(2.0);
@@ -408,8 +408,8 @@ TEST(SurfaceLayer, WallKAndWallViscosity)
             opt.stability = SurfaceLayerOptions::Stability::heat_flux;
             opt.heat_flux = static_cast<amrex::Real>(qs);
         }
-        gust::SurfaceState s;
-        gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+        steer::SurfaceState s;
+        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
         for (amrex::MFIter mfi(s.ustar, false); mfi.isValid(); ++mfi) {
             const auto us = s.ustar.const_array(mfi);
             const auto kw = s.kwall.const_array(mfi);
@@ -419,7 +419,7 @@ TEST(SurfaceLayer, WallKAndWallViscosity)
                 const amrex::Real inv = amrex::Real(1) / (opt.Cmu0 * opt.Cmu0);
                 if (qs == 0) {
                     EXPECT_EQ(kw(i, j, 0), u * u * inv);
-                    const double nut = gust::wall_eddy_viscosity(opt.kappa, u, d0(i, j, 0), opt.z0);
+                    const double nut = steer::wall_eddy_viscosity(opt.kappa, u, d0(i, j, 0), opt.z0);
                     EXPECT_NEAR(nut, opt.Cmu0 * std::sqrt(kw(i, j, 0)) * opt.kappa * (d0(i, j, 0) + opt.z0),
                                 tol(1e-14, 1e-6) * nut);
                 } else {
@@ -433,17 +433,17 @@ TEST(SurfaceLayer, WallKAndWallViscosity)
 }
 
 // The manufactured flow of the transport tests on the hill, theta and k varying.
-void hill_state (gust::State& q, const PCase& c)
+void hill_state (steer::State& q, const PCase& c)
 {
     define_state(q, c);
-    const auto fl = gust::trtest::make_flow(c, 120);
+    const auto fl = steer::trtest::make_flow(c, 120);
     const amrex::Array<amrex::MultiFab*, 3> vel{&q.u, &q.v, &q.w};
     for (int d = 0; d < 3; ++d) {
-        gust::trtest::fill_loc(*vel[d], gust::velocity_loc(d), c,
+        steer::trtest::fill_loc(*vel[d], steer::velocity_loc(d), c,
                                     [&] (double x, double y, double z) { return fl.vel(d, x, y, z); });
     }
-    gust::trtest::fill_loc(q.theta, Loc::cell, c, [&] (double x, double y, double z) { return 300 + fl.q(x, y, z); });
-    gust::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double z) { return 0.3 + 0.1 * fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.theta, Loc::cell, c, [&] (double x, double y, double z) { return 300 + fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double z) { return 0.3 + 0.1 * fl.q(x, y, z); });
     q.p.setVal(0.0);
 }
 
@@ -454,11 +454,11 @@ void hill_state (gust::State& q, const PCase& c)
 TEST(SurfaceLayer, ColumnsOverTheHill)
 {
     PCase c = hill();
-    gust::State q;
+    steer::State q;
     hill_state(q, c);
     SurfaceLayerOptions opt;
-    gust::SurfaceState s;
-    gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+    steer::SurfaceState s;
+    steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
     const auto dxinv = c.geom.InvCellSizeArray();
     for (amrex::MFIter mfi(s.tau, false); mfi.isValid(); ++mfi) {
         const auto ta = s.tau.const_array(mfi);
@@ -503,7 +503,7 @@ TEST(SurfaceLayer, ColumnsOverTheHill)
 TEST(SurfaceLayer, WallModelInTheResidual)
 {
     PCase c = hill();
-    gust::State q;
+    steer::State q;
     hill_state(q, c);
     SurfaceLayerOptions opt;
     opt.stability = SurfaceLayerOptions::Stability::heat_flux;
@@ -511,29 +511,29 @@ TEST(SurfaceLayer, WallModelInTheResidual)
     amrex::MultiFab nu(c.ba, c.dm, 1, 1), gk(c.ba, c.dm, 1, 1);
     nu.setVal(2.0);
     gk.setVal(1.0);
-    gust::ResidualInputs in;
+    steer::ResidualInputs in;
     in.nu = &nu;
     in.gamma_theta = &nu;
     in.gamma_tke = &gk;
     in.theta_ref.z = {0};
     in.theta_ref.theta = {300};
-    gust::SurfaceState s;
-    gust::compute_surface_state(q, opt, in.buoyancy, c.mesh, c.geom, s);
+    steer::SurfaceState s;
+    steer::compute_surface_state(q, opt, in.buoyancy, c.mesh, c.geom, s);
     // The interior fluxes and the wall fluxes on the ground faces.
     amrex::Array<amrex::Array<amrex::MultiFab, 3>, 3> Gm;
     amrex::Array<amrex::MultiFab, 3> Gt, Gk;
-    gust::momentum_diffusive_fluxes({&q.u, &q.v, &q.w}, nu, c.z, c.mesh, c.geom, Gm);
-    gust::scalar_diffusive_fluxes(q.theta, nu, c.z, c.mesh, c.geom, Gt);
-    gust::scalar_diffusive_fluxes(q.tke, gk, c.z, c.mesh, c.geom, Gk);
+    steer::momentum_diffusive_fluxes({&q.u, &q.v, &q.w}, nu, c.z, c.mesh, c.geom, Gm);
+    steer::scalar_diffusive_fluxes(q.theta, nu, c.z, c.mesh, c.geom, Gt);
+    steer::scalar_diffusive_fluxes(q.tke, gk, c.z, c.mesh, c.geom, Gk);
     const amrex::Real dzinv = c.geom.InvCellSize(2);
 
     for (auto mode : {SurfaceLayerOptions::WallK::dirichlet, SurfaceLayerOptions::WallK::source}) {
         opt.wall_k = mode;
-        gust::ResidualFields R, R0;
+        steer::ResidualFields R, R0;
         in.surface = &opt;
-        gust::residual(q, in, c.mesh, c.geom, R);
+        steer::residual(q, in, c.mesh, c.geom, R);
         in.surface = nullptr;
-        gust::residual(q, in, c.mesh, c.geom, R0);
+        steer::residual(q, in, c.mesh, c.geom, R0);
         // field, location, interior flux, wall flux
         // The wall fluxes, written out independently of set_ground_fluxes.
         struct F { const amrex::MultiFab* r; const amrex::MultiFab* r0; int t; const amrex::MultiFab* gi; };
@@ -611,29 +611,29 @@ TEST(SurfaceLayer, WallModelInTheResidual)
 TEST(SurfaceLayer, WallRowsOfTheLineJacobian)
 {
     PCase c = hill();
-    gust::State q;
+    steer::State q;
     hill_state(q, c);
     SurfaceLayerOptions opt;
     amrex::MultiFab nu(c.ba, c.dm, 1, 1);
     nu.setVal(2.0);
-    gust::ResidualInputs in;
+    steer::ResidualInputs in;
     in.nu = &nu;
     in.gamma_theta = &nu;
     in.gamma_tke = &nu;
     in.theta_ref.z = {0};
     in.theta_ref.theta = {300};
-    gust::SurfaceState s;
-    gust::compute_surface_state(q, opt, in.buoyancy, c.mesh, c.geom, s);
+    steer::SurfaceState s;
+    steer::compute_surface_state(q, opt, in.buoyancy, c.mesh, c.geom, s);
     const amrex::Real dzinv = c.geom.InvCellSize(2);
-    using E = gust::Equation;
+    using E = steer::Equation;
     for (auto mode : {SurfaceLayerOptions::WallK::dirichlet, SurfaceLayerOptions::WallK::source}) {
         opt.wall_k = mode;
         for (E eq : {E::u, E::v, E::theta, E::tke}) {
             amrex::MultiFab tri, tri0;
             in.surface = &opt;
-            gust::line_jacobian(q, in, eq, 2, c.mesh, c.geom, tri);
+            steer::line_jacobian(q, in, eq, 2, c.mesh, c.geom, tri);
             in.surface = nullptr;
-            gust::line_jacobian(q, in, eq, 2, c.mesh, c.geom, tri0);
+            steer::line_jacobian(q, in, eq, 2, c.mesh, c.geom, tri0);
             double worst = 0, scale = 0;
             for (amrex::MFIter mfi(tri, false); mfi.isValid(); ++mfi) {
                 const auto t = tri.const_array(mfi);
@@ -679,7 +679,7 @@ TEST(SurfaceLayer, WallRowsOfTheLineJacobian)
 TEST(SurfaceLayer, WallKRowAtLowWind)
 {
     PCase c = flat_column(24);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     q.u.setVal(0.01);
     q.v.setVal(0.0);
@@ -687,12 +687,12 @@ TEST(SurfaceLayer, WallKRowAtLowWind)
     q.tke.setVal(0.2);
     SurfaceLayerOptions opt;
     opt.z0 = amrex::Real(0.001);
-    gust::SurfaceState s;
-    gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+    steer::SurfaceState s;
+    steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
     EXPECT_LT(at00(s.ustar), 0.01);
     amrex::MultiFab R(c.ba, c.dm, 1, 0);
     R.setVal(0.0);
-    gust::apply_wall_k(s, opt, q.tke, R);
+    steer::apply_wall_k(s, opt, q.tke, R);
     double r00 = 0;
     for (amrex::MFIter mfi(R, false); mfi.isValid(); ++mfi) {
         if (mfi.validbox().contains(amrex::IntVect(0, 0, 0))) { r00 = R[mfi](amrex::IntVect(0, 0, 0)); }
@@ -709,29 +709,29 @@ TEST(SurfaceLayer, WallKRowAtLowWind)
 TEST(SurfaceLayer, ImmersedColumnsOfAHybridMesh)
 {
     PCase c = hill();
-    gust::State q;
+    steer::State q;
     hill_state(q, c);
     SurfaceLayerOptions opt;
-    gust::SurfaceState s0, s1;
-    gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s0);
+    steer::SurfaceState s0, s1;
+    steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s0);
     amrex::MultiFab mask(s0.ustar.boxArray(), s0.ustar.DistributionMap(), 1, s0.ustar.nGrowVect());
     for (amrex::MFIter mfi(mask, false); mfi.isValid(); ++mfi) {
         const auto m = mask.array(mfi);
         amrex::LoopOnCpu(mfi.fabbox(), [&] (int i, int j, int k) { m(i, j, k) = ((i + 2 * j + 99) % 3 == 0) ? 1 : 0; });
     }
     opt.immersed_columns = &mask;
-    gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s1);
+    steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s1);
     amrex::MultiFab R0(c.ba, c.dm, 1, 0), R1(c.ba, c.dm, 1, 0);
     R0.setVal(7.0);
     R1.setVal(7.0);
-    amrex::MultiFab A0(c.ba, c.dm, gust::n_implicit_coefs, 0), A1(c.ba, c.dm, gust::n_implicit_coefs, 0);
+    amrex::MultiFab A0(c.ba, c.dm, steer::n_implicit_coefs, 0), A1(c.ba, c.dm, steer::n_implicit_coefs, 0);
     A0.setVal(3.0);
     A1.setVal(3.0);
     SurfaceLayerOptions plain;
-    gust::apply_wall_k(s0, plain, q.tke, R0);
-    gust::apply_wall_k_to_implicit(s0, plain, A0);
-    gust::apply_wall_k(s1, opt, q.tke, R1);
-    gust::apply_wall_k_to_implicit(s1, opt, A1);
+    steer::apply_wall_k(s0, plain, q.tke, R0);
+    steer::apply_wall_k_to_implicit(s0, plain, A0);
+    steer::apply_wall_k(s1, opt, q.tke, R1);
+    steer::apply_wall_k_to_implicit(s1, opt, A1);
     amrex::Long masked = 0, open = 0, bad = 0;
     for (amrex::MFIter mfi(s1.tau, false); mfi.isValid(); ++mfi) {
         const auto m = mask.const_array(mfi);
@@ -757,7 +757,7 @@ TEST(SurfaceLayer, ImmersedColumnsOfAHybridMesh)
             (in ? masked : open) += 1;
             bad += (r1(i, j, k) != (in ? amrex::Real(7) : r0(i, j, k))) ? 1 : 0;
             bad += (!in && r0(i, j, k) == amrex::Real(7)) ? 1 : 0;
-            for (int n = 0; n < gust::n_implicit_coefs; ++n) {
+            for (int n = 0; n < steer::n_implicit_coefs; ++n) {
                 bad += (a1(i, j, k, n) != (in ? amrex::Real(3) : a0(i, j, k, n))) ? 1 : 0;
             }
         });
@@ -772,7 +772,7 @@ TEST(SurfaceLayer, ImmersedColumnsOfAHybridMesh)
     amrex::MultiFab other(c.ba, c.dm, 1, 1);
     other.setVal(0);
     opt.immersed_columns = &other;
-    EXPECT_THROW(gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s1), std::runtime_error);
+    EXPECT_THROW(steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s1), std::runtime_error);
 }
 
 // Invalid options are refused, naming the option; a z_ref outside the
@@ -780,7 +780,7 @@ TEST(SurfaceLayer, ImmersedColumnsOfAHybridMesh)
 TEST(SurfaceLayer, InvalidOptionsAreRefused)
 {
     SurfaceLayerOptions opt;
-    EXPECT_TRUE(gust::check_surface_layer_options(opt).empty());
+    EXPECT_TRUE(steer::check_surface_layer_options(opt).empty());
     struct Bad { const char* name; amrex::Real SurfaceLayerOptions::* field; amrex::Real value; };
     const Bad bad[] = {{"z0", &SurfaceLayerOptions::z0, 0}, {"Cmu0", &SurfaceLayerOptions::Cmu0, -1},
                        {"kappa", &SurfaceLayerOptions::kappa, std::numeric_limits<amrex::Real>::quiet_NaN()},
@@ -788,43 +788,43 @@ TEST(SurfaceLayer, InvalidOptionsAreRefused)
     for (const Bad& b : bad) {
         SurfaceLayerOptions o;
         o.*(b.field) = b.value;
-        const auto err = gust::check_surface_layer_options(o);
+        const auto err = steer::check_surface_layer_options(o);
         ASSERT_FALSE(err.empty()) << b.name;
         EXPECT_NE(err.at(0).find(b.name), std::string::npos) << b.name;
     }
     opt.heat_flux = 1;
-    EXPECT_NE(gust::check_surface_layer_options(opt).at(0).find("neutral"), std::string::npos);
+    EXPECT_NE(steer::check_surface_layer_options(opt).at(0).find("neutral"), std::string::npos);
     opt.stability = SurfaceLayerOptions::Stability::heat_flux;
     opt.heat_flux = std::numeric_limits<amrex::Real>::infinity();
-    EXPECT_NE(gust::check_surface_layer_options(opt).at(0).find("heat_flux"), std::string::npos);
+    EXPECT_NE(steer::check_surface_layer_options(opt).at(0).find("heat_flux"), std::string::npos);
     opt = SurfaceLayerOptions{};
 
     PCase c = flat_column(24);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     q.u.setVal(5.0);
     q.v.setVal(0.0);
     q.w.setVal(0.0);
-    gust::SurfaceState s;
+    steer::SurfaceState s;
     opt.zref = 1.0e5;
-    EXPECT_THROW(gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s), std::runtime_error);
+    EXPECT_THROW(steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s), std::runtime_error);
     opt.zref = 2;   // below the first centre (5 m)
-    EXPECT_THROW(gust::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s), std::runtime_error);
+    EXPECT_THROW(steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s), std::runtime_error);
     opt.zref = 0;
-    gust::BuoyancyOptions b;
+    steer::BuoyancyOptions b;
     b.theta0 = 0;
-    EXPECT_THROW(gust::compute_surface_state(q, opt, b, c.mesh, c.geom, s), std::runtime_error);
+    EXPECT_THROW(steer::compute_surface_state(q, opt, b, c.mesh, c.geom, s), std::runtime_error);
     // The F overload of line_jacobian needs the surface state with a wall model.
     amrex::MultiFab nu(c.ba, c.dm, 1, 1), tri;
     nu.setVal(1.0);
-    gust::ResidualInputs in;
+    steer::ResidualInputs in;
     in.nu = &nu;
     in.gamma_theta = &nu;
     in.gamma_tke = &nu;
     in.surface = &opt;
     amrex::Array<amrex::MultiFab, 3> F;
-    gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
-    EXPECT_THROW(gust::line_jacobian({&F[0], &F[1], &F[2]}, q.z_phys_nd, in, gust::Equation::u, 2, c.mesh,
+    steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
+    EXPECT_THROW(steer::line_jacobian({&F[0], &F[1], &F[2]}, q.z_phys_nd, in, steer::Equation::u, 2, c.mesh,
                                           c.geom, tri), std::runtime_error);
 }
 

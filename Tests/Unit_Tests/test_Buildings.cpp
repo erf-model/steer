@@ -35,7 +35,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-using gust::ptest::PCase;
+using steer::ptest::PCase;
 using HFn = std::function<double(double, double)>;
 
 constexpr double rtol = std::is_same_v<amrex::Real, double> ? 1e-11 : 2e-4;
@@ -63,7 +63,7 @@ std::string file_path (const std::string& name)
         amrex::ParallelDescriptor::Bcast(&pid, 1, amrex::ParallelDescriptor::IOProcessorNumber());
         return pid;
     }();
-    const fs::path dir = fs::temp_directory_path() / ("gust_buildings_" + std::to_string(id));
+    const fs::path dir = fs::temp_directory_path() / ("steer_buildings_" + std::to_string(id));
     if (amrex::ParallelDescriptor::IOProcessor()) { fs::create_directories(dir); }
     amrex::ParallelDescriptor::Barrier();
     return (dir / name).string();
@@ -92,19 +92,19 @@ std::string write_erf (const std::string& name, int nt, double x0, double d, con
     return file;
 }
 
-gust::BuildingsOptions options (const std::string& file, double small = 0.005)
+steer::BuildingsOptions options (const std::string& file, double small = 0.005)
 {
-    gust::BuildingsOptions o;
-    o.type = gust::BuildingsType::immersed_forcing;
+    steer::BuildingsOptions o;
+    o.type = steer::BuildingsType::immersed_forcing;
     o.type_name = "immersed_forcing";
     o.file = file;
     o.small_volfrac = small;
     return o;
 }
 
-gust::Buildings make_buildings (const PCase& c, const gust::BuildingsOptions& o)
+steer::Buildings make_buildings (const PCase& c, const steer::BuildingsOptions& o)
 {
-    gust::Buildings b;
+    steer::Buildings b;
     b.build(o, c.geom, c.z, c.ba, c.dm);
     return b;
 }
@@ -166,7 +166,7 @@ TEST (Buildings, FlatBoxFractionsAreTheExactOverlap)
 {
     const PCase c = make_case(16, 400, 8, false, flat);
     const std::string file = write_erf("box.txt", 80, 2.5, 5, box_map(110, 190, 140, 235, 47));
-    const gust::Buildings b = make_buildings(c, options(file));
+    const steer::Buildings b = make_buildings(c, options(file));
     const Gathered beta = gather(b.beta(), c.geom);
     for (int i = 0; i < 16; ++i) {
         for (int j = 0; j < 16; ++j) {
@@ -194,7 +194,7 @@ TEST (Buildings, SlopedColumnsHoldTheMapsVolumeFromTheLocalGround)
 {
     const PCase c = make_case(16, 400, 6, false, [] (double x, double y) { return 0.05 * x + 0.02 * y; });
     const std::string file = write_erf("slope.txt", 80, 2.5, 5, box_map(110, 190, 140, 235, 47));
-    const gust::Buildings b = make_buildings(c, options(file, 0));
+    const steer::Buildings b = make_buildings(c, options(file, 0));
     const Gathered beta = gather(b.beta(), c.geom), J = gather(c.mesh.detJ, c.geom);
     const double dzeta = static_cast<double>(c.geom.CellSize(2));
     for (int i = 0; i < 16; ++i) {
@@ -209,7 +209,7 @@ TEST (Buildings, SlopedColumnsHoldTheMapsVolumeFromTheLocalGround)
 
 TEST (Buildings, WallMasksAndDistancesEqualHandValues)
 {
-    using namespace gust;
+    using namespace steer;
     const PCase c = make_case(16, 400, 8, false, flat);
     // A 100 m cube footprint on cell edges (i, j = 4 to 7), solid to k = 3, half of k = 4.
     Buildings b = make_buildings(c, options(write_erf("cube.txt", 80, 2.5, 5, box_map(100, 200, 100, 200, 45))));
@@ -281,7 +281,7 @@ TEST (Buildings, WallMasksAndDistancesEqualHandValues)
 
 TEST (Buildings, SameBitsOnEveryLayoutAcrossAPeriodicSeam)
 {
-    using namespace gust;
+    using namespace steer;
     // Blocks at both ends of x (the same building through the seam); one tile straddles x = 0.
     const HFn h = [] (double x, double y) { return ((x < 30 || x > 360) && y > 100 && y < 200) ? 45.0 : 0.0; };
     const std::string file = write_erf("seam.txt", 80, 0, 5, h);
@@ -311,18 +311,18 @@ TEST (Buildings, SameBitsOnEveryLayoutAcrossAPeriodicSeam)
 TEST (Buildings, BareColumnsHoldNothingTheGroundIncluded)
 {
     const PCase c = make_case(16, 400, 8, false, [] (double x, double) { return 0.05 * x; });
-    const gust::Buildings b = make_buildings(c, options(write_erf("bare.txt", 80, 2.5, 5, box_map(100, 200, 100, 200, 45))));
+    const steer::Buildings b = make_buildings(c, options(write_erf("bare.txt", 80, 2.5, 5, box_map(100, 200, 100, 200, 45))));
     const Gathered beta = gather(b.beta(), c.geom), fz = gather(b.beta_face(2), c.geom), w = gather(b.wall(), c.geom);
     for (int k = 0; k < 24; ++k) {
         EXPECT_EQ(beta(12, 12, k), 0.0) << k;
         EXPECT_EQ(fz(12, 12, k), 0.0) << k;
-        EXPECT_EQ(w(12, 12, k, gust::kWallMask), 0.0) << k;
+        EXPECT_EQ(w(12, 12, k, steer::kWallMask), 0.0) << k;
     }
-    gust::BuildingsOptions none;
+    steer::BuildingsOptions none;
     EXPECT_FALSE(none.active());
-    EXPECT_TRUE(gust::check_buildings_options(none).empty());
+    EXPECT_TRUE(steer::check_buildings_options(none).empty());
     none.given.emplace_back("small_volfrac");
-    EXPECT_EQ(gust::check_buildings_options(none).size(), 1u);
+    EXPECT_EQ(steer::check_buildings_options(none).size(), 1u);
 }
 
 // ERF's PartialCells cube (make_buildings.py): a 40 m cube on 10 m nodes, 140 to
@@ -334,7 +334,7 @@ TEST (Buildings, ErfCubeFileGivesTheColumnVolumesOfItsInterpolatedHeights)
     const std::string file = write_erf("erf_cube.txt", 32, 0, 10, [] (double x, double y) {
         return (x >= 140 && x <= 180 && y >= 140 && y <= 180) ? 40.0 : 0.0;
     });
-    const gust::Buildings b = make_buildings(c, options(file, 0));
+    const steer::Buildings b = make_buildings(c, options(file, 0));
     const Gathered beta = gather(b.beta(), c.geom);
     auto column = [&] (int i, int j) {
         double s = 0;
@@ -362,11 +362,11 @@ TEST (Buildings, TheTwoFileFormatsGiveTheSameField)
         }
         text += os.str();
     }
-    gust::BuildingsOptions o = options(write_text("same.xyz", text));
+    steer::BuildingsOptions o = options(write_text("same.xyz", text));
     o.format = "xyz";
     EXPECT_EQ(gather(make_buildings(c, options(erf)).beta(), c.geom).v, gather(make_buildings(c, o).beta(), c.geom).v);
     auto refused = [&] (const std::string& body) {
-        return abort_message([&] () { gust::read_building_map(write_text("bad.xyz", body), "xyz"); });
+        return abort_message([&] () { steer::read_building_map(write_text("bad.xyz", body), "xyz"); });
     };
     EXPECT_NE(refused("0 0 1\n1 0 1\n0 1 1\n").find("full grid of 4"), std::string::npos);
     EXPECT_NE(refused("0 0 1\n1 0 1\n0 1 1\n0 1 2\n").find("appears twice"), std::string::npos);
@@ -375,7 +375,7 @@ TEST (Buildings, TheTwoFileFormatsGiveTheSameField)
 }
 
 // x y height zstart: a lifted 100 m block, 10 m layers.
-gust::Buildings lifted (const PCase& c, const std::string& name, double h, double zs)
+steer::Buildings lifted (const PCase& c, const std::string& name, double h, double zs)
 {
     std::ostringstream os;
     for (int i = 0; i < 80; ++i) {
@@ -385,14 +385,14 @@ gust::Buildings lifted (const PCase& c, const std::string& name, double h, doubl
             os << x << ", " << y << ", " << (in ? h : 0.0) << ", " << (in ? zs : 0.0) << "\n";
         }
     }
-    gust::BuildingsOptions o = options(write_text(name, os.str()));
+    steer::BuildingsOptions o = options(write_text(name, os.str()));
     o.format = "xyz";
     return make_buildings(c, o);
 }
 
 TEST (Buildings, VoidDeckIsOpenWithAWallUnderTheBuilding)
 {
-    using namespace gust;
+    using namespace steer;
     const PCase c = make_case(16, 400, 8, false, flat);
     // Underside inside k = 2, roof inside k = 6.
     Buildings b = lifted(c, "void25.xyz", 65, 25);
@@ -459,11 +459,11 @@ TEST (Buildings, ReferenceDistanceFollowsTheStretchedLayers)
     double top = 0;
     for (int k = 0; k < 5; ++k) { top += J(5, 5, k) * dzeta; }
     const double dz5 = J(5, 5, 5) * dzeta, dz6 = J(5, 5, 6) * dzeta;
-    const gust::Buildings b = make_buildings(c, options(write_erf("stretch.txt", 80, 2.5, 5, box_map(100, 200, 100, 200, top + 0.5 * dz5))));
+    const steer::Buildings b = make_buildings(c, options(write_erf("stretch.txt", 80, 2.5, 5, box_map(100, 200, 100, 200, top + 0.5 * dz5))));
     const Gathered w = gather(b.wall(), c.geom);
-    EXPECT_EQ(static_cast<int>(w(5, 5, 5, gust::kWallMask)), gust::kWallRoof);
-    EXPECT_NEAR(w(5, 5, 5, gust::kWallD1z), 0.25 * dz5, 100 * rtol);
-    EXPECT_NEAR(w(5, 5, 5, gust::kWallD2z), 0.5 * dz5 + 0.5 * dz6, 100 * rtol);
+    EXPECT_EQ(static_cast<int>(w(5, 5, 5, steer::kWallMask)), steer::kWallRoof);
+    EXPECT_NEAR(w(5, 5, 5, steer::kWallD1z), 0.25 * dz5, 100 * rtol);
+    EXPECT_NEAR(w(5, 5, 5, steer::kWallD2z), 0.5 * dz5 + 0.5 * dz6, 100 * rtol);
 }
 
 // small_volfrac = 0 with a width that does not sum exactly: an aligned block is still solid.
@@ -482,11 +482,11 @@ TEST (Buildings, RoundOffLeavesSolidCellsSolid)
 
 TEST (Buildings, RestartsAreRefusedByTheirHash)
 {
-    using gust::Buildings;
+    using steer::Buildings;
     const std::string file = write_erf("hash.txt", 80, 2.5, 5, box_map(100, 200, 100, 200, 45));
     const std::string h = Buildings::hash_inputs(options(file));
     EXPECT_NE(h, Buildings::hash_inputs(options(file, 0.01)));
-    gust::BuildingsOptions o = options(file);
+    steer::BuildingsOptions o = options(file);
     o.format = "xyz";
     EXPECT_NE(h, Buildings::hash_inputs(o));
     const std::string dir = fs::path(file_path("chk")).string();
@@ -501,7 +501,7 @@ TEST (Buildings, RestartsAreRefusedByTheirHash)
 
 TEST (Buildings, FacesFollowTheClipAndTheCells)
 {
-    using namespace gust;
+    using namespace steer;
     const PCase c = make_case(16, 400, 8, false, flat);
     // small_volfrac 0.1. Nearly filling cell i = 4 in x (0.95): it clips to solid, and its open low
     // face is then blocked. The thin end at i = 8 (0.05) clips to fluid.
@@ -529,7 +529,7 @@ TEST (Buildings, FacesFollowTheClipAndTheCells)
 TEST (Buildings, FilesAndInputsAreChecked)
 {
     auto refused = [&] (const std::string& body) {
-        return abort_message([&] () { gust::read_building_map(write_text("bad.txt", body)); });
+        return abort_message([&] () { steer::read_building_map(write_text("bad.txt", body)); });
     };
     EXPECT_NE(refused("two\n2\n").find("integers nx and ny"), std::string::npos);
     EXPECT_NE(refused("1 2 0 0 1 1 1\n").find("between 2"), std::string::npos);
@@ -538,12 +538,12 @@ TEST (Buildings, FilesAndInputsAreChecked)
     EXPECT_NE(refused("2 2 0 1 1 1 1 1 1 1\n").find("y values must be"), std::string::npos);
     EXPECT_NE(refused("2 2 0 1 0 1 1 1 1 -1\n").find("must be finite and >= 0"), std::string::npos);
     EXPECT_NE(refused("2 2 0 1 0 1 1 x 1 1\n").find("not a number"), std::string::npos);
-    gust::BuildingsOptions o = options("no_such_file.txt", 0.5);
+    steer::BuildingsOptions o = options("no_such_file.txt", 0.5);
     o.format = "csv";
-    EXPECT_EQ(gust::check_buildings_options(o).size(), 3u);
+    EXPECT_EQ(steer::check_buildings_options(o).size(), 3u);
     o.type_name = "foo";
-    o.type = gust::BuildingsType::none;
-    EXPECT_NE(gust::check_buildings_options(o)[0].find("must be none or immersed_forcing"), std::string::npos);
+    o.type = steer::BuildingsType::none;
+    EXPECT_NE(steer::check_buildings_options(o)[0].find("must be none or immersed_forcing"), std::string::npos);
     const PCase c = make_case(16, 400, 8, false, flat);
     const std::string tall = write_erf("tall.txt", 80, 2.5, 5, box_map(100, 200, 100, 200, 235));
     EXPECT_NE(abort_message([&] () { make_buildings(c, options(tall)); }).find("reaches the top layer"), std::string::npos);

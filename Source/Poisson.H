@@ -1,5 +1,5 @@
-#ifndef GUST_POISSON_H_
-#define GUST_POISSON_H_
+#ifndef STEER_POISSON_H_
+#define STEER_POISSON_H_
 
 #include "Mesh.H"
 
@@ -15,7 +15,7 @@
 class TerrainPoisson;
 namespace amrex { class MLTerrainPoisson; }
 
-namespace gust {
+namespace steer {
 
 //! Boundary condition of the Poisson problem on one domain face. All are
 //! homogeneous: Neumann is zero total flux through the face (the terrain
@@ -231,6 +231,6 @@ private:
 void face_divergence (const Mesh& mesh, const amrex::Geometry& geom,
                       const amrex::Array<const amrex::MultiFab*, AMREX_SPACEDIM>& F, amrex::MultiFab& div);
 
-} // namespace gust
+} // namespace steer
 
 #endif

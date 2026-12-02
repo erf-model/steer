@@ -1,5 +1,5 @@
-#ifndef GUST_TEST_HELPERS_H_
-#define GUST_TEST_HELPERS_H_
+#ifndef STEER_TEST_HELPERS_H_
+#define STEER_TEST_HELPERS_H_
 
 #include <AMReX.H>
 #include <AMReX_MultiFab.H>
@@ -9,7 +9,7 @@
 #include <cstring>
 #include <limits>
 
-namespace gust::test {
+namespace steer::test {
 
 //! Number of points in the region grown by ng where a and b differ in any
 //! bit (a and b must share BoxArray and DistributionMapping). Points are
@@ -108,6 +108,6 @@ private:
     amrex::FPExcept m_prev;
 };
 
-} // namespace gust::test
+} // namespace steer::test
 
 #endif

@@ -1,5 +1,5 @@
-#ifndef GUST_BUILDINGS_K_H_
-#define GUST_BUILDINGS_K_H_
+#ifndef STEER_BUILDINGS_K_H_
+#define STEER_BUILDINGS_K_H_
 
 // The kernels of the building geometry (Buildings.H). The height map is a
 // grid of rectangular tiles of constant height, in the column heights above
@@ -9,7 +9,7 @@
 #include <AMReX_Algorithm.H>
 #include <AMReX_GpuQualifiers.H>
 
-namespace gust {
+namespace steer {
 
 //! The tile i of direction d runs from xe[i] to xe[i + 1]; the height of tile
 //! (i, j) is h[i * ny + j], ERF's order, solid from zs[i * ny + j] up to it.
@@ -166,6 +166,6 @@ double wall_d2 (double beta, double dn, double dn_ref, double beta_ref, bool ok)
     return (ok && beta_ref < 1) ? (1 - beta) * dn + 0.5 * dn_ref : 0.0;
 }
 
-} // namespace gust
+} // namespace steer
 
 #endif

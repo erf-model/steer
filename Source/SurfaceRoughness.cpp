@@ -10,7 +10,7 @@
 #include <cstdio>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -69,7 +69,7 @@ void check_roughness_map (const char* op, const amrex::MultiFab& map, const amre
     if (map.nComp() != 1 || !map.ixType().cellCentered() || ng[0] < 1 || ng[1] < 1
         || map.boxArray() != ground_slab(amrex::convert(like.boxArray(), amrex::IntVect(0)))
         || map.DistributionMap() != like.DistributionMap()) {
-        amrex::Abort(std::string("gust: ") + op + ": the roughness map is not on this level's ground slab");
+        amrex::Abort(std::string("steer: ") + op + ": the roughness map is not on this level's ground slab");
     }
 }
 
@@ -91,7 +91,7 @@ void read_roughness_map (const std::string& file, const std::string& key, int k,
                       + std::to_string(n) + ")");
     }
     if (!err.empty()) {
-        std::string all = "gust: " + key + " = " + file + ":";
+        std::string all = "steer: " + key + " = " + file + ":";
         for (const auto& e : err) { all += "\n  " + e; }
         amrex::Abort(all);
     }
@@ -133,7 +133,7 @@ void average_roughness_map (const amrex::MultiFab& fine, const amrex::Geometry& 
     const int rx = fdom.length(0) / cdom.length(0), ry = fdom.length(1) / cdom.length(1);
     if (rx < 1 || rx != ry || fdom.length(0) != rx * cdom.length(0) || fdom.length(1) != ry * cdom.length(1)
         || !fine.boxArray().coarsenable(amrex::IntVect(rx, ry, 1))) {
-        amrex::Abort("gust: average_roughness_map: the level does not coarsen level 0 by one ratio in x and y");
+        amrex::Abort("steer: average_roughness_map: the level does not coarsen level 0 by one ratio in x and y");
     }
     // The mean of ln(z0 / ref) over each coarse column's r x r fine columns,
     // on the fine boxes coarsened (local to each box), then copied to the
@@ -181,4 +181,4 @@ std::string roughness_summary (const amrex::MultiFab& z0)
     return b;
 }
 
-} // namespace gust
+} // namespace steer

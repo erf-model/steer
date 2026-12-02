@@ -21,13 +21,13 @@
 
 namespace {
 
-using gust::test::fill_pattern;
-using gust::test::pattern;
+using steer::test::fill_pattern;
+using steer::test::pattern;
 
 // 24 x 20 x 16 cells cut 8 x 8 in x/y: 3 x 3 boxes (the y boxes are 8, 8, 4).
-gust::MeshInputs reduction_mesh ()
+steer::MeshInputs reduction_mesh ()
 {
-    gust::MeshInputs m;
+    steer::MeshInputs m;
     m.n_cell = amrex::IntVect(24, 20, 16);
     m.prob_hi = {1, 1, 1};
     m.max_grid_size = {8, 8};
@@ -52,13 +52,13 @@ TEST (Reductions, SumIsIdenticalOnEveryRankCount)
     if constexpr (!std::is_same_v<amrex::Real, double>) {
         GTEST_SKIP() << "pinned value is for double precision";
     } else {
-        const auto ba = gust::make_box_array(reduction_mesh());
+        const auto ba = steer::make_box_array(reduction_mesh());
         ASSERT_EQ(ba.size(), 9);
         const amrex::DistributionMapping dm(ba);
         amrex::MultiFab mf(ba, dm, 1, 1);
         fill_pattern(mf, 3);
 
-        const double s = gust::deterministic_sum(mf, 0);
+        const double s = steer::deterministic_sum(mf, 0);
         EXPECT_EQ(bits(s), kSumBits) << std::hexfloat << s;
 
         // The same value with a different DistributionMapping of the same boxes.
@@ -69,7 +69,7 @@ TEST (Reductions, SumIsIdenticalOnEveryRankCount)
         const amrex::DistributionMapping dm_rev(pmap);
         amrex::MultiFab mf_rev(ba, dm_rev, 1, 1);
         fill_pattern(mf_rev, 3);
-        EXPECT_EQ(bits(gust::deterministic_sum(mf_rev, 0)), bits(s));
+        EXPECT_EQ(bits(steer::deterministic_sum(mf_rev, 0)), bits(s));
 
         // Accuracy: within 16 eps sum|x| of the exact sum, pinned from Python's
         // math.fsum of the same addends (-0x1.f9a008f38d094p+19).
@@ -86,18 +86,18 @@ TEST (Reductions, SumIsIdenticalOnEveryRankCount)
 
 TEST (Reductions, SumIgnoresGhostCells)
 {
-    const auto ba = gust::make_box_array(reduction_mesh());
+    const auto ba = steer::make_box_array(reduction_mesh());
     const amrex::DistributionMapping dm(ba);
     amrex::MultiFab a(ba, dm, 1, 1), b(ba, dm, 1, 1);
     fill_pattern(a, 3);
     fill_pattern(b, 3);
     b.setBndry(1.0e30);
-    EXPECT_EQ(gust::deterministic_sum(a, 0), gust::deterministic_sum(b, 0));
+    EXPECT_EQ(steer::deterministic_sum(a, 0), steer::deterministic_sum(b, 0));
 }
 
 TEST (Reductions, MaxEqualsTheExactMaximum)
 {
-    const auto ba = gust::make_box_array(reduction_mesh());
+    const auto ba = steer::make_box_array(reduction_mesh());
     const amrex::DistributionMapping dm(ba);
     amrex::MultiFab mf(ba, dm, 1, 1);
     fill_pattern(mf, 5);
@@ -109,23 +109,23 @@ TEST (Reductions, MaxEqualsTheExactMaximum)
             for (int i = 0; i < 24; ++i) { ref = std::max(ref, pattern(i, j, k, 5)); }
         }
     }
-    EXPECT_EQ(gust::global_max(mf, 0), ref);
+    EXPECT_EQ(steer::global_max(mf, 0), ref);
 }
 
 TEST (Reductions, MaxReportsNaNAndPositiveZero)
 {
-    const auto ba = gust::make_box_array(reduction_mesh());
+    const auto ba = steer::make_box_array(reduction_mesh());
     const amrex::DistributionMapping dm(ba);
     amrex::MultiFab mf(ba, dm, 1, 1);
 
     mf.setVal(-0.0);
-    const amrex::Real z = gust::global_max(mf, 0);
+    const amrex::Real z = steer::global_max(mf, 0);
     EXPECT_EQ(z, 0);
     EXPECT_FALSE(std::signbit(z));
 
     mf.setVal(-1.0);
-    gust::test::set_one_nan(mf, amrex::IntVect(17, 3, 9));
-    EXPECT_TRUE(std::isnan(gust::global_max(mf, 0)));
+    steer::test::set_one_nan(mf, amrex::IntVect(17, 3, 9));
+    EXPECT_TRUE(std::isnan(steer::global_max(mf, 0)));
 }
 
 namespace {
@@ -153,13 +153,13 @@ void set_point (amrex::MultiFab& mf, const amrex::IntVect& iv, amrex::Real v, bo
 // NaN: on Linux the invalid trap is on, and the count must not raise it.
 TEST (Reductions, CountNotPositiveFindsEveryBadPoint)
 {
-    const auto ba = gust::make_box_array(reduction_mesh());
+    const auto ba = steer::make_box_array(reduction_mesh());
     const amrex::DistributionMapping dm(ba);
     amrex::MultiFab a(ba, dm, 1, 1), b(ba, dm, 1, 1);
     a.setVal(1.0);
     b.setVal(amrex::Real(1.0e-30));
     const auto count = [&] (const std::vector<const amrex::MultiFab*>& f, bool allow_zero, int ng) {
-        const std::vector<amrex::Long> n = gust::count_not_positive(f, allow_zero, ng);
+        const std::vector<amrex::Long> n = steer::count_not_positive(f, allow_zero, ng);
         EXPECT_EQ(n.size(), f.size());
         return n;
     };
@@ -183,20 +183,20 @@ TEST (Reductions, CountNotPositiveFindsEveryBadPoint)
     EXPECT_EQ(count({&b}, false, 0), (std::vector<amrex::Long>{2}));
     // require_positive refuses on every rank, naming the operator and the failing fields only
     try {
-        gust::require_positive("op_x", {"field_a", "field_b"}, {&a, &b}, true);
+        steer::require_positive("op_x", {"field_a", "field_b"}, {&a, &b}, true);
         ADD_FAILURE() << "require_positive accepted a NaN";
     } catch (const std::runtime_error& e) {
-        EXPECT_NE(std::string(e.what()).find("gust: op_x: field_a must be finite and >= 0 everywhere (4 points are not)"),
+        EXPECT_NE(std::string(e.what()).find("steer: op_x: field_a must be finite and >= 0 everywhere (4 points are not)"),
                   std::string::npos) << e.what();
     }
     try {
-        gust::require_positive("op_x", {"field_a", "field_b"}, {&a, &b}, false);
+        steer::require_positive("op_x", {"field_a", "field_b"}, {&a, &b}, false);
         ADD_FAILURE() << "require_positive accepted a NaN";
     } catch (const std::runtime_error& e) {
-        EXPECT_NE(std::string(e.what()).find("gust: op_x: field_a, field_b must be finite and > 0 everywhere (6 points are not)"),
+        EXPECT_NE(std::string(e.what()).find("steer: op_x: field_a, field_b must be finite and > 0 everywhere (6 points are not)"),
                   std::string::npos) << e.what();
     }
-    EXPECT_NO_THROW(gust::require_positive("op_x", {"field_b"}, {&b}, true));
+    EXPECT_NO_THROW(steer::require_positive("op_x", {"field_b"}, {&b}, true));
 }
 
 // count_bit_differences compares bit patterns: +0 and -0 differ, a NaN
@@ -204,7 +204,7 @@ TEST (Reductions, CountNotPositiveFindsEveryBadPoint)
 // and ghost cells only up to ngrow. a against itself: 0.
 TEST (Reductions, CountBitDifferencesComparesBitPatterns)
 {
-    const auto ba = gust::make_box_array(reduction_mesh());
+    const auto ba = steer::make_box_array(reduction_mesh());
     const amrex::DistributionMapping dm(ba);
     amrex::MultiFab a(ba, dm, 2, 1), b(ba, dm, 2, 1);
     a.setVal(1.5);
@@ -216,21 +216,21 @@ TEST (Reductions, CountBitDifferencesComparesBitPatterns)
     set_point(b, amrex::IntVect(1, 1, 1), -0.0, false);  // +0 vs -0: differ
     set_point(a, amrex::IntVect(23, 19, 15), nan, false); // NaN vs 1.5: differ
     set_point(b, amrex::IntVect(-1, 0, 0), 2.0, true);   // a ghost cell
-    EXPECT_EQ(gust::count_bit_differences(a, a, amrex::IntVect(1)), 0);
-    EXPECT_EQ(gust::count_bit_differences(a, b, amrex::IntVect(0)), 2);
-    EXPECT_EQ(gust::count_bit_differences(a, b, amrex::IntVect(1)), 3);
+    EXPECT_EQ(steer::count_bit_differences(a, a, amrex::IntVect(1)), 0);
+    EXPECT_EQ(steer::count_bit_differences(a, b, amrex::IntVect(0)), 2);
+    EXPECT_EQ(steer::count_bit_differences(a, b, amrex::IntVect(1)), 3);
     // The second component: a point there counts once more.
     b.setVal(amrex::Real(1.75), 1, 1, 0);
-    EXPECT_EQ(gust::count_bit_differences(a, b, amrex::IntVect(0)), 2 + ba.numPts());
+    EXPECT_EQ(steer::count_bit_differences(a, b, amrex::IntVect(0)), 2 + ba.numPts());
 }
 
 TEST (Reductions, SumRejectsFaceData)
 {
-    const auto ba = gust::make_box_array(reduction_mesh());
+    const auto ba = steer::make_box_array(reduction_mesh());
     const amrex::DistributionMapping dm(ba);
     amrex::MultiFab u(amrex::convert(ba, amrex::IntVect(1, 0, 0)), dm, 1, 0);
     u.setVal(1.0);
-    EXPECT_THROW(gust::deterministic_sum(u, 0), std::runtime_error);
+    EXPECT_THROW(steer::deterministic_sum(u, 0), std::runtime_error);
 }
 
 } // namespace
@@ -243,9 +243,9 @@ TEST (Reductions, SumRejectsFaceData)
 // boxes on their ranks and in reverse.
 namespace {
 
-gust::MeshInputs face_mesh (int perx, int max_grid)
+steer::MeshInputs face_mesh (int perx, int max_grid)
 {
-    gust::MeshInputs m = reduction_mesh();
+    steer::MeshInputs m = reduction_mesh();
     m.is_periodic = {perx, 0, 0};
     m.max_grid_size = {max_grid, max_grid};
     return m;
@@ -276,8 +276,8 @@ struct FaceCase
     FaceCase (int perx, int max_grid)
     {
         const auto m = face_mesh(perx, max_grid);
-        geom = gust::make_geometry(m);
-        ba = amrex::convert(gust::make_box_array(m), amrex::IntVect(1, 0, 0));
+        geom = steer::make_geometry(m);
+        ba = amrex::convert(steer::make_box_array(m), amrex::IntVect(1, 0, 0));
         const amrex::DistributionMapping dm(ba);
         amrex::Vector<int> pmap(ba.size());
         for (int b = 0; b < ba.size(); ++b) { pmap[b] = (ba.size() - 1 - b) % amrex::ParallelDescriptor::NProcs(); }
@@ -305,8 +305,8 @@ TEST (Reductions, DotCountsEachFaceOnceOnAnyLayout)
         }
         for (const int mg : {8, 64, 6}) {
             FaceCase fc(perx, mg);
-            const double s = gust::deterministic_dot(fc.u, 0, fc.u, 0, fc.own.get());
-            EXPECT_EQ(bits(gust::deterministic_dot(fc.u_rev, 0, fc.u_rev, 0, fc.own_rev.get())), bits(s)) << perx << " " << mg;
+            const double s = steer::deterministic_dot(fc.u, 0, fc.u, 0, fc.own.get());
+            EXPECT_EQ(bits(steer::deterministic_dot(fc.u_rev, 0, fc.u_rev, 0, fc.own_rev.get())), bits(s)) << perx << " " << mg;
             EXPECT_NEAR(s, exact, 1e-13 * exact) << perx << " " << mg;
         }
     }
@@ -317,8 +317,8 @@ TEST (Reductions, LevelSumsCountEachFaceOnceOnAnyLayout)
     for (const int perx : {0, 1}) {
         for (const int mg : {8, 64, 6}) {
             FaceCase fc(perx, mg);
-            const auto s = gust::deterministic_level_sums(fc.u, 0, *fc.own, fc.geom.Domain());
-            const auto s_rev = gust::deterministic_level_sums(fc.u_rev, 0, *fc.own_rev, fc.geom.Domain());
+            const auto s = steer::deterministic_level_sums(fc.u, 0, *fc.own, fc.geom.Domain());
+            const auto s_rev = steer::deterministic_level_sums(fc.u_rev, 0, *fc.own_rev, fc.geom.Domain());
             ASSERT_EQ(s.size(), 16U);
             for (int k = 0; k < 16; ++k) {
                 double exact = 0, mag = 0;
@@ -349,15 +349,15 @@ TEST (Reductions, ResidualRmsDoesNotDependOnTheLayout)
             }
         }
         const double npts = (perx ? 24.0 : 25.0) * 20 * 16;
-        const gust::JvpScales sc;
+        const steer::JvpScales sc;
         const double su = static_cast<double>(sc.velocity * sc.velocity);   // U^2 / H with H = 1
         std::vector<amrex::Real> ref;
         for (const int mg : {8, 64, 6}) {
             const auto m = face_mesh(perx, mg);
-            const auto geom = gust::make_geometry(m);
-            const auto ba = gust::make_box_array(m);
+            const auto geom = steer::make_geometry(m);
+            const auto ba = steer::make_box_array(m);
             const amrex::DistributionMapping dm(ba);
-            gust::ResidualFields R;
+            steer::ResidualFields R;
             R.define(ba, dm);
             fill_faces(R.u, 24, perx != 0);
             fill_pattern(R.v, 4);
@@ -365,11 +365,11 @@ TEST (Reductions, ResidualRmsDoesNotDependOnTheLayout)
             fill_pattern(R.p, 6);
             fill_pattern(R.theta, 7);
             fill_pattern(R.tke, 8);
-            gust::State q;
+            steer::State q;
             q.define(ba, dm);
             for (amrex::MultiFab* f : {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke}) { f->setVal(1.0); }
             std::vector<amrex::Real> res, mon;
-            gust::stage_norms(R, q, nullptr, sc, 1, geom, res, mon);
+            steer::stage_norms(R, q, nullptr, sc, 1, geom, res, mon);
             const double rt = std::is_same_v<amrex::Real, double> ? 1e-13 : 1e-5;   // the result is a Real
             EXPECT_NEAR(static_cast<double>(res[0]), std::sqrt(exact / npts) / su, rt * std::sqrt(exact / npts) / su) << perx << " " << mg;
             if (ref.empty()) { ref = res; continue; }

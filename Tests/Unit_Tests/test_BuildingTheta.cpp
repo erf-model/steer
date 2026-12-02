@@ -38,7 +38,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-using gust::ptest::PCase;
+using steer::ptest::PCase;
 
 constexpr double rtol = std::is_same_v<amrex::Real, double> ? 1e-12 : 2e-4;
 // A temperature near 300 K, or a difference of two: round-off of 300 K (3e-5 K in single precision).
@@ -55,7 +55,7 @@ std::string write_text (const std::string& name, const std::function<void(std::o
         amrex::ParallelDescriptor::Bcast(&pid, 1, amrex::ParallelDescriptor::IOProcessorNumber());
         return pid;
     }();
-    const fs::path dir = fs::temp_directory_path() / ("gust_building_theta_" + std::to_string(id));
+    const fs::path dir = fs::temp_directory_path() / ("steer_building_theta_" + std::to_string(id));
     if (amrex::ParallelDescriptor::IOProcessor()) {
         fs::create_directories(dir);
         std::ofstream os(dir / name, std::ios::binary);
@@ -81,10 +81,10 @@ PCase mesh_case (int mgs, bool periodic = false)
 
 // One block on the tile 30 .. 50 m in x and y (the cells 3 and 4), `top` m high, in ERF's format, on n x n points
 // 20 m apart (4: the tiles span the 80 m of a periodic domain).
-gust::BuildingsOptions block_options (double top, gust::BuildingThetaMode mode, double surface = 0, int n = 5)
+steer::BuildingsOptions block_options (double top, steer::BuildingThetaMode mode, double surface = 0, int n = 5)
 {
-    gust::BuildingsOptions o;
-    o.type = gust::BuildingsType::immersed_forcing;
+    steer::BuildingsOptions o;
+    o.type = steer::BuildingsType::immersed_forcing;
     o.type_name = "immersed_forcing";
     o.small_volfrac = 0;
     o.z0 = 0.1;
@@ -116,13 +116,13 @@ double tval (int i, int j, int k) { return 300 + 0.1 * i + 0.2 * j + 0.3 * k; }
 struct Set
 {
     PCase c;
-    gust::BuildingsOptions o;
-    gust::Buildings b;
-    gust::BuildingForcing law;
-    gust::BuildingTheta heat;
-    gust::ReferenceProfile ref;
+    steer::BuildingsOptions o;
+    steer::Buildings b;
+    steer::BuildingForcing law;
+    steer::BuildingTheta heat;
+    steer::ReferenceProfile ref;
     amrex::MultiFab ox, oy, oz, theta;
-    Set (int mgs, const gust::BuildingsOptions& opt, double U, const gust::ReferenceProfile& profile, bool periodic = false)
+    Set (int mgs, const steer::BuildingsOptions& opt, double U, const steer::ReferenceProfile& profile, bool periodic = false)
         : c(mesh_case(mgs, periodic)), o(opt), ref(profile)
     {
         b.build(o, c.geom, c.z, c.ba, c.dm);
@@ -149,9 +149,9 @@ struct Set
     [[nodiscard]] amrex::Array<const amrex::MultiFab*, 3> open () const { return {&ox, &oy, &oz}; }
 };
 
-gust::ReferenceProfile uniform_profile ()
+steer::ReferenceProfile uniform_profile ()
 {
-    gust::ReferenceProfile p;
+    steer::ReferenceProfile p;
     p.z = {0};
     p.theta = {300};
     return p;
@@ -166,13 +166,13 @@ TEST (BuildingTheta, WallExchangeIsTheForm7ClosedForm)
     for (const int mgs : {8, 4, 3}) {
         // A roof at 25 m: the cell (3, 3, 2) is half solid, its fluid centroid 2.5 m from the roof, its reference
         // cell (3, 3, 3) 10 m.
-        Set s(mgs, block_options(25, gust::BuildingThetaMode::fixed, tb), U, uniform_profile());
+        Set s(mgs, block_options(25, steer::BuildingThetaMode::fixed, tb), U, uniform_profile());
         const double so = kKappa * U / std::log(25.0), sr = kKappa * U / std::log(100.0);
         const double us = std::sqrt(0.5 * so * so + 0.5 * sr * sr);
         const double own = 0.5 * kKappa * us / std::log(25.0) / 10, ref = 0.5 * kKappa * us / std::log(100.0) / 10;
-        EXPECT_NEAR(value_at(s.law.rate(), 3, 3, 2, gust::kBuildingHeatOwn), own, 100 * rtol * own) << "boxes " << mgs;
-        EXPECT_NEAR(value_at(s.law.rate(), 3, 3, 2, gust::kBuildingHeatRefZ), ref, 100 * rtol * ref);
-        EXPECT_EQ(value_at(s.law.rate(), 3, 3, 2, gust::kBuildingHeatRefX), 0.0);
+        EXPECT_NEAR(value_at(s.law.rate(), 3, 3, 2, steer::kBuildingHeatOwn), own, 100 * rtol * own) << "boxes " << mgs;
+        EXPECT_NEAR(value_at(s.law.rate(), 3, 3, 2, steer::kBuildingHeatRefZ), ref, 100 * rtol * ref);
+        EXPECT_EQ(value_at(s.law.rate(), 3, 3, 2, steer::kBuildingHeatRefX), 0.0);
         amrex::MultiFab R(s.c.ba, s.c.dm, 1, 0);
         R.setVal(9);
         s.heat.apply_rows(s.theta, R);
@@ -180,8 +180,8 @@ TEST (BuildingTheta, WallExchangeIsTheForm7ClosedForm)
         EXPECT_NEAR(value_at(R, 3, 3, 2) - 9, roof, rowtol(roof)) << "boxes " << mgs;
         // The side at y = 50 m, u along it: a fluid cell, 5 m from the side, its own term alone.
         const double ss = kKappa * U / std::log(50.0), side = kKappa * ss / std::log(50.0) / 10;
-        EXPECT_NEAR(value_at(s.law.rate(), 3, 5, 1, gust::kBuildingHeatOwn), side, 100 * rtol * side);
-        EXPECT_EQ(value_at(s.law.rate(), 3, 5, 1, gust::kBuildingHeatRefY), 0.0);
+        EXPECT_NEAR(value_at(s.law.rate(), 3, 5, 1, steer::kBuildingHeatOwn), side, 100 * rtol * side);
+        EXPECT_EQ(value_at(s.law.rate(), 3, 5, 1, steer::kBuildingHeatRefY), 0.0);
         EXPECT_NEAR(value_at(R, 3, 5, 1) - 9, side * (tval(3, 5, 1) - tb), rowtol(side * (tval(3, 5, 1) - tb)));
         // The same side in the third layer, where the block's top leaves half the face blocked: half the area.
         EXPECT_NEAR(value_at(R, 3, 5, 2) - 9, 0.5 * side * (tval(3, 5, 2) - tb), rowtol(0.5 * side * (tval(3, 5, 2) - tb)));
@@ -199,14 +199,14 @@ TEST (BuildingTheta, WallExchangeIsTheForm7ClosedForm)
 // where the profile changes with height (a roof's reference cell is one layer up), and the solid rows are zero.
 TEST (BuildingTheta, AmbientWallsExchangeNothingAtTheReferenceProfile)
 {
-    gust::ReferenceProfile stratified;
+    steer::ReferenceProfile stratified;
     stratified.z = {0, 240};
     stratified.theta = {300, 312};
-    Set s(3, block_options(25, gust::BuildingThetaMode::ambient), 3, stratified);
+    Set s(3, block_options(25, steer::BuildingThetaMode::ambient), 3, stratified);
     amrex::MultiFab at_ref(s.c.ba, s.c.dm, 1, 1), R(s.c.ba, s.c.dm, 1, 0);
-    gust::fill_theta_ref(stratified, s.c.z, at_ref);
+    steer::fill_theta_ref(stratified, s.c.z, at_ref);
     EXPECT_NEAR(value_at(s.heat.surface_theta(), 3, 3, 2), 300 + 12 * 25.0 / 240, ttol) << "the profile at the cell's height";
-    ASSERT_GT(value_at(s.law.rate(), 3, 3, 2, gust::kBuildingHeatRefZ), 0.0);
+    ASSERT_GT(value_at(s.law.rate(), 3, 3, 2, steer::kBuildingHeatRefZ), 0.0);
     R.setVal(9);
     s.heat.apply_rows(at_ref, R);
     EXPECT_EQ(value_at(R, 3, 3, 2), 9.0) << "a roof's wall cell and its reference cell, each against its own height's";
@@ -226,8 +226,8 @@ TEST (BuildingTheta, AmbientWallsExchangeNothingAtTheReferenceProfile)
 TEST (BuildingTheta, ImplicitDiagonalIsTheDerivativeOfTheExchange)
 {
     const double tb = 305;
-    Set s(4, block_options(25, gust::BuildingThetaMode::fixed, tb), 3, uniform_profile());
-    amrex::MultiFab A(s.c.ba, s.c.dm, gust::n_implicit_coefs, 0), R0(s.c.ba, s.c.dm, 1, 0), R1(s.c.ba, s.c.dm, 1, 0);
+    Set s(4, block_options(25, steer::BuildingThetaMode::fixed, tb), 3, uniform_profile());
+    amrex::MultiFab A(s.c.ba, s.c.dm, steer::n_implicit_coefs, 0), R0(s.c.ba, s.c.dm, 1, 0), R1(s.c.ba, s.c.dm, 1, 0);
     A.setVal(2);
     s.heat.add_to_implicit(s.open(), A);
     R0.setVal(0);
@@ -251,16 +251,16 @@ TEST (BuildingTheta, ImplicitDiagonalIsTheDerivativeOfTheExchange)
         // The row is linear in theta, so the difference is the derivative to round-off (single precision: of 300 K).
         const bool dbl = std::is_same_v<amrex::Real, double>;
         const double tol = (dbl ? 1e-9 : 0.05) * dRdT;
-        EXPECT_NEAR(value_at(A, i, j, k, gust::coef_P) - 2, dRdT, tol) << cell;
+        EXPECT_NEAR(value_at(A, i, j, k, steer::coef_P) - 2, dRdT, tol) << cell;
     }
     // The roof's cell: its face on the roof is closed, so the coupling below is gone; a_P keeps what it had.
-    EXPECT_EQ(value_at(A, 3, 3, 2, gust::coef_ZM), 0.0);
-    EXPECT_EQ(value_at(A, 3, 3, 2, gust::coef_ZP), 2.0) << "the reference cell's part is not in the rows";
-    EXPECT_EQ(value_at(A, 3, 3, 1, gust::coef_P), 1.0) << "a solid cell: the identity";
-    for (const int n : {gust::coef_XM, gust::coef_XP, gust::coef_YM, gust::coef_YP, gust::coef_ZM, gust::coef_ZP}) {
+    EXPECT_EQ(value_at(A, 3, 3, 2, steer::coef_ZM), 0.0);
+    EXPECT_EQ(value_at(A, 3, 3, 2, steer::coef_ZP), 2.0) << "the reference cell's part is not in the rows";
+    EXPECT_EQ(value_at(A, 3, 3, 1, steer::coef_P), 1.0) << "a solid cell: the identity";
+    for (const int n : {steer::coef_XM, steer::coef_XP, steer::coef_YM, steer::coef_YP, steer::coef_ZM, steer::coef_ZP}) {
         EXPECT_EQ(value_at(A, 3, 3, 1, n), 0.0);
     }
-    EXPECT_EQ(value_at(A, 0, 0, 0, gust::coef_P), 2.0);
+    EXPECT_EQ(value_at(A, 0, 0, 0, steer::coef_P), 2.0);
 }
 
 // No heat is conducted out of a building. The diffusive flux through a blocked face is zero, half of it
@@ -268,7 +268,7 @@ TEST (BuildingTheta, ImplicitDiagonalIsTheDerivativeOfTheExchange)
 TEST (BuildingTheta, DiffusiveFluxOfThetaIsClosedOnBlockedFaces)
 {
     for (const int mgs : {8, 3}) {
-        Set s(mgs, block_options(25, gust::BuildingThetaMode::fixed, 305), 3, uniform_profile());
+        Set s(mgs, block_options(25, steer::BuildingThetaMode::fixed, 305), 3, uniform_profile());
         amrex::Array<amrex::MultiFab, 3> G;
         for (int d = 0; d < 3; ++d) {
             G[static_cast<std::size_t>(d)].define(s.b.beta_face(d).boxArray(), s.c.dm, 1, 0);
@@ -282,12 +282,12 @@ TEST (BuildingTheta, DiffusiveFluxOfThetaIsClosedOnBlockedFaces)
         EXPECT_EQ(value_at(G[2], 3, 3, 3), 7.0);
         EXPECT_EQ(value_at(G[2], 3, 3, 2), 0.0) << "under the roof's cell: inside the block";
         EXPECT_EQ(value_at(G[0], 1, 1, 1), 7.0);
-        amrex::MultiFab A(s.c.ba, s.c.dm, gust::n_implicit_coefs, 0);
+        amrex::MultiFab A(s.c.ba, s.c.dm, steer::n_implicit_coefs, 0);
         A.setVal(2);
         s.heat.add_to_implicit(s.open(), A);
-        EXPECT_EQ(value_at(A, 3, 5, 1, gust::coef_YM), 0.0);
-        EXPECT_EQ(value_at(A, 3, 5, 2, gust::coef_YM), 1.0);
-        EXPECT_EQ(value_at(A, 3, 5, 1, gust::coef_YP), 2.0);
+        EXPECT_EQ(value_at(A, 3, 5, 1, steer::coef_YM), 0.0);
+        EXPECT_EQ(value_at(A, 3, 5, 2, steer::coef_YM), 1.0);
+        EXPECT_EQ(value_at(A, 3, 5, 1, steer::coef_YP), 2.0);
     }
 }
 
@@ -297,7 +297,7 @@ TEST (BuildingTheta, WallHeatIsTheSumOfTheCellsExchange)
 {
     double first = 0;
     for (const int mgs : {8, 4, 3}) {
-        Set s(mgs, block_options(25, gust::BuildingThetaMode::fixed, 305), 3, uniform_profile());
+        Set s(mgs, block_options(25, steer::BuildingThetaMode::fixed, 305), 3, uniform_profile());
         amrex::MultiFab warm(s.c.ba, s.c.dm, 1, 1);
         warm.setVal(307);
         double coef = 0;
@@ -306,7 +306,7 @@ TEST (BuildingTheta, WallHeatIsTheSumOfTheCellsExchange)
             const auto beta = s.b.beta().const_array(mfi);
             amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k) {
                 if (beta(i, j, k) >= 1) { return; }
-                for (int n = gust::kBuildingHeatOwn; n <= gust::kBuildingHeatRefZ; ++n) { coef += static_cast<double>(r(i, j, k, n)); }
+                for (int n = steer::kBuildingHeatOwn; n <= steer::kBuildingHeatRefZ; ++n) { coef += static_cast<double>(r(i, j, k, n)); }
             });
         }
         amrex::ParallelDescriptor::ReduceRealSum(coef);
@@ -321,20 +321,20 @@ TEST (BuildingTheta, WallHeatIsTheSumOfTheCellsExchange)
 // The scaled norm of R_theta counts the solid cells as zeros, as that of R_k does.
 TEST (BuildingTheta, NormOfThetaLeavesTheSolidCellsOut)
 {
-    Set s(3, block_options(45, gust::BuildingThetaMode::fixed, 305), 3, uniform_profile());
-    gust::ResidualFields R;
+    Set s(3, block_options(45, steer::BuildingThetaMode::fixed, 305), 3, uniform_profile());
+    steer::ResidualFields R;
     R.define(s.c.ba, s.c.dm);
     for (amrex::MultiFab* f : {&R.u, &R.v, &R.w, &R.p, &R.tke}) { f->setVal(2); }
     R.theta.setVal(3);
-    gust::State q;
+    steer::State q;
     q.define(s.c.ba, s.c.dm);
     for (amrex::MultiFab* f : {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke}) { f->setVal(1.0); }
-    const gust::JvpScales sc;
+    const steer::JvpScales sc;
     const double st = static_cast<double>(sc.velocity * sc.theta);   // U theta_s / H with H = 1
     std::vector<amrex::Real> all, fluid, mon;
     amrex::MultiFab work;
-    gust::stage_norms(R, q, nullptr, sc, 1, s.c.geom, all, mon);
-    gust::stage_norms(R, q, nullptr, sc, 1, s.c.geom, fluid, mon, nullptr, nullptr, &s.heat, &work);
+    steer::stage_norms(R, q, nullptr, sc, 1, s.c.geom, all, mon);
+    steer::stage_norms(R, q, nullptr, sc, 1, s.c.geom, fluid, mon, nullptr, nullptr, &s.heat, &work);
     const double solid = 16.0 / (8 * 8 * 24);   // 2 x 2 columns, 4 solid layers
     EXPECT_NEAR(static_cast<double>(all[4]), 3 / st, 100 * rtol * 3 / st);
     EXPECT_NEAR(static_cast<double>(fluid[4]), 3 * std::sqrt(1 - solid) / st, 100 * rtol * 3 / st);
@@ -349,9 +349,9 @@ TEST (BuildingTheta, NormOfThetaLeavesTheSolidCellsOut)
 // of theta in the cells beside it holds theta times that divergence, which hides the solid cells' part.)
 TEST (BuildingTheta, ConfidenceLeavesTheSolidCellsOut)
 {
-    Set s(4, block_options(45, gust::BuildingThetaMode::fixed, 305, 4), 3, uniform_profile(), true);
+    Set s(4, block_options(45, steer::BuildingThetaMode::fixed, 305, 4), 3, uniform_profile(), true);
     s.c.mesh.set_open_faces(s.b.beta_face(0), s.b.beta_face(1), s.b.beta_face(2), s.b.beta(), s.c.geom);
-    gust::State q;
+    steer::State q;
     q.define(s.c.ba, s.c.dm);
     amrex::MultiFab::Copy(q.z_phys_nd, s.c.z, 0, 0, 1, s.c.z.nGrow());
     q.u.setVal(0);
@@ -362,10 +362,10 @@ TEST (BuildingTheta, ConfidenceLeavesTheSolidCellsOut)
     q.tke.setVal(1);
     amrex::MultiFab nu(s.c.ba, s.c.dm, 1, 1);
     nu.setVal(0.5);
-    using gust::FaceType;
-    gust::BoundaryInputs bin;
+    using steer::FaceType;
+    steer::BoundaryInputs bin;
     bin.face = {FaceType::periodic, FaceType::periodic, FaceType::slip_wall, FaceType::periodic, FaceType::periodic, FaceType::slip_wall};
-    gust::ResidualInputs in;
+    steer::ResidualInputs in;
     in.nu = &nu;
     in.gamma_theta = &nu;
     in.gamma_tke = &nu;
@@ -373,20 +373,20 @@ TEST (BuildingTheta, ConfidenceLeavesTheSolidCellsOut)
     in.buoyancy.gravity = 0;
     in.buildings = &s.law;
     in.building_theta = &s.heat;
-    const gust::BoundaryConditions bc(bin, s.c.geom, s.c.mesh, in.coriolis);
+    const steer::BoundaryConditions bc(bin, s.c.geom, s.c.mesh, in.coriolis);
     in.bc = &bc;
-    gust::PoissonOptions popt;
+    steer::PoissonOptions popt;
     popt.reltol = amrex::Real(0.1);
-    gust::SimplecOptions opt;
-    gust::SimplecStage stage(opt, 2, in, nullptr, popt, s.c.mesh, s.c.geom, s.c.z, 0, s.c.ba, s.c.dm);
+    steer::SimplecOptions opt;
+    steer::SimplecStage stage(opt, 2, in, nullptr, popt, s.c.mesh, s.c.geom, s.c.z, 0, s.c.ba, s.c.dm);
     stage.init(q);
     bc.fill_ghosts(q, nullptr, in.buoyancy);
     amrex::MultiFab dtau;
-    gust::local_dtau(q, &stage.nu(), s.c.mesh, s.c.geom, amrex::Real(1), dtau);
+    steer::local_dtau(q, &stage.nu(), s.c.mesh, s.c.geom, amrex::Real(1), dtau);
     stage.iterate(q, dtau);
     EXPECT_NEAR(value_at(stage.residual_fields().theta, 3, 3, 1), -5.0, ttol) << "a solid cell's row";
     // |R_theta| <= 2.5 K/s as a scaled threshold; the other fields always pass.
-    const gust::JvpScales sc;
+    const steer::JvpScales sc;
     const double st = static_cast<double>(sc.velocity * sc.theta) / static_cast<double>(stage.norm_height());
     const std::vector<amrex::Real> threshold = {amrex::Real(1e20), amrex::Real(1e20), amrex::Real(1e20), amrex::Real(1e20),
                                                 static_cast<amrex::Real>(2.5 / st), amrex::Real(1e20)};
@@ -402,9 +402,9 @@ TEST (BuildingTheta, ConfidenceLeavesTheSolidCellsOut)
 TEST (BuildingTheta, ResidualCarriesTheRows)
 {
     const double tb = 305;
-    Set s(3, block_options(25, gust::BuildingThetaMode::fixed, tb), 3, uniform_profile());
+    Set s(3, block_options(25, steer::BuildingThetaMode::fixed, tb), 3, uniform_profile());
     s.c.mesh.set_open_faces(s.b.beta_face(0), s.b.beta_face(1), s.b.beta_face(2), s.b.beta(), s.c.geom);
-    gust::State q;
+    steer::State q;
     q.define(s.c.ba, s.c.dm);
     amrex::MultiFab::Copy(q.z_phys_nd, s.c.z, 0, 0, 1, s.c.z.nGrow());
     q.u.setVal(3);
@@ -415,16 +415,16 @@ TEST (BuildingTheta, ResidualCarriesTheRows)
     q.theta.setVal(300);
     amrex::MultiFab nu(s.c.ba, s.c.dm, 1, 1);
     nu.setVal(0.5);
-    gust::ResidualInputs in;
+    steer::ResidualInputs in;
     in.nu = &nu;
     in.gamma_theta = &nu;
     in.gamma_tke = &nu;
     in.theta_ref = uniform_profile();
     in.buildings = &s.law;
-    gust::ResidualFields R0, R1;
-    gust::residual(q, in, s.c.mesh, s.c.geom, R0);
+    steer::ResidualFields R0, R1;
+    steer::residual(q, in, s.c.mesh, s.c.geom, R0);
     in.building_theta = &s.heat;
-    gust::residual(q, in, s.c.mesh, s.c.geom, R1);
+    steer::residual(q, in, s.c.mesh, s.c.geom, R1);
     // Uniform theta: no diffusion anywhere, so the rows are the whole difference.
     const double ss = kKappa * 3 / std::log(50.0), side = kKappa * ss / std::log(50.0) / 10;
     EXPECT_NEAR(value_at(R1.theta, 3, 5, 1) - value_at(R0.theta, 3, 5, 1), side * (300 - tb), rowtol(side * (300 - tb)));
@@ -436,45 +436,45 @@ TEST (BuildingTheta, ResidualCarriesTheRows)
 // buildings.theta_mode and buildings.theta_surface: defaults, refusals and the restart hash.
 TEST (BuildingTheta, OptionsDefaultsAndRefusals)
 {
-    gust::BuildingsOptions o = block_options(45, gust::BuildingThetaMode::none);
-    EXPECT_TRUE(gust::check_buildings_options(o).empty());
-    const std::string none = gust::Buildings::hash_inputs(o);
-    o.theta_mode = gust::BuildingThetaMode::ambient;
-    const std::string ambient = gust::Buildings::hash_inputs(o);
+    steer::BuildingsOptions o = block_options(45, steer::BuildingThetaMode::none);
+    EXPECT_TRUE(steer::check_buildings_options(o).empty());
+    const std::string none = steer::Buildings::hash_inputs(o);
+    o.theta_mode = steer::BuildingThetaMode::ambient;
+    const std::string ambient = steer::Buildings::hash_inputs(o);
     EXPECT_NE(ambient, none) << "a checkpoint from before theta's terms continues with none alone";
     // fixed needs its temperature, finite and > 0, and the temperature is part of the hash.
-    o.theta_mode = gust::BuildingThetaMode::fixed;
+    o.theta_mode = steer::BuildingThetaMode::fixed;
     o.theta_mode_name = "fixed";
-    auto err = gust::check_buildings_options(o);
+    auto err = steer::check_buildings_options(o);
     ASSERT_EQ(err.size(), 1U);
     EXPECT_NE(err[0].find("buildings.theta_surface is required with buildings.theta_mode = fixed"), std::string::npos);
     o.given.emplace_back("theta_surface");
     o.theta_surface = 0;
-    err = gust::check_buildings_options(o);
+    err = steer::check_buildings_options(o);
     ASSERT_EQ(err.size(), 1U);
     EXPECT_NE(err[0].find("buildings.theta_surface must be finite and > 0"), std::string::npos);
     o.theta_surface = 305;
-    EXPECT_TRUE(gust::check_buildings_options(o).empty());
-    const std::string fixed305 = gust::Buildings::hash_inputs(o);
+    EXPECT_TRUE(steer::check_buildings_options(o).empty());
+    const std::string fixed305 = steer::Buildings::hash_inputs(o);
     o.theta_surface = 306;
-    EXPECT_NE(gust::Buildings::hash_inputs(o), fixed305);
+    EXPECT_NE(steer::Buildings::hash_inputs(o), fixed305);
     EXPECT_NE(fixed305, ambient);
     // The temperature without fixed is refused, as a key that would be ignored.
-    o.theta_mode = gust::BuildingThetaMode::ambient;
+    o.theta_mode = steer::BuildingThetaMode::ambient;
     o.theta_mode_name = "ambient";
-    err = gust::check_buildings_options(o);
+    err = steer::check_buildings_options(o);
     ASSERT_EQ(err.size(), 1U);
     EXPECT_NE(err[0].find("buildings.theta_surface has no effect without buildings.theta_mode = fixed"), std::string::npos);
     // The exchange reads the wall law's u* on every wall.
     o.given.clear();
-    o.wall_form = gust::BuildingWallForm::roof_stress;
+    o.wall_form = steer::BuildingWallForm::roof_stress;
     o.wall_form_name = "roof_stress";
     o.wall_tke = false;
-    err = gust::check_buildings_options(o);
+    err = steer::check_buildings_options(o);
     ASSERT_EQ(err.size(), 1U);
     EXPECT_NE(err[0].find("buildings.theta_mode = ambient needs buildings.wall_form = fraction_stress"), std::string::npos);
     o.theta_mode_name = "warm";
-    err = gust::check_buildings_options(o);
+    err = steer::check_buildings_options(o);
     ASSERT_EQ(err.size(), 1U);
     EXPECT_NE(err[0].find("buildings.theta_mode must be none, ambient or fixed (got warm)"), std::string::npos);
     // The reader's defaults: ambient with the law on every wall, none with the other forms.
@@ -482,17 +482,17 @@ TEST (BuildingTheta, OptionsDefaultsAndRefusals)
         amrex::ParmParse pp("buildings");
         pp.add("type", std::string("immersed_forcing"));
         pp.add("file", o.file);
-        const gust::BuildingsOptions read = gust::read_buildings_options();
-        EXPECT_TRUE(read.theta_mode == gust::BuildingThetaMode::ambient);
+        const steer::BuildingsOptions read = steer::read_buildings_options();
+        EXPECT_TRUE(read.theta_mode == steer::BuildingThetaMode::ambient);
         pp.add("wall_form", std::string("roof_stress"));
-        EXPECT_TRUE(gust::read_buildings_options().theta_mode == gust::BuildingThetaMode::none);
+        EXPECT_TRUE(steer::read_buildings_options().theta_mode == steer::BuildingThetaMode::none);
         pp.remove("wall_form");
         pp.add("theta_mode", std::string("fixed"));
         pp.add("theta_surface", 303.5);
-        const gust::BuildingsOptions fixed = gust::read_buildings_options();
-        EXPECT_TRUE(fixed.theta_mode == gust::BuildingThetaMode::fixed);
+        const steer::BuildingsOptions fixed = steer::read_buildings_options();
+        EXPECT_TRUE(fixed.theta_mode == steer::BuildingThetaMode::fixed);
         EXPECT_EQ(fixed.theta_surface, 303.5);
-        EXPECT_TRUE(gust::check_buildings_options(fixed).empty());
+        EXPECT_TRUE(steer::check_buildings_options(fixed).empty());
         for (const char* k : {"type", "file", "theta_mode", "theta_surface"}) { pp.remove(k); }
     }
 }

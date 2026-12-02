@@ -1,5 +1,5 @@
-#ifndef GUST_CANOPY_H_
-#define GUST_CANOPY_H_
+#ifndef STEER_CANOPY_H_
+#define STEER_CANOPY_H_
 
 // The forest canopy's drag field f = Cd a(z) (1/m), cell-centred, from the
 // canopy.* inputs (docs/canopy.rst).
@@ -56,7 +56,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 enum class CanopyType { none, patches, map };
 enum class CanopyProfile { uniform, lalic_mihailovic };
@@ -207,6 +207,6 @@ private:
 //! The canopy file name in a checkpoint directory.
 inline std::string canopy_checkpoint_file (const std::string& dir) { return dir + "/Canopy"; }
 
-} // namespace gust
+} // namespace steer
 
 #endif

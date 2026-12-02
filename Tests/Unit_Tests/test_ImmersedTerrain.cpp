@@ -48,7 +48,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-using gust::ptest::PCase;
+using steer::ptest::PCase;
 
 constexpr double rtol = std::is_same_v<amrex::Real, double> ? 1e-12 : 2e-4;
 // The log-law gradients: tight enough in single precision to tell them from the central difference (3 % at k = 3).
@@ -60,12 +60,12 @@ constexpr double kDz = 10;   // the layers of ground_case
 // 4 x 4 x 24 cells of 10 m, periodic in x and y, boxes of mgs cells.
 PCase ground_case (int mgs)
 {
-    return gust::lamtest::flat_case(4, 4, 24, 40, 40, 240, true, true, mgs);
+    return steer::lamtest::flat_case(4, 4, 24, 40, 40, 240, true, true, mgs);
 }
 
-gust::TerrainInputs terrain (double flat_height)
+steer::TerrainInputs terrain (double flat_height)
 {
-    gust::TerrainInputs t;
+    steer::TerrainInputs t;
     t.representation = "immersed_forcing";
     t.flat_height = static_cast<amrex::Real>(flat_height);
     return t;
@@ -74,14 +74,14 @@ gust::TerrainInputs terrain (double flat_height)
 // The immersed ground at flat_height and its wall law, as App.cpp builds them.
 struct Ground
 {
-    gust::BuildingsOptions opt;
-    gust::Buildings b;
-    gust::BuildingForcing law;
+    steer::BuildingsOptions opt;
+    steer::Buildings b;
+    steer::BuildingForcing law;
     Ground (const PCase& c, double flat_height, bool z0_map = false)
     {
-        const gust::TerrainInputs t = terrain(flat_height);
-        opt = gust::immersed_terrain_options(t, kZ0, z0_map);
-        b.build_from_map(opt, gust::immersed_terrain_map(t, c.geom), "terrain.flat_height", c.geom, c.z, c.ba, c.dm);
+        const steer::TerrainInputs t = terrain(flat_height);
+        opt = steer::immersed_terrain_options(t, kZ0, z0_map);
+        b.build_from_map(opt, steer::immersed_terrain_map(t, c.geom), "terrain.flat_height", c.geom, c.z, c.ba, c.dm);
         law.build(b, opt, c.geom, c.mesh.detJ);
     }
 };
@@ -126,7 +126,7 @@ std::string scratch_dir (const std::string& name)
         amrex::ParallelDescriptor::Bcast(&pid, 1, amrex::ParallelDescriptor::IOProcessorNumber());
         return pid;
     }();
-    const fs::path dir = fs::temp_directory_path() / ("gust_immersed_terrain_" + std::to_string(id)) / name;
+    const fs::path dir = fs::temp_directory_path() / ("steer_immersed_terrain_" + std::to_string(id)) / name;
     if (amrex::ParallelDescriptor::IOProcessor()) {
         fs::remove_all(dir);
         fs::create_directories(dir);
@@ -145,22 +145,22 @@ TEST (ImmersedTerrain, ExactLawReturnsTheLogProfilesUstar)
     for (const double beta : {0.0, 0.5, 0.9}) {
         for (const double d1 : {0.05, 0.5, 5.0}) {
             const double d2 = d1 + 5;   // any d2 > d1
-            const double got = gust::form7_ustar2_exact(amrex::Real(log_law(us, d1)), amrex::Real(log_law(us, d2)), amrex::Real(beta),
+            const double got = steer::form7_ustar2_exact(amrex::Real(log_law(us, d1)), amrex::Real(log_law(us, d2)), amrex::Real(beta),
                                                         amrex::Real(d1), amrex::Real(d2), amrex::Real(kZ0), amrex::Real(kKappa));
             EXPECT_NEAR(got, us * us, 10 * rtol * us * us) << "beta " << beta << " d1 " << d1;
         }
     }
     // Below 10 z0 the floored law of the buildings differs: the floor is gone.
     const double d1 = 0.05, d2 = 5;
-    const double floored = gust::form7_ustar2(amrex::Real(log_law(us, d1)), amrex::Real(log_law(us, d2)), amrex::Real(0.5), amrex::Real(d1),
+    const double floored = steer::form7_ustar2(amrex::Real(log_law(us, d1)), amrex::Real(log_law(us, d2)), amrex::Real(0.5), amrex::Real(d1),
                                               amrex::Real(d2), amrex::Real(kZ0), amrex::Real(kKappa));
     EXPECT_GT(std::abs(floored - us * us), 0.1 * us * us);
     // No reference cell (d2 = 0): the own value alone.
-    EXPECT_NEAR(gust::form7_ustar2_exact(amrex::Real(log_law(us, d1)), 0, amrex::Real(0.5), amrex::Real(d1), 0, amrex::Real(kZ0), amrex::Real(kKappa)),
+    EXPECT_NEAR(steer::form7_ustar2_exact(amrex::Real(log_law(us, d1)), 0, amrex::Real(0.5), amrex::Real(d1), 0, amrex::Real(kZ0), amrex::Real(kKappa)),
                 us * us, 10 * rtol * us * us);
     // The heat velocities: (1 - beta) kappa u* / ln((d1 + z0) / z0) and beta kappa u* / ln((d2 + z0) / z0).
     amrex::Real own = 0, ref = 0;
-    gust::form7_heat_velocities_exact(amrex::Real(us * us), amrex::Real(0.3), amrex::Real(d1), amrex::Real(d2), amrex::Real(kZ0),
+    steer::form7_heat_velocities_exact(amrex::Real(us * us), amrex::Real(0.3), amrex::Real(d1), amrex::Real(d2), amrex::Real(kZ0),
                                       amrex::Real(kKappa), own, ref);
     EXPECT_NEAR(own, 0.7 * kKappa * us / std::log((d1 + kZ0) / kZ0), 10 * rtol);
     EXPECT_NEAR(ref, 0.3 * kKappa * us / std::log((d2 + kZ0) / kZ0), 10 * rtol);
@@ -178,8 +178,8 @@ TEST (ImmersedTerrain, CentroidSpacingAcrossTheCutCellsTopFace)
         EXPECT_EQ(value_at(g.b.beta(), 1, 2, 1), 1.0);
         EXPECT_EQ(value_at(g.b.beta(), 1, 2, 3), 0.0);
         const double d1 = (1 - f) * kDz / 2, d2 = (1 - f) * kDz + kDz / 2;
-        EXPECT_NEAR(value_at(g.b.wall(), 1, 2, 2, gust::kWallD1z), d1, 100 * rtol);
-        EXPECT_NEAR(value_at(g.b.wall(), 1, 2, 2, gust::kWallD2z), d2, 100 * rtol);
+        EXPECT_NEAR(value_at(g.b.wall(), 1, 2, 2, steer::kWallD1z), d1, 100 * rtol);
+        EXPECT_NEAR(value_at(g.b.wall(), 1, 2, 2, steer::kWallD2z), d2, 100 * rtol);
         ASSERT_TRUE(g.law.immersed_ground());
         const double s = kDz / (d2 - d1);
         EXPECT_NEAR(value_at(g.law.centroid_spacing(), 1, 2, 2), s, 100 * rtol * s);
@@ -200,25 +200,25 @@ TEST (ImmersedTerrain, CentroidSpacingAcrossTheCutCellsTopFace)
             o[d]->FillBoundary(c.geom.periodicity());
         }
         for (int comp = 0; comp < 2; ++comp) {
-            amrex::MultiFab A(comp == 0 ? c.mesh.ax.boxArray() : c.mesh.ay.boxArray(), c.dm, gust::n_implicit_coefs, 0);
+            amrex::MultiFab A(comp == 0 ? c.mesh.ax.boxArray() : c.mesh.ay.boxArray(), c.dm, steer::n_implicit_coefs, 0);
             A.setVal(1);
             g.law.add_to_implicit(comp, {&ox, &oy, &oz}, A);
-            EXPECT_NEAR(value_at(A, 1, 2, 2, gust::coef_ZP), s, 100 * rtol * s) << comp;
-            EXPECT_NEAR(value_at(A, 1, 2, 3, gust::coef_ZM), s, 100 * rtol * s) << comp;
-            EXPECT_EQ(value_at(A, 1, 2, 3, gust::coef_ZP), 1.0) << comp;
+            EXPECT_NEAR(value_at(A, 1, 2, 2, steer::coef_ZP), s, 100 * rtol * s) << comp;
+            EXPECT_NEAR(value_at(A, 1, 2, 3, steer::coef_ZM), s, 100 * rtol * s) << comp;
+            EXPECT_EQ(value_at(A, 1, 2, 3, steer::coef_ZP), 1.0) << comp;
             // a_P = sum a_nb: the row above the cut cell gains s - 1 with its lower coupling.
-            EXPECT_NEAR(value_at(A, 1, 2, 3, gust::coef_P), s, 100 * rtol * s) << comp;
+            EXPECT_NEAR(value_at(A, 1, 2, 3, steer::coef_P), s, 100 * rtol * s) << comp;
             // On the periodic seam (0) and, with boxes of 2 cells, on a box seam (2): a face there reads
             // the spacing's ghost layer.
             for (const int n : {0, 2}) {
                 const int i = comp == 0 ? n : 1, j = comp == 0 ? 2 : n;
-                EXPECT_NEAR(value_at(A, i, j, 2, gust::coef_ZP), s, 100 * rtol * s) << comp << " seam " << n;
-                EXPECT_NEAR(value_at(A, i, j, 3, gust::coef_ZM), s, 100 * rtol * s) << comp << " seam " << n;
+                EXPECT_NEAR(value_at(A, i, j, 2, steer::coef_ZP), s, 100 * rtol * s) << comp << " seam " << n;
+                EXPECT_NEAR(value_at(A, i, j, 3, steer::coef_ZM), s, 100 * rtol * s) << comp << " seam " << n;
             }
         }
         amrex::Array<amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>, AMREX_SPACEDIM> G;
         for (int n = 0; n < 3; ++n) {
-            gust::define_cv_fluxes(gust::velocity_loc(n), c.ba, c.dm, G[n]);
+            steer::define_cv_fluxes(steer::velocity_loc(n), c.ba, c.dm, G[n]);
             for (auto& gg : G[n]) { gg.setVal(2); }
         }
         g.law.close_viscous_fluxes({&ox, &oy, &oz}, G);
@@ -239,18 +239,18 @@ TEST (ImmersedTerrain, CentroidSpacingAcrossTheCutCellsTopFace)
 TEST (ImmersedTerrain, StrainCorrectionFollowsTheFlatGround)
 {
     const PCase c = ground_case(2);
-    gust::BuoyancyOptions buoy;
+    steer::BuoyancyOptions buoy;
     buoy.gravity = 0;
     auto strain = [&] (double flat_height, const std::function<double(int)>& uk, bool fix) {
         Ground g(c, flat_height);
-        gust::State q;
-        gust::lamtest::define_state(q, c);
+        steer::State q;
+        steer::lamtest::define_state(q, c);
         fill_by_level(q.u, uk);
         for (amrex::MultiFab* mf : {&q.v, &q.w, &q.p, &q.tke}) { mf->setVal(0); }
         q.theta.setVal(300);
         amrex::MultiFab N2, S2;
-        gust::stratification_and_strain(q, buoy, c.geom, N2, S2);
-        if (fix) { gust::ImmersedStrain(g.law, amrex::Real(kZ0)).apply(q, c.geom, S2); }
+        steer::stratification_and_strain(q, buoy, c.geom, N2, S2);
+        if (fix) { steer::ImmersedStrain(g.law, amrex::Real(kZ0)).apply(q, c.geom, S2); }
         return std::array<double, 2>{value_at(S2, 1, 2, 3), value_at(S2, 1, 2, 2)};   // above the cut cell; the cut cell
     };
     // beta = 0: d1 = dz / 2 and d2 = 3 dz / 2 are the flat ground's centres.
@@ -285,26 +285,26 @@ TEST (ImmersedTerrain, HeightInTheCutLayerIsItsOpenCentroid)
 {
     const PCase c = ground_case(2);
     for (const double f : {0.3, 0.9}) {
-        gust::State q;
+        steer::State q;
         q.define(c.ba, c.dm, true);
         amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
-        gust::fill_immersed_ground(q.z_phys_nd, c.geom, terrain((2 + f) * kDz));
+        steer::fill_immersed_ground(q.z_phys_nd, c.geom, terrain((2 + f) * kDz));
         const double ground = (2 + f) * kDz;
         // The largest error over all ranks: an EXPECT inside the loop would not fail on a non-root rank.
         amrex::Real err = 0;
         for (amrex::MFIter mfi(q.z_phys_nd, false); mfi.isValid(); ++mfi) {
             const amrex::Box zb = mfi.fabbox();
-            const gust::NodeZ nz{q.z_phys_nd.const_array(mfi), amrex::lbound(zb), amrex::ubound(zb)};
+            const steer::NodeZ nz{q.z_phys_nd.const_array(mfi), amrex::lbound(zb), amrex::ubound(zb)};
             const amrex::Box bx = amrex::enclosedCells(mfi.validbox());
             amrex::LoopOnCpu(bx, [&] (int i, int j, int k) {
                 const double centre = (k + 0.5) * kDz - ground;
                 const double want = k == 2 ? 0.5 * (1 - f) * kDz : centre;
-                for (const double h : {double(gust::height_above_ground<gust::stencil::CC>(nz, i, j, k, 0)),
-                                       double(gust::height_above_ground<gust::stencil::XF>(nz, i, j, k, 0)),
-                                       double(gust::height_above_ground<gust::stencil::YF>(nz, i, j, k, 0))}) {
+                for (const double h : {double(steer::height_above_ground<steer::stencil::CC>(nz, i, j, k, 0)),
+                                       double(steer::height_above_ground<steer::stencil::XF>(nz, i, j, k, 0)),
+                                       double(steer::height_above_ground<steer::stencil::YF>(nz, i, j, k, 0))}) {
                     err = std::max(err, amrex::Real(std::abs(h - want)));
                 }
-                const double hw = gust::height_above_ground<gust::stencil::ZF>(nz, i, j, k, 0);
+                const double hw = steer::height_above_ground<steer::stencil::ZF>(nz, i, j, k, 0);
                 err = std::max(err, amrex::Real(std::abs(hw - (k * kDz - ground))));
             });
         }
@@ -320,12 +320,12 @@ TEST (ImmersedTerrain, HeightInTheCutLayerIsItsOpenCentroid)
 TEST (LogShear, LogProfileGivesTheLogLawGradient)
 {
     const PCase c = ground_case(2);
-    gust::BuoyancyOptions buoy;
+    steer::BuoyancyOptions buoy;
     buoy.gravity = 0;
     const double us = 0.35, ca = std::cos(M_PI / 6), sa = std::sin(M_PI / 6);
     auto dk = [] (int k) { return (k + 0.5) * kDz; };
-    gust::State q;
-    gust::lamtest::define_state(q, c);
+    steer::State q;
+    steer::lamtest::define_state(q, c);
     fill_by_level(q.u, [&] (int k) { return ca * log_law(us, dk(k)); });
     fill_by_level(q.v, [&] (int k) { return sa * log_law(us, dk(k)); });
     for (amrex::MultiFab* mf : {&q.w, &q.p, &q.tke}) { mf->setVal(0); }
@@ -333,9 +333,9 @@ TEST (LogShear, LogProfileGivesTheLogLawGradient)
     amrex::MultiFab dist(c.ba, c.dm, 1, 1);
     fill_by_level(dist, dk);
     amrex::MultiFab N2, plain, S2;
-    gust::stratification_and_strain(q, buoy, c.geom, N2, plain);
-    gust::stratification_and_strain(q, buoy, c.geom, N2, S2);
-    gust::LogShear(dist, gust::Roughness(amrex::Real(kZ0)), nullptr).apply(q, c.geom, S2);
+    steer::stratification_and_strain(q, buoy, c.geom, N2, plain);
+    steer::stratification_and_strain(q, buoy, c.geom, N2, S2);
+    steer::LogShear(dist, steer::Roughness(amrex::Real(kZ0)), nullptr).apply(q, c.geom, S2);
     for (int i = 0; i < 4; ++i) {
         for (const int j : {0, 1, 2}) {
             EXPECT_EQ(value_at(S2, i, j, 0), value_at(plain, i, j, 0)) << "the wall cell";
@@ -360,24 +360,24 @@ TEST (LogShear, LogProfileGivesTheLogLawGradient)
 TEST (LogShear, ImmersedGroundIsExactFromTheCutCellUp)
 {
     const PCase c = ground_case(2);
-    gust::BuoyancyOptions buoy;
+    steer::BuoyancyOptions buoy;
     buoy.gravity = 0;
     const double us = 0.35;
     for (const double f : {0.0, 0.3, 0.7, 0.9}) {
         Ground g(c, (2 + f) * kDz);
         const double d1 = (1 - f) * kDz / 2, d2 = (1 - f) * kDz + kDz / 2;
         auto dk = [&] (int k) { return k < 2 ? 0.01 * (k + 1) : (k == 2 ? d1 : d2 + (k - 3) * kDz); };
-        gust::State q;
-        gust::lamtest::define_state(q, c);
+        steer::State q;
+        steer::lamtest::define_state(q, c);
         fill_by_level(q.u, [&] (int k) { return k < 2 ? 0.0 : log_law(us, dk(k)); });
         for (amrex::MultiFab* mf : {&q.v, &q.w, &q.p, &q.tke}) { mf->setVal(0); }
         q.theta.setVal(300);
         amrex::MultiFab dist(c.ba, c.dm, 1, 1);
         fill_by_level(dist, dk);
         amrex::MultiFab N2, plain, S2;
-        gust::stratification_and_strain(q, buoy, c.geom, N2, plain);
-        gust::stratification_and_strain(q, buoy, c.geom, N2, S2);
-        gust::LogShear(dist, gust::Roughness(amrex::Real(kZ0)), &g.b).apply(q, c.geom, S2);
+        steer::stratification_and_strain(q, buoy, c.geom, N2, plain);
+        steer::stratification_and_strain(q, buoy, c.geom, N2, S2);
+        steer::LogShear(dist, steer::Roughness(amrex::Real(kZ0)), &g.b).apply(q, c.geom, S2);
         for (int i = 0; i < 4; ++i) {
             for (int k = 0; k < 2; ++k) { EXPECT_EQ(value_at(S2, i, 2, k), value_at(plain, i, 2, k)) << "f " << f << " layer " << k; }
             // The cut cell: the wall law's gradient at its fluid centroid, not the closure's difference (which
@@ -397,26 +397,26 @@ TEST (LogShear, ImmersedGroundIsExactFromTheCutCellUp)
 TEST (LogShear, RoughnessMapEntersByColumn)
 {
     const PCase c = ground_case(2);
-    gust::BuoyancyOptions buoy;
+    steer::BuoyancyOptions buoy;
     buoy.gravity = 0;
     auto dk = [] (int k) { return (k + 0.5) * kDz; };
     auto uk = [&] (int k) { return log_law(0.35, dk(k)); };
     auto z0i = [] (int i) { return 0.05 * (1 + ((i % 4) + 4) % 4); };   // periodic images included
-    gust::State q;
-    gust::lamtest::define_state(q, c);
+    steer::State q;
+    steer::lamtest::define_state(q, c);
     fill_by_level(q.u, uk);
     for (amrex::MultiFab* mf : {&q.v, &q.w, &q.p, &q.tke}) { mf->setVal(0); }
     q.theta.setVal(300);
     amrex::MultiFab dist(c.ba, c.dm, 1, 1);
     fill_by_level(dist, dk);
-    amrex::MultiFab map(gust::ground_slab(c.ba), c.dm, 1, amrex::IntVect(1, 1, 0));
+    amrex::MultiFab map(steer::ground_slab(c.ba), c.dm, 1, amrex::IntVect(1, 1, 0));
     for (amrex::MFIter mfi(map, false); mfi.isValid(); ++mfi) {
         const auto a = map.array(mfi);
         amrex::LoopOnCpu(mfi.fabbox(), [&] (int i, int j, int k) { a(i, j, k) = static_cast<amrex::Real>(z0i(i)); });
     }
     amrex::MultiFab N2, S2;
-    gust::stratification_and_strain(q, buoy, c.geom, N2, S2);
-    gust::LogShear(dist, gust::Roughness(amrex::Real(0), &map), nullptr).apply(q, c.geom, S2);
+    steer::stratification_and_strain(q, buoy, c.geom, N2, S2);
+    steer::LogShear(dist, steer::Roughness(amrex::Real(0), &map), nullptr).apply(q, c.geom, S2);
     for (int i = 0; i < 4; ++i) {
         for (const int k : {1, 2, 5}) {
             const double z0 = z0i(i);
@@ -437,7 +437,7 @@ TEST (LogShear, RoughnessMapEntersByColumn)
 // bit for bit. The law refuses to run without the map it was told to expect, and a map on another layout.
 TEST (ImmersedTerrain, RoughnessMapEntersTheCutCellByColumn)
 {
-    gust::BuoyancyOptions buoy;
+    steer::BuoyancyOptions buoy;
     buoy.gravity = 0;
     // By column in x and in y; periodic images included.
     auto z0i = [] (int i, int j) { return 0.05 * (1 + ((i % 4) + 4) % 4) * (1 + 0.5 * (((j % 4) + 4) % 4)); };
@@ -445,14 +445,14 @@ TEST (ImmersedTerrain, RoughnessMapEntersTheCutCellByColumn)
     const double vfac = 0.4, sp = std::sqrt(1 + vfac * vfac);   // v = 0.4 u: the speed is sp u
     for (const int mgs : {2, 4}) {
         const PCase c = ground_case(mgs);
-        amrex::MultiFab map(gust::ground_slab(c.ba), c.dm, 1, amrex::IntVect(1, 1, 0)), flat(gust::ground_slab(c.ba), c.dm, 1, amrex::IntVect(1, 1, 0));
+        amrex::MultiFab map(steer::ground_slab(c.ba), c.dm, 1, amrex::IntVect(1, 1, 0)), flat(steer::ground_slab(c.ba), c.dm, 1, amrex::IntVect(1, 1, 0));
         for (amrex::MFIter mfi(map, false); mfi.isValid(); ++mfi) {
             const auto a = map.array(mfi);
             amrex::LoopOnCpu(mfi.fabbox(), [&] (int i, int j, int k) { a(i, j, k) = static_cast<amrex::Real>(z0i(i, j)); });
         }
         flat.setVal(amrex::Real(kZ0));
-        gust::State q;
-        gust::lamtest::define_state(q, c);
+        steer::State q;
+        steer::lamtest::define_state(q, c);
         fill_by_level(q.u, uk);
         fill_by_level(q.v, [&] (int k) { return vfac * uk(k); });
         for (amrex::MultiFab* mf : {&q.w, &q.p, &q.tke}) { mf->setVal(0); }
@@ -463,7 +463,7 @@ TEST (ImmersedTerrain, RoughnessMapEntersTheCutCellByColumn)
             Ground g(c, (2 + f) * kDz, true);
             EXPECT_NE(abort_message([&] { g.law.update(q.u, q.v, q.w); }).find("bc.surface_z0_file"), std::string::npos)
                 << "the law does not run on the uniform z0 when a map is expected";
-            amrex::MultiFab bare(gust::ground_slab(c.ba), c.dm, 1, 0);
+            amrex::MultiFab bare(steer::ground_slab(c.ba), c.dm, 1, 0);
             bare.setVal(amrex::Real(kZ0));
             EXPECT_NE(abort_message([&] { g.law.set_ground_roughness(bare); }).find("BuildingForcing::set_ground_roughness"), std::string::npos);
             g.law.set_ground_roughness(map);
@@ -473,16 +473,16 @@ TEST (ImmersedTerrain, RoughnessMapEntersTheCutCellByColumn)
                 return (1 - f) * own * own + f * ref * ref;
             };
             amrex::MultiFab N2, S2, L2;
-            gust::stratification_and_strain(q, buoy, c.geom, N2, S2);
-            gust::stratification_and_strain(q, buoy, c.geom, N2, L2);
-            gust::ImmersedStrain(g.law, gust::Roughness(amrex::Real(0), &map)).apply(q, c.geom, S2);
+            steer::stratification_and_strain(q, buoy, c.geom, N2, S2);
+            steer::stratification_and_strain(q, buoy, c.geom, N2, L2);
+            steer::ImmersedStrain(g.law, steer::Roughness(amrex::Real(0), &map)).apply(q, c.geom, S2);
             fill_by_level(dist, [&] (int k) { return k < 2 ? 0.01 * (k + 1) : (k == 2 ? d1 : d2 + (k - 3) * kDz); });
-            gust::LogShear(dist, gust::Roughness(amrex::Real(0), &map), &g.b).apply(q, c.geom, L2);
+            steer::LogShear(dist, steer::Roughness(amrex::Real(0), &map), &g.b).apply(q, c.geom, L2);
             for (int i = 0; i < 4; ++i) {
                 for (const int j : {0, 3}) {
                     const double z0 = z0i(i, j);
                     const double want = us2(z0, kKappa);
-                    EXPECT_NEAR(value_at(g.law.rate(), i, j, 2, gust::kBuildingUstar2), want, 100 * rtol * want) << "u*^2, f " << f << " column " << i << " " << j;
+                    EXPECT_NEAR(value_at(g.law.rate(), i, j, 2, steer::kBuildingUstar2), want, 100 * rtol * want) << "u*^2, f " << f << " column " << i << " " << j;
                     // The cut cell's strain: the wall law's gradient u* / (kappa (d1 + z0_i)).
                     const double wall = std::sqrt(us2(z0, 1.0)) / (d1 + z0);
                     EXPECT_NEAR(std::sqrt(value_at(S2, i, j, 2)), wall, ltol * wall) << "cut cell, f " << f << " column " << i << " " << j;
@@ -503,14 +503,14 @@ TEST (ImmersedTerrain, RoughnessMapEntersTheCutCellByColumn)
             gm.law.set_ground_roughness(flat);
             gm.law.update(q.u, q.v, q.w);
             for (int i = 0; i < 4; ++i) {
-                for (int n = 0; n <= gust::kBuildingUstar2; ++n) {
+                for (int n = 0; n <= steer::kBuildingUstar2; ++n) {
                     EXPECT_EQ(value_at(gm.law.rate(), i, 1, 2, n), value_at(gu.law.rate(), i, 1, 2, n)) << "uniform map, component " << n;
                 }
             }
         }
     }
     // A body-fitted ground's buildings take no ground map.
-    gust::BuildingForcing none;
+    steer::BuildingForcing none;
     amrex::MultiFab any;
     EXPECT_NE(abort_message([&] { none.set_ground_roughness(any); }).find("needs an immersed ground"), std::string::npos);
 }
@@ -522,10 +522,10 @@ TEST (LogShear, RefusesWhatItCannotUse)
     amrex::MultiFab dist(c.ba, c.dm, 1, 1), bare(c.ba, c.dm, 1, 0);
     dist.setVal(1);
     bare.setVal(1);
-    EXPECT_NE(abort_message([&] { gust::LogShear(dist, gust::Roughness(amrex::Real(0)), nullptr); })
+    EXPECT_NE(abort_message([&] { steer::LogShear(dist, steer::Roughness(amrex::Real(0)), nullptr); })
                   .find("turb.shear_stencil = log_law needs a roughness length z0 > 0"),
               std::string::npos);
-    EXPECT_NE(abort_message([&] { gust::LogShear(bare, gust::Roughness(amrex::Real(kZ0)), nullptr); })
+    EXPECT_NE(abort_message([&] { steer::LogShear(bare, steer::Roughness(amrex::Real(kZ0)), nullptr); })
                   .find("the wall distance needs one lateral ghost cell"),
               std::string::npos);
 }
@@ -538,17 +538,17 @@ TEST (ImmersedTerrain, BodyForcesActOnTheOpenPart)
         PCase c = ground_case(mgs);
         const double f = 0.7, F = 1.225e-4;
         Ground g(c, (2 + f) * kDz);
-        gust::lamtest::Laminar lam;
-        lam.make(c, 1.0, gust::FaceType::slip_wall, gust::FaceType::slip_wall);
+        steer::lamtest::Laminar lam;
+        lam.make(c, 1.0, steer::FaceType::slip_wall, steer::FaceType::slip_wall);
         c.mesh.set_open_faces(g.b.beta_face(0), g.b.beta_face(1), g.b.beta_face(2), g.b.beta(), c.geom);
         lam.in.buildings = &g.law;
         lam.in.pressure_gradient = {static_cast<amrex::Real>(F), 0, 0};
-        gust::State q;
-        gust::lamtest::define_state(q, c);
+        steer::State q;
+        steer::lamtest::define_state(q, c);
         for (amrex::MultiFab* mf : {&q.u, &q.v, &q.w, &q.p, &q.tke}) { mf->setVal(0); }
         q.theta.setVal(300);
-        gust::ResidualFields R;
-        gust::residual(q, lam.in, c.mesh, c.geom, R);
+        steer::ResidualFields R;
+        steer::residual(q, lam.in, c.mesh, c.geom, R);
         const double fluid = value_at(R.u, 1, 2, 5), cut = value_at(R.u, 1, 2, 2);
         ASSERT_NEAR(std::abs(fluid), F, 100 * rtol * F);
         EXPECT_NEAR(cut, (1 - f) * fluid, 100 * rtol * F) << "max_grid_size " << mgs;
@@ -565,17 +565,17 @@ TEST (ImmersedTerrain, ThetaIsNotConductedThroughTheGround)
         PCase c = ground_case(mgs);
         const double f = 0.7;
         Ground g(c, (2 + f) * kDz);
-        gust::lamtest::Laminar lam;
-        lam.make(c, 1.0, gust::FaceType::slip_wall, gust::FaceType::slip_wall);
+        steer::lamtest::Laminar lam;
+        lam.make(c, 1.0, steer::FaceType::slip_wall, steer::FaceType::slip_wall);
         c.mesh.set_open_faces(g.b.beta_face(0), g.b.beta_face(1), g.b.beta_face(2), g.b.beta(), c.geom);
         lam.in.buildings = &g.law;
         auto R_theta = [&] (double solid, int k) {
-            gust::State q;
-            gust::lamtest::define_state(q, c);
+            steer::State q;
+            steer::lamtest::define_state(q, c);
             for (amrex::MultiFab* mf : {&q.u, &q.v, &q.w, &q.p, &q.tke}) { mf->setVal(0); }
             fill_by_level(q.theta, [&] (int kk) { return kk <= 1 ? solid : 300 + 0.01 * (kk + 0.5) * kDz; });
-            gust::ResidualFields R;
-            gust::residual(q, lam.in, c.mesh, c.geom, R);
+            steer::ResidualFields R;
+            steer::residual(q, lam.in, c.mesh, c.geom, R);
             return value_at(R.theta, 1, 2, k);
         };
         const double cut = R_theta(300, 2), hot = R_theta(400, 2);
@@ -583,16 +583,16 @@ TEST (ImmersedTerrain, ThetaIsNotConductedThroughTheGround)
         EXPECT_EQ(hot, cut) << "the cut cell's residual reads the solid's theta, max_grid_size " << mgs;
         EXPECT_EQ(R_theta(400, 3), R_theta(300, 3)) << "the first fluid cell, max_grid_size " << mgs;
 
-        gust::State q;
-        gust::lamtest::define_state(q, c);
+        steer::State q;
+        steer::lamtest::define_state(q, c);
         for (amrex::MultiFab* mf : {&q.u, &q.v, &q.w}) { mf->setVal(0); }
         amrex::Array<amrex::MultiFab, AMREX_SPACEDIM> F;
-        gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
+        steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
         amrex::MultiFab A;
-        gust::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, lam.in, gust::Equation::theta, c.mesh, c.geom, A);
-        EXPECT_EQ(value_at(A, 1, 2, 2, gust::coef_ZM), 0.0) << "the coupling to the solid below, max_grid_size " << mgs;
-        EXPECT_GT(value_at(A, 1, 2, 2, gust::coef_ZP), 0.0) << "the coupling to the air above stays";
-        EXPECT_GT(value_at(A, 1, 2, 2, gust::coef_XM), 0.0) << "the open part of the side face stays";
+        steer::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, lam.in, steer::Equation::theta, c.mesh, c.geom, A);
+        EXPECT_EQ(value_at(A, 1, 2, 2, steer::coef_ZM), 0.0) << "the coupling to the solid below, max_grid_size " << mgs;
+        EXPECT_GT(value_at(A, 1, 2, 2, steer::coef_ZP), 0.0) << "the coupling to the air above stays";
+        EXPECT_GT(value_at(A, 1, 2, 2, steer::coef_XM), 0.0) << "the open part of the side face stays";
     }
 }
 
@@ -602,23 +602,23 @@ TEST (ImmersedTerrain, ThetaIsNotConductedThroughTheGround)
 TEST (ImmersedTerrain, InflowIsZeroOnSolidFaces)
 {
     for (const int mgs : {4, 2}) {
-        PCase c = gust::lamtest::flat_case(4, 4, 24, 40, 40, 240, false, true, mgs);
-        gust::TerrainInputs t = terrain(2.95 * kDz);   // layer 2 is 5 % open
+        PCase c = steer::lamtest::flat_case(4, 4, 24, 40, 40, 240, false, true, mgs);
+        steer::TerrainInputs t = terrain(2.95 * kDz);   // layer 2 is 5 % open
         t.small_volfrac = amrex::Real(0.1);
-        const gust::BuildingsOptions opt = gust::immersed_terrain_options(t, kZ0);
-        gust::Buildings b;
-        b.build_from_map(opt, gust::immersed_terrain_map(t, c.geom), "terrain.flat_height", c.geom, c.z, c.ba, c.dm);
-        gust::State q;
+        const steer::BuildingsOptions opt = steer::immersed_terrain_options(t, kZ0);
+        steer::Buildings b;
+        b.build_from_map(opt, steer::immersed_terrain_map(t, c.geom), "terrain.flat_height", c.geom, c.z, c.ba, c.dm);
+        steer::State q;
         q.define(c.ba, c.dm, true);
         amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
-        gust::fill_immersed_ground(q.z_phys_nd, c.geom, t);
+        steer::fill_immersed_ground(q.z_phys_nd, c.geom, t);
         for (amrex::MultiFab* mf : {&q.u, &q.v, &q.w, &q.p, &q.tke}) { mf->setVal(1); }
         q.theta.setVal(300);
-        gust::BoundaryInputs in;
-        in.face = {gust::FaceType::inflow, gust::FaceType::periodic, gust::FaceType::slip_wall,
-                   gust::FaceType::outflow, gust::FaceType::periodic, gust::FaceType::slip_wall};
-        gust::BoundaryConditions bc(in, c.geom, c.mesh, gust::CoriolisOptions{});
-        const gust::BuoyancyOptions buoy{};
+        steer::BoundaryInputs in;
+        in.face = {steer::FaceType::inflow, steer::FaceType::periodic, steer::FaceType::slip_wall,
+                   steer::FaceType::outflow, steer::FaceType::periodic, steer::FaceType::slip_wall};
+        steer::BoundaryConditions bc(in, c.geom, c.mesh, steer::CoriolisOptions{});
+        const steer::BuoyancyOptions buoy{};
         bc.fill_ghosts(q, nullptr, buoy);
         const double without = value_at(q.u, 0, 1, 2);
         ASSERT_GT(without, 0.1) << "the profile gives the solid layer's face a wind: the case tests nothing otherwise";
@@ -637,24 +637,24 @@ TEST (ImmersedTerrain, InflowIsZeroOnSolidFaces)
 TEST (ImmersedTerrain, AbsoluteRayleighHeightIsFromTheTerrainZero)
 {
     for (const int mgs : {4, 2}) {
-        PCase c = gust::lamtest::flat_case(4, 4, 24, 40, 40, 240, false, true, mgs);
+        PCase c = steer::lamtest::flat_case(4, 4, 24, 40, 40, 240, false, true, mgs);
         const double hf = 2.5 * kDz;   // the terrain's zero, 25 m above the mesh's lower face
-        gust::State q;
+        steer::State q;
         q.define(c.ba, c.dm, true);
         amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
-        gust::fill_immersed_ground(q.z_phys_nd, c.geom, terrain(hf));
+        steer::fill_immersed_ground(q.z_phys_nd, c.geom, terrain(hf));
         for (amrex::MultiFab* mf : {&q.u, &q.v, &q.p, &q.tke}) { mf->setVal(1); }
         q.w.setVal(1);
         q.theta.setVal(300);
-        gust::BoundaryInputs in;
-        in.face = {gust::FaceType::inflow, gust::FaceType::periodic, gust::FaceType::slip_wall,
-                   gust::FaceType::outflow, gust::FaceType::periodic, gust::FaceType::slip_wall};
+        steer::BoundaryInputs in;
+        in.face = {steer::FaceType::inflow, steer::FaceType::periodic, steer::FaceType::slip_wall,
+                   steer::FaceType::outflow, steer::FaceType::periodic, steer::FaceType::slip_wall};
         in.rayleigh_zdamp = 150;
         in.rayleigh_dampcoef = amrex::Real(0.05);
         in.rayleigh_fields = {false, false, true, false, false};
         in.height_origin = static_cast<amrex::Real>(hf);   // as App.cpp sets it for terrain.flat_height
-        gust::BoundaryConditions bc(in, c.geom, c.mesh, gust::CoriolisOptions{});
-        gust::ResidualFields R;
+        steer::BoundaryConditions bc(in, c.geom, c.mesh, steer::CoriolisOptions{});
+        steer::ResidualFields R;
         R.define(c.ba, c.dm);
         for (auto& f : R.fields()) { f.mf->setVal(0.0); }
         bc.add_damping(q, R);
@@ -676,10 +676,10 @@ TEST (ImmersedTerrain, AbsoluteRayleighHeightIsFromTheTerrainZero)
 // The refusals that need other namespaces; nothing without a solve.
 TEST (ImmersedTerrain, RefusesWhatItDoesNotSupport)
 {
-    gust::ImmersedTerrainFacts ok;
+    steer::ImmersedTerrainFacts ok;
     ok.surface_layer = true;
-    EXPECT_TRUE(gust::check_immersed_terrain(ok).empty());
-    struct Case { std::function<void(gust::ImmersedTerrainFacts&)> set; std::string key; };
+    EXPECT_TRUE(steer::check_immersed_terrain(ok).empty());
+    struct Case { std::function<void(steer::ImmersedTerrainFacts&)> set; std::string key; };
     const std::vector<Case> cases{
         {[] (auto& x) { x.surface_layer = false; }, "bc.zlo = surface_layer"},
         {[] (auto& x) { x.neutral = false; }, "bc.surface_stability = neutral"},
@@ -698,52 +698,52 @@ TEST (ImmersedTerrain, RefusesWhatItDoesNotSupport)
         {[] (auto& x) { x.wall_k_source = true; }, "bc.surface_wall_k"},
         {[] (auto& x) { x.laminar = true; }, "turb.closure = kl"}};
     for (const auto& cs : cases) {
-        gust::ImmersedTerrainFacts x = ok;
+        steer::ImmersedTerrainFacts x = ok;
         cs.set(x);
-        const auto err = gust::check_immersed_terrain(x);
+        const auto err = steer::check_immersed_terrain(x);
         ASSERT_EQ(err.size(), 1u) << cs.key;
         EXPECT_NE(err[0].find(cs.key), std::string::npos) << err[0];
         EXPECT_NE(err[0].find("terrain.representation = immersed_forcing"), std::string::npos) << err[0];
     }
     // The ground inside the first layer or the top layer is refused; on their faces and between it is accepted.
     const double top = 23 * kDz;
-    EXPECT_NE(gust::check_immersed_terrain_height(terrain(0.5 * kDz), kDz, top).find("terrain.flat_height must lie between"), std::string::npos);
-    EXPECT_NE(gust::check_immersed_terrain_height(terrain(23.5 * kDz), kDz, top).find("terrain.flat_height must lie between"), std::string::npos);
-    EXPECT_TRUE(gust::check_immersed_terrain_height(terrain(kDz), kDz, top).empty());
-    EXPECT_TRUE(gust::check_immersed_terrain_height(terrain(top), kDz, top).empty());
-    EXPECT_TRUE(gust::check_immersed_terrain_height(terrain(1.5 * kDz), kDz, top).empty());
+    EXPECT_NE(steer::check_immersed_terrain_height(terrain(0.5 * kDz), kDz, top).find("terrain.flat_height must lie between"), std::string::npos);
+    EXPECT_NE(steer::check_immersed_terrain_height(terrain(23.5 * kDz), kDz, top).find("terrain.flat_height must lie between"), std::string::npos);
+    EXPECT_TRUE(steer::check_immersed_terrain_height(terrain(kDz), kDz, top).empty());
+    EXPECT_TRUE(steer::check_immersed_terrain_height(terrain(top), kDz, top).empty());
+    EXPECT_TRUE(steer::check_immersed_terrain_height(terrain(1.5 * kDz), kDz, top).empty());
     // A hybrid mesh: from 0 (the lower face is the ground where the envelope meets the terrain).
     auto hyb = [] (double h) { auto t = terrain(h); t.representation = "hybrid"; return t; };
-    EXPECT_TRUE(gust::check_immersed_terrain_height(hyb(0), kDz, top).empty());
-    EXPECT_TRUE(gust::check_immersed_terrain_height(hyb(0.5 * kDz), kDz, top).empty());
-    EXPECT_NE(gust::check_immersed_terrain_height(hyb(-0.1), kDz, top).find("between 0 and"), std::string::npos);
-    EXPECT_NE(gust::check_immersed_terrain_height(hyb(23.5 * kDz), kDz, top).find("between 0 and"), std::string::npos);
+    EXPECT_TRUE(steer::check_immersed_terrain_height(hyb(0), kDz, top).empty());
+    EXPECT_TRUE(steer::check_immersed_terrain_height(hyb(0.5 * kDz), kDz, top).empty());
+    EXPECT_NE(steer::check_immersed_terrain_height(hyb(-0.1), kDz, top).find("between 0 and"), std::string::npos);
+    EXPECT_NE(steer::check_immersed_terrain_height(hyb(23.5 * kDz), kDz, top).find("between 0 and"), std::string::npos);
     // The advice: immersed_forcing over a hill or a file recommends hybrid; flat terrain, hybrid and body_fitted get none.
     auto rep = [] (const std::string& r, const std::string& type) { auto t = terrain(kDz); t.representation = r; t.type = type; return t; };
     for (const std::string type : {"agnesi", "xyz", "erf_grid"}) {
-        EXPECT_NE(gust::immersed_terrain_advice(rep("immersed_forcing", type)).find("terrain.representation = hybrid is recommended"),
+        EXPECT_NE(steer::immersed_terrain_advice(rep("immersed_forcing", type)).find("terrain.representation = hybrid is recommended"),
                   std::string::npos) << type;
-        EXPECT_TRUE(gust::immersed_terrain_advice(rep("hybrid", type)).empty()) << type;
-        EXPECT_TRUE(gust::immersed_terrain_advice(rep("body_fitted", type)).empty()) << type;
+        EXPECT_TRUE(steer::immersed_terrain_advice(rep("hybrid", type)).empty()) << type;
+        EXPECT_TRUE(steer::immersed_terrain_advice(rep("body_fitted", type)).empty()) << type;
     }
-    EXPECT_TRUE(gust::immersed_terrain_advice(rep("immersed_forcing", "flat")).empty());
+    EXPECT_TRUE(steer::immersed_terrain_advice(rep("immersed_forcing", "flat")).empty());
 }
 
 // The restart record: the hash follows flat_height, small_volfrac and z0; a checkpoint is refused for a
 // changed ground and across representations; the ground writes no Buildings record.
 TEST (ImmersedTerrain, RestartRecordRefusesAChangedGround)
 {
-    const gust::TerrainInputs t = terrain(27);
-    const std::string h = gust::immersed_terrain_hash(t, kZ0);
+    const steer::TerrainInputs t = terrain(27);
+    const std::string h = steer::immersed_terrain_hash(t, kZ0);
     EXPECT_EQ(h.size(), 64u);
-    EXPECT_EQ(h, gust::immersed_terrain_hash(t, kZ0));
-    gust::TerrainInputs t2 = t;
+    EXPECT_EQ(h, steer::immersed_terrain_hash(t, kZ0));
+    steer::TerrainInputs t2 = t;
     t2.flat_height = 27.5;
-    EXPECT_NE(h, gust::immersed_terrain_hash(t2, kZ0));
+    EXPECT_NE(h, steer::immersed_terrain_hash(t2, kZ0));
     t2 = t;
     t2.small_volfrac = amrex::Real(0.01);
-    EXPECT_NE(h, gust::immersed_terrain_hash(t2, kZ0));
-    EXPECT_NE(h, gust::immersed_terrain_hash(t, 0.2));
+    EXPECT_NE(h, steer::immersed_terrain_hash(t2, kZ0));
+    EXPECT_NE(h, steer::immersed_terrain_hash(t, 0.2));
 
     // bc.surface_z0_file: the file's contents and the IDW choices stand for z0, which is not read.
     {
@@ -755,45 +755,45 @@ TEST (ImmersedTerrain, RestartRecordRefusesAChangedGround)
             std::ofstream(c) << "0 0 0.03\n40 40 0.3\n";
         }
         amrex::ParallelDescriptor::Barrier();
-        const std::string ha = gust::immersed_terrain_hash(t, kZ0, a);
+        const std::string ha = steer::immersed_terrain_hash(t, kZ0, a);
         EXPECT_EQ(ha.size(), 64u);
         EXPECT_NE(ha, h);
-        EXPECT_EQ(ha, gust::immersed_terrain_hash(t, 0.2, a)) << "z0 is not read with a map";
-        EXPECT_NE(ha, gust::immersed_terrain_hash(t, kZ0, b)) << "the file's contents";
-        EXPECT_EQ(ha, gust::immersed_terrain_hash(t, kZ0, c)) << "the file's path is not in the hash";
-        EXPECT_NE(abort_message([&] { gust::immersed_terrain_hash(t, kZ0, dir + "/none.xyz"); }).find("bc.surface_z0_file"), std::string::npos)
+        EXPECT_EQ(ha, steer::immersed_terrain_hash(t, 0.2, a)) << "z0 is not read with a map";
+        EXPECT_NE(ha, steer::immersed_terrain_hash(t, kZ0, b)) << "the file's contents";
+        EXPECT_EQ(ha, steer::immersed_terrain_hash(t, kZ0, c)) << "the file's path is not in the hash";
+        EXPECT_NE(abort_message([&] { steer::immersed_terrain_hash(t, kZ0, dir + "/none.xyz"); }).find("bc.surface_z0_file"), std::string::npos)
             << "a map that cannot be read";
         t2 = t;
         t2.idw_neighbors = t.idw_neighbors + 1;
-        EXPECT_NE(ha, gust::immersed_terrain_hash(t2, kZ0, a)) << "terrain.idw_neighbors";
+        EXPECT_NE(ha, steer::immersed_terrain_hash(t2, kZ0, a)) << "terrain.idw_neighbors";
         t2 = t;
         t2.idw_power = t.idw_power + amrex::Real(1);
-        EXPECT_NE(ha, gust::immersed_terrain_hash(t2, kZ0, a)) << "terrain.idw_power";
+        EXPECT_NE(ha, steer::immersed_terrain_hash(t2, kZ0, a)) << "terrain.idw_power";
     }
     t2 = t;
     t2.small_volfrac = amrex::Real(0.01);
 
     const std::string imm = scratch_dir("imm"), bf = scratch_dir("bf");
-    gust::write_immersed_terrain_checkpoint(imm, h);
-    gust::write_immersed_terrain_checkpoint(bf, "");
+    steer::write_immersed_terrain_checkpoint(imm, h);
+    steer::write_immersed_terrain_checkpoint(bf, "");
     amrex::ParallelDescriptor::Barrier();
-    EXPECT_TRUE(fs::exists(gust::immersed_terrain_checkpoint_file(imm)));
-    EXPECT_FALSE(fs::exists(gust::immersed_terrain_checkpoint_file(bf))) << "a body-fitted run writes none";
-    EXPECT_EQ(abort_message([&] () { gust::check_immersed_terrain_restart(imm, h); }), "");
-    EXPECT_EQ(abort_message([&] () { gust::check_immersed_terrain_restart(bf, ""); }), "");
-    EXPECT_NE(abort_message([&] () { gust::check_immersed_terrain_restart(imm, gust::immersed_terrain_hash(t2, kZ0)); }).find("differ"),
+    EXPECT_TRUE(fs::exists(steer::immersed_terrain_checkpoint_file(imm)));
+    EXPECT_FALSE(fs::exists(steer::immersed_terrain_checkpoint_file(bf))) << "a body-fitted run writes none";
+    EXPECT_EQ(abort_message([&] () { steer::check_immersed_terrain_restart(imm, h); }), "");
+    EXPECT_EQ(abort_message([&] () { steer::check_immersed_terrain_restart(bf, ""); }), "");
+    EXPECT_NE(abort_message([&] () { steer::check_immersed_terrain_restart(imm, steer::immersed_terrain_hash(t2, kZ0)); }).find("differ"),
               std::string::npos);
-    EXPECT_NE(abort_message([&] () { gust::check_immersed_terrain_restart(imm, ""); }).find("immersed"), std::string::npos);
-    EXPECT_NE(abort_message([&] () { gust::check_immersed_terrain_restart(bf, h); }).find("body-fitted"), std::string::npos);
+    EXPECT_NE(abort_message([&] () { steer::check_immersed_terrain_restart(imm, ""); }).find("immersed"), std::string::npos);
+    EXPECT_NE(abort_message([&] () { steer::check_immersed_terrain_restart(bf, h); }).find("body-fitted"), std::string::npos);
 
     // A record of another version (the flat ground's of the first release) is refused by its version.
     const std::string v1 = scratch_dir("v1");
     if (amrex::ParallelDescriptor::IOProcessor()) {
-        std::ofstream os(gust::immersed_terrain_checkpoint_file(v1));
+        std::ofstream os(steer::immersed_terrain_checkpoint_file(v1));
         os << "gust_immersed_terrain 1\nsha256 " << h << "\n";
     }
     amrex::ParallelDescriptor::Barrier();
-    EXPECT_NE(abort_message([&] () { gust::check_immersed_terrain_restart(v1, h); }).find("record is version 1"), std::string::npos);
+    EXPECT_NE(abort_message([&] () { steer::check_immersed_terrain_restart(v1, h); }).find("record is version 1"), std::string::npos);
 
     // The Buildings record stays empty: the immersed ground owns its own.
     const PCase c = ground_case(4);
@@ -802,5 +802,5 @@ TEST (ImmersedTerrain, RestartRecordRefusesAChangedGround)
     const std::string dir = scratch_dir("buildings");
     g.b.write_checkpoint(dir);
     amrex::ParallelDescriptor::Barrier();
-    EXPECT_FALSE(fs::exists(gust::buildings_checkpoint_file(dir)));
+    EXPECT_FALSE(fs::exists(steer::buildings_checkpoint_file(dir)));
 }

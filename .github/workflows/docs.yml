@@ -83,7 +83,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: docs-pdf
-          path: docs/_build/latex/gust.pdf
+          path: docs/_build/latex/steer.pdf
 
   linkcheck:
     name: Link check

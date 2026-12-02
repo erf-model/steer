@@ -1,10 +1,10 @@
-# Sphinx configuration for the GUST documentation.
+# Sphinx configuration for the STEER documentation.
 #
 #     make -C docs html        (warnings are errors; see docs/Makefile)
 
-project = "GUST"
-author = "GUST contributors"
-copyright = "2026, GUST contributors"
+project = "STEER"
+author = "STEER contributors"
+copyright = "2026, STEER contributors"
 
 extensions = ["sphinx.ext.mathjax"]
 templates_path = []
@@ -23,7 +23,7 @@ numfig = True
 # xelatex fonts (GNU FreeFont, by file name) come with TeX Live and, on
 # Ubuntu, with fonts-freefont-otf.
 latex_engine = "xelatex"
-latex_documents = [(master_doc, "gust.tex", "GUST documentation", author, "manual")]
+latex_documents = [(master_doc, "steer.tex", "STEER documentation", author, "manual")]
 latex_elements = {
     "papersize": "letterpaper",
     "pointsize": "10pt",

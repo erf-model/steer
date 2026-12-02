@@ -9,7 +9,7 @@
 
 sample: the horizontal speed sqrt(u^2 + v^2) at H (default 10 m) above the
 ground at each mast of LINES (columns line, d, x, y, zg: Tests/Real_Terrain/
-Askervein_210/askervein_lines.csv). PLOTFILE is a GUST plotfile (u, v,
+Askervein_210/askervein_lines.csv). PLOTFILE is a STEER plotfile (u, v,
 z) or an ERF one, or an ERF reference archive's average (x_velocity,
 y_velocity, z_phys); a directory with an "average" plotfile inside is taken
 as an archive. Both are sampled the same way: in each of the four cell
@@ -22,7 +22,7 @@ ERF grid). Then bilinear in x and y between the four columns. Double and float
 plotfiles are read (the FAB's own size and byte order). Writes "line,d,x,y,speed" rows; prints them.
 
 With --mean (sample and check) the running time means u_mean, v_mean of an
-unsteady GUST run (unsteady.average_start) are read in place of u, v; the CSV's
+unsteady STEER run (unsteady.average_start) are read in place of u, v; the CSV's
 first line says so. An ERF plotfile, a plotfile without the means (a steady
 run) and one written before the averaging began (means of zero) are refused.
 
@@ -36,7 +36,7 @@ every |speed_test - speed_ref| <= rel_tol * speed_ref, and prints each
 mast's relative difference and the largest. Masts are matched by line and d.
 With --lee_d D, masts more than D m past the hilltop (d > D) are judged
 against --lee_rel_tol instead (rt_askervein_210_erf_lines: the lee, where the
-advection scheme sets the wake: GUST's second order against ERF's fifth).
+advection scheme sets the wake: STEER's second order against ERF's fifth).
 """
 import argparse
 import csv
@@ -48,8 +48,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "extern_erf"))
 import erf_plotfile  # noqa: E402  (ERF's reader, extern_erf/)
 
-NAMES = {"gust": ("u", "v", "z"), "erf": ("x_velocity", "y_velocity", "z_phys")}
-MEAN_NAMES = ("u_mean", "v_mean", "z")   # an unsteady GUST run with unsteady.average_start
+NAMES = {"steer": ("u", "v", "z"), "erf": ("x_velocity", "y_velocity", "z_phys")}
+MEAN_NAMES = ("u_mean", "v_mean", "z")   # an unsteady STEER run with unsteady.average_start
 
 
 def read_terrain(path):
@@ -108,23 +108,23 @@ class Columns:
     """Cell columns of a single-level plotfile, read box by box on demand."""
 
     def __init__(self, plotfile, mean=False, fields=None):
-        """mean: read GUST's running time means (u_mean, v_mean of an unsteady run) in place of u, v.
-        fields: two GUST field names read in place of u, v (for example ("u_var", "v_var"))."""
+        """mean: read STEER's running time means (u_mean, v_mean of an unsteady run) in place of u, v.
+        fields: two STEER field names read in place of u, v (for example ("u_var", "v_var"))."""
         plotfile = resolve(plotfile)
         self.path = plotfile
         if os.path.isdir(os.path.join(plotfile, "average")):
             plotfile = os.path.join(plotfile, "average")
         self.hdr = erf_plotfile._read_header(plotfile)
         names = self.hdr["names"]
-        kind = "gust" if all(n in names for n in NAMES["gust"]) else "erf"
+        kind = "steer" if all(n in names for n in NAMES["steer"]) else "erf"
         want = NAMES[kind]
         if mean:
-            if kind != "gust":
-                sys.exit(f"{plotfile}: --mean reads GUST's u_mean and v_mean; this is not a GUST plotfile")
+            if kind != "steer":
+                sys.exit(f"{plotfile}: --mean reads STEER's u_mean and v_mean; this is not a STEER plotfile")
             want = MEAN_NAMES
         if fields is not None:
-            if kind != "gust" or mean or len(fields) != 2:
-                sys.exit(f"{plotfile}: fields takes two fields of a GUST plotfile, without mean")
+            if kind != "steer" or mean or len(fields) != 2:
+                sys.exit(f"{plotfile}: fields takes two fields of a STEER plotfile, without mean")
             want = (fields[0], fields[1], "z")
         self.mean = mean
         for n in want:

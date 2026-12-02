@@ -15,7 +15,7 @@
 #include <limits>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 // The tolerance of a width's node count, floor(width / d + tol): 1e-9, or more where amrex::Real is float.
@@ -75,7 +75,7 @@ std::vector<double> square_pass (const std::vector<double>& a, int nx, int ny, i
 std::vector<double> lower_envelope (const std::vector<double>& h, int nx, int ny, int px, int py, bool perx, bool pery)
 {
     if (nx < 1 || ny < 1 || static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny) != h.size() || px < 0 || py < 0) {
-        amrex::Abort("gust: lower_envelope: the array does not match its sizes");
+        amrex::Abort("steer: lower_envelope: the array does not match its sizes");
     }
     if (px == 0 && py == 0) { return h; }
     const std::vector<double> m = square_pass(h, nx, ny, px, py, perx, pery, false);
@@ -258,9 +258,9 @@ HybridGap hybrid_gap (const amrex::MultiFab& z_nd, const amrex::Vector<amrex::Re
 amrex::Long hybrid_immersed_columns (const amrex::MultiFab& beta, const amrex::BoxArray& slab_ba,
                                      const amrex::DistributionMapping& dm, int ng, amrex::MultiFab& mask)
 {
-    if (ng > beta.nGrow()) { amrex::Abort("gust: hybrid_immersed_columns: the mask has more ghost columns than beta"); }
+    if (ng > beta.nGrow()) { amrex::Abort("steer: hybrid_immersed_columns: the mask has more ghost columns than beta"); }
     if (dm != beta.DistributionMap() || slab_ba.size() != beta.boxArray().size()) {
-        amrex::Abort("gust: hybrid_immersed_columns: the slab layout must be beta's lowest layer");
+        amrex::Abort("steer: hybrid_immersed_columns: the slab layout must be beta's lowest layer");
     }
     mask.define(slab_ba, dm, 1, amrex::IntVect(ng, ng, 0));
     mask.setVal(0);
@@ -291,7 +291,7 @@ void hybrid_solid_pressure (const amrex::MultiFab& beta, const amrex::MultiFab& 
         ps.define(p.boxArray(), p.DistributionMap(), 1, p.nGrowVect());
     }
     if (beta.nGrow() < 1 || p.nGrowVect()[0] < 1 || p.nGrowVect()[1] < 1 || p.nGrowVect()[2] < 1) {
-        amrex::Abort("gust: hybrid mesh: the pressure fill needs one ghost cell of beta and p");
+        amrex::Abort("steer: hybrid mesh: the pressure fill needs one ghost cell of beta and p");
     }
     const amrex::Box all = p.boxArray().minimalBox();
     amrex::MultiFab::Copy(ps, p, 0, 0, 1, p.nGrowVect());
@@ -299,7 +299,7 @@ void hybrid_solid_pressure (const amrex::MultiFab& beta, const amrex::MultiFab& 
         const amrex::Box vb = mfi.validbox();
         const int klo = vb.smallEnd(2), khi = vb.bigEnd(2);
         if (klo != all.smallEnd(2) || khi != all.bigEnd(2)) {
-            amrex::Abort("gust: hybrid mesh: the pressure fill needs boxes that span the column");
+            amrex::Abort("steer: hybrid mesh: the pressure fill needs boxes that span the column");
         }
         amrex::Box col = amrex::grow(vb, amrex::IntVect(1, 1, 0));
         col.setBig(2, klo);
@@ -320,4 +320,4 @@ void hybrid_solid_pressure (const amrex::MultiFab& beta, const amrex::MultiFab& 
     }
 }
 
-}   // namespace gust
+}   // namespace steer

@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <limits>
 
-namespace gust {
+namespace steer {
 
 std::vector<std::string> check_nest_buildings (const BuildingHeightMap& map, const std::string& file,
                                                const BoundaryInputs& bin, const amrex::Geometry& geom,
@@ -69,4 +69,4 @@ std::vector<std::string> check_nest_buildings (const BuildingHeightMap& map, con
     return err;
 }
 
-} // namespace gust
+} // namespace steer

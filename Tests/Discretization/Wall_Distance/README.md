@@ -22,7 +22,7 @@ No measured data. The mesh is that of ERF's Neutral_Hill_2D case. The checks and
 
 ## Expected Results
 - Maximum relative error at most 0.15, mean at most 0.03, at most 0.2 cells below 100 m, all values finite.
-- The field matches `Gold/walldist_hill2d_plt00000` at relative 1e-8 (a gold written by GUST).
+- The field matches `Gold/walldist_hill2d_plt00000` at relative 1e-8 (a gold written by STEER).
 
 ## How to run
 ```bash

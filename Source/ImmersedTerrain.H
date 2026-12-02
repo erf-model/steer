@@ -1,5 +1,5 @@
-#ifndef GUST_IMMERSED_TERRAIN_H_
-#define GUST_IMMERSED_TERRAIN_H_
+#ifndef STEER_IMMERSED_TERRAIN_H_
+#define STEER_IMMERSED_TERRAIN_H_
 
 // The ground as an immersed surface on a flat mesh (terrain.representation = immersed_forcing;
 // docs/immersed_terrain.rst). The mesh does not follow the ground: the cells below
@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! What check_immersed_terrain needs from the other namespaces' inputs.
 struct ImmersedTerrainFacts
@@ -98,6 +98,6 @@ void check_immersed_terrain_restart (const std::string& dir, const std::string& 
 //! The file name in a checkpoint directory.
 inline std::string immersed_terrain_checkpoint_file (const std::string& dir) { return dir + "/ImmersedTerrain"; }
 
-}   // namespace gust
+}   // namespace steer
 
 #endif

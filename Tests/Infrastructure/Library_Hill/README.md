@@ -1,7 +1,7 @@
 # Library_Hill
 
 ## Purpose
-The wind library (`tools/make_gust_library.py`, `tools/gust_library/`) on a sweep GUST ran: a library built from
+The wind library (`tools/make_steer_library.py`, `tools/steer_library/`) on a sweep STEER ran: a library built from
 two directions is blended at the direction midway and compared with the run from that direction. The case shows
 how large the blend's error is for sectors 20 and 10 degrees wide over a hill, also away from the midway
 direction and for k, and that a stored sector comes back unchanged. The library and its conventions are described in `docs/case_setup.rst`.
@@ -10,7 +10,7 @@ direction and for k, and that a stored sector comes back unchanged. The library 
 | File | Role |
 |---|---|
 | `library_hill.yaml` | A Gaussian hill (60 m high, 200 m wide) at the centre of a 2.4 km domain, 50 m cells, neutral log-law inflow of 8 m/s at 10 m over z0 = 0.03 m, five directions 260 to 280 degrees, 5 apart. |
-| `check_library_hill.py` | Writes `hill.asc`, writes the case with `make_gust_case.py --strict`, runs `run.sh`, builds the libraries and checks them. |
+| `check_library_hill.py` | Writes `hill.asc`, writes the case with `make_steer_case.py --strict`, runs `run.sh`, builds the libraries and checks them. |
 
 ## Data and acknowledgements
 No downloaded data. The hill grid is written by `check_library_hill.py` from a formula.
@@ -21,13 +21,13 @@ ctest --test-dir <build> -R "^rt_library_hill$"
 ```
 By hand, from an empty directory:
 ```bash
-python3 <repo>/Tests/Infrastructure/Library_Hill/check_library_hill.py --gust <build>/gust --mpi "mpiexec -n 2"
+python3 <repo>/Tests/Infrastructure/Library_Hill/check_library_hill.py --steer <build>/steer --mpi "mpiexec -n 2"
 ```
 The five runs take about 65 s on 2 ranks (137 to 158 iterations each).
 
 ## Expected Results
 The reference point is the library's default, the domain centre (the hilltop), and the reference height is 10 m.
-- `make_gust_case.py --strict` and `run.sh` exit with 0, and each run reaches GUST's steady verdict.
+- `make_steer_case.py --strict` and `run.sh` exit with 0, and each run reaches STEER's steady verdict.
 - A library of 260 and 280 queried at 260 gives the 260 run's wind at 10 m, scaled to the asked 8 m/s, to 1e-12
   of the speed. Measured: 0.
 - The blend at 270 has 8 m/s at the reference point and 10 m (1e-12 relative). Measured: 2e-16.
@@ -56,5 +56,5 @@ The reference point is the library's default, the domain centre (the hilltop), a
 
 ## CTest
 `rt_library_hill` (label `regression`, 2 processors; not on Windows, where `run.sh` cannot run). It and
-`gust_library_selftest` (the library's unit tests, `tools/test_gust_library.py`) are registered only when the
+`steer_library_selftest` (the library's unit tests, `tools/test_steer_library.py`) are registered only when the
 configure's Python has PyYAML and numpy.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check a nest's placement from the terrain alone, before running GUST.
+"""Check a nest's placement from the terrain alone, before running STEER.
 
     nest_placement.py --terrain terrain.xyz --domain X0 Y0 X1 Y1 --dx 200 \\
                       --nest X0 Y0 X1 Y1 [--nest ...] [--ratio 2] [--direction 270 | D1 D2 ... | all] [--plot map.png]
@@ -8,7 +8,7 @@
 --nest checks given nests; --recommend slides a nest of the given size over the outer mesh, drops the
 positions with a flagged inflow or outflow face for any of the wind directions and lists the rest by the
 share of high-misfit columns they cover (corners on outer nodes, ready for nest.<name>.lo / hi). The
-domain, the nest corners and the --recommend sizes are whole outer cells, as GUST needs them.
+domain, the nest corners and the --recommend sizes are whole outer cells, as STEER needs them.
 
 Two questions, answered from the terrain file and the outer mesh only:
 
@@ -58,7 +58,7 @@ Each can be given in m instead. The misfit is the outer mesh's error in the grou
 compared with a length tied to dx, not to the terrain's relief (a term in the relief would make the verdict
 depend on how far the domain reaches).
 
-The terrain file holds x y z points (any order, '#' comments), as GUST's terrain.type = xyz reads them;
+The terrain file holds x y z points (any order, '#' comments), as STEER's terrain.type = xyz reads them;
 it is interpolated (linear) onto a regular grid of spacing dx / (2 ratio).
 
 Exit status: 0 when every nest checked is clear (or --recommend found a clear position), 1 when a checked
@@ -436,7 +436,7 @@ class Parser(argparse.ArgumentParser):
 
 def parse(argv):
     ap = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--terrain", required=True, help="x y z points (GUST terrain.type = xyz)")
+    ap.add_argument("--terrain", required=True, help="x y z points (STEER terrain.type = xyz)")
     ap.add_argument("--domain", type=float, nargs=4, required=True, metavar=("X0", "Y0", "X1", "Y1"), help="outer domain, m")
     ap.add_argument("--dx", type=float, required=True, help="outer cell size, m")
     ap.add_argument("--ratio", type=int, default=2, help="nest refinement ratio (default 2)")

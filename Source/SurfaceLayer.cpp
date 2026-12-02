@@ -13,7 +13,7 @@
 #include <limits>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -26,14 +26,14 @@ void check_slab (const char* op, const SurfaceState& s, const amrex::MultiFab& l
 {
     if (s.ustar.boxArray() != ground_slab(amrex::convert(like.boxArray(), amrex::IntVect(0)))
         || s.ustar.DistributionMap() != like.DistributionMap()) {
-        amrex::Abort(std::string("gust: ") + op + ": the surface state is not on this layout");
+        amrex::Abort(std::string("steer: ") + op + ": the surface state is not on this layout");
     }
 }
 
 void check_immersed_columns (const char* op, const amrex::MultiFab& m, const SurfaceState& s)
 {
     if (m.boxArray() != s.ustar.boxArray() || m.DistributionMap() != s.ustar.DistributionMap() || m.nGrow() < s.ustar.nGrow()) {
-        amrex::Abort(std::string("gust: ") + op + ": the hybrid mesh's immersed columns are not on the surface state's layout");
+        amrex::Abort(std::string("steer: ") + op + ": the hybrid mesh's immersed columns are not on the surface state's layout");
     }
 }
 
@@ -327,21 +327,21 @@ SurfaceLayerOptions read_surface_layer_options ()
     for (const char* key : {"surface_z0", "surface_z0_file", "surface_zref", "surface_stability", "surface_heat_flux",
                             "surface_wall_k", "surface_denominator_floor", "surface_stable_functions", "surface_qnse_am",
                             "surface_qnse_bm", "surface_qnse_ah", "surface_qnse_bh"}) {
-        if (pp.countname(key) > 1) { amrex::Abort(std::string("gust: bc.") + key + " is given more than once"); }
+        if (pp.countname(key) > 1) { amrex::Abort(std::string("steer: bc.") + key + " is given more than once"); }
         if (pp.contains(key) && pp.countval(key) != 1) {
-            amrex::Abort(std::string("gust: bc.") + key + " takes exactly one value");
+            amrex::Abort(std::string("steer: bc.") + key + " takes exactly one value");
         }
     }
     if (pp.contains("surface_z0") && pp.contains("surface_z0_file")) {
-        amrex::Abort("gust: bc.surface_z0 and bc.surface_z0_file cannot both be given (one roughness: a value or a map)");
+        amrex::Abort("steer: bc.surface_z0 and bc.surface_z0_file cannot both be given (one roughness: a value or a map)");
     }
     pp.query("surface_z0", opt.z0);
     if (pp.query("surface_z0_file", opt.z0_file)) {
-        if (opt.z0_file.empty()) { amrex::Abort("gust: bc.surface_z0_file is empty: give a file of 'x y z0' points"); }
+        if (opt.z0_file.empty()) { amrex::Abort("steer: bc.surface_z0_file is empty: give a file of 'x y z0' points"); }
         // Checked here, so that a run that never reads the map (no stage) still refuses a missing file.
         int readable = amrex::ParallelDescriptor::IOProcessor() ? (std::ifstream(opt.z0_file).good() ? 1 : 0) : 0;
         amrex::ParallelDescriptor::Bcast(&readable, 1, amrex::ParallelDescriptor::IOProcessorNumber());
-        if (readable == 0) { amrex::Abort("gust: bc.surface_z0_file = " + opt.z0_file + ": cannot be read"); }
+        if (readable == 0) { amrex::Abort("steer: bc.surface_z0_file = " + opt.z0_file + ": cannot be read"); }
     }
     pp.query("surface_zref", opt.zref);
     pp.query("surface_heat_flux", opt.heat_flux);
@@ -356,20 +356,20 @@ SurfaceLayerOptions read_surface_layer_options ()
     pp.query("surface_denominator_floor", f);
     if (s == "neutral") { opt.stability = SurfaceLayerOptions::Stability::neutral; }
     else if (s == "heat_flux") { opt.stability = SurfaceLayerOptions::Stability::heat_flux; }
-    else { amrex::Abort("gust: bc.surface_stability = " + s + ": must be neutral or heat_flux"); }
+    else { amrex::Abort("steer: bc.surface_stability = " + s + ": must be neutral or heat_flux"); }
     if (w == "dirichlet") { opt.wall_k = SurfaceLayerOptions::WallK::dirichlet; }
     else if (w == "source") { opt.wall_k = SurfaceLayerOptions::WallK::source; }
-    else { amrex::Abort("gust: bc.surface_wall_k = " + w + ": must be dirichlet or source"); }
+    else { amrex::Abort("steer: bc.surface_wall_k = " + w + ": must be dirichlet or source"); }
     if (f == "log_law") { opt.denominator_floor = SurfaceLayerOptions::DenominatorFloor::log_law; }
     else if (f == "one") { opt.denominator_floor = SurfaceLayerOptions::DenominatorFloor::one; }
-    else { amrex::Abort("gust: bc.surface_denominator_floor = " + f + ": must be log_law or one"); }
+    else { amrex::Abort("steer: bc.surface_denominator_floor = " + f + ": must be log_law or one"); }
     if (sf == "businger_dyer") { opt.stable_functions = SurfaceLayerOptions::StableFunctions::businger_dyer; }
     else if (sf == "qnse") { opt.stable_functions = SurfaceLayerOptions::StableFunctions::qnse; }
-    else { amrex::Abort("gust: bc.surface_stable_functions = " + sf + ": must be businger_dyer or qnse"); }
+    else { amrex::Abort("steer: bc.surface_stable_functions = " + sf + ": must be businger_dyer or qnse"); }
     const auto err = check_surface_layer_options(opt);
     if (!err.empty()) {
         // The checks say "surface layer z0"; the key is bc.surface_z0.
-        std::string all = "gust: invalid inputs:";
+        std::string all = "steer: invalid inputs:";
         const std::string from = "surface layer ";
         for (std::string msg : err) {
             if (msg.rfind(from, 0) == 0) { msg = "bc.surface_" + msg.substr(from.size()); }
@@ -386,18 +386,18 @@ void compute_surface_state (const State& q, const SurfaceLayerOptions& opt, cons
     const char* op = "compute_surface_state";
     auto err = check_surface_layer_options(opt);
     for (const auto& e : check_buoyancy_options(buoyancy)) { err.push_back(e); }
-    if (!err.empty()) { amrex::Abort(std::string("gust: ") + op + ": " + err.front()); }
+    if (!err.empty()) { amrex::Abort(std::string("steer: ") + op + ": " + err.front()); }
     check_operator_field(op, "u", q.u, Loc::xface, mesh, 1);
     check_operator_field(op, "v", q.v, Loc::yface, mesh, 1);
     check_operator_field(op, "w", q.w, Loc::zface, mesh, 1);
     check_nodal_heights(op, q.z_phys_nd, mesh);
     const amrex::Box& dom = geom.Domain();
     const int nz = dom.length(2), klo = dom.smallEnd(2);
-    if (nz < 2) { amrex::Abort("gust: compute_surface_state: the mesh needs at least two layers"); }
+    if (nz < 2) { amrex::Abort("steer: compute_surface_state: the mesh needs at least two layers"); }
     const amrex::BoxArray& cba = mesh.detJ.boxArray();
     for (int n = 0; n < cba.size(); ++n) {
         if (cba[n].smallEnd(2) != klo || cba[n].bigEnd(2) != dom.bigEnd(2)) {
-            amrex::Abort("gust: compute_surface_state: every box must span the whole z column");
+            amrex::Abort("steer: compute_surface_state: every box must span the whole z column");
         }
     }
 
@@ -435,7 +435,7 @@ void compute_surface_state (const State& q, const SurfaceLayerOptions& opt, cons
         // reference_interval: z_ref >= h(nz - 2) on some column gives that column the top interval.
         s.reads_top_face = s.reads_top_face || (opt.zref >= lims[1]);
         if (!(opt.zref >= lo && opt.zref <= hi)) {
-            amrex::Abort("gust: surface layer zref = " + std::to_string(opt.zref)
+            amrex::Abort("steer: surface layer zref = " + std::to_string(opt.zref)
                          + " m must lie between the first and last cell-centre heights above the ground of every column ("
                          + std::to_string(lo) + " to " + std::to_string(hi) + " m)");
         }
@@ -476,7 +476,7 @@ void compute_surface_state (const State& q, const SurfaceLayerOptions& opt, cons
     int bad = amrex::get<0>(data.value());
     amrex::ParallelAllReduce::Sum(bad, amrex::ParallelDescriptor::Communicator());
     if (bad > 0) {
-        amrex::Abort("gust: compute_surface_state: no positive, finite friction velocity at "
+        amrex::Abort("steer: compute_surface_state: no positive, finite friction velocity at "
                      + std::to_string(bad) + " columns (surface layer heat_flux = " + std::to_string(opt.heat_flux)
                      + (opt.z0_map != nullptr ? ", z0 from bc.surface_z0_file" : ", z0 = " + std::to_string(opt.z0)) + ")");
     }
@@ -556,7 +556,7 @@ void apply_wall_to_implicit (const SurfaceState& s, Loc loc, const Mesh& mesh, c
                              amrex::MultiFab& A)
 {
     check_slab("apply_wall_to_implicit", s, A);
-    if (loc == Loc::zface) { amrex::Abort("gust: apply_wall_to_implicit: w has no wall row (a boundary row)"); }
+    if (loc == Loc::zface) { amrex::Abort("steer: apply_wall_to_implicit: w has no wall row (a boundary row)"); }
     const amrex::Real dzinv = geom.InvCellSize(2);
     const amrex::Real half = amrex::Real(0.5);
     for (amrex::MFIter mfi(A, false); mfi.isValid(); ++mfi) {
@@ -592,7 +592,7 @@ void apply_wall_k_to_implicit (const SurfaceState& s, const SurfaceLayerOptions&
 {
     check_slab("apply_wall_k_to_implicit", s, A);
     if (A.nComp() != n_implicit_coefs || !A.ixType().cellCentered()) {
-        amrex::Abort("gust: apply_wall_k_to_implicit: A must be the cell-centred implicit coefficients");
+        amrex::Abort("steer: apply_wall_k_to_implicit: A must be the cell-centred implicit coefficients");
     }
     const bool dirichlet = (opt.wall_k == SurfaceLayerOptions::WallK::dirichlet);
     for (amrex::MFIter mfi(A, false); mfi.isValid(); ++mfi) {
@@ -626,4 +626,4 @@ void apply_wall_k_to_implicit (const SurfaceState& s, const SurfaceLayerOptions&
     }
 }
 
-} // namespace gust
+} // namespace steer

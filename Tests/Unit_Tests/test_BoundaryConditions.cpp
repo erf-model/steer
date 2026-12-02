@@ -32,17 +32,17 @@ using namespace amrex;   // NOLINT
 
 namespace {
 
-using gust::BoundaryConditions;
-using gust::BoundaryInputs;
-using gust::FaceType;
-using gust::InflowProfileOptions;
-using gust::Loc;
-using gust::PoissonFace;
-using gust::ptest::PCase;
-using gust::trtest::tol;
+using steer::BoundaryConditions;
+using steer::BoundaryInputs;
+using steer::FaceType;
+using steer::InflowProfileOptions;
+using steer::Loc;
+using steer::PoissonFace;
+using steer::ptest::PCase;
+using steer::trtest::tol;
 
-const gust::BuoyancyOptions kBuoy{};
-const gust::CoriolisOptions kNoCoriolis{};
+const steer::BuoyancyOptions kBuoy{};
+const steer::CoriolisOptions kNoCoriolis{};
 
 // A mesh with the given periodicity over the ground h(x, y): 16 x 12 x 8
 // cells on 1000 m x 800 m x 500 m, geometric layers.
@@ -66,7 +66,7 @@ PCase mesh_over (int perx, int pery, const H& h, int nz = 8)
 double ridge_y (double, double y) { return 60 * 0.5 * (1 - std::cos(2 * M_PI * y / 800)); }
 double flat (double, double) { return 0; }
 
-void define_state (gust::State& q, const PCase& c)
+void define_state (steer::State& q, const PCase& c)
 {
     q.define(c.ba, c.dm);
     amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
@@ -149,19 +149,19 @@ TEST(BoundaryTypes, PoissonTypesMatchErfGetFftBc)
                     for (FaceType zlo : grounds) {
                         for (FaceType zhi : tops) {
                           for (const bool swapped : {false, true}) {   // the varied types on xhi and ylo
-                            gust::MeshInputs m;
+                            steer::MeshInputs m;
                             m.n_cell = amrex::IntVect(8, 8, 8);
                             m.prob_hi = {100, 100, 100};
                             m.is_periodic = {perx, pery, 0};
-                            const amrex::Geometry geom = gust::make_geometry(m);
+                            const amrex::Geometry geom = steer::make_geometry(m);
                             BoundaryInputs in;
                             const FaceType xlo = swapped ? FaceType::outflow : xt, xhi = swapped ? xt : FaceType::outflow;
                             const FaceType ylo = swapped ? yt : FaceType::outflow, yhi = swapped ? FaceType::outflow : yt;
                             in.face = {perx ? FaceType::periodic : xlo, pery ? FaceType::periodic : ylo, zlo,
                                        perx ? FaceType::periodic : xhi, pery ? FaceType::periodic : yhi, zhi};
-                            const auto bc = gust::poisson_bc_from_faces(in, geom);
+                            const auto bc = steer::poisson_bc_from_faces(in, geom);
                             amrex::Array<std::string, 6> names;
-                            for (int o = 0; o < 6; ++o) { names[o] = gust::erf_bc_name(in.face[o]); }
+                            for (int o = 0; o < 6; ++o) { names[o] = steer::erf_bc_name(in.face[o]); }
                             const auto erf = get_fft_bc(geom, names, geom.Domain(), false);
                             for (int d = 0; d < 3; ++d) {
                                 const auto want_lo = erf[d].first, want_hi = erf[d].second;
@@ -172,7 +172,7 @@ TEST(BoundaryTypes, PoissonTypesMatchErfGetFftBc)
                                 EXPECT_EQ(bc.face[amrex::Orientation(d, amrex::Orientation::low)], to_face(want_lo)) << "dir " << d;
                                 EXPECT_EQ(bc.face[amrex::Orientation(d, amrex::Orientation::high)], to_face(want_hi)) << "dir " << d;
                             }
-                            EXPECT_TRUE(gust::check_poisson_bc(bc, geom).empty());
+                            EXPECT_TRUE(steer::check_poisson_bc(bc, geom).empty());
                             ++cases;
                           }
                         }
@@ -189,7 +189,7 @@ TEST(BoundaryTypes, PoissonTypesMatchErfGetFftBc)
 
 TEST(InflowProfile, AnalyticKindsAndEquilibriumTurbulence)
 {
-    gust::ReferenceProfile tref;
+    steer::ReferenceProfile tref;
     tref.z = {0, 700, 1000};
     tref.theta = {300, 300, 309};
     InflowProfileOptions opt;
@@ -197,7 +197,7 @@ TEST(InflowProfile, AnalyticKindsAndEquilibriumTurbulence)
     opt.z0 = amrex::Real(0.1);
     opt.direction = 30;
     opt.length = InflowProfileOptions::Length::unbounded;   // the wall-law length; the closure's: ClosureLengthCapsTheEquilibrium
-    gust::InflowProfile log(opt, tref);
+    steer::InflowProfile log(opt, tref);
     const auto p = log.host_view();
     amrex::Real u, v, t, k, nut;
     p.eval(50, u, v, t, k, nut);
@@ -224,7 +224,7 @@ TEST(InflowProfile, AnalyticKindsAndEquilibriumTurbulence)
     opt.z_ref = 10;
     opt.alpha = amrex::Real(0.2);
     opt.direction = 0;
-    gust::InflowProfile pow(opt, tref);
+    steer::InflowProfile pow(opt, tref);
     const auto pv = pow.host_view();
     pv.eval(40, u, v, t, k, nut);
     const double S40 = 8 * std::pow(4.0, 0.2), dsdz = 0.2 * S40 / 40, ul = 0.41 * 40.1 * dsdz;
@@ -249,14 +249,14 @@ TEST(InflowProfile, AnalyticKindsAndEquilibriumTurbulence)
 TEST(InflowProfile, TakesTheClosureConstants)
 {
     BoundaryInputs bin;
-    gust::SurfaceLayerOptions surf;
+    steer::SurfaceLayerOptions surf;
     bin.inflow.ustar = amrex::Real(0.4);
     bin.inflow.z0 = amrex::Real(0.1);
-    gust::use_closure_constants(bin, surf, amrex::Real(0.55), amrex::Real(0.40), amrex::Real(25));
+    steer::use_closure_constants(bin, surf, amrex::Real(0.55), amrex::Real(0.40), amrex::Real(25));
     EXPECT_EQ(surf.Cmu0, amrex::Real(0.55));
     EXPECT_EQ(surf.kappa, amrex::Real(0.40));
     EXPECT_EQ(bin.inflow.l_max, amrex::Real(25));
-    gust::InflowProfile log(bin.inflow, bin.theta_ref);
+    steer::InflowProfile log(bin.inflow, bin.theta_ref);
     const auto p = log.host_view();
     amrex::Real u, v, t, k, nut;
     p.eval(50, u, v, t, k, nut);
@@ -275,13 +275,13 @@ TEST(InflowProfile, TakesTheClosureConstants)
 // on ERF's Askervein inflow, where ERF has 0.31).
 TEST(InflowProfile, ClosureLengthCapsTheEquilibrium)
 {
-    gust::ReferenceProfile tref;
+    steer::ReferenceProfile tref;
     tref.z = {0};
     tref.theta = {300};
     const double kap = 0.41, cmu = 0.5562, z0 = 0.03, lmax = 30;
     auto lcap = [&] (double z) { return 1 / (1 / (kap * (z + z0)) + 1 / lmax); };
     for (const double z : {1.0, 10.0, 73.0, 316.0, 2000.0}) {
-        EXPECT_NEAR(static_cast<double>(gust::closure::geom_length(amrex::Real(kap * (z + z0)), amrex::Real(lmax))),
+        EXPECT_NEAR(static_cast<double>(steer::closure::geom_length(amrex::Real(kap * (z + z0)), amrex::Real(lmax))),
                     lcap(z), tol(1e-13, 1e-5) * lcap(z)) << z;
     }
     InflowProfileOptions opt;
@@ -292,7 +292,7 @@ TEST(InflowProfile, ClosureLengthCapsTheEquilibrium)
     // log law: dS/dz = u*/(kappa (z + z0)), u*_l = u* l / (kappa (z + z0)).
     opt.ustar = amrex::Real(0.6);
     {
-        gust::InflowProfile prof(opt, tref);
+        steer::InflowProfile prof(opt, tref);
         const auto p = prof.host_view();
         for (const double z : {1.0, 10.0, 73.0, 316.0, 2000.0}) {
             amrex::Real u, v, t, k, nut;
@@ -308,7 +308,7 @@ TEST(InflowProfile, ClosureLengthCapsTheEquilibrium)
     opt.z_ref = 10;
     opt.alpha = amrex::Real(0.22);
     {
-        gust::InflowProfile prof(opt, tref);
+        steer::InflowProfile prof(opt, tref);
         const auto p = prof.host_view();
         for (const double z : {10.0, 316.0}) {
             amrex::Real u, v, t, k, nut;
@@ -320,7 +320,7 @@ TEST(InflowProfile, ClosureLengthCapsTheEquilibrium)
         // With the unbounded length, the same profile's k at 316 m is (l_raw/l)^2 = 28.3 times larger.
         InflowProfileOptions ub = opt;
         ub.length = InflowProfileOptions::Length::unbounded;
-        gust::InflowProfile pu(ub, tref);
+        steer::InflowProfile pu(ub, tref);
         amrex::Real u, v, t, kc, ku, nut;
         p.eval(316, u, v, t, kc, nut);
         pu.host_view().eval(316, u, v, t, ku, nut);
@@ -329,11 +329,11 @@ TEST(InflowProfile, ClosureLengthCapsTheEquilibrium)
     }
     // A cap that is not finite and > 0 is refused, naming turb.max_geom_lscale.
     opt.l_max = 0;
-    const auto err = gust::check_inflow_profile_options(opt);
+    const auto err = steer::check_inflow_profile_options(opt);
     ASSERT_EQ(err.size(), 1u);
     EXPECT_NE(err[0].find("turb.max_geom_lscale = 0"), std::string::npos) << err[0];
     opt.length = InflowProfileOptions::Length::unbounded;   // no cap used: not checked
-    EXPECT_TRUE(gust::check_inflow_profile_options(opt).empty());
+    EXPECT_TRUE(steer::check_inflow_profile_options(opt).empty());
 }
 
 TEST(InflowProfile, FileTableWithAndWithoutK)
@@ -344,7 +344,7 @@ TEST(InflowProfile, FileTableWithAndWithoutK)
         os << "# z u v theta k\n0 0 0 300 0.5\n100 6 2 300 0.4\n500 10 4 303 0.1\n";
     }
     amrex::ParallelDescriptor::Barrier();
-    gust::ReferenceProfile tref;
+    steer::ReferenceProfile tref;
     tref.z = {0};
     tref.theta = {290};
     InflowProfileOptions opt;
@@ -352,7 +352,7 @@ TEST(InflowProfile, FileTableWithAndWithoutK)
     opt.file = fname;
     opt.l_max = 30;   // the cap of the closure's length in the numbers below (the default is 100 m)
     opt.length = InflowProfileOptions::Length::unbounded;   // the wall-law length (closure: below)
-    gust::InflowProfile f(opt, tref);
+    steer::InflowProfile f(opt, tref);
     EXPECT_EQ(f.table_size(), 3);
     EXPECT_TRUE(f.has_k());
     const auto p = f.host_view();
@@ -381,7 +381,7 @@ TEST(InflowProfile, FileTableWithAndWithoutK)
     {   // the closure's length: the table's k as given, nu_t = l Cmu0 sqrt(k)
         InflowProfileOptions oc = opt;
         oc.length = InflowProfileOptions::Length::closure;
-        gust::InflowProfile fc(oc, tref);
+        steer::InflowProfile fc(oc, tref);
         fc.host_view().eval(300, u, v, t, k, nut);
         EXPECT_NEAR(k, 0.25, tol(1e-13, 1e-5));
         EXPECT_NEAR(nut, 1 / (1 / (0.41 * 300.1) + 1 / 30.0) * 0.5562 * 0.5, tol(1e-12, 1e-4) * nut);
@@ -396,7 +396,7 @@ TEST(InflowProfile, FileTableWithAndWithoutK)
         os << "0 0 0 300\n100 6 2 300\n";
     }
     amrex::ParallelDescriptor::Barrier();
-    gust::InflowProfile g(opt, tref);
+    steer::InflowProfile g(opt, tref);
     EXPECT_FALSE(g.has_k());
     const auto pg = g.host_view();
     pg.eval(50, u, v, t, k, nut);
@@ -408,7 +408,7 @@ TEST(InflowProfile, FileTableWithAndWithoutK)
     {
         InflowProfileOptions oc = opt;
         oc.length = InflowProfileOptions::Length::closure;
-        gust::InflowProfile gc(oc, tref);
+        steer::InflowProfile gc(oc, tref);
         gc.host_view().eval(50, u, v, t, k, nut);
         const double l = 1 / (1 / (0.41 * 50.1) + 1 / 30.0), ulc = l * std::sqrt(40.0) / 100;
         EXPECT_NEAR(k, ulc * ulc / (0.5562 * 0.5562), tol(1e-12, 1e-5) * k);
@@ -423,7 +423,7 @@ TEST(InflowProfile, FileTableWithAndWithoutK)
             os << bad;
         }
         amrex::ParallelDescriptor::Barrier();
-        EXPECT_THROW(gust::InflowProfile(opt, tref), std::runtime_error) << bad;
+        EXPECT_THROW(steer::InflowProfile(opt, tref), std::runtime_error) << bad;
     }
     amrex::ParallelDescriptor::Barrier();
     if (amrex::ParallelDescriptor::IOProcessor()) { std::remove(fname.c_str()); }
@@ -436,7 +436,7 @@ TEST(InflowProfile, FileTableWithAndWithoutK)
 // "junk" dropped). The file is read on the I/O rank and broadcast.
 TEST(InflowProfile, FileTokensAreParsedStrictly)
 {
-    const gust::InflowTable t = gust::parse_inflow_table("# z u v theta\r\n0\t0 0 300\r\n\r\n100 6.5e0 -2 0x1.2cp+8 # hex\r\n",
+    const steer::InflowTable t = steer::parse_inflow_table("# z u v theta\r\n0\t0 0 300\r\n\r\n100 6.5e0 -2 0x1.2cp+8 # hex\r\n",
                                                          "t.txt");
     ASSERT_EQ(t.ncol, 4);
     ASSERT_EQ(t.z.size(), 2);
@@ -447,7 +447,7 @@ TEST(InflowProfile, FileTokensAreParsedStrictly)
     EXPECT_EQ(t.k[1], 0);
     const auto refused = [] (const std::string& text, const std::string& what) {
         try {
-            gust::parse_inflow_table(text, "bad.txt");
+            steer::parse_inflow_table(text, "bad.txt");
             ADD_FAILURE() << "accepted: " << text;
         } catch (const std::runtime_error& e) {
             EXPECT_NE(std::string(e.what()).find("bc.inflow_file = bad.txt: " + what), std::string::npos) << e.what();
@@ -462,7 +462,7 @@ TEST(InflowProfile, FileTokensAreParsedStrictly)
     refused("0 0 0 300\n100 6 2 300 0.1\n", "line 2 has a different number of columns");
     refused("0 0 0 300\n100 6 2 3.0D+02\n", "line 2: '3.0D+02' is not a number");   // a Fortran exponent
     // A UTF-8 byte-order mark before a comment line (Windows editors) is skipped.
-    EXPECT_EQ(gust::parse_inflow_table("\xEF\xBB\xBF# z u v theta\n0 0 0 300\n10 1 0 300\n", "bom.txt").z.size(), 2);
+    EXPECT_EQ(steer::parse_inflow_table("\xEF\xBB\xBF# z u v theta\n0 0 0 300\n10 1 0 300\n", "bom.txt").z.size(), 2);
 #ifdef AMREX_USE_FLOAT
     // Checked as the run's Real: beyond the float range, and two heights that round to one float.
     refused("0 0 0 300\n100 6 2 1e39\n", "line 2 holds a value that is not finite");
@@ -476,15 +476,15 @@ TEST(InflowProfile, FileTokensAreParsedStrictly)
         os << "0 0 0 300\n100 6 2 300.0K\n";
     }
     amrex::ParallelDescriptor::Barrier();
-    gust::ReferenceProfile tref;
+    steer::ReferenceProfile tref;
     tref.z = {0};
     tref.theta = {300};
     InflowProfileOptions opt;
     opt.kind = InflowProfileOptions::Kind::file;
     opt.file = fname;
-    EXPECT_THROW(gust::InflowProfile(opt, tref), std::runtime_error);
+    EXPECT_THROW(steer::InflowProfile(opt, tref), std::runtime_error);
     opt.file = "ut_inflow_missing.txt";
-    EXPECT_THROW(gust::InflowProfile(opt, tref), std::runtime_error);
+    EXPECT_THROW(steer::InflowProfile(opt, tref), std::runtime_error);
     amrex::ParallelDescriptor::Barrier();
     if (amrex::ParallelDescriptor::IOProcessor()) { std::remove(fname.c_str()); }
 }
@@ -499,7 +499,7 @@ TEST(InflowProfile, FileTokensAreParsedStrictly)
 TEST(BoundaryFill, InflowFollowsTheGroundHeight)
 {
     PCase c = mesh_over(0, 1, ridge_y);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     for (auto* mf : {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke}) { mf->setVal(7.0); }
     BoundaryInputs in = lateral_inputs(FaceType::inflow, FaceType::outflow, FaceType::periodic, FaceType::periodic);
@@ -507,10 +507,10 @@ TEST(BoundaryFill, InflowFollowsTheGroundHeight)
     in.theta_ref.z = {0, 300};
     in.theta_ref.theta = {290, 296};
     BoundaryConditions bc(in, c.geom, c.mesh, kNoCoriolis);
-    gust::SurfaceLayerOptions so;
+    steer::SurfaceLayerOptions so;
     bc.fill_ghosts(q, &so, kBuoy);
     const auto p = bc.profile().host_view();
-    gust::ResidualFields R;
+    steer::ResidualFields R;
     R.define(c.ba, c.dm);
     R.u.setVal(1.0);
     bc.apply_rows(q, R);
@@ -597,15 +597,15 @@ TEST(BoundaryFill, OutflowGhostCellsMirrorTheEdgeCells)
         c.in.mesh.max_grid_size = {8, 8};
         c.in.terrain.smoothing = 0;
         c.make(ground);
-        const auto fl = gust::trtest::make_flow(c, 0);
+        const auto fl = steer::trtest::make_flow(c, 0);
         const auto dxi = c.geom.InvCellSizeArray();
         for (const bool homogeneous : {false, true}) {
             for (const bool mirror : {true, false}) {
-                gust::State q;
+                steer::State q;
                 define_state(q, c);
                 const amrex::Array<amrex::MultiFab*, 3> vel{&q.u, &q.v, &q.w};
                 for (int d = 0; d < 3; ++d) {
-                    gust::trtest::fill_loc(*vel[d], gust::velocity_loc(d), c, [&] (double x, double y, double z) { return 3 + fl.vel(d, x, y, z); });
+                    steer::trtest::fill_loc(*vel[d], steer::velocity_loc(d), c, [&] (double x, double y, double z) { return 3 + fl.vel(d, x, y, z); });
                 }
                 q.theta.setVal(300);
                 q.tke.setVal(0.1);
@@ -621,7 +621,7 @@ TEST(BoundaryFill, OutflowGhostCellsMirrorTheEdgeCells)
                     amrex::MultiFab::Copy(v0[d], *vel[d], 0, 0, 1, vel[d]->nGrow());
                 }
                 amrex::Array<amrex::MultiFab, 3> F;
-                gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
+                steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
                 bc.outflow_transport(F);
                 for (int d = 0; d < 3; ++d) {   // the velocities and their ghosts untouched
                     amrex::MultiFab::Subtract(v0[d], *vel[d], 0, 0, 1, vel[d]->nGrow());
@@ -683,16 +683,16 @@ TEST(BoundaryFill, OutflowGhostCellsMirrorTheEdgeCells)
 TEST(BoundaryFill, RulesPerFaceType)
 {
     PCase c = mesh_over(0, 0, flat);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
-    const auto fl = gust::trtest::make_flow(c, 0);
+    const auto fl = steer::trtest::make_flow(c, 0);
     const amrex::Array<amrex::MultiFab*, 3> vel{&q.u, &q.v, &q.w};
     for (int d = 0; d < 3; ++d) {
-        gust::trtest::fill_loc(*vel[d], gust::velocity_loc(d), c, [&] (double x, double y, double z) { return 1 + fl.vel(d, x, y, z); });
+        steer::trtest::fill_loc(*vel[d], steer::velocity_loc(d), c, [&] (double x, double y, double z) { return 1 + fl.vel(d, x, y, z); });
     }
-    gust::trtest::fill_loc(q.theta, Loc::cell, c, [&] (double x, double y, double z) { return 300 + fl.q(x, y, z); });
-    gust::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double z) { return 0.2 + 0.1 * fl.q(x, y, z); });
-    gust::trtest::fill_loc(q.p, Loc::cell, c, [&] (double x, double y, double z) { return 2 * fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.theta, Loc::cell, c, [&] (double x, double y, double z) { return 300 + fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double z) { return 0.2 + 0.1 * fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.p, Loc::cell, c, [&] (double x, double y, double z) { return 2 * fl.q(x, y, z); });
     // Ghosts start as NaN: a rule that leaves one shows up (under the trap too).
     for (auto* mf : {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke}) {
         mf->setBndry(std::numeric_limits<amrex::Real>::quiet_NaN());
@@ -700,7 +700,7 @@ TEST(BoundaryFill, RulesPerFaceType)
     BoundaryInputs in = lateral_inputs(FaceType::outflow, FaceType::slip_wall, FaceType::no_slip_wall, FaceType::outflow,
                                        FaceType::slip_wall, FaceType::geostrophic);
     in.zhi_theta_grad = amrex::Real(0.01);
-    gust::CoriolisOptions cor;
+    steer::CoriolisOptions cor;
     cor.enabled = true;
     cor.latitude = 45;
     cor.geostrophic = true;
@@ -794,7 +794,7 @@ TEST(BoundaryFill, NarrowDomainFillsTheLowFaceFirst)
     c.in.mesh.stretch_ratio_given = true;
     c.in.terrain.smoothing = 0;
     c.make(flat);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     set_u_by_node(q.u);
     for (auto* mf : {&q.v, &q.w, &q.p}) { mf->setVal(0); }
@@ -834,12 +834,12 @@ TEST(BoundaryFill, NarrowDomainFillsTheLowFaceFirst)
 TEST(BoundaryFill, GroundGradientIsTheWallLaw)
 {
     PCase c = mesh_over(1, 1, [] (double x, double y) { return 120 * 0.25 * (1 - std::cos(2 * M_PI * x / 1000)) * (1 - std::cos(2 * M_PI * y / 800)); });
-    gust::State q;
+    steer::State q;
     define_state(q, c);
-    const auto fl = gust::trtest::make_flow(c, 120);
+    const auto fl = steer::trtest::make_flow(c, 120);
     const amrex::Array<amrex::MultiFab*, 3> vel{&q.u, &q.v, &q.w};
     for (int d = 0; d < 3; ++d) {
-        gust::trtest::fill_loc(*vel[d], gust::velocity_loc(d), c, [&] (double x, double y, double z) { return fl.vel(d, x, y, z); });
+        steer::trtest::fill_loc(*vel[d], steer::velocity_loc(d), c, [&] (double x, double y, double z) { return fl.vel(d, x, y, z); });
     }
     BoundaryInputs in;
     BoundaryConditions bc(in, c.geom, c.mesh, kNoCoriolis);
@@ -849,11 +849,11 @@ TEST(BoundaryFill, GroundGradientIsTheWallLaw)
         q.p.setVal(0.0);
         // The ghosts the fill must write start as NaN (a missing fill shows).
         for (auto* mf : {&q.theta, &q.tke}) { mf->setBndry(std::numeric_limits<amrex::Real>::quiet_NaN()); }
-        gust::SurfaceLayerOptions so;
-        so.stability = gust::SurfaceLayerOptions::Stability::heat_flux;
+        steer::SurfaceLayerOptions so;
+        so.stability = steer::SurfaceLayerOptions::Stability::heat_flux;
         so.heat_flux = amrex::Real(-0.004);   // weak enough that every column has a MOST solution
-        if (qnse) { so.stable_functions = gust::SurfaceLayerOptions::StableFunctions::qnse; }
-        gust::SurfaceState s;
+        if (qnse) { so.stable_functions = steer::SurfaceLayerOptions::StableFunctions::qnse; }
+        steer::SurfaceState s;
         bc.fill_ghosts(q, &so, kBuoy, false, &s);
         // The fill covers the two lateral ghost columns too (periodic images and
         // the neighbouring boxes), so the check does: the surface state of the
@@ -939,7 +939,7 @@ TEST(BoundaryFill, GroundGradientIsTheWallLaw)
         gb.setBig(2, 0);
         amrex::LoopOnCpu(gb, [&] (int i, int j, int) {
             EXPECT_EQ(u(amrex::IntVect(i, j, -1)), u(amrex::IntVect(i, j, 1)));   // G = 0: g1 = c1
-            const amrex::Real wn = gust::massflux::no_flux_w(zn.const_array(), u.const_array(), v.const_array(), i, j, 0, dxinv[0], dxinv[1]);
+            const amrex::Real wn = steer::massflux::no_flux_w(zn.const_array(), u.const_array(), v.const_array(), i, j, 0, dxinv[0], dxinv[1]);
             EXPECT_NEAR(w(amrex::IntVect(i, j, 0)), wn, tol(1e-14, 1e-6) * (1 + std::abs(wn)));
             EXPECT_EQ(k(amrex::IntVect(i, j, -1)), k(amrex::IntVect(i, j, 0)));
         });
@@ -955,52 +955,52 @@ TEST(BoundaryFill, GroundGradientIsTheWallLaw)
 TEST(BoundaryImplicit, FoldsMatchTheHomogeneousFill)
 {
     PCase c = mesh_over(0, 0, flat);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
-    const auto fl = gust::trtest::make_flow(c, 0);
+    const auto fl = steer::trtest::make_flow(c, 0);
     const amrex::Array<amrex::MultiFab*, 3> vel{&q.u, &q.v, &q.w};
     for (int d = 0; d < 3; ++d) {
-        gust::trtest::fill_loc(*vel[d], gust::velocity_loc(d), c, [&] (double x, double y, double z) { return 2 + fl.vel(d, x, y, z); });
+        steer::trtest::fill_loc(*vel[d], steer::velocity_loc(d), c, [&] (double x, double y, double z) { return 2 + fl.vel(d, x, y, z); });
     }
-    gust::trtest::fill_loc(q.theta, Loc::cell, c, [&] (double x, double y, double z) { return 300 + fl.q(x, y, z); });
-    gust::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double z) { return 0.2 + 0.1 * fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.theta, Loc::cell, c, [&] (double x, double y, double z) { return 300 + fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double z) { return 0.2 + 0.1 * fl.q(x, y, z); });
     q.p.setVal(0.0);
     BoundaryInputs in = lateral_inputs(FaceType::inflow, FaceType::outflow, FaceType::no_slip_wall, FaceType::slip_wall,
                                        FaceType::surface_layer, FaceType::geostrophic);
-    gust::CoriolisOptions cor;
+    steer::CoriolisOptions cor;
     cor.enabled = true;
     cor.latitude = 45;
     cor.geostrophic = true;
     cor.ug = 8;
     BoundaryConditions bc(in, c.geom, c.mesh, cor);
-    gust::SurfaceLayerOptions so;
-    gust::SurfaceState s;
+    steer::SurfaceLayerOptions so;
+    steer::SurfaceState s;
     bc.fill_ghosts(q, &so, kBuoy, false, &s);
     amrex::MultiFab nu(c.ba, c.dm, 1, 1);
     nu.setVal(3.0);
     amrex::Array<amrex::MultiFab, 3> F;
-    gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
+    steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
     // The perturbation: the state itself with the homogeneous fill.
-    gust::State v;
+    steer::State v;
     define_state(v, c);
     const amrex::MultiFab* qf[5] = {&q.u, &q.v, &q.w, &q.theta, &q.tke};
     amrex::MultiFab* vf[5] = {&v.u, &v.v, &v.w, &v.theta, &v.tke};
     for (int n = 0; n < 5; ++n) { amrex::MultiFab::Copy(*vf[n], *qf[n], 0, 0, 1, 0); }
     v.p.setVal(0.0);
     bc.fill_ghosts(v, nullptr, kBuoy, true);
-    using E = gust::Equation;
+    using E = steer::Equation;
     const E eqs[5] = {E::u, E::v, E::w, E::theta, E::tke};
     const Loc locs[5] = {Loc::xface, Loc::yface, Loc::zface, Loc::cell, Loc::cell};
     for (int n = 0; n < 5; ++n) {
         amrex::MultiFab A, Af, out_f(vf[n]->boxArray(), c.dm, 1, 0), out_u(vf[n]->boxArray(), c.dm, 1, 0);
-        gust::implicit_coefficients(locs[n], {&F[0], &F[1], &F[2]}, nu, q.z_phys_nd, c.mesh, c.geom, A);
-        if (locs[n] != Loc::zface) { gust::apply_wall_to_implicit(s, locs[n], c.mesh, c.geom, A); }
-        Af.define(A.boxArray(), c.dm, gust::n_implicit_coefs, 0);
-        amrex::MultiFab::Copy(Af, A, 0, 0, gust::n_implicit_coefs, 0);
+        steer::implicit_coefficients(locs[n], {&F[0], &F[1], &F[2]}, nu, q.z_phys_nd, c.mesh, c.geom, A);
+        if (locs[n] != Loc::zface) { steer::apply_wall_to_implicit(s, locs[n], c.mesh, c.geom, A); }
+        Af.define(A.boxArray(), c.dm, steer::n_implicit_coefs, 0);
+        amrex::MultiFab::Copy(Af, A, 0, 0, steer::n_implicit_coefs, 0);
         bc.apply_to_implicit(eqs[n], locs[n], q.z_phys_nd, Af);
         // Unfolded A on the homogeneously filled v; folded Af on v with its
         // ghosts zeroed (the fold must not need them).
-        gust::apply_implicit(locs[n], A, *vf[n], c.mesh, out_u);
+        steer::apply_implicit(locs[n], A, *vf[n], c.mesh, out_u);
         // The ghosts outside the domain zeroed; those between boxes keep the
         // neighbours' values (the fold is about the domain faces only).
         amrex::MultiFab vz(vf[n]->boxArray(), c.dm, 1, 2);
@@ -1016,7 +1016,7 @@ TEST(BoundaryImplicit, FoldsMatchTheHomogeneousFill)
             vz[mfi].copy<amrex::RunOn::Device>(h, h.box());
             amrex::Gpu::streamSynchronize();
         }
-        gust::apply_implicit(locs[n], Af, vz, c.mesh, out_f);
+        steer::apply_implicit(locs[n], Af, vz, c.mesh, out_f);
         // Compare away from the Dirichlet face points (identity rows there).
         double worst = 0, scale = 0;
         amrex::IntVect where(-99);
@@ -1029,8 +1029,8 @@ TEST(BoundaryImplicit, FoldsMatchTheHomogeneousFill)
                 // an even mirror), v on both walls, w on the ground and the top.
                 const bool dir_pt = (n == 0 && i == 0) || (n == 1 && (j == 0 || j == 12)) || (n == 2 && (k == 0 || k == 8));
                 if (dir_pt) {
-                    EXPECT_EQ(af(iv, gust::coef_P), 1);
-                    for (int m = 1; m < gust::n_implicit_coefs; ++m) { EXPECT_EQ(af(iv, m), 0); }
+                    EXPECT_EQ(af(iv, steer::coef_P), 1);
+                    for (int m = 1; m < steer::n_implicit_coefs; ++m) { EXPECT_EQ(af(iv, m), 0); }
                     return;
                 }
                 if (std::abs(double(a(iv)) - b(iv)) > worst) { where = iv; }
@@ -1051,12 +1051,12 @@ TEST(BoundaryImplicit, FoldsMatchTheHomogeneousFill)
 TEST(BoundaryResidual, DirichletRowsAndIdentityLines)
 {
     PCase c = mesh_over(0, 1, flat);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
-    const auto fl = gust::trtest::make_flow(c, 0);
+    const auto fl = steer::trtest::make_flow(c, 0);
     const amrex::Array<amrex::MultiFab*, 3> vel{&q.u, &q.v, &q.w};
     for (int d = 0; d < 3; ++d) {
-        gust::trtest::fill_loc(*vel[d], gust::velocity_loc(d), c, [&] (double x, double y, double z) { return 3 + fl.vel(d, x, y, z); });
+        steer::trtest::fill_loc(*vel[d], steer::velocity_loc(d), c, [&] (double x, double y, double z) { return 3 + fl.vel(d, x, y, z); });
     }
     q.theta.setVal(300.0);
     q.tke.setVal(0.3);
@@ -1064,20 +1064,20 @@ TEST(BoundaryResidual, DirichletRowsAndIdentityLines)
     BoundaryInputs in = lateral_inputs(FaceType::inflow, FaceType::outflow, FaceType::periodic, FaceType::periodic);
     in.inflow.ustar = amrex::Real(0.3);
     BoundaryConditions bc(in, c.geom, c.mesh, kNoCoriolis);
-    gust::SurfaceLayerOptions so;
+    steer::SurfaceLayerOptions so;
     bc.fill_ghosts(q, &so, kBuoy);
     amrex::MultiFab nu(c.ba, c.dm, 1, 1);
     nu.setVal(2.0);
-    gust::ResidualInputs res_in;
+    steer::ResidualInputs res_in;
     res_in.nu = &nu;
     res_in.gamma_theta = &nu;
     res_in.gamma_tke = &nu;
     res_in.theta_ref = in.theta_ref;
     res_in.surface = &so;
-    gust::ResidualFields R0, R;
-    gust::residual(q, res_in, c.mesh, c.geom, R0);
+    steer::ResidualFields R0, R;
+    steer::residual(q, res_in, c.mesh, c.geom, R0);
     res_in.bc = &bc;
-    gust::residual(q, res_in, c.mesh, c.geom, R);
+    steer::residual(q, res_in, c.mesh, c.geom, R);
     const auto p = bc.profile().host_view();
     for (amrex::MFIter mfi(q.p, false); mfi.isValid(); ++mfi) {
         const auto z = host_copy(q.z_phys_nd, mfi);
@@ -1101,7 +1101,7 @@ TEST(BoundaryResidual, DirichletRowsAndIdentityLines)
         amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k) { EXPECT_EQ(rt(amrex::IntVect(i, j, k)), rt0(amrex::IntVect(i, j, k))); });
     }
     amrex::MultiFab tri;
-    gust::line_jacobian(q, res_in, gust::Equation::u, 0, c.mesh, c.geom, tri);
+    steer::line_jacobian(q, res_in, steer::Equation::u, 0, c.mesh, c.geom, tri);
     for (amrex::MFIter mfi(tri, false); mfi.isValid(); ++mfi) {
         const auto t = host_copy(tri, mfi);
         amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k) {
@@ -1124,7 +1124,7 @@ TEST(BoundaryResidual, DirichletRowsAndIdentityLines)
 TEST(BoundaryDamping, RayleighAndSpongeHaveTheirShapes)
 {
     PCase c = mesh_over(0, 1, flat, 16);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     BoundaryInputs in = lateral_inputs(FaceType::inflow, FaceType::outflow, FaceType::periodic, FaceType::periodic);
     in.rayleigh_zdamp = 300;
@@ -1153,7 +1153,7 @@ TEST(BoundaryDamping, RayleighAndSpongeHaveTheirShapes)
         }
     }
     q.p.setVal(0.0);
-    gust::ResidualFields R;
+    steer::ResidualFields R;
     R.define(c.ba, c.dm);
     for (auto& f : R.fields()) { f.mf->setVal(0.0); }
     bc.add_damping(q, R);
@@ -1180,9 +1180,9 @@ TEST(BoundaryDamping, RayleighAndSpongeHaveTheirShapes)
     // rows and u rows), and only there.
     for (const Loc loc : {Loc::cell, Loc::xface}) {
         const amrex::BoxArray ba = (loc == Loc::cell) ? c.ba : amrex::convert(c.ba, amrex::IntVect(1, 0, 0));
-        amrex::MultiFab A(ba, c.dm, gust::n_implicit_coefs, 0);
+        amrex::MultiFab A(ba, c.dm, steer::n_implicit_coefs, 0);
         A.setVal(0.0);
-        bc.apply_to_implicit(loc == Loc::cell ? gust::Equation::theta : gust::Equation::u, loc, q.z_phys_nd, A);
+        bc.apply_to_implicit(loc == Loc::cell ? steer::Equation::theta : steer::Equation::u, loc, q.z_phys_nd, A);
         for (amrex::MFIter mfi(A, false); mfi.isValid(); ++mfi) {
             const auto z = host_copy(q.z_phys_nd, mfi);
             const auto a = host_copy(A, mfi);
@@ -1194,8 +1194,8 @@ TEST(BoundaryDamping, RayleighAndSpongeHaveTheirShapes)
                 if (x < 200) { cexp += 0.02 * std::pow(1 - x / 200, 2); }
                 if (1000 - x < 200) { cexp += 0.02 * std::pow(1 - (1000 - x) / 200, 2); }
                 if (face && i == 0) { cexp = 1; }   // the inflow face point: identity row
-                EXPECT_NEAR(a(amrex::IntVect(i, j, k), gust::coef_P), cexp, tol(1e-12, 1e-5) * (1 + cexp)) << i << " " << k;
-                for (int m = 1; m < gust::n_implicit_coefs; ++m) { EXPECT_EQ(a(amrex::IntVect(i, j, k), m), 0); }
+                EXPECT_NEAR(a(amrex::IntVect(i, j, k), steer::coef_P), cexp, tol(1e-12, 1e-5) * (1 + cexp)) << i << " " << k;
+                for (int m = 1; m < steer::n_implicit_coefs; ++m) { EXPECT_EQ(a(amrex::IntVect(i, j, k), m), 0); }
             });
         }
     }
@@ -1226,18 +1226,18 @@ TEST(BoundaryDamping, RayleighEndsAtTheTopLevelOfAStretchedMesh)
     c.make(flat);
     const double ztop = 20 * (std::pow(1.08, 16) - 1) / 0.08;
     ASSERT_NEAR(static_cast<double>(c.mesh.zlevels().back()), ztop, tol(1e-9, 1e-3) * ztop);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     BoundaryInputs in = lateral_inputs(FaceType::periodic, FaceType::periodic, FaceType::periodic, FaceType::periodic);
     in.rayleigh_zdamp = 520;   // above prob_hi z, below the top level
     in.rayleigh_dampcoef = amrex::Real(0.2);
     in.rayleigh_fields = {false, false, true, true, false};
-    EXPECT_TRUE(gust::check_boundary_inputs(in, c.geom, kNoCoriolis, c.mesh.zlevels().back()).empty());
+    EXPECT_TRUE(steer::check_boundary_inputs(in, c.geom, kNoCoriolis, c.mesh.zlevels().back()).empty());
     BoundaryConditions bc(in, c.geom, c.mesh, kNoCoriolis);
     const double delta = 0.3, th0 = 300;
     q.theta.setVal(th0 + delta);
     q.w.setVal(delta);
-    gust::ResidualFields R;
+    steer::ResidualFields R;
     R.define(c.ba, c.dm);
     for (auto& f : R.fields()) { f.mf->setVal(0.0); }
     bc.add_damping(q, R);
@@ -1265,20 +1265,20 @@ TEST(BoundaryDamping, RayleighEndsAtTheTopLevelOfAStretchedMesh)
     EXPECT_EQ(at_top, 16 * 12);
     // A start at or above the top level is refused, naming the top.
     in.rayleigh_zdamp = 610;
-    const auto err = gust::check_boundary_inputs(in, c.geom, kNoCoriolis, c.mesh.zlevels().back());
+    const auto err = steer::check_boundary_inputs(in, c.geom, kNoCoriolis, c.mesh.zlevels().back());
     ASSERT_EQ(err.size(), 1u);
     EXPECT_NE(err[0].find("bc.rayleigh_zdamp = 610"), std::string::npos) << err[0];
     EXPECT_NE(err[0].find("the top level 606.5"), std::string::npos) << err[0];
     // Absolute heights from a terrain zero 100 m above the mesh's lower face (an immersed ground's
     // terrain.flat_height): the top is 100 m lower, so a start the mesh alone allows is refused.
     in.rayleigh_zdamp = 550;
-    EXPECT_TRUE(gust::check_boundary_inputs(in, c.geom, kNoCoriolis, c.mesh.zlevels().back()).empty());
+    EXPECT_TRUE(steer::check_boundary_inputs(in, c.geom, kNoCoriolis, c.mesh.zlevels().back()).empty());
     in.height_origin = 100;
-    const auto err_origin = gust::check_boundary_inputs(in, c.geom, kNoCoriolis, c.mesh.zlevels().back());
+    const auto err_origin = steer::check_boundary_inputs(in, c.geom, kNoCoriolis, c.mesh.zlevels().back());
     ASSERT_EQ(err_origin.size(), 1u);
     EXPECT_NE(err_origin[0].find("the top level 506.5"), std::string::npos) << err_origin[0];
     in.rayleigh_above_ground = true;
-    EXPECT_TRUE(gust::check_boundary_inputs(in, c.geom, kNoCoriolis, c.mesh.zlevels().back()).empty())
+    EXPECT_TRUE(steer::check_boundary_inputs(in, c.geom, kNoCoriolis, c.mesh.zlevels().back()).empty())
         << "heights above the ground are not shifted";
 }
 
@@ -1304,10 +1304,10 @@ TEST(BoundaryInputs, KeysAreReadAndChecked)
     amrex::ParmParse::addfile(fname);
     amrex::ParallelDescriptor::Barrier();
     if (amrex::ParallelDescriptor::IOProcessor()) { std::remove(fname.c_str()); }
-    const BoundaryInputs in = gust::read_boundary_inputs();
-    const gust::SurfaceLayerOptions so = gust::read_surface_layer_options();
+    const BoundaryInputs in = steer::read_boundary_inputs();
+    const steer::SurfaceLayerOptions so = steer::read_surface_layer_options();
     // Every bc key of the file was read (none is left unread in the bc namespace).
-    for (const auto& e : gust::unknown_inputs(gust::parmparse_entries(), {"bc"})) {
+    for (const auto& e : steer::unknown_inputs(steer::parmparse_entries(), {"bc"})) {
         if (e.find("bc.") != std::string::npos) { ADD_FAILURE() << e; }
     }
     {
@@ -1343,16 +1343,16 @@ TEST(BoundaryInputs, KeysAreReadAndChecked)
     EXPECT_EQ(so.z0, amrex::Real(0.3));
     EXPECT_EQ(so.zref, 12);
     EXPECT_EQ(so.heat_flux, amrex::Real(0.02));
-    EXPECT_EQ(so.stability, gust::SurfaceLayerOptions::Stability::heat_flux);
-    EXPECT_EQ(so.wall_k, gust::SurfaceLayerOptions::WallK::source);
-    EXPECT_EQ(so.denominator_floor, gust::SurfaceLayerOptions::DenominatorFloor::one);
+    EXPECT_EQ(so.stability, steer::SurfaceLayerOptions::Stability::heat_flux);
+    EXPECT_EQ(so.wall_k, steer::SurfaceLayerOptions::WallK::source);
+    EXPECT_EQ(so.denominator_floor, steer::SurfaceLayerOptions::DenominatorFloor::one);
 
-    gust::MeshInputs m;
+    steer::MeshInputs m;
     m.n_cell = amrex::IntVect(8, 8, 8);
     m.prob_hi = {1000, 1000, 1000};
     m.is_periodic = {0, 0, 0};
-    const amrex::Geometry geom = gust::make_geometry(m);
-    const auto ok = gust::check_boundary_inputs(in, geom, kNoCoriolis);
+    const amrex::Geometry geom = steer::make_geometry(m);
+    const auto ok = steer::check_boundary_inputs(in, geom, kNoCoriolis);
     EXPECT_TRUE(ok.empty()) << (ok.empty() ? "" : ok.front());
     struct Bad { const char* key; void (*mutate) (BoundaryInputs&); };
     const Bad bads[] = {
@@ -1389,7 +1389,7 @@ TEST(BoundaryInputs, KeysAreReadAndChecked)
     for (const Bad& b : bads) {
         BoundaryInputs x = in;
         b.mutate(x);
-        const auto err = gust::check_boundary_inputs(x, geom, kNoCoriolis);
+        const auto err = steer::check_boundary_inputs(x, geom, kNoCoriolis);
         ASSERT_FALSE(err.empty()) << b.key;
         const std::string key = std::string(b.key).substr(0, std::string(b.key).find(' '));
         bool found = false;
@@ -1403,11 +1403,11 @@ TEST(BoundaryInputs, KeysAreReadAndChecked)
     y.rayleigh_zdamp = 0;
     y.sponge_width = 0;
     y.given = {"inflow_speed"};
-    const auto err = gust::check_boundary_inputs(y, geom, kNoCoriolis);
+    const auto err = steer::check_boundary_inputs(y, geom, kNoCoriolis);
     ASSERT_FALSE(err.empty());
     EXPECT_NE(err.front().find("inflow_speed"), std::string::npos);
     y.given = {"inflow_tke_length"};
-    const auto errl = gust::check_boundary_inputs(y, geom, kNoCoriolis);
+    const auto errl = steer::check_boundary_inputs(y, geom, kNoCoriolis);
     ASSERT_EQ(errl.size(), 1u);
     EXPECT_NE(errl.front().find("bc.inflow_tke_length has no effect without an inflow face"), std::string::npos) << errl.front();
     // bc.outflow_transport takes mirror or from_velocity; the reader aborts on any other name, naming the key.
@@ -1415,7 +1415,7 @@ TEST(BoundaryInputs, KeysAreReadAndChecked)
         amrex::ParmParse pp("bc");
         pp.add("outflow_transport", std::string("copy"));
         try {
-            gust::read_boundary_inputs();
+            steer::read_boundary_inputs();
             ADD_FAILURE() << "bc.outflow_transport = copy was accepted";
         } catch (const std::runtime_error& e) {
             EXPECT_NE(std::string(e.what()).find("bc.outflow_transport = copy: must be mirror or from_velocity"), std::string::npos) << e.what();
@@ -1424,10 +1424,10 @@ TEST(BoundaryInputs, KeysAreReadAndChecked)
     }
     // bc.outflow_transport without an outflow face (y has none).
     y.given = {"outflow_transport"};
-    const auto erw = gust::check_boundary_inputs(y, geom, kNoCoriolis);
+    const auto erw = steer::check_boundary_inputs(y, geom, kNoCoriolis);
     ASSERT_EQ(erw.size(), 1u);
     EXPECT_NE(erw.front().find("bc.outflow_transport has no effect without an outflow face"), std::string::npos) << erw.front();
-    EXPECT_THROW(gust::face_type_from_name("open", "bc.xlo"), std::runtime_error);
+    EXPECT_THROW(steer::face_type_from_name("open", "bc.xlo"), std::runtime_error);
     const PCase pc = mesh_over(0, 0, flat);
     EXPECT_THROW(BoundaryConditions(y, geom, pc.mesh, kNoCoriolis), std::runtime_error);
     // The checks run before the inflow profile is built: a bad reference

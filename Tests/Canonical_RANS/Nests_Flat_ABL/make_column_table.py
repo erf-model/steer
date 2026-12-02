@@ -2,7 +2,7 @@
 """The bc.inflow_file table of a Nests_Flat_ABL deck, from that deck's steady column.
 
     make_column_table.py DECK --column-deck COLUMN_DECK
-    gust COLUMN_DECK
+    steer COLUMN_DECK
     make_column_table.py DECK --table column_guess.dat --out TABLE
 
 DECK is one of the case's decks (inputs_neutral_s, inputs_buoyant_b, inputs_stable_gabls1). --column-deck writes

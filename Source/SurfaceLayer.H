@@ -1,5 +1,5 @@
-#ifndef GUST_SURFACELAYER_H_
-#define GUST_SURFACELAYER_H_
+#ifndef STEER_SURFACELAYER_H_
+#define STEER_SURFACELAYER_H_
 
 // Surface layer and wall treatment.
 //
@@ -78,7 +78,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! MOST's gradient functions phi_m and phi_h of zeta = d/L (Businger-Dyer, as
 //! ERF's similarity_funs::calc_phi_m/calc_phi_h, which
@@ -244,6 +244,6 @@ void apply_wall_to_implicit (const SurfaceState& s, Loc loc, const Mesh& mesh, c
 //! gives the residual.
 void apply_wall_k_to_implicit (const SurfaceState& s, const SurfaceLayerOptions& opt, amrex::MultiFab& A);
 
-} // namespace gust
+} // namespace steer
 
 #endif

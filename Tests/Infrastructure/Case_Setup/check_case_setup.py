@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Writes a case with tools/make_gust_case.py, runs its run.sh and checks the result.
+"""Writes a case with tools/make_steer_case.py, runs its run.sh and checks the result.
 
-    check_case_setup.py CASE --gust EXE [--mpi "mpiexec -n 2"] [-- key=value ...]
+    check_case_setup.py CASE --steer EXE [--mpi "mpiexec -n 2"] [-- key=value ...]
 
 CASE is flat_sweep, flat_nest, column_target, column_axis, hill or upstream (the YAML file
 of that name beside this script). The run happens in the current directory: the YAML
 file is copied there (hill.asc or regional.xyz is written there), the case folder
-is written with --overwrite, and run.sh runs with GUST=EXE and MPI=<--mpi>
+is written with --overwrite, and run.sh runs with STEER=EXE and MPI=<--mpi>
 (empty: no launcher). The arguments after -- go to run.sh, which passes them
 to the 3-D runs.
 
 The checks pin closed forms, not the code's own output:
 - flat_sweep, flat_nest: the planar-mean wind at wind.height is the log law's
-  wind.speed (3e-4) along the asked direction (0.05 degrees), GUST reached
+  wind.speed (3e-4) along the asked direction (0.05 degrees), STEER reached
   its steady verdict, and the nested patch has half the parent's cell size;
 - column_target: the column's table holds wind.speed at wind.height (2e-4,
   the column's stopping rule |R - 1| < 1e-4) along the asked direction, and
@@ -32,7 +32,7 @@ The checks pin closed forms, not the code's own output:
   point), and the same |G| and turning angle for the three (the neutral column is
   rotation-invariant: 1e-6 relative and 1e-4 degrees in double precision; 2e-4 and 0.0115
   degrees, the bound of the stopping rule, with --precision SINGLE);
-- hill: GUST's ground follows the hill's formula (crest in the right cell,
+- hill: STEER's ground follows the hill's formula (crest in the right cell,
   relief to 2 %, RMS difference below 0.3 % of the relief);
 - upstream: wind.upstream_roughness = auto over a half-plane regional map that
   also sets the ground: the wind from 270 degrees takes the map's 0.03 m west of
@@ -110,7 +110,7 @@ def check_upstream(folder):
           1e-9, "rel")
     check("bc.surface_z0 of the column deck (m)",
           deck_value(os.path.join(folder, "column", "inputs"), "bc.surface_z0"), Z0, 1e-9, "rel")
-    check("GUST's steady verdict", steady(folder), 1.0, 0.0, "abs")
+    check("STEER's steady verdict", steady(folder), 1.0, 0.0, "abs")
     hdr, data = erf_plotfile.read_fields(last_plotfile(folder), ["u", "v", "z"])
     along_x = []
     for i, plane in enumerate(data["z"]):
@@ -132,7 +132,7 @@ def check(name, value, target, tol, kind):
 
 
 def towards(direction_from):
-    """GUST's flow direction (degrees counter-clockwise from x) of a meteorological direction."""
+    """STEER's flow direction (degrees counter-clockwise from x) of a meteorological direction."""
     return (270.0 - direction_from) % 360.0
 
 
@@ -164,14 +164,14 @@ def wind_at_height(folder):
 
 def steady(folder):
     with open(os.path.join(folder, "log.txt")) as fh:
-        return 1.0 if any(ln.startswith("gust: steady after") for ln in fh) else 0.0
+        return 1.0 if any(ln.startswith("steer: steady after") for ln in fh) else 0.0
 
 
 def check_flat(folder, direction_from, label):
     speed, direction, dx = wind_at_height(folder)
     check("%s: speed at %g m (m/s)" % (label, HEIGHT), speed, SPEED, 3e-4, "rel")
     check("%s: direction error (degrees)" % label, angle_error(direction, towards(direction_from)), 0.0, 0.05, "abs")
-    check("%s: GUST's steady verdict" % label, steady(folder), 1.0, 0.0, "abs")
+    check("%s: STEER's steady verdict" % label, steady(folder), 1.0, 0.0, "abs")
     return dx
 
 
@@ -247,7 +247,7 @@ def log_forcing(log):
 
 def check_library(case_dir, directions, single=False):
     """library.json: the reference wind is wind.speed from each asked direction, G is turned clockwise of it, and
-    |G| and the turning angle do not depend on the direction. GUST stops adjusting each column at |R - 1| < 1e-4
+    |G| and the turning angle do not depend on the direction. STEER stops adjusting each column at |R - 1| < 1e-4
     (R: the target over the column's wind), so each G is within 1e-4 (relative) and 1e-4 rad of the exact one:
     two directions differ by at most 2e-4 and 0.0115 degrees. In double precision the columns agree far closer
     (1e-9 measured), so the checks there are 1e-6 and 1e-4 degrees; in single precision the bound."""
@@ -314,10 +314,10 @@ def main():
         argv, extra = argv[:n], argv[n + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("case", choices=("flat_sweep", "flat_nest", "column_target", "column_axis", "hill", "upstream"))
-    ap.add_argument("--gust", required=True, help="the GUST executable")
-    ap.add_argument("--mpi", default="", help="the launcher run.sh puts before GUST (empty: none)")
-    ap.add_argument("--precision", choices=("DOUBLE", "SINGLE"), default="DOUBLE", help="GUST's precision "
-                    "(GUST_PRECISION): the library's direction-invariance tolerances")
+    ap.add_argument("--steer", required=True, help="the STEER executable")
+    ap.add_argument("--mpi", default="", help="the launcher run.sh puts before STEER (empty: none)")
+    ap.add_argument("--precision", choices=("DOUBLE", "SINGLE"), default="DOUBLE", help="STEER's precision "
+                    "(STEER_PRECISION): the library's direction-invariance tolerances")
     opts = ap.parse_args(argv)
 
     yaml_file = opts.case + ".yaml"
@@ -328,12 +328,12 @@ def main():
         write_regional("regional.xyz")
     if os.path.isdir(opts.case):
         shutil.rmtree(opts.case)
-    tool = os.path.join(ROOT, "tools", "make_gust_case.py")
+    tool = os.path.join(ROOT, "tools", "make_steer_case.py")
     made = subprocess.run([sys.executable, tool, yaml_file, "--quiet", "--strict"])   # exit 1 on a warning too
-    check("make_gust_case.py --strict exit status (0: written, no error or warning)", float(made.returncode), 0.0, 0.0, "abs")
+    check("make_steer_case.py --strict exit status (0: written, no error or warning)", float(made.returncode), 0.0, 0.0, "abs")
     if made.returncode not in (0, 1):
         return 1
-    env = dict(os.environ, GUST=os.path.abspath(opts.gust), MPI=opts.mpi)
+    env = dict(os.environ, STEER=os.path.abspath(opts.steer), MPI=opts.mpi)
     ran = subprocess.run(["bash", os.path.join(opts.case, "run.sh")] + extra, env=env)
     check("run.sh exit status", float(ran.returncode), 0.0, 0.0, "abs")
     if ran.returncode != 0:

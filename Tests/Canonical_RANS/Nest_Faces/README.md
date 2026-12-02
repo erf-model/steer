@@ -43,8 +43,8 @@ plotfiles must be equal bit for bit.
 
 By hand, in a scratch directory:
 ```bash
-python3 check_nest_faces.py parent hill_parent -- mpiexec -n 2 <build>/gust inputs_hill_parent
-python3 check_nest_faces.py patch hill_parent_plt_final hill_np2 8 6 0.15 0.06 1e-8 1e-3 -- mpiexec -n 2 <build>/gust inputs_hill_patch
+python3 check_nest_faces.py parent hill_parent -- mpiexec -n 2 <build>/steer inputs_hill_parent
+python3 check_nest_faces.py patch hill_parent_plt_final hill_np2 8 6 0.15 0.06 1e-8 1e-3 -- mpiexec -n 2 <build>/steer inputs_hill_patch
 ```
 
 ## Expected Results

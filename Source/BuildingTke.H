@@ -1,5 +1,5 @@
-#ifndef GUST_BUILDING_TKE_H_
-#define GUST_BUILDING_TKE_H_
+#ifndef STEER_BUILDING_TKE_H_
+#define STEER_BUILDING_TKE_H_
 
 // How buildings act on the turbulence closure (buildings.wall_tke = on; Buildings.H has the
 // geometry, BuildingForcing.H the wall law; docs/buildings.rst):
@@ -49,7 +49,7 @@
 // - the solid cells' rows count as zeros in the residual norm of k (zero_solid_cells).
 //
 // Not here: the flat-wall dissipation length of ERF and Kynema-SGF (their wall cells keep
-// the k equation, GUST's have the relaxation row, where the dissipation does not enter);
+// the k equation, STEER's have the relaxation row, where the dissipation does not enter);
 // stability functions on building walls (neutral: k_w has no buoyancy term); theta (BuildingTheta.H).
 //
 // Ghost cells: d_b has one layer, periodic images, else the nearest domain column's along x
@@ -66,7 +66,7 @@
 
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 //! The distance from the point p to an axis-aligned rectangle of centre c and half sizes h
 //! (one of them 0), with the nearest periodic image along x and y (lx, ly: the periods, 0:
@@ -158,6 +158,6 @@ private:
     bool m_impinging{false};   //!< buildings.wall_k_bound = impinging
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

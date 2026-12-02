@@ -29,4 +29,4 @@ solver:
   max_iterations: 8000
 run:
   ranks: 4
-  executable: gust
+  executable: steer

@@ -1,4 +1,4 @@
-# GUST master input reference (all inputs, with defaults, ranges and meaning).
+# STEER master input reference (all inputs, with defaults, ranges and meaning).
 #
 # Generated from docs/inputs.rst by tools/input_reference.py --write; do not
 # edit by hand. The CTest input_reference_current checks that this file, the
@@ -1127,7 +1127,7 @@
 #
 # io.iteration_log = table
 #     table or full: the per-iteration log (docs/output.rst). table: aligned columns (iteration, CFL, line solver,
-#     the u, v, w, tke, theta and p residuals, r). full: one gust: it line per row with every diagnostic (the log
+#     the u, v, w, tke, theta and p residuals, r). full: one steer: it line per row with every diagnostic (the log
 #     before this input).
 #
 # io.column_guess_file = column_guess.dat
@@ -1155,8 +1155,8 @@
 #     Names of the nests, each once: a letter, then letters, digits or _; not names, feedback, feedback_factor,
 #     feedback_flux or damping. With nests the outer deck needs steady.stage = simplec or simplec_newton and
 #     io.write_checkpoint = 1; buildings are refused, and so is terrain.smoothing = 1 over terrain other than flat.
-#     The nests run only if the outer domain reaches steady; GUST stops with an error after the nests if one did not
-#     (with nest.feedback other than none, after the joint run).
+#     The nests run only if the outer domain reaches steady; STEER stops with an error after the nests if one did
+#     not (with nest.feedback other than none, after the joint run).
 #
 # nest.<name>.lo =    # required
 #     Two finite values x y (m): the nest's low corner, on the outer cell faces, at least 2 outer cells inside each
@@ -1225,7 +1225,7 @@
 # ==================================================================================================================
 # refavg (reference-averaging tool)
 # ==================================================================================================================
-# The separate tool gust_refavg (docs/references.rst) reads only the refavg namespace.
+# The separate tool steer_refavg (docs/references.rst) reads only the refavg namespace.
 #
 # refavg.plotfiles =    # required
 #     At least 3 single-level plotfiles with the same variables, domain and box layout, in increasing time.

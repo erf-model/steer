@@ -7,7 +7,7 @@ Source/App.cpp).
 F1-F7 and F16-F19 run against FrozenTheta.* by the shared runner
 tools/mutants.py (two ranks, the unit-test flags). F8-F15 and F20-F27 change the
 wiring of the application, which
-the unit tests do not reach: each rebuilds gust and runs the CTests
+the unit tests do not reach: each rebuilds steer and runs the CTests
 rt_frozen_theta, abort_simplec_theta_*, rt_nests_flat_abl_buoyant and *nest_faces_frozen* (about a
 minute each). The table is
 in docs/testing.rst.
@@ -89,7 +89,7 @@ CTESTS = "rt_frozen_theta|abort_simplec_theta|rt_nests_flat_abl_buoyant|rt_nest_
 
 
 def ctest(build):
-    b = subprocess.run(["cmake", "--build", build, "--target", "gust"], capture_output=True, text=True)
+    b = subprocess.run(["cmake", "--build", build, "--target", "steer"], capture_output=True, text=True)
     if b.returncode:
         return "not compiled", []
     r = subprocess.run(["ctest", "--test-dir", build, "-R", CTESTS], capture_output=True, text=True)
@@ -119,7 +119,7 @@ def run_app(build, only):
             survived += res != "killed"
             print(f"{mid} | {what} | {res} | {', '.join(failed)}", flush=True)
     finally:
-        subprocess.run(["cmake", "--build", build, "--target", "gust"], capture_output=True)
+        subprocess.run(["cmake", "--build", build, "--target", "steer"], capture_output=True)
     return survived
 
 

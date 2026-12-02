@@ -1,5 +1,5 @@
-#ifndef GUST_STABILITYFUNCTIONS_H_
-#define GUST_STABILITYFUNCTIONS_H_
+#ifndef STEER_STABILITYFUNCTIONS_H_
+#define STEER_STABILITYFUNCTIONS_H_
 
 // MOST's stability functions of zeta = z/L, selected by bc.surface_stable_functions.
 //
@@ -27,7 +27,7 @@
 
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 //! The stable-side coefficients: phi_m = (1 + am zeta)/(1 + bm zeta), phi_h = (1 + ah zeta)/(1 + bh zeta).
 //! The defaults are Businger-Dyer's (b = 0).
@@ -94,6 +94,6 @@ amrex::Real most_psi_h (amrex::Real zeta, const StableCoefficients& c) noexcept
     }
 }
 
-} // namespace gust
+} // namespace steer
 
 #endif

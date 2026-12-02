@@ -18,13 +18,13 @@
 #include <limits>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
 const char* const kBuildingsKeys[] = {"type", "file", "format", "small_volfrac", "z0", "wall_form", "wall_tke", "wall_speed", "wall_k_bound", "wall_k_speed", "theta_mode", "theta_surface",
                                      "limiter_zone", "force_file"};
-constexpr const char* kBuildingsMagic = "gust_buildings";
+constexpr const char* kBuildingsMagic = "gust_buildings";  // kept from the GUST name: part of the restart hash and file header
 constexpr int kBuildingsVersion = 1;
 
 bool has (const std::vector<std::string>& v, const std::string& s)
@@ -371,7 +371,7 @@ BuildingHeightMap read_building_map (const std::string& file, const std::string&
         zs.resize(h.size(), 0.0);
     }
     bcast(msg);
-    if (!msg.empty()) { amrex::Abort("gust: buildings.file = " + file + ": " + msg); }
+    if (!msg.empty()) { amrex::Abort("steer: buildings.file = " + file + ": " + msg); }
     const int root = amrex::ParallelDescriptor::IOProcessorNumber();
     std::array<long, 3> n{static_cast<long>(x.size()), static_cast<long>(y.size()), static_cast<long>(h.size())};
     amrex::ParallelDescriptor::Bcast(n.data(), 3, root);
@@ -398,7 +398,7 @@ std::string Buildings::hash_inputs (const BuildingsOptions& opt)
     std::string h;
     if (amrex::ParallelDescriptor::IOProcessor()) { h = sha256_file(opt.file); }
     bcast(h);
-    if (h.empty()) { amrex::Abort("gust: buildings.file = " + opt.file + ": cannot be read"); }
+    if (h.empty()) { amrex::Abort("steer: buildings.file = " + opt.file + ": cannot be read"); }
     // The wall law's name as the checkpoints know it: "fraction_stress" was the law on roofs
     // and undersides alone before the sides took it, which is roof_stress now. So a checkpoint
     // of that form continues with roof_stress, and is refused with the sides' law. The
@@ -427,7 +427,7 @@ std::string Buildings::hash_inputs (const BuildingsOptions& opt)
 void Buildings::build (const BuildingsOptions& opt, const amrex::Geometry& geom, const amrex::MultiFab& z_nd,
                        const amrex::BoxArray& cell_ba, const amrex::DistributionMapping& dm)
 {
-    if (!opt.active()) { amrex::Abort("gust: Buildings::build needs buildings.type = immersed_forcing"); }
+    if (!opt.active()) { amrex::Abort("steer: Buildings::build needs buildings.type = immersed_forcing"); }
     build_from_map(opt, read_building_map(opt.file, opt.format), "buildings.file = " + opt.file, geom, z_nd, cell_ba, dm);
     m_hash = hash_inputs(opt);
 }
@@ -436,7 +436,7 @@ void Buildings::build_from_map (const BuildingsOptions& opt, const BuildingHeigh
                                 const amrex::Geometry& geom, const amrex::MultiFab& z_nd, const amrex::BoxArray& cell_ba,
                                 const amrex::DistributionMapping& dm)
 {
-    if (!opt.active()) { amrex::Abort("gust: Buildings::build_from_map needs an active type"); }
+    if (!opt.active()) { amrex::Abort("steer: Buildings::build_from_map needs an active type"); }
     m_active = true;
     m_hash.clear();
     m_surface.clear();
@@ -445,7 +445,7 @@ void Buildings::build_from_map (const BuildingsOptions& opt, const BuildingHeigh
     const double ly = geom.isPeriodic(1) ? static_cast<double>(geom.ProbLength(1)) : 0.0;
     for (int n = 0; n < cell_ba.size(); ++n) {
         if (cell_ba[n].length(2) != geom.Domain().length(2)) {
-            amrex::Abort("gust: buildings: every box must span the column (the mesh's layout does)");
+            amrex::Abort("steer: buildings: every box must span the column (the mesh's layout does)");
         }
     }
     // Wider than the period, two images of the tiles would cover a column.
@@ -453,14 +453,14 @@ void Buildings::build_from_map (const BuildingsOptions& opt, const BuildingHeigh
         const std::vector<double>& e = d == 0 ? map.xe : map.ye;
         const double l = d == 0 ? lx : ly;
         if (l > 0 && e.back() - e.front() > l * (1 + 1e-12)) {
-            amrex::Abort("gust: " + where + ": the tiles span " + std::to_string(e.back() - e.front())
+            amrex::Abort("steer: " + where + ": the tiles span " + std::to_string(e.back() - e.front())
                          + " m in " + (d == 0 ? "x" : "y") + ", wider than the periodic domain (" + std::to_string(l)
                          + " m; a file listing both x = 0 and x = L holds the seam twice)");
         }
         // Only the nearest images are searched.
         const double plo_d = static_cast<double>(geom.ProbLo(d));
         if (l > 0 && (e.front() < plo_d - l || e.back() > plo_d + 2 * l)) {
-            amrex::Abort("gust: " + where + ": the tiles lie more than one period from the domain in "
+            amrex::Abort("steer: " + where + ": the tiles lie more than one period from the domain in "
                          + (d == 0 ? "x" : "y"));
         }
     }
@@ -514,10 +514,10 @@ void Buildings::build_from_map (const BuildingsOptions& opt, const BuildingHeigh
     amrex::ParallelDescriptor::ReduceRealMax(any);
     amrex::ParallelDescriptor::ReduceRealMax(top);
     if (!(any > 0)) {
-        amrex::Abort("gust: " + where + ": no building lies in the domain (above buildings.small_volfrac)");
+        amrex::Abort("steer: " + where + ": no building lies in the domain (above buildings.small_volfrac)");
     }
     if (top > 0) {
-        amrex::Abort("gust: " + where + ": a building reaches the top layer of the mesh; "
+        amrex::Abort("steer: " + where + ": a building reaches the top layer of the mesh; "
                      "raise the top of the domain or lower the building");
     }
 
@@ -671,11 +671,11 @@ std::string Buildings::summary (const amrex::MultiFab& detJ, const amrex::Geomet
     // An immersed ground always meets the side faces, and its cut cells with no wall are thin by intent
     // (terrain.small_volfrac): the two warnings are for buildings.
     if (onface > 0 && !ground) {
-        os << "\ngust: WARNING: buildings: " << onface << " cells with a building lie on a non-periodic side face of the "
+        os << "\nsteer: WARNING: buildings: " << onface << " cells with a building lie on a non-periodic side face of the "
            << "domain; keep buildings away from inflow and outflow faces";
     }
     if (thin > 0 && !ground) {
-        os << "\ngust: WARNING: buildings: " << thin << " partial cells have no wall: a building thinner than a cell "
+        os << "\nsteer: WARNING: buildings: " << thin << " partial cells have no wall: a building thinner than a cell "
            << "has opposite sides in one cell; refine the mesh around it";
     }
     return os.str();
@@ -708,7 +708,7 @@ void Buildings::check_restart (const std::string& dir, const std::string& hash)
         }
     }
     bcast(rec);
-    const std::string where = "gust: io.restart = " + dir + ": ";
+    const std::string where = "steer: io.restart = " + dir + ": ";
     if (rec == "?") { amrex::Abort(where + "its Buildings file cannot be read"); }
     if (active && rec.empty()) {
         amrex::Abort(where + "the checkpoint was written without buildings; a restart cannot add them (buildings.type = none, "
@@ -730,4 +730,4 @@ void Buildings::check_restart (const std::string& dir, const std::string& hash)
     }
 }
 
-} // namespace gust
+} // namespace steer

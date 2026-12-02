@@ -15,13 +15,13 @@
 
 namespace {
 
-using gust::MonitorSpec;
-using gust::SteadyCriterion;
-using gust::SteadyParams;
-using gust::SteadyStatus;
+using steer::MonitorSpec;
+using steer::SteadyCriterion;
+using steer::SteadyParams;
+using steer::SteadyStatus;
 using Fn = std::function<double(int)>;
 
-bool mentions (const gust::SteadyVerdict& v, const std::string& s)
+bool mentions (const steer::SteadyVerdict& v, const std::string& s)
 {
     for (const auto& r : v.reasons) {
         if (r.find(s) != std::string::npos) { return true; }
@@ -187,7 +187,7 @@ TEST (SteadyCriterion, DropIsMeasuredFromTheEarlyPeak)
 // and the constructor rejects bad monitor scales and size mismatches.
 TEST (SteadyCriterion, ParameterChecks)
 {
-    EXPECT_TRUE(gust::validate(SteadyParams{}).empty());
+    EXPECT_TRUE(steer::validate(SteadyParams{}).empty());
     struct Case { const char* key; void (*mutate)(SteadyParams&); };
     const Case cases[] = {
         {"steady.residual_tol",            [] (SteadyParams& p) { p.residual_tol = 0; }},
@@ -202,7 +202,7 @@ TEST (SteadyCriterion, ParameterChecks)
     for (const auto& c : cases) {
         SteadyParams p;
         c.mutate(p);
-        const auto err = gust::validate(p);
+        const auto err = steer::validate(p);
         ASSERT_EQ(err.size(), 1u) << c.key;
         EXPECT_NE(err[0].find(c.key), std::string::npos) << err[0];
     }
@@ -267,7 +267,7 @@ TEST (SteadyCriterion, RestoredHistoryGivesTheSameVerdicts)
         c.add(r, m);
     };
     for (int n = 0; n < 70; ++n) { feed(whole, n); feed(before, n); }
-    const gust::SteadyHistory saved = before.history();
+    const steer::SteadyHistory saved = before.history();
 
     SteadyCriterion after(SteadyParams{}, {"u", "p"}, mon);
     after.restore(saved);

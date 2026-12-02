@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The kinds of building the geometry holds, on flat ground and on a hill.
 
-    plot_building_kinds.py GUST OUTDIR
+    plot_building_kinds.py STEER OUTDIR
 
-Writes an "x y height zstart" map, runs GUST (no stage) on a flat and on a
+Writes an "x y height zstart" map, runs STEER (no stage) on a flat and on a
 hilly mesh in the current folder, and plots building_beta on a slice along x
 from each plotfile, wall cells outlined. The two PNGs go in OUTDIR
 (docs/figures/buildings).
@@ -89,7 +89,7 @@ def plot(plt_dir, title, out):
 
 
 def main():
-    gust, outdir = sys.argv[1:3]
+    steer, outdir = sys.argv[1:3]
     with open("kinds.xyz", "w") as f:
         for ti in range(280):
             for tj in range(16):
@@ -99,7 +99,7 @@ def main():
     for name, extra, title in (("flat", "", "Flat ground"), ("hill", HILL, "On a hill: heights from the local ground")):
         with open(f"inputs_{name}", "w") as f:
             f.write(DECK + extra + f"io.plot_file = {name}_plt\n")
-        subprocess.run([gust, f"inputs_{name}"], check=True)
+        subprocess.run([steer, f"inputs_{name}"], check=True)
         plot(f"{name}_plt00000", title, os.path.join(outdir, f"kinds_{name}.png"))
 
 

@@ -16,7 +16,7 @@
 #include <sstream>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -30,7 +30,7 @@ const char* const kKeys[] = {"residual_tol", "residual_drop_orders", "residual_r
 // 2: the reference hold; 3: the residual scale height; 4: the residual norm
 // definition (versions 1 to 3 still read)
 constexpr int kDriverVersion = 4;
-const char* const kDriverMagic = "gust-driver";
+const char* const kDriverMagic = "steer-driver";
 
 std::string hexfloat (double x)
 {
@@ -48,7 +48,7 @@ std::string fmt (double x)
 
 void history_error (const std::string& dir, const std::string& what)   // aborts
 {
-    amrex::Abort("gust: " + dir + "/Driver: " + what);
+    amrex::Abort("steer: " + dir + "/Driver: " + what);
 }
 
 } // namespace
@@ -161,7 +161,7 @@ SteadyOptions read_steady_options ()
         if (pp.countval(key) != 1) { err.emplace_back(std::string("steady.") + key + " takes exactly one value"); }
     }
     if (!err.empty()) {
-        std::string all = "gust: invalid inputs:";
+        std::string all = "steer: invalid inputs:";
         for (const auto& e : err) { all += "\n  " + e; }
         amrex::Abort(all);
     }
@@ -192,26 +192,26 @@ SteadyOptions read_steady_options ()
     if (pp.query("sweep", sweep)) {
         if (sweep == "zjacobi") { opt.sweep = SweepKind::zjacobi; }
         else if (sweep == "lusgs") { opt.sweep = SweepKind::lusgs; }
-        else { amrex::Abort("gust: steady.sweep = " + sweep + ": must be zjacobi or lusgs"); }
+        else { amrex::Abort("steer: steady.sweep = " + sweep + ": must be zjacobi or lusgs"); }
     }
     if (!pp.contains("cfl_max")) { opt.cfl_max = default_cfl_max(opt.sweep); }
     std::string pc;
     if (pp.query("newton_preconditioner", pc)) {
         if (pc == "identity") { opt.newton_preconditioner = NewtonPreconditionerKind::identity; }
         else if (pc == "simplec") { opt.newton_preconditioner = NewtonPreconditionerKind::simplec; }
-        else { amrex::Abort("gust: steady.newton_preconditioner = " + pc + ": must be identity or simplec"); }
+        else { amrex::Abort("steer: steady.newton_preconditioner = " + pc + ": must be identity or simplec"); }
     }
     std::string word;
     if (pp.query("line_ghosts", word)) {
         if (word == "lagged") { opt.line_ghosts = LineGhosts::lagged; }
         else if (word == "zero") { opt.line_ghosts = LineGhosts::zero; }
-        else { amrex::Abort("gust: steady.line_ghosts = " + word + ": must be lagged or zero"); }
+        else { amrex::Abort("steer: steady.line_ghosts = " + word + ": must be lagged or zero"); }
     }
     pp.query("line_overlap", opt.line_overlap);
     if (pp.query("line_order", word)) {
         if (word == "sequential") { opt.line_order = LineOrder::sequential; }
         else if (word == "diagonal") { opt.line_order = LineOrder::diagonal; }
-        else { amrex::Abort("gust: steady.line_order = " + word + ": must be sequential or diagonal"); }
+        else { amrex::Abort("steer: steady.line_order = " + word + ": must be sequential or diagonal"); }
     }
     pp.query("line_alternate", opt.line_alternate);
     std::string stage;
@@ -220,15 +220,15 @@ SteadyOptions read_steady_options ()
         else if (stage == "simplec") { opt.stage = StageKind::simplec; }
         else if (stage == "simplec_newton") { opt.stage = StageKind::simplec_newton; }
         else if (stage == "unsteady") { opt.stage = StageKind::unsteady; }
-        else { amrex::Abort("gust: steady.stage = " + stage + ": must be none, simplec, simplec_newton or unsteady"); }
+        else { amrex::Abort("steer: steady.stage = " + stage + ": must be none, simplec, simplec_newton or unsteady"); }
     }
     std::string machine;
     if (pp.query("machine", machine) && !parse_machine(machine, opt.machine)) {
-        amrex::Abort("gust: steady.machine = " + machine + ": must be local, kestrel-cpu or kestrel-gpu");
+        amrex::Abort("steer: steady.machine = " + machine + ": must be local, kestrel-cpu or kestrel-gpu");
     }
     err = check_steady_options(opt);
     if (!err.empty()) {
-        std::string all = "gust: invalid inputs:";
+        std::string all = "steer: invalid inputs:";
         for (const auto& e : err) { all += "\n  " + e; }
         amrex::Abort(all);
     }
@@ -245,10 +245,10 @@ namespace {
 // evaluates right to left), so no argument may dereference a stage on its own.
 const Stage& first_stage (const SteadyOptions& opt, const std::vector<std::unique_ptr<Stage>>& stages)
 {
-    for (const auto& e : check_steady_options(opt)) { amrex::Abort("gust: Driver: " + e); }
-    if (stages.empty()) { amrex::Abort("gust: Driver: at least one stage is needed"); }
+    for (const auto& e : check_steady_options(opt)) { amrex::Abort("steer: Driver: " + e); }
+    if (stages.empty()) { amrex::Abort("steer: Driver: at least one stage is needed"); }
     for (const auto& s : stages) {
-        if (s == nullptr) { amrex::Abort("gust: Driver: a stage is null"); }
+        if (s == nullptr) { amrex::Abort("steer: Driver: a stage is null"); }
     }
     return *stages.front();
 }
@@ -272,7 +272,7 @@ Driver::Driver (const SteadyOptions& opt, std::vector<std::unique_ptr<Stage>> st
             same = s->monitor_specs()[m].name == specs[m].name && s->monitor_specs()[m].scale == specs[m].scale;
         }
         if (!same) {
-            amrex::Abort("gust: Driver: stage " + s->name() + " does not report the residuals and monitors of stage "
+            amrex::Abort("steer: Driver: stage " + s->name() + " does not report the residuals and monitors of stage "
                          + m_stages.front()->name());
         }
     }
@@ -285,7 +285,7 @@ Driver::Driver (const SteadyOptions& opt, std::vector<std::unique_ptr<Stage>> st
 void Driver::seed_reference (const std::vector<amrex::Real>& ref)
 {
     if (!m_h.records.empty() || m_h.criterion.count != 0) {
-        amrex::Abort("gust: Driver::seed_reference: only before the first iteration");
+        amrex::Abort("steer: Driver::seed_reference: only before the first iteration");
     }
     m_criterion.seed_reference(ref);
     m_h.criterion = m_criterion.history();
@@ -294,14 +294,14 @@ void Driver::seed_reference (const std::vector<amrex::Real>& ref)
 void Driver::release_reference_hold ()
 {
     if (!m_h.records.empty() || m_h.criterion.count != 0) {
-        amrex::Abort("gust: Driver::release_reference_hold: only before the first iteration");
+        amrex::Abort("steer: Driver::release_reference_hold: only before the first iteration");
     }
     bool seeded = false;
     for (const amrex::Real x : m_h.criterion.res_ref) { seeded = seeded || x > 0; }
     if (!seeded) {
         // Unseeded, the reference is still 0 and r_n would be measured
         // against residual_tol alone.
-        amrex::Abort("gust: Driver::release_reference_hold: the reference is not seeded (seed_reference first)");
+        amrex::Abort("steer: Driver::release_reference_hold: the reference is not seeded (seed_reference first)");
     }
     m_h.hold = 0;
 }
@@ -309,11 +309,11 @@ void Driver::release_reference_hold ()
 void Driver::start_cfl (amrex::Real cfl)
 {
     if (!m_h.records.empty() || m_h.criterion.count != 0) {
-        amrex::Abort("gust: Driver::start_cfl: only before the first iteration");
+        amrex::Abort("steer: Driver::start_cfl: only before the first iteration");
     }
-    if (hold_iterations() > 0) { amrex::Abort("gust: Driver::start_cfl: the reference hold is on"); }
+    if (hold_iterations() > 0) { amrex::Abort("steer: Driver::start_cfl: the reference hold is on"); }
     if (std::isnan(cfl) || !std::isfinite(cfl) || !(cfl > 0) || cfl > m_opt.cfl_max) {
-        amrex::Abort("gust: Driver::start_cfl: " + fmt(double(cfl)) + " is not finite, > 0 and <= steady.cfl_max = "
+        amrex::Abort("steer: Driver::start_cfl: " + fmt(double(cfl)) + " is not finite, > 0 and <= steady.cfl_max = "
                      + fmt(double(m_opt.cfl_max)));
     }
     // The SER law goes below cfl0 when r_n > 1 (a residual above its
@@ -386,7 +386,7 @@ void Driver::apply_switch_rules (int iteration, amrex::Real r, const std::vector
     for (std::size_t i = 0; i < residuals.size(); ++i) {
         state += (i ? ", " : "") + names[i] + " " + fmt(double(residuals[i]));
     }
-    amrex::Print() << "gust: iteration " << iteration << ": switching from stage " << m_stages[e.from]->name()
+    amrex::Print() << "steer: iteration " << iteration << ": switching from stage " << m_stages[e.from]->name()
                    << " to " << m_stages[to]->name() << ": " << reason << " (scaled residuals: " << state << ")\n";
     m_stages[e.from]->leave(q);
     m_h.stage = to;
@@ -517,34 +517,34 @@ void Driver::restore (const DriverHistory& h_in, State& q)
     }
     const DriverHistory& h = pad ? h_pad : h_in;
     if (h.accounts.size() != m_stages.size()) {
-        amrex::Abort("gust: Driver::restore: the history has " + std::to_string(h.accounts.size()) + " stages, this driver "
+        amrex::Abort("steer: Driver::restore: the history has " + std::to_string(h.accounts.size()) + " stages, this driver "
                      + std::to_string(m_stages.size()) + " (a steady.stage = simplec_newton checkpoint cannot continue with "
                      "steady.stage = simplec or unsteady)");
     }
     if (h.stage < 0 || h.stage >= static_cast<int>(m_stages.size())) {
-        amrex::Abort("gust: Driver::restore: the history's stage " + std::to_string(h.stage) + " does not exist");
+        amrex::Abort("steer: Driver::restore: the history's stage " + std::to_string(h.stage) + " does not exist");
     }
     for (const auto& r : h.records) {
         if (r.residuals.size() != m_stages.front()->residual_names().size()
             || r.monitors.size() != m_stages.front()->monitor_specs().size()) {
-            amrex::Abort("gust: Driver::restore: a record's residual or monitor count does not match the stages");
+            amrex::Abort("steer: Driver::restore: a record's residual or monitor count does not match the stages");
         }
         if (r.stage < 0 || r.stage >= static_cast<int>(m_stages.size())) {
-            amrex::Abort("gust: Driver::restore: a record's stage " + std::to_string(r.stage) + " does not exist");
+            amrex::Abort("steer: Driver::restore: a record's stage " + std::to_string(r.stage) + " does not exist");
         }
     }
     if (std::isnan(h.cfl) || !std::isfinite(h.cfl) || !(h.cfl > 0)) {
-        amrex::Abort("gust: Driver::restore: the history's CFL is not finite and > 0");
+        amrex::Abort("steer: Driver::restore: the history's CFL is not finite and > 0");
     }
     if (h.below_count < 0 || h.last_switch < -1 || h.last_switch >= static_cast<int>(h.records.size())
         || h.criterion.count != static_cast<int>(h.records.size())) {
-        amrex::Abort("gust: Driver::restore: the history's switch state or iteration count is inconsistent");
+        amrex::Abort("steer: Driver::restore: the history's switch state or iteration count is inconsistent");
     }
     if (h.hold != -1 && h.hold != 0) {
-        amrex::Abort("gust: Driver::restore: the history's reference hold " + std::to_string(h.hold) + " is not -1 or 0");
+        amrex::Abort("steer: Driver::restore: the history's reference hold " + std::to_string(h.hold) + " is not -1 or 0");
     }
     if (std::isnan(h.scale_height) || !std::isfinite(h.scale_height) || h.scale_height < 0) {
-        amrex::Abort("gust: Driver::restore: the history's residual scale height is not finite and >= 0");
+        amrex::Abort("steer: Driver::restore: the history's residual scale height is not finite and >= 0");
     }
     // The residual norms scale with H (rms / (U^2/H), ...). A history written
     // with another H (format 1 and 2: prob_hi z - prob_lo z, which on a
@@ -561,7 +561,7 @@ void Driver::restore (const DriverHistory& h_in, State& q)
         rescale(hs.criterion.res_last);
         for (auto& r : hs.records) { rescale(r.residuals); }
         for (auto& e : hs.switches) { rescale(e.residuals); }
-        amrex::Print() << "gust: restart: the history's residuals were scaled with H = " << fmt(double(H_old))
+        amrex::Print() << "steer: restart: the history's residuals were scaled with H = " << fmt(double(H_old))
                        << " m; rescaled by " << fmt(double(f)) << " to H = " << fmt(double(H_new)) << " m\n";
     }
     hs.scale_height = H_new;
@@ -570,7 +570,7 @@ void Driver::restore (const DriverHistory& h_in, State& q)
     // the residual sits. A history that does not record it (format 1 to 3)
     // was written before #60, or by main between #60 and format 4.
     if (h.norm != 1) {
-        amrex::Print() << "gust: restart: the history does not record its residual norm (driver history format "
+        amrex::Print() << "steer: restart: the history does not record its residual norm (driver history format "
                        << "1 to 3). If it was written before #60, its reference and residuals count box-seam and "
                        << "periodic faces twice, so they differ slightly from this run's norms and the restarted run "
                        << "is not the run it was; if written after #60, nothing changes\n";
@@ -729,7 +729,7 @@ DriverHistory read_driver_history (const std::string& dir)
     int version = 0;
     is >> magic >> version;
     if (!is || !is_file_magic(magic, kDriverMagic) || version < 1 || version > kDriverVersion) {
-        history_error(dir, "not a GUST driver history of format version 1 to " + std::to_string(kDriverVersion));
+        history_error(dir, "not a STEER driver history of format version 1 to " + std::to_string(kDriverVersion));
     }
     DriverHistory h;
     expect(is, dir, "state");
@@ -799,4 +799,4 @@ DriverHistory read_driver_history (const std::string& dir)
     return h;
 }
 
-} // namespace gust
+} // namespace steer

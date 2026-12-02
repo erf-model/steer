@@ -1,14 +1,14 @@
 # Sites_128m
 
 ## Purpose
-Four real terrains on one mesh recipe, each with a different inflow option of GUST:
+Four real terrains on one mesh recipe, each with a different inflow option of STEER:
 
 | Folder | Site | Inflow | Domain | Relief on the 128 m mesh | Steepest slope (128 m) |
 |---|---|---|---|---|---|
 | `BigSouthernButte_LogLaw` | Big Southern Butte, Idaho (43.396 N, 113.022 W) | log law (`bc.inflow_profile = log_law`) through xlo | 80 x 80 cells, 10.24 km | 771 m | 46° |
 | `AltamontPass_PowerLaw` | Altamont Pass, California (37.740 N, 121.660 W) | power law (`power_law`) through xlo | 64 x 64 cells, 8.19 km | 423 m | 28° |
-| `Perdigao_TargetWind` | Perdigão, Portugal (39.713 N, 7.737 W) | a target wind of 10 m/s at 100 m from the south-west (the velocity points 45° from x): GUST's column finds the geostrophic wind that gives it (`init.column_target_u`, `_v`, `_height`) and writes a table, which enters through xlo and ylo (`abl.drive = geostrophic_inflow`); the 3-D first guess is the column on one roughness under the map (`init.column_z0`) | 96 x 96 cells, 12.29 km | 434 m | 38° |
-| `Flatirons_InflowFile` | The Flatirons, Colorado (39.925 N, 105.285 W) | a table (`file`) through xlo and ylo: GUST's column for a geostrophic wind, kept in balance by Coriolis (`abl.drive = geostrophic_inflow`) | 64 x 64 cells, 8.19 km | 1037 m | 55° |
+| `Perdigao_TargetWind` | Perdigão, Portugal (39.713 N, 7.737 W) | a target wind of 10 m/s at 100 m from the south-west (the velocity points 45° from x): STEER's column finds the geostrophic wind that gives it (`init.column_target_u`, `_v`, `_height`) and writes a table, which enters through xlo and ylo (`abl.drive = geostrophic_inflow`); the 3-D first guess is the column on one roughness under the map (`init.column_z0`) | 96 x 96 cells, 12.29 km | 434 m | 38° |
+| `Flatirons_InflowFile` | The Flatirons, Colorado (39.925 N, 105.285 W) | a table (`file`) through xlo and ylo: STEER's column for a geostrophic wind, kept in balance by Coriolis (`abl.drive = geostrophic_inflow`) | 64 x 64 cells, 8.19 km | 1037 m | 55° |
 
 The mesh is the same for all four:
 - 128 m x 128 m cells, terrain-following with the smoothed coordinate surfaces aloft (`terrain.smoothing = 1`, STF,
@@ -63,7 +63,7 @@ inflow table are given on the command line, as in the other terrain CTests.
 ### Roughness maps
 `prepare_sites.py` reads the ESA WorldCover 2021 land cover (10 m pixels). It gives each class a roughness length,
 using the class of the updated Davenport classification (Wieringa 1992) that the cover describes. Trees, built-up
-land, water and bare ground take the values of the ESA CCI table in `tools/gust_case/roughness.py`. The 10 m values
+land, water and bare ground take the values of the ESA CCI table in `tools/steer_case/roughness.py`. The 10 m values
 are then averaged in ln z0 over 64 m squares.
 
 | WorldCover class | z0 (m) |
@@ -111,22 +111,22 @@ the sources again to remake the files.
 ## How to run
 From a case folder, for example the Butte:
 ```bash
-mpirun -np 4 <build>/gust inputs_butte_log_law terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz mesh.zlevels_file=../zlevels_128m.txt
+mpirun -np 4 <build>/steer inputs_butte_log_law terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz mesh.zlevels_file=../zlevels_128m.txt
 ```
 The Flatirons and Perdigão cases read their committed tables (each case README shows how to remake the table in
 another folder, so the committed file is not overwritten):
 ```bash
-mpirun -np 4 <build>/gust inputs_flatirons_inflow_file terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz bc.inflow_file=flatirons_inflow.txt mesh.zlevels_file=../zlevels_128m.txt
+mpirun -np 4 <build>/steer inputs_flatirons_inflow_file terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz bc.inflow_file=flatirons_inflow.txt mesh.zlevels_file=../zlevels_128m.txt
 ```
 ```bash
-mpirun -np 4 <build>/gust inputs_perdigao_target_wind terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz bc.inflow_file=perdigao_inflow.txt mesh.zlevels_file=../zlevels_128m.txt
+mpirun -np 4 <build>/steer inputs_perdigao_target_wind terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz bc.inflow_file=perdigao_inflow.txt mesh.zlevels_file=../zlevels_128m.txt
 ```
 A hybrid deck runs the same way with its own levels file, for example:
 ```bash
-mpirun -np 4 <build>/gust inputs_butte_log_law_hybrid terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz mesh.zlevels_file=../zlevels_128m.txt
+mpirun -np 4 <build>/steer inputs_butte_log_law_hybrid terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz mesh.zlevels_file=../zlevels_128m.txt
 ```
 ```bash
-mpirun -np 4 <build>/gust inputs_altamont_power_law_hybrid terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz mesh.zlevels_file=../zlevels_128m_hybrid.txt
+mpirun -np 4 <build>/steer inputs_altamont_power_law_hybrid terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz mesh.zlevels_file=../zlevels_128m_hybrid.txt
 ```
 Remake the point files (network access):
 ```bash
@@ -202,8 +202,8 @@ above the ground. The cause of the differences has not been studied yet.
 ## CTest
 | Test | Ranks | Labels | What it checks |
 |---|---|---|---|
-| `rt_sites128_butte_log_law`, `rt_sites128_altamont_power_law`, `rt_sites128_perdigao_target_wind`, `rt_sites128_flatirons_inflow_file` | 4 | `nightly` | The deck reaches "gust: steady after" (`Supporting_Files/expect_abort.py --success`, timeout 3600 s). |
-| `rt_sites128_butte_log_law_hybrid`, `rt_sites128_altamont_power_law_hybrid`, `rt_sites128_perdigao_target_wind_hybrid`, `rt_sites128_flatirons_inflow_file_hybrid` | 4 | `nightly` | The hybrid deck, with the levels file of the table above, reaches "gust: steady after" (timeout 3600 s). |
+| `rt_sites128_butte_log_law`, `rt_sites128_altamont_power_law`, `rt_sites128_perdigao_target_wind`, `rt_sites128_flatirons_inflow_file` | 4 | `nightly` | The deck reaches "steer: steady after" (`Supporting_Files/expect_abort.py --success`, timeout 3600 s). |
+| `rt_sites128_butte_log_law_hybrid`, `rt_sites128_altamont_power_law_hybrid`, `rt_sites128_perdigao_target_wind_hybrid`, `rt_sites128_flatirons_inflow_file_hybrid` | 4 | `nightly` | The hybrid deck, with the levels file of the table above, reaches "steer: steady after" (timeout 3600 s). |
 | `rt_sites128_flatirons_clean`, `rt_sites128_perdigao_clean`, `rt_sites128_perdigao_column_z0_clean` | – | `regression`, `smoke` | Delete the table of an earlier run, so it cannot pass the table test. |
 | `rt_sites128_flatirons_column`, `rt_sites128_perdigao_column` | 1 | `regression`, `smoke` | The column deck runs and writes its table. |
 | `rt_sites128_flatirons_table`, `rt_sites128_perdigao_table` | – | `regression`, `smoke` | `check_column_table.py` compares the new table with the committed one (heights to 1e-9 m; u, v, k and u* to a relative 1e-4; theta to 1e-3 K). A target height of 101 m instead of 100 m fails it (u differs by 2.8e-3). |

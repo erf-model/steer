@@ -18,7 +18,7 @@
 #include <cmath>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -36,7 +36,7 @@ void face_dtau (const amrex::MultiFab& dtau_cc, const Mesh& mesh, const amrex::G
     check_operator_field(op, "dtau_cc", dtau_cc, Loc::cell, mesh, 0);
     // The check of the pseudo-time step for the whole iteration (one
     // all-reduce): momentum_predictor and scalar_sweep repeat it in debug
-    // builds only (GUST_DEBUG_CHECKS). The faces are means or copies of it.
+    // builds only (STEER_DEBUG_CHECKS). The faces are means or copies of it.
     require_positive("face_dtau", {"dtau_cc"}, {&dtau_cc}, false);
     const amrex::MultiFab* areas[3] = {&mesh.ax, &mesh.ay, &mesh.az};
     for (int d = 0; d < 3; ++d) {
@@ -138,26 +138,26 @@ MomentumPredictorResult momentum_predictor (State& q, const ResidualFields& R,
 {
     const char* op = "momentum_predictor";
     if (std::isnan(rotation_relax) || !(rotation_relax > 0 && rotation_relax <= 1)) {
-        amrex::Abort("gust: momentum_predictor: rotation_relax must be > 0 and <= 1 (simplec.rotation_relax)");
+        amrex::Abort("steer: momentum_predictor: rotation_relax must be > 0 and <= 1 (simplec.rotation_relax)");
     }
     if (std::isnan(w_vnn_cap) || !(w_vnn_cap == 0 || (w_vnn_cap > 0 && std::isfinite(w_vnn_cap) && std::isfinite(1 / w_vnn_cap)))) {
-        amrex::Abort("gust: momentum_predictor: w_vnn_cap must be 0 (off), or finite and > 0 with a finite reciprocal "
+        amrex::Abort("steer: momentum_predictor: w_vnn_cap must be 0 (off), or finite and > 0 with a finite reciprocal "
                      "(simplec.w_vnn_cap)");
     }
     if (std::isnan(w_vnn_slope_margin) || !(w_vnn_slope_margin == 0 || (w_vnn_slope_margin >= 1 && std::isfinite(w_vnn_slope_margin)))) {
-        amrex::Abort("gust: momentum_predictor: w_vnn_slope_margin must be 0 (off), or finite and >= 1 "
+        amrex::Abort("steer: momentum_predictor: w_vnn_slope_margin must be 0 (off), or finite and >= 1 "
                      "(simplec.w_vnn_cap_slope_margin)");
     }
-    if (sweeps < 1) { amrex::Abort("gust: momentum_predictor: sweeps must be >= 1 (got " + std::to_string(sweeps) + ")"); }
+    if (sweeps < 1) { amrex::Abort("steer: momentum_predictor: sweeps must be >= 1 (got " + std::to_string(sweeps) + ")"); }
     check_operator_field(op, "dtau_x", dtau_faces[0], Loc::xface, mesh, 0);
     check_operator_field(op, "dtau_y", dtau_faces[1], Loc::yface, mesh, 0);
     check_operator_field(op, "dtau_z", dtau_faces[2], Loc::zface, mesh, 0);
-#ifdef GUST_DEBUG_CHECKS
+#ifdef STEER_DEBUG_CHECKS
     // face_dtau checked the cell values these come from.
     require_positive(op, {"dtau_x", "dtau_y", "dtau_z"}, {&dtau_faces[0], &dtau_faces[1], &dtau_faces[2]}, false);
 #endif
     if (in.bc == nullptr && (in.buoyancy.gravity > 0 || (in.coriolis.enabled && coriolis_parameter(in.coriolis) != 0))) {
-        amrex::Abort("gust: momentum_predictor: the point-implicit buoyancy and rotation need the boundary conditions "
+        amrex::Abort("steer: momentum_predictor: the point-implicit buoyancy and rotation need the boundary conditions "
                      "(the Dirichlet rows they skip); give in.bc, or gravity 0 and Coriolis off");
     }
     MomentumPredictorResult out;
@@ -186,7 +186,7 @@ MomentumPredictorResult momentum_predictor (State& q, const ResidualFields& R,
         amrex::MultiFab mask;
         if (in.bc != nullptr) { in.bc->dirichlet_rows(eqs[c], loc, mesh, mask); }
         if (in.buildings != nullptr) {
-            if (mask.empty()) { amrex::Abort("gust: momentum_predictor: buildings need the boundary conditions (in.bc)"); }
+            if (mask.empty()) { amrex::Abort("steer: momentum_predictor: buildings need the boundary conditions (in.bc)"); }
             in.buildings->add_fixed_rows(c, mask);
         }
         const bool has_mask = !mask.empty();
@@ -397,4 +397,4 @@ MomentumPredictorResult momentum_predictor (State& q, const ResidualFields& R,
     return out;
 }
 
-} // namespace gust
+} // namespace steer

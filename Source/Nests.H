@@ -1,5 +1,5 @@
-#ifndef GUST_NESTS_H_
-#define GUST_NESTS_H_
+#ifndef STEER_NESTS_H_
+#define STEER_NESTS_H_
 
 // Nests run in the same process as the outer domain. The inputs give each
 // nest's name and horizontal extent only:
@@ -86,7 +86,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 struct ForcingOptions;
 struct SurfaceLayerOptions;
@@ -199,6 +199,6 @@ void keep_outer_forcing (const ForcingOptions& fopt, const SurfaceLayerOptions& 
 //! the outer run kept none).
 void take_outer_forcing (const OuterOutcome& out, ForcingOptions& fopt, SurfaceLayerOptions& surf);
 
-} // namespace gust
+} // namespace steer
 
 #endif

@@ -47,7 +47,7 @@ ctest --test-dir <build> -R rt_canopy_drag --output-on-failure
 or by hand, from an empty folder:
 ```bash
 python3 <repo>/Tests/Canonical_RANS/Canopy_Drag/check_canopy_drag.py --tol 1e-6 --max-ratio 0.6 -- \
-    mpiexec -n 2 <build>/gust <repo>/Tests/Canonical_RANS/Canopy_Drag/inputs_canopy_drag \
+    mpiexec -n 2 <build>/steer <repo>/Tests/Canonical_RANS/Canopy_Drag/inputs_canopy_drag \
     canopy.file=<repo>/Tests/Canonical_RANS/Canopy_Drag/canopy_patches.txt
 ```
 

@@ -15,7 +15,7 @@
 #include <cstdio>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -35,7 +35,7 @@ std::string fmt (double x)
 
 void abort_inputs (const std::vector<std::string>& err)
 {
-    std::string all = "gust: invalid inputs:";
+    std::string all = "steer: invalid inputs:";
     for (const auto& e : err) { all += "\n  " + e; }
     amrex::Abort(all);
 }
@@ -257,11 +257,11 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
                           const NestRelax* relax, const NestInject* inject)
     : bc(s.bin, geom, mesh, s.fopt.coriolis), closure(s.copt), surf(s.surf)
 {
-    if (time != nullptr && !label.empty()) { amrex::Abort("gust: LevelSolver: the physical time term is for level 0 only"); }
-    if (defect != nullptr && !label.empty()) { amrex::Abort("gust: LevelSolver: the nests' defect source is for level 0 only"); }
-    if (relax != nullptr && !label.empty()) { amrex::Abort("gust: LevelSolver: the nests' relaxation is for level 0 only"); }
-    if (inject != nullptr && !label.empty()) { amrex::Abort("gust: LevelSolver: the nests' injection is for level 0 only"); }
-    if (inject != nullptr && newton) { amrex::Abort("gust: LevelSolver: the nests' injection needs the SIMPLEC stage"); }
+    if (time != nullptr && !label.empty()) { amrex::Abort("steer: LevelSolver: the physical time term is for level 0 only"); }
+    if (defect != nullptr && !label.empty()) { amrex::Abort("steer: LevelSolver: the nests' defect source is for level 0 only"); }
+    if (relax != nullptr && !label.empty()) { amrex::Abort("steer: LevelSolver: the nests' relaxation is for level 0 only"); }
+    if (inject != nullptr && !label.empty()) { amrex::Abort("steer: LevelSolver: the nests' injection is for level 0 only"); }
+    if (inject != nullptr && newton) { amrex::Abort("steer: LevelSolver: the nests' injection needs the SIMPLEC stage"); }
     bc.set_theta_ground_extension(s.simplec.theta_frozen);
     bc.set_nest_faces(s.nest);
     if (buildings != nullptr && buildings->immersed_ground() && buildings->geometry() != nullptr) {
@@ -270,7 +270,7 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
     if (canopy_in != nullptr && canopy_fine_detJ != nullptr) {
         canopy_field.restrict_from(*canopy_in, *canopy_fine_detJ, geom, mesh, ba, dm);
         canopy = &canopy_field;
-        amrex::Print() << "gust: " << label << "canopy (restricted from level 0): " << canopy_field.summary(mesh.detJ, geom)
+        amrex::Print() << "steer: " << label << "canopy (restricted from level 0): " << canopy_field.summary(mesh.detJ, geom)
                        << "\n";
     } else {
         canopy = canopy_in;
@@ -285,7 +285,7 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
         surf.z0_map = &z0_map_field;
         // An immersed ground's wall law reads the same map, each cut cell its column's z0.
         if (buildings != nullptr && buildings->immersed_ground()) { buildings->set_ground_roughness(z0_map_field); }
-        amrex::Print() << "gust: " << label << "surface z0 map ("
+        amrex::Print() << "steer: " << label << "surface z0 map ("
                        << (z0_fine == nullptr ? "bc.surface_z0_file" : "geometric mean of level 0") << "): "
                        << roughness_summary(z0_map_field) << "\n";
     }
@@ -293,14 +293,14 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
         // A hybrid mesh: the surface layer acts at the lower face only where it is the ground.
         const amrex::Long n = hybrid_immersed_columns(buildings->geometry()->beta(), ground_slab(ba), dm, 1, immersed_columns);
         surf.immersed_columns = &immersed_columns;
-        amrex::Print() << "gust: " << label << "hybrid mesh: the surface layer acts at the lower face of "
+        amrex::Print() << "steer: " << label << "hybrid mesh: the surface layer acts at the lower face of "
                        << geom.Domain().numPts() / geom.Domain().length(2) - n << " columns; in " << n
                        << " the lower face lies inside the terrain, whose immersed wall law acts above it\n";
     }
     if (s.copt.wall_distance == WallDistanceKind::tucker) {
         dist.define(ba, dm, 1, 1);
         const PoissonResult wd = tucker_wall_distance(mesh, geom, z_nd, dist, s.popt);
-        amrex::Print() << "gust: " << label << "Tucker wall distance: " << wd.iterations << " Poisson iterations\n";
+        amrex::Print() << "steer: " << label << "Tucker wall distance: " << wd.iterations << " Poisson iterations\n";
         extend_by_zero_gradient(dist, geom);
     } else {
         height_above_ground(z_nd, dist);
@@ -318,13 +318,13 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
         amrex::MultiFab::Copy(dist_ground, dist, 0, 0, 1, 1);
         // The surface layer's z0, as the closure takes it (residual_inputs: s.surface_layer).
         const amrex::Long n = building_tke->limit_wall_distance(dist, ground_roughness(s.surface_layer ? &surf : nullptr));
-        amrex::Print() << "gust: " << label << "buildings: the distance to the nearest building wall settled in "
+        amrex::Print() << "steer: " << label << "buildings: the distance to the nearest building wall settled in "
                        << building_tke->distance_passes() << " passes; a building's wall sets the closure's length in "
                        << n << " cells\n";
         // The lee options fade out around buildings, whose edges fix their separation (BuildingTke.H).
         if (building_tke->zone_active() && s.copt.realizability > 0) {
             closure.set_cap_weight(&building_tke->limiter_zone());
-            amrex::Print() << "gust: " << label << "buildings: turb.realizability" << (s.cin.hybrid.active() ? " and the upwind blend" : "")
+            amrex::Print() << "steer: " << label << "buildings: turb.realizability" << (s.cin.hybrid.active() ? " and the upwind blend" : "")
                            << " fade out near buildings (buildings.limiter_zone): off in " << building_tke->zone_off_cells()
                            << " cells, partly in " << building_tke->zone_cells() - building_tke->zone_off_cells() << "\n";
         }
@@ -337,14 +337,14 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
     if (s.copt.shear_stencil == ShearStencil::log_law) {  // refused with turb.closure = none (Closure.cpp)
         const bool immersed = buildings != nullptr && buildings->immersed_ground();
         if (buildings != nullptr && !immersed) {
-            amrex::Abort("gust: turb.shear_stencil = log_law does not support buildings (the wall distance is not the height above the ground)");
+            amrex::Abort("steer: turb.shear_stencil = log_law does not support buildings (the wall distance is not the height above the ground)");
         }
-        if (!s.surface_layer) { amrex::Abort("gust: turb.shear_stencil = log_law needs bc.zlo = surface_layer (the ground's roughness length)"); }
+        if (!s.surface_layer) { amrex::Abort("steer: turb.shear_stencil = log_law needs bc.zlo = surface_layer (the ground's roughness length)"); }
         if (s.copt.wall_distance != WallDistanceKind::terrain_height) {
-            amrex::Abort("gust: turb.shear_stencil = log_law needs turb.wall_distance = terrain_height");
+            amrex::Abort("steer: turb.shear_stencil = log_law needs turb.wall_distance = terrain_height");
         }
         // An immersed ground's distance is the height above it only once limit_wall_distance has run (above).
-        if (immersed && building_tke == nullptr) { amrex::Abort("gust: turb.shear_stencil = log_law: the immersed ground needs its wall distance (buildings.wall_tke)"); }
+        if (immersed && building_tke == nullptr) { amrex::Abort("steer: turb.shear_stencil = log_law: the immersed ground needs its wall distance (buildings.wall_tke)"); }
         // The log-law gradients over the ground, with an immersed ground in the place of its strain.
         log_shear = std::make_unique<LogShear>(dist, ground_roughness(&surf), immersed ? buildings->geometry() : nullptr);
         closure.set_strain_correction(log_shear.get());
@@ -370,12 +370,12 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
         if (label.empty()) {   // once, on level 0
             const BoundaryConditions::CanopyZoneCounts zones = bc.canopy_in_boundary_zones(canopy->drag(), z_nd);
             if (zones.inflow > 0) {
-                amrex::Print() << "gust: WARNING: " << zones.inflow << " canopy cells lie in the first cell column of an "
+                amrex::Print() << "steer: WARNING: " << zones.inflow << " canopy cells lie in the first cell column of an "
                                << "inflow face: the inflow profile there does not feel the drag; keep the forest a few "
                                << "cells away from inflow faces (fade it out, as a terrain blend does)\n";
             }
             if (zones.damping > 0) {
-                amrex::Print() << "gust: WARNING: " << zones.damping << " canopy cells lie inside a damping layer "
+                amrex::Print() << "steer: WARNING: " << zones.damping << " canopy cells lie inside a damping layer "
                                << "(bc.sponge_width, or bc.rayleigh_zdamp with u, v, theta or k damped): the layer "
                                << "relaxes them towards the inflow profile, which does not feel the drag\n";
             }
@@ -384,7 +384,7 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
             const amrex::Long n = canopy_columns_on_rough_ground(canopy->drag(), ground_roughness(res_in.surface),
                                                                  kForestSizedZ0);
             if (n > 0) {
-                amrex::Print() << "gust: WARNING: " << label << n << " columns with canopy have a ground z0 of "
+                amrex::Print() << "steer: WARNING: " << label << n << " columns with canopy have a ground z0 of "
                                << double(kForestSizedZ0) << " m or more (bc.surface_z0 or bc.surface_z0_file): the canopy "
                                << "already stands for the trees, so a forest-sized z0 counts the forest twice; give "
                                << "the soil and litter's z0 (0.01 to 0.1 m) under the canopy\n";
@@ -440,12 +440,12 @@ void reset_frozen_theta (const MeshHierarchy& h, int l, const RunSetup& setup, c
     const amrex::Real tmin = q.theta.min(0), tmax = q.theta.max(0);
     const double tmean = static_cast<double>(q.theta.sum(0)) / static_cast<double>(h.boxArray(l).numPts());
     char line[200];
-    std::snprintf(line, sizeof(line), "gust: level %d: theta frozen at the %s's theta by height above the ground: "
+    std::snprintf(line, sizeof(line), "steer: level %d: theta frozen at the %s's theta by height above the ground: "
                   "min %.15e, max %.15e, mean %.15e K", l, source, static_cast<double>(tmin), static_cast<double>(tmax), tmean);
     amrex::Print() << line << "\n";
 }
 
-//! The "gust: it ..." line of io.iteration_log = full.
+//! The "steer: it ..." line of io.iteration_log = full.
 void print_full (const Driver& driver, const SimplecStage& stage, bool last, const std::string& label,
                  const NewtonStage* newton)
 {
@@ -453,7 +453,7 @@ void print_full (const Driver& driver, const SimplecStage& stage, bool last, con
     const IterationRecord& r = h.records.back();
     if (newton != nullptr && r.stage == 1) {
         // Every Newton step (few, and each costs many residual evaluations).
-        std::string line = "gust: " + label + "it " + std::to_string(r.iteration + 1) + " newton r " + fmt(double(r.relative_residual))
+        std::string line = "steer: " + label + "it " + std::to_string(r.iteration + 1) + " newton r " + fmt(double(r.relative_residual))
                            + " res";
         for (const amrex::Real v : r.residuals) { line += " " + fmt(double(v)); }
         const auto& recs = newton->continuation().records();
@@ -475,7 +475,7 @@ void print_full (const Driver& driver, const SimplecStage& stage, bool last, con
         return;
     }
     if (!(r.iteration < 10 || r.iteration % 10 == 9 || last)) { return; }
-    std::string line = "gust: " + label + "it " + std::to_string(r.iteration + 1) + " cfl " + fmt(double(r.cfl)) + " r "
+    std::string line = "steer: " + label + "it " + std::to_string(r.iteration + 1) + " cfl " + fmt(double(r.cfl)) + " r "
                      + fmt(double(r.relative_residual)) + " res";
     for (const amrex::Real v : r.residuals) { line += " " + fmt(double(v)); }
     line += " mon";
@@ -576,7 +576,7 @@ std::vector<LevelSummary> sequence_coarse_levels (const MeshHierarchy& h, const 
                                                   LevelSolver& finest, State& q)
 {
     const int L = h.num_levels();
-    if (L < 2) { amrex::Abort("gust: sequence_coarse_levels needs mesh.hierarchy_levels >= 2"); }
+    if (L < 2) { amrex::Abort("steer: sequence_coarse_levels needs mesh.hierarchy_levels >= 2"); }
     // simplec.theta = frozen holds theta at the stratified column's (by height above the ground) when the column
     // sets theta (ColumnGuess.H column_sets_theta), else at the inflow profile's.
     const bool frozen_column = column != nullptr && column_sets_theta(iopt, setup.surf);
@@ -625,7 +625,7 @@ std::vector<LevelSummary> sequence_coarse_levels (const MeshHierarchy& h, const 
                 log.print(driver, ls.stage(), true, label);
                 std::string reasons;
                 for (const auto& r : v.reasons) { reasons += "\n  " + r; }
-                amrex::Abort("gust: grid sequencing: level " + std::to_string(l) + " diverged" + reasons);
+                amrex::Abort("steer: grid sequencing: level " + std::to_string(l) + " diverged" + reasons);
             }
             if (v.status == SteadyStatus::Steady) { s.stop = "steady"; }
             else {
@@ -649,7 +649,7 @@ std::vector<LevelSummary> sequence_coarse_levels (const MeshHierarchy& h, const 
                            << " before the loose stop, r " << fmt(double(s.relative_residual))
                            << "; its state is prolonged as it is\n";
         } else {
-            amrex::Print() << "gust: " << label << "loose stop after " << s.iterations << " iterations (" << s.stop
+            amrex::Print() << "steer: " << label << "loose stop after " << s.iterations << " iterations (" << s.stop
                            << "), r " << fmt(double(s.relative_residual)) << "\n";
         }
         out.push_back(s);
@@ -677,7 +677,7 @@ std::vector<LevelSummary> sequence_coarse_levels (const MeshHierarchy& h, const 
 std::string sequencing_report (const std::vector<LevelSummary>& levels, const DriverHistory& finest,
                                const std::string& finest_status, int ref_iterations)
 {
-    std::string os = "gust: grid sequencing summary\n"
+    std::string os = "steer: grid sequencing summary\n"
                      "  level   cells (x y)  iterations   wall (s)         AU  stop\n";
     char line[256];
     for (const auto& s : levels) {
@@ -732,17 +732,17 @@ void print_initializer (const InitResult& r, const InitOptions& iopt, const Pois
         std::snprintf(line, sizeof(line), "initializer: no projection (init.projection = 0), divergence %.9e\n",
                       static_cast<double>(r.divergence_before));
     }
-    amrex::Print() << "gust: " << label << line;
+    amrex::Print() << "steer: " << label << line;
     if (r.backend_fallback) {
-        amrex::Print() << "gust: " << label << "initializer: init.alpha_v / init.alpha_h = " << iopt.alpha_v / iopt.alpha_h
+        amrex::Print() << "steer: " << label << "initializer: init.alpha_v / init.alpha_h = " << iopt.alpha_v / iopt.alpha_h
                        << " needs the split z-face coefficient, which only solver.poisson_backend = gmres_fft has;"
                        << " the projection used gmres_fft, the SIMPLEC stage keeps " << popt.backend << "\n";
     }
     if (iopt.obrien) {
         std::snprintf(line, sizeof(line), "initializer: O'Brien removed a top residual of %.6e m/s\n",
                       static_cast<double>(r.obrien_top_residual));
-        amrex::Print() << "gust: " << label << line;
+        amrex::Print() << "steer: " << label << line;
     }
 }
 
-} // namespace gust
+} // namespace steer

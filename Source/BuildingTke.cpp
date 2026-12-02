@@ -7,7 +7,7 @@
 #include <limits>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -178,8 +178,8 @@ bool solid_face_rectangle (const amrex::Real mid[3], const amrex::Real hs[3], co
 void BuildingTke::build (const Buildings& b, const BuildingForcing& law, const BuildingsOptions& opt, const amrex::Geometry& geom,
                          const amrex::MultiFab& z_nd, amrex::Real tke_floor, amrex::Real Cmu0)
 {
-    if (!b.active()) { amrex::Abort("gust: BuildingTke::build needs the buildings' geometry"); }
-    if (!law.side_law()) { amrex::Abort("gust: BuildingTke::build needs the wall law on every wall (buildings.wall_form = fraction_stress)"); }
+    if (!b.active()) { amrex::Abort("steer: BuildingTke::build needs the buildings' geometry"); }
+    if (!law.side_law()) { amrex::Abort("steer: BuildingTke::build needs the wall law on every wall (buildings.wall_form = fraction_stress)"); }
     m_b = &b;
     m_law = &law;
     m_geom = geom;
@@ -529,7 +529,7 @@ amrex::Long BuildingTke::limit_wall_distance (amrex::MultiFab& dist, const Rough
 {
     const char* op = "BuildingTke::limit_wall_distance";
     if (dist.boxArray() != m_dist.boxArray() || dist.DistributionMap() != m_dist.DistributionMap() || dist.nGrow() < 1) {
-        amrex::Abort(std::string("gust: ") + op + ": the wall distance is not on the buildings' cells with a ghost layer");
+        amrex::Abort(std::string("steer: ") + op + ": the wall distance is not on the buildings' cells with a ghost layer");
     }
     if (m_immersed_ground) {
         // The wall is the ground itself: one roughness, so the shift z0_b - z0 is 0 in every column, with a
@@ -539,7 +539,7 @@ amrex::Long BuildingTke::limit_wall_distance (amrex::MultiFab& dist, const Rough
     }
     if (ground.map == nullptr) {
         if (std::isnan(ground.z0) || !(ground.z0 >= 0 && std::isfinite(ground.z0))) {
-            amrex::Abort(std::string("gust: ") + op + ": the ground's z0 must be finite and >= 0");
+            amrex::Abort(std::string("steer: ") + op + ": the ground's z0 must be finite and >= 0");
         }
         return limit_distance<UniformZ0>(dist, m_dist, ground, m_z0b);
     }
@@ -550,7 +550,7 @@ amrex::Long BuildingTke::limit_wall_distance (amrex::MultiFab& dist, const Rough
 void BuildingTke::zero_solid_cells (amrex::MultiFab& field) const
 {
     if (field.boxArray() != m_dist.boxArray() || field.DistributionMap() != m_dist.DistributionMap()) {
-        amrex::Abort("gust: BuildingTke::zero_solid_cells: the field is not on the buildings' cells");
+        amrex::Abort("steer: BuildingTke::zero_solid_cells: the field is not on the buildings' cells");
     }
     for (amrex::MFIter mfi(field, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
         const auto f = field.array(mfi);
@@ -683,7 +683,7 @@ void wall_k_rows (const RowData& c, const amrex::Array4<amrex::Real>& r, const a
 void BuildingTke::apply_rows (const amrex::MultiFab& tke, amrex::MultiFab& Rk, BuildingKRow form) const
 {
     if (m_impinging && tke.nGrow() < 1) {
-        amrex::Abort("gust: BuildingTke::apply_rows: k needs a ghost layer (the walls' reference cells, buildings.wall_k_bound)");
+        amrex::Abort("steer: BuildingTke::apply_rows: k needs a ghost layer (the walls' reference cells, buildings.wall_k_bound)");
     }
     const int klo = m_geom.Domain().smallEnd(2), khi = m_geom.Domain().bigEnd(2);
     const int us2 = m_law->wall_k_component();
@@ -760,4 +760,4 @@ void BuildingTke::add_to_implicit (const amrex::Array<const amrex::MultiFab*, AM
     }
 }
 
-} // namespace gust
+} // namespace steer

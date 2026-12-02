@@ -8,7 +8,7 @@ against the masts (case Library_Validation).
     library_validation.py cost WORKDIR                 cost record: iterations per sector and per library
 
 WNTOOLS is a checkout of windninja-tools (N. Wagenbrenner). WORKDIR holds the three case folders made by
-tools/make_gust_case.py from askervein.yaml, bolund.yaml and butte.yaml; README.md gives the steps.
+tools/make_steer_case.py from askervein.yaml, bolund.yaml and butte.yaml; README.md gives the steps.
 """
 import argparse
 import csv
@@ -42,7 +42,7 @@ BOLUND_PAD_Y = 330.0     # m: bolund.xyz is padded with water out to |y| = this 
 
 # ---------------------------------------------------------------------------------------------------------------
 def erf_grid_to_xyz(src, out):
-    """extern_erf/askervein.txt (nx, ny, the x values, the y values, z with y fastest, as ERF and GUST read it)
+    """extern_erf/askervein.txt (nx, ny, the x values, the y values, z with y fastest, as ERF and STEER read it)
     as x y z points."""
     with open(src) as f:
         vals = [float(v) for v in f.read().split()]
@@ -158,7 +158,7 @@ def read_masts(workdir, site, case, x, y):
 
 def direct_fields(workdir, site, case, height):
     """u, v (nx, ny) of the direct run at the case's direction and height, and the column centres."""
-    from gust_library import index
+    from steer_library import index
     entry, stored, grid, _ = index.sector(os.path.join(library_dir(workdir, site), "dir_%03d" % int(case)),
                                           [height], None)
     if not entry["converged"]:
@@ -168,7 +168,7 @@ def direct_fields(workdir, site, case, height):
 
 def scaled(u, v, x, y, site, case):
     """u, v scaled so that the horizontal speed at the upstream point is the case's inflow speed."""
-    from gust_library.sample import at_point
+    from steer_library.sample import at_point
     px, py = upstream_point(site, float(case))
     s = math.hypot(float(at_point(x, y, u, px, py)), float(at_point(x, y, v, px, py)))
     if not s > 0.0:
@@ -180,7 +180,7 @@ def scaled(u, v, x, y, site, case):
 def open_library(workdir, site):
     """The site's library; refused unless it holds exactly the 36 sectors (a direct run in it would make the
     blend at that direction the run itself)."""
-    from gust_library import Library
+    from steer_library import Library
     lib = Library(library_dir(workdir, site))
     dirs = sorted(float(s["direction"]) for s in lib.sectors)
     if dirs != SECTORS:
@@ -195,7 +195,7 @@ def interior(a):
 
 def blend(a):
     import numpy as np
-    from gust_library.sample import at_point
+    from steer_library.sample import at_point
     ok = True
     if a.out:
         os.makedirs(a.out, exist_ok=True)
@@ -238,7 +238,7 @@ def blend(a):
 
 def ensemble(a):
     import numpy as np
-    from gust_library.sample import at_point
+    from steer_library.sample import at_point
     print("Ensemble check: ensemble range at the masts (members: direction %+g to %+g degrees in 5, speed x %s)"
           % (SPREAD_DIRECTIONS[0], SPREAD_DIRECTIONS[-1], " ".join("%g" % s for s in SPREAD_SPEEDS)))
     rows = []
@@ -286,7 +286,7 @@ def ensemble(a):
 
 def _scaled_dir(w, lib, site, direction, uref):
     """A member's wind scaled to uref at the upstream point of its own direction."""
-    from gust_library.sample import at_point
+    from steer_library.sample import at_point
     px, py = upstream_point(site, direction)
     s = math.hypot(float(at_point(lib.x, lib.y, w["u"], px, py)), float(at_point(lib.x, lib.y, w["v"], px, py)))
     if not s > 0.0:
@@ -294,7 +294,7 @@ def _scaled_dir(w, lib, site, direction, uref):
     return w["u"] * uref / s, w["v"] * uref / s
 
 
-COST_VERDICT = re.compile(r"^gust: (steady|not steady|diverged) after \d+ iterations \((\d+) over the run\)")
+COST_VERDICT = re.compile(r"^(?:steer|gust): (steady|not steady|diverged) after \d+ iterations \((\d+) over the run\)")
 
 
 def cost(a):
@@ -315,7 +315,7 @@ def cost(a):
                         m = COST_VERDICT.match(line)
                         if m:
                             n = int(m.group(2))
-                        elif line.startswith("gust: stage account:"):
+                        elif line.startswith(("steer: stage account:", "gust: stage account:")):
                             wall = (wall or 0.0) + float(line.split(",")[1].split()[0])
                         elif line.startswith("MPI initialized with ") and "processes" in line:
                             ranks.add(int(line.split()[3]))
@@ -349,7 +349,7 @@ def main(argv=None):
     c = sub.add_parser("cost")
     c.add_argument("workdir")
     a = ap.parse_args(argv)
-    from gust_library.index import LibraryError
+    from steer_library.index import LibraryError
     try:
         return {"prepare": prepare, "blend": blend, "ensemble": ensemble, "cost": cost}[a.cmd](a) or 0
     except LibraryError as err:

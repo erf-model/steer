@@ -42,7 +42,7 @@ ctest --test-dir <build> -R "z0_map|rt_immersed_roughness_step"
 ```
 By hand:
 ```bash
-python3 check_roughness_step.py <build>/gust <folder> [--limits DU DK DKW] [--mpi "mpiexec -n"] [--fresh] \
+python3 check_roughness_step.py <build>/steer <folder> [--limits DU DK DKW] [--mpi "mpiexec -n"] [--fresh] \
         [key=value ...] [--immersed F ...] [--hybrid H ...]
 ```
 `key=value` arguments replace or add deck keys in every run (each run folder holds its deck as `deck`; `key=` with

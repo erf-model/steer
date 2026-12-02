@@ -36,8 +36,8 @@ namespace fs = std::filesystem;
 
 namespace {
 
-using gust::FaceType;
-using gust::ptest::PCase;
+using steer::FaceType;
+using steer::ptest::PCase;
 
 constexpr double rtol = std::is_same_v<amrex::Real, double> ? 1e-12 : 1e-5;
 
@@ -50,7 +50,7 @@ std::string write_map (const std::string& name, const std::function<double(int, 
         amrex::ParallelDescriptor::Bcast(&pid, 1, amrex::ParallelDescriptor::IOProcessorNumber());
         return pid;
     }();
-    const fs::path dir = fs::temp_directory_path() / ("gust_building_loads_" + std::to_string(id));
+    const fs::path dir = fs::temp_directory_path() / ("steer_building_loads_" + std::to_string(id));
     if (amrex::ParallelDescriptor::IOProcessor()) {
         fs::create_directories(dir);
         std::ofstream os(dir / name, std::ios::binary);
@@ -62,15 +62,15 @@ std::string write_map (const std::string& name, const std::function<double(int, 
     return (dir / name).string();
 }
 
-gust::BuildingsOptions drag_options (const std::string& file)
+steer::BuildingsOptions drag_options (const std::string& file)
 {
-    gust::BuildingsOptions o;
-    o.type = gust::BuildingsType::immersed_forcing;
+    steer::BuildingsOptions o;
+    o.type = steer::BuildingsType::immersed_forcing;
     o.type_name = "immersed_forcing";
     o.small_volfrac = 0;
     o.wall_form_name = "drag";
-    o.wall_form = gust::BuildingWallForm::drag;
-    o.wall_speed = gust::default_wall_speed(o.wall_form);
+    o.wall_form = steer::BuildingWallForm::drag;
+    o.wall_speed = steer::default_wall_speed(o.wall_form);
     o.wall_tke = false;
     o.file = file;
     return o;
@@ -88,30 +88,30 @@ void fill_by_index (amrex::MultiFab& mf, const std::function<double(int, int, in
 struct LoadCase
 {
     PCase c;
-    gust::lamtest::Laminar lam;
-    gust::Buildings b;
-    gust::BuildingForcing forcing;
-    gust::State q;
+    steer::lamtest::Laminar lam;
+    steer::Buildings b;
+    steer::BuildingForcing forcing;
+    steer::State q;
     LoadCase (const std::string& map, int mgs, double nu)
-        : c(gust::lamtest::flat_case(8, 8, 6, 80, 80, 60, true, true, mgs))
+        : c(steer::lamtest::flat_case(8, 8, 6, 80, 80, 60, true, true, mgs))
     {
         lam.make(c, nu, FaceType::slip_wall, FaceType::slip_wall);
-        const gust::BuildingsOptions o = drag_options(map);
+        const steer::BuildingsOptions o = drag_options(map);
         b.build(o, c.geom, c.z, c.ba, c.dm);
         forcing.build(b, o, c.geom, c.mesh.detJ);
         c.mesh.set_open_faces(b.beta_face(0), b.beta_face(1), b.beta_face(2), b.beta(), c.geom);
         lam.in.buildings = &forcing;
-        gust::lamtest::define_state(q, c);
+        steer::lamtest::define_state(q, c);
         for (amrex::MultiFab* mf : {&q.u, &q.v, &q.w, &q.p, &q.tke}) { mf->setVal(0); }
         q.theta.setVal(300);
     }
     std::array<amrex::Real, 3> force (bool rows)
     {
-        gust::ResidualInputs in = lam.in;
+        steer::ResidualInputs in = lam.in;
         in.building_rows = rows;
-        gust::ResidualFields R;
-        gust::residual(q, in, c.mesh, c.geom, R);
-        return gust::building_force(b, c.mesh, c.geom, R);
+        steer::ResidualFields R;
+        steer::residual(q, in, c.mesh, c.geom, R);
+        return steer::building_force(b, c.mesh, c.geom, R);
     }
 };
 
@@ -134,10 +134,10 @@ TEST (BuildingLoads, PressureGradientTelescopesThroughABlock)
         for (int n = 0; n < 3; ++n) { EXPECT_EQ(F0[n], 0) << "the fixed rows: R = u = 0 on the blocked faces"; }
         // R = 1 on every face: the count of blocked faces times V, 3 x 2 x 3 on x and y, 2 x 2 x 3 on z (the
         // ground's w, a boundary row, left out: the residual's own row there is w = 0, so only this pins it).
-        gust::ResidualFields R;
+        steer::ResidualFields R;
         R.define(lc.c.ba, lc.c.dm);
         for (amrex::MultiFab* mf : {&R.u, &R.v, &R.w}) { mf->setVal(1); }
-        const auto F1 = gust::building_force(lc.b, lc.c.mesh, lc.c.geom, R);
+        const auto F1 = steer::building_force(lc.b, lc.c.mesh, lc.c.geom, R);
         EXPECT_NEAR(F1[0], -18 * V, rtol * 1e4);
         EXPECT_NEAR(F1[1], -18 * V, rtol * 1e4);
         EXPECT_NEAR(F1[2], -12 * V, rtol * 1e4);
@@ -154,10 +154,10 @@ TEST (BuildingLoads, FaceVolumeIsTheMeanOfItsTwoCells)
     for (int mgs : {8, 4}) {
         LoadCase lc(map, mgs, 0.5);
         fill_by_index(lc.c.mesh.detJ, [&] (int i, int j, int k) { return Jat(i, j, k); });
-        gust::ResidualFields R;
+        steer::ResidualFields R;
         R.define(lc.c.ba, lc.c.dm);
         for (amrex::MultiFab* mf : {&R.u, &R.v, &R.w}) { mf->setVal(1); }
-        const auto F = gust::building_force(lc.b, lc.c.mesh, lc.c.geom, R);
+        const auto F = steer::building_force(lc.b, lc.c.mesh, lc.c.geom, R);
         // The block: cells 3..4 in x and y, 0..2 in z. Its x faces i = 3..5, y faces j = 3..5, z faces k = 1..3
         // (the ground's w left out).
         double ex = 0, ey = 0, ez = 0;

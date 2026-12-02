@@ -1,7 +1,7 @@
 Buildings
 =========
 
-Buildings on the terrain shape the wind where it enters the wildland–urban interface. GUST represents them by
+Buildings on the terrain shape the wind where it enters the wildland–urban interface. STEER represents them by
 immersed forcing with the form 7 wall law of ERF (``erf.if_wall_form = fraction_stress``) and Kynema-SGF
 (``wall_form 7``). The ground keeps its body-fitted wall law on the terrain-following mesh and is not blanked.
 
@@ -92,7 +92,7 @@ cell is solid or outside the domain, such as across a one-cell street or under a
 Kinds of building
 -----------------
 
-The figures show ``building_beta`` from GUST on a slice along x, with 5 m cells, wall cells outlined
+The figures show ``building_beta`` from STEER on a slice along x, with 5 m cells, wall cells outlined
 (``Tests/Infrastructure/Building_Field/plot_building_kinds.py``). On the hill the same map follows the ground.
 
 .. figure:: figures/buildings/kinds_flat.png
@@ -510,13 +510,13 @@ The flow around a cube (H = 0.2 m) in a wind-tunnel boundary layer, against the 
 (1994) in the U.S. EPA Fluid Modeling Facility, as Wise et al. (2026, Appendix A) set it up to validate ERF's immersed
 forcing (``Tests/Canonical_RANS/Snyder_Lawson_Cube``): the mean streamwise velocity on the plane z = 0.1 H and on
 the centre plane, upwind of, over, beside and behind the cube, 296 values digitized from the preprint's figures.
-GUST solves the steady RANS equations, the paper time-averages LES.
+STEER solves the steady RANS equations, the paper time-averages LES.
 
 .. figure:: figures/buildings/snyder_lawson_profiles.png
    :width: 100%
 
    Mean u around the cube, (a) at z = 0.02 m and (b) on the centre plane, drawn from each station's grey line as
-   x + 0.025 u: the measurements (dots) and GUST's plain closure with 20 mm and 10 mm cells across (10 and 20 across
+   x + 0.025 u: the measurements (dots) and STEER's plain closure with 20 mm and 10 mm cells across (10 and 20 across
    the cube) and 5 mm layers to 0.3 m.
 
 With 20 mm cells the rms difference from the measurements is 0.244 m/s and 88 % of the values are within 25 % or
@@ -543,12 +543,12 @@ at P1 and P3: 185 values digitized from the paper's Fig. 3.
 .. figure:: figures/buildings/castro_array_profiles.png
    :width: 100%
 
-   (a, b) u/u_r and (c) -<u'w'>/u_r² at the four stations, u_r = 10 m/s: the measurements (symbols) and GUST (lines),
-   2 mm cells, after 3000 iterations. GUST's -<u'w'> is the closure's, ν_t (∂u/∂z + ∂w/∂x).
+   (a, b) u/u_r and (c) -<u'w'>/u_r² at the four stations, u_r = 10 m/s: the measurements (symbols) and STEER (lines),
+   2 mm cells, after 3000 iterations. STEER's -<u'w'> is the closure's, ν_t (∂u/∂z + ∂w/∂x).
 
 The rms difference of u is 0.042 u_r, with a bias of -0.032 u_r, and 72 % of the values are within 25 % or 0.01 u_r.
 u at P0's top point (2.2 h) comes out 5 % slow: Muñoz-Esparza et al. adjusted their pressure gradient to match
-that point, and scaled that way GUST's rms is 0.033 u_r. The momentum flux has the measured shape; its peak just above the
+that point, and scaled that way STEER's rms is 0.033 u_r. The momentum flux has the measured shape; its peak just above the
 roof is 23 % high behind the cube (P1) and 3 % high at P3. The run does not meet the steady criteria (its u residual
 stays near 3e-4), but below 2.2 h, the highest measured point, its answer moves by at most 0.001 u_r between 3000
 and 8000 iterations; the outer layer above is still evolving. With 1 mm cells (20 across a cube) the u rms is
@@ -699,7 +699,7 @@ Limits
   585 K m³/s with the roof on a layer's face, and 688, 843 and 899 K m³/s for those three (each block is also a
   little taller). The stress does the same.
 - This follows ERF's form with these differences: the distances' floor is :math:`10 z_0` (ERF: :math:`2 z_0`), as
-  for GUST's stress; no stability functions (ERF iterates the Obukhov length); the own term alone where there is no
+  for STEER's stress; no stability functions (ERF iterates the Obukhov length); the own term alone where there is no
   reference cell; the steady form of the exchange (ERF integrates its decay over a time step); every wall with the
   law, by its area (ERF: the wall below a column).
 - With ``ambient`` in a run whose :math:`\theta` is not at the reference profile (a column first guess with its own

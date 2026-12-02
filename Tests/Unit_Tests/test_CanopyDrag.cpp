@@ -33,7 +33,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-using gust::ptest::PCase;
+using steer::ptest::PCase;
 
 constexpr double rtol = std::is_same_v<amrex::Real, double> ? 1e-13 : 1e-5;
 // Sums that differ only in rounding (a row with and without the drag, less the drag): 1e-12 of the
@@ -67,9 +67,9 @@ PCase make_case (int mgs)
     return c;
 }
 
-gust::Canopy make_canopy (const PCase& c, gust::CanopyDiagonal d)
+steer::Canopy make_canopy (const PCase& c, steer::CanopyDiagonal d)
 {
-    const fs::path dir = fs::temp_directory_path() / ("gust_canopy_drag_" + std::to_string(amrex::ParallelDescriptor::NProcs()));
+    const fs::path dir = fs::temp_directory_path() / ("steer_canopy_drag_" + std::to_string(amrex::ParallelDescriptor::NProcs()));
     const std::string file = (dir / "patch.txt").string();
     if (amrex::ParallelDescriptor::IOProcessor()) {
         fs::create_directories(dir);
@@ -77,13 +77,13 @@ gust::Canopy make_canopy (const PCase& c, gust::CanopyDiagonal d)
         os << "1 200 200 " << kH << " " << 2 * kR << " " << kCd << " " << kLai << " 0.8\n";
     }
     amrex::ParallelDescriptor::Barrier();
-    gust::CanopyOptions o;
-    o.type = gust::CanopyType::patches;
+    steer::CanopyOptions o;
+    o.type = steer::CanopyType::patches;
     o.type_name = "patches";
     o.file = file;
     o.given = {"type", "file"};
     o.drag_diagonal = d;
-    gust::Canopy cn;
+    steer::Canopy cn;
     cn.build(o, c.geom, c.z, c.ba, c.dm);
     return cn;
 }
@@ -109,7 +109,7 @@ void fill_component (amrex::MultiFab& mf, int c, const std::function<double(doub
     }
 }
 
-void fill_linear (gust::State& q)
+void fill_linear (steer::State& q)
 {
     fill_component(q.u, 0, gu);
     fill_component(q.v, 1, gv);
@@ -173,14 +173,14 @@ amrex::FArrayBox host (const amrex::MultiFab& mf, const amrex::MFIter& mfi)
 
 // Smooth velocities, periodic over the 16 x 16 columns, sign-changing.
 constexpr double kw = 2 * M_PI / 16;
-void fill_periodic (gust::State& q)
+void fill_periodic (steer::State& q)
 {
     fill_component(q.u, 0, [] (double X, double Y, double Z) { return 2 * std::sin(kw * X + 0.3 * Z) + 0.3 * std::cos(kw * Y); });
     fill_component(q.v, 1, [] (double X, double Y, double Z) { return std::cos(kw * Y - kw * X) - 0.1 * Z; });
     fill_component(q.w, 2, [] (double X, double Y, double Z) { return 0.4 * std::sin(kw * (X + 2 * Y) + Z); });
 }
 
-void define_state (gust::State& q, const PCase& c)
+void define_state (steer::State& q, const PCase& c)
 {
     q.define(c.ba, c.dm);
     amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
@@ -208,10 +208,10 @@ TEST(CanopyDrag, SinkHasItsClosedForm)
 {
     for (const int mgs : {16, 4}) {
         PCase c = make_case(mgs);
-        const gust::Canopy cn = make_canopy(c, gust::CanopyDiagonal::derivative);
-        gust::CanopyFaceDrag fd;
+        const steer::Canopy cn = make_canopy(c, steer::CanopyDiagonal::derivative);
+        steer::CanopyFaceDrag fd;
         fd.build(cn, c.geom);
-        gust::State q;
+        steer::State q;
         define_state(q, c);
         fill_linear(q);
         amrex::MultiFab R[3];
@@ -219,7 +219,7 @@ TEST(CanopyDrag, SinkHasItsClosedForm)
             R[d].define(fd.f(d).boxArray(), c.dm, 1, 0);
             R[d].setVal(0.0);
         }
-        gust::add_canopy_drag(fd, q.u, q.v, q.w, R[0], R[1], R[2]);
+        steer::add_canopy_drag(fd, q.u, q.v, q.w, R[0], R[1], R[2]);
         const auto& zl = c.mesh.zlevels();
         for (int d = 0; d < 3; ++d) {
             const auto [err, n] = sink_error(R[d], d, zl, 24);
@@ -238,29 +238,29 @@ TEST(CanopyDrag, SinkHasItsClosedForm)
 TEST(CanopyDrag, DiagonalIsTheDerivativeOfTheSink)
 {
     PCase c = make_case(8);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_periodic(q);
     amrex::MultiFab* comps[3] = {&q.u, &q.v, &q.w};
-    for (const auto d : {gust::CanopyDiagonal::derivative, gust::CanopyDiagonal::picard, gust::CanopyDiagonal::none}) {
-        const gust::Canopy cn = make_canopy(c, d);
-        gust::CanopyFaceDrag fd;
+    for (const auto d : {steer::CanopyDiagonal::derivative, steer::CanopyDiagonal::picard, steer::CanopyDiagonal::none}) {
+        const steer::Canopy cn = make_canopy(c, d);
+        steer::CanopyFaceDrag fd;
         fd.build(cn, c.geom);
         for (int cc = 0; cc < 3; ++cc) {
             const amrex::BoxArray& fba = fd.f(cc).boxArray();
-            amrex::MultiFab A(fba, c.dm, gust::n_implicit_coefs, 0), S0(fba, c.dm, 1, 0), Sp(fba, c.dm, 1, 0),
+            amrex::MultiFab A(fba, c.dm, steer::n_implicit_coefs, 0), S0(fba, c.dm, 1, 0), Sp(fba, c.dm, 1, 0),
                 Sm(fba, c.dm, 1, 0), other[3];
             for (int e = 0; e < 3; ++e) {
                 other[e].define(fd.f(e).boxArray(), c.dm, 1, 0);
                 other[e].setVal(0.0);
             }
             A.setVal(0.0);
-            gust::add_canopy_drag_to_implicit(fd, cc, q.u, q.v, q.w, A);
+            steer::add_canopy_drag_to_implicit(fd, cc, q.u, q.v, q.w, A);
             // canopy_rows holds the same diagonal, for every option.
-            gust::CanopyRows rows;
-            gust::canopy_rows(fd, q.u, q.v, q.w, rows);
+            steer::CanopyRows rows;
+            steer::canopy_rows(fd, q.u, q.v, q.w, rows);
             amrex::MultiFab diff(fba, c.dm, 1, 0);
-            amrex::MultiFab::Copy(diff, A, gust::coef_P, 0, 1, 0);
+            amrex::MultiFab::Copy(diff, A, steer::coef_P, 0, 1, 0);
             amrex::MultiFab::Subtract(diff, rows.ap[static_cast<std::size_t>(cc)], 0, 0, 1, 0);
             EXPECT_EQ(static_cast<double>(diff.norm0()), 0.0) << "canopy_rows, component " << cc;
             const double h = kFdStep;
@@ -269,7 +269,7 @@ TEST(CanopyDrag, DiagonalIsTheDerivativeOfTheSink)
                 S.setVal(0.0);
                 amrex::MultiFab* R[3] = {&other[0], &other[1], &other[2]};
                 R[cc] = &S;
-                gust::add_canopy_drag(fd, q.u, q.v, q.w, *R[0], *R[1], *R[2]);
+                steer::add_canopy_drag(fd, q.u, q.v, q.w, *R[0], *R[1], *R[2]);
                 comps[cc]->plus(static_cast<amrex::Real>(-shift), 0, 1, comps[cc]->nGrow());
             };
             sink(0, S0);
@@ -284,12 +284,12 @@ TEST(CanopyDrag, DiagonalIsTheDerivativeOfTheSink)
                 const auto s0 = h0.const_array(), sp = hp.const_array(), sm = hm.const_array();
                 const auto uc = hu.const_array();
                 amrex::LoopOnCpu(b, [&] (int i, int j, int k) {
-                    const double diag = a(i, j, k, gust::coef_P);
+                    const double diag = a(i, j, k, steer::coef_P);
                     neg = std::min(neg, diag);
                     double want = 0;
-                    if (d == gust::CanopyDiagonal::derivative) {
+                    if (d == steer::CanopyDiagonal::derivative) {
                         want = (sp(i, j, k) - sm(i, j, k)) / (2 * h);
-                    } else if (d == gust::CanopyDiagonal::picard) {
+                    } else if (d == steer::CanopyDiagonal::picard) {
                         if (std::abs(uc(i, j, k)) < 0.05) { return; }
                         want = s0(i, j, k) / uc(i, j, k);
                     }
@@ -300,12 +300,12 @@ TEST(CanopyDrag, DiagonalIsTheDerivativeOfTheSink)
             amrex::ParallelDescriptor::ReduceRealMax(err);
             amrex::ParallelDescriptor::ReduceRealMax(big);
             amrex::ParallelDescriptor::ReduceRealMin(neg);
-            const std::string what = gust::canopy_diagonal_name(d) + ", component " + std::to_string(cc);
-            if (d == gust::CanopyDiagonal::none) {
+            const std::string what = steer::canopy_diagonal_name(d) + ", component " + std::to_string(cc);
+            if (d == steer::CanopyDiagonal::none) {
                 EXPECT_EQ(err, 0.0) << what;
             } else {
                 EXPECT_GT(big, 0.05) << what;
-                EXPECT_LE(err, (d == gust::CanopyDiagonal::derivative ? kFdTol : rtol) * big) << what;
+                EXPECT_LE(err, (d == steer::CanopyDiagonal::derivative ? kFdTol : rtol) * big) << what;
             }
             EXPECT_GE(neg, 0.0) << what;
         }
@@ -318,33 +318,33 @@ TEST(CanopyDrag, DiagonalIsTheDerivativeOfTheSink)
 TEST(CanopyDrag, ResidualAndImplicitRowsCarryTheDrag)
 {
     PCase c = make_case(8);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_periodic(q);
     amrex::MultiFab nu(c.ba, c.dm, 1, 1);
     nu.setVal(0.5);
-    gust::ResidualInputs in;
+    steer::ResidualInputs in;
     in.nu = &nu;
     in.gamma_theta = &nu;
     in.gamma_tke = &nu;
     in.theta_ref.z = {0};
     in.theta_ref.theta = {300};
-    const gust::Canopy cn = make_canopy(c, gust::CanopyDiagonal::derivative);
-    gust::CanopyFaceDrag fd;
+    const steer::Canopy cn = make_canopy(c, steer::CanopyDiagonal::derivative);
+    steer::CanopyFaceDrag fd;
     fd.build(cn, c.geom);
-    gust::ResidualFields R0, R1;
-    gust::residual(q, in, c.mesh, c.geom, R0);
-    gust::ResidualInputs inc = in;
+    steer::ResidualFields R0, R1;
+    steer::residual(q, in, c.mesh, c.geom, R0);
+    steer::ResidualInputs inc = in;
     inc.canopy = &fd;
-    gust::residual(q, inc, c.mesh, c.geom, R1);
+    steer::residual(q, inc, c.mesh, c.geom, R1);
     amrex::Array<amrex::MultiFab, 3> F;
-    gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
+    steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
     const amrex::Array<const amrex::MultiFab*, 3> Fp{&F[0], &F[1], &F[2]};
-    gust::CanopyRows rows;
-    gust::canopy_rows(fd, q.u, q.v, q.w, rows);
+    steer::CanopyRows rows;
+    steer::canopy_rows(fd, q.u, q.v, q.w, rows);
     amrex::MultiFab* r0[3] = {&R0.u, &R0.v, &R0.w};
     amrex::MultiFab* r1[3] = {&R1.u, &R1.v, &R1.w};
-    const gust::Equation eqs[3] = {gust::Equation::u, gust::Equation::v, gust::Equation::w};
+    const steer::Equation eqs[3] = {steer::Equation::u, steer::Equation::v, steer::Equation::w};
     for (int d = 0; d < 3; ++d) {
         amrex::MultiFab S(fd.f(d).boxArray(), c.dm, 1, 0), z[3];
         S.setVal(0.0);
@@ -354,29 +354,29 @@ TEST(CanopyDrag, ResidualAndImplicitRowsCarryTheDrag)
         }
         amrex::MultiFab* R[3] = {&z[0], &z[1], &z[2]};
         R[d] = &S;
-        gust::add_canopy_drag(fd, q.u, q.v, q.w, *R[0], *R[1], *R[2]);
+        steer::add_canopy_drag(fd, q.u, q.v, q.w, *R[0], *R[1], *R[2]);
         amrex::MultiFab::Subtract(*r1[d], *r0[d], 0, 0, 1, 0);
         amrex::MultiFab::Subtract(*r1[d], S, 0, 0, 1, 0);
         EXPECT_LE(static_cast<double>(r1[d]->norm0()), kTight * static_cast<double>(S.norm0())) << "component " << d;
         EXPECT_GT(static_cast<double>(S.norm0()), 1e-3);
 
-        amrex::MultiFab A0, A1, Dg(fd.f(d).boxArray(), c.dm, gust::n_implicit_coefs, 0);
-        gust::implicit_rows(Fp, q.z_phys_nd, in, eqs[d], c.mesh, c.geom, A0);
-        gust::implicit_rows(Fp, q.z_phys_nd, inc, eqs[d], c.mesh, c.geom, A1, nullptr, nullptr, &rows);
+        amrex::MultiFab A0, A1, Dg(fd.f(d).boxArray(), c.dm, steer::n_implicit_coefs, 0);
+        steer::implicit_rows(Fp, q.z_phys_nd, in, eqs[d], c.mesh, c.geom, A0);
+        steer::implicit_rows(Fp, q.z_phys_nd, inc, eqs[d], c.mesh, c.geom, A1, nullptr, nullptr, &rows);
         Dg.setVal(0.0);
-        gust::add_canopy_drag_to_implicit(fd, d, q.u, q.v, q.w, Dg);
-        amrex::MultiFab::Subtract(A1, A0, 0, 0, gust::n_implicit_coefs, 0);
-        amrex::MultiFab::Subtract(A1, Dg, 0, 0, gust::n_implicit_coefs, 0);
-        EXPECT_LE(static_cast<double>(A1.norm0(gust::coef_P)), kTight * static_cast<double>(Dg.norm0(gust::coef_P)));
-        for (int n = 1; n < gust::n_implicit_coefs; ++n) { EXPECT_EQ(static_cast<double>(A1.norm0(n)), 0.0); }
-        EXPECT_NE(abort_message([&] { gust::implicit_rows(Fp, q.z_phys_nd, inc, eqs[d], c.mesh, c.geom, A1); })
+        steer::add_canopy_drag_to_implicit(fd, d, q.u, q.v, q.w, Dg);
+        amrex::MultiFab::Subtract(A1, A0, 0, 0, steer::n_implicit_coefs, 0);
+        amrex::MultiFab::Subtract(A1, Dg, 0, 0, steer::n_implicit_coefs, 0);
+        EXPECT_LE(static_cast<double>(A1.norm0(steer::coef_P)), kTight * static_cast<double>(Dg.norm0(steer::coef_P)));
+        for (int n = 1; n < steer::n_implicit_coefs; ++n) { EXPECT_EQ(static_cast<double>(A1.norm0(n)), 0.0); }
+        EXPECT_NE(abort_message([&] { steer::implicit_rows(Fp, q.z_phys_nd, inc, eqs[d], c.mesh, c.geom, A1); })
                       .find("with a canopy the momentum rows need the drag's diagonal"),
                   std::string::npos);
     }
     amrex::MultiFab T0, T1;
-    gust::implicit_rows(Fp, q.z_phys_nd, in, gust::Equation::theta, c.mesh, c.geom, T0);
-    gust::implicit_rows(Fp, q.z_phys_nd, inc, gust::Equation::theta, c.mesh, c.geom, T1);
-    amrex::MultiFab::Subtract(T1, T0, 0, 0, gust::n_implicit_coefs, 0);
+    steer::implicit_rows(Fp, q.z_phys_nd, in, steer::Equation::theta, c.mesh, c.geom, T0);
+    steer::implicit_rows(Fp, q.z_phys_nd, inc, steer::Equation::theta, c.mesh, c.geom, T1);
+    amrex::MultiFab::Subtract(T1, T0, 0, 0, steer::n_implicit_coefs, 0);
     EXPECT_EQ(static_cast<double>(T1.norm0()), 0.0);
     amrex::MultiFab::Subtract(R1.theta, R0.theta, 0, 0, 1, 0);
     EXPECT_EQ(static_cast<double>(R1.theta.norm0()), 0.0);
@@ -390,47 +390,47 @@ TEST(CanopyDrag, ResidualAndImplicitRowsCarryTheDrag)
 TEST(CanopyDrag, PredictorTakesTheRowsOfTheLinearisationState)
 {
     PCase c = make_case(8);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_periodic(q);
     amrex::MultiFab nu(c.ba, c.dm, 1, 1);
     nu.setVal(0.5);
-    gust::ResidualInputs in;
+    steer::ResidualInputs in;
     in.nu = &nu;
     in.gamma_theta = &nu;
     in.gamma_tke = &nu;
     in.theta_ref.z = {0};
     in.theta_ref.theta = {300};
     in.buoyancy.gravity = 0;
-    const gust::Canopy cn = make_canopy(c, gust::CanopyDiagonal::derivative);
-    gust::CanopyFaceDrag fd;
+    const steer::Canopy cn = make_canopy(c, steer::CanopyDiagonal::derivative);
+    steer::CanopyFaceDrag fd;
     fd.build(cn, c.geom);
-    gust::ResidualInputs inc = in;
+    steer::ResidualInputs inc = in;
     inc.canopy = &fd;
-    gust::CanopyRows rows;
-    gust::canopy_rows(fd, q.u, q.v, q.w, rows);
+    steer::CanopyRows rows;
+    steer::canopy_rows(fd, q.u, q.v, q.w, rows);
 
     amrex::MultiFab dtau;
-    gust::local_dtau(q, &nu, c.mesh, c.geom, 4, dtau);
+    steer::local_dtau(q, &nu, c.mesh, c.geom, 4, dtau);
     amrex::Array<amrex::MultiFab, 3> df, F;
-    gust::face_dtau(dtau, c.mesh, c.geom, df);
-    gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
+    steer::face_dtau(dtau, c.mesh, c.geom, df);
+    steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
     const amrex::Array<const amrex::MultiFab*, 3> Fp{&F[0], &F[1], &F[2]};
-    auto step = [&] (const gust::ResidualInputs& ri, bool increment, const gust::CanopyRows* r, gust::PredictorFields& pf) {
-        gust::State q1;
+    auto step = [&] (const steer::ResidualInputs& ri, bool increment, const steer::CanopyRows* r, steer::PredictorFields& pf) {
+        steer::State q1;
         define_state(q1, c);
         for (const auto& p : {std::make_pair(&q1.u, &q.u), std::make_pair(&q1.v, &q.v), std::make_pair(&q1.w, &q.w)}) {
             amrex::MultiFab::Copy(*p.first, *p.second, 0, 0, 1, p.second->nGrow());
         }
-        gust::ResidualFields R;
-        gust::residual(q1, ri, c.mesh, c.geom, R);
+        steer::ResidualFields R;
+        steer::residual(q1, ri, c.mesh, c.geom, R);
         if (increment) {
             for (auto* m : {&q1.u, &q1.v, &q1.w}) { m->setVal(0.0); }
         }
-        gust::momentum_predictor(q1, R, Fp, ri, df, c.mesh, c.geom, 2, pf, nullptr, nullptr, 1,
-                                 gust::LineSweepOptions(), 0, 0, r);
+        steer::momentum_predictor(q1, R, Fp, ri, df, c.mesh, c.geom, 2, pf, nullptr, nullptr, 1,
+                                 steer::LineSweepOptions(), 0, 0, r);
     };
-    gust::PredictorFields p0, p1, p2;
+    steer::PredictorFields p0, p1, p2;
     step(in, false, nullptr, p0);
     step(inc, false, &rows, p1);
     step(inc, true, &rows, p2);
@@ -449,6 +449,6 @@ TEST(CanopyDrag, PredictorTakesTheRowsOfTheLinearisationState)
         amrex::MultiFab::Subtract(e, *a1[d], 0, 0, 1, 0);
         EXPECT_EQ(static_cast<double>(e.norm0()), 0.0) << "component " << d << " (increment)";
     }
-    gust::PredictorFields p3;
+    steer::PredictorFields p3;
     EXPECT_NE(abort_message([&] { step(inc, false, nullptr, p3); }).find("need the drag's diagonal"), std::string::npos);
 }

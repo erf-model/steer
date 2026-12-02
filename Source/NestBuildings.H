@@ -1,5 +1,5 @@
-#ifndef GUST_NEST_BUILDINGS_H_
-#define GUST_NEST_BUILDINGS_H_
+#ifndef STEER_NEST_BUILDINGS_H_
+#define STEER_NEST_BUILDINGS_H_
 
 // Buildings inside a nested patch (NestFaces.H, Buildings.H). One way: the
 // patch takes its nest faces from the parent and its buildings from
@@ -38,7 +38,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! The patch cells between a nest face and the nearest building, at least.
 inline constexpr int kNestBuildingCells = 2;
@@ -51,6 +51,6 @@ std::vector<std::string> check_nest_buildings (const BuildingHeightMap& map, con
                                                const BoundaryInputs& bin, const amrex::Geometry& geom,
                                                amrex::Real blend_width, int max_messages = 8);
 
-} // namespace gust
+} // namespace steer
 
 #endif

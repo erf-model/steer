@@ -2,7 +2,7 @@ Initial conditions
 ==================
 
 The steady solver starts from an initial field. A good initial field is already close to the solution, so the solver
-needs fewer iterations. GUST builds the initial field in two steps:
+needs fewer iterations. STEER builds the initial field in two steps:
 
 #. **Initial profile.** A wind profile is placed on the mesh by height above the local ground.
 #. **Mass-consistent adjustment.** The field is corrected so that it conserves mass, which bends the flow over and
@@ -391,8 +391,8 @@ run's final forcing: ``forcing.ug``, ``forcing.vg``, the horizontal ``forcing.pr
 ``bc.surface_heat_flux`` after any adjustment made by a column first guess.
 
 If the outer domain does not reach steady (``steady.max_iterations``, ``steady.residual_tol``,
-``steady.residual_drop_orders``), GUST stops after the outer run and no nest runs; the message names the outer domain's
-last checkpoint. If a nest does not reach steady, the other nests still run; then GUST stops with an error that names
+``steady.residual_drop_orders``), STEER stops after the outer run and no nest runs; the message names the outer domain's
+last checkpoint. If a nest does not reach steady, the other nests still run; then STEER stops with an error that names
 each such nest and its last checkpoint.
 
 The placement rules are those of a patch above: corners on the outer cell faces, at least 2 outer cells inside each

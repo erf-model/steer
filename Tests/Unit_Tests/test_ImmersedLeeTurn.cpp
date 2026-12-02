@@ -22,7 +22,7 @@
 
 namespace {
 
-using gust::ptest::PCase;
+using steer::ptest::PCase;
 
 constexpr bool kDouble = std::is_same_v<amrex::Real, double>;
 constexpr double rtol = kDouble ? 1e-11 : 2e-5;
@@ -69,16 +69,16 @@ struct Rows
 
 struct Plane
 {
-    gust::Buildings b;
+    steer::Buildings b;
     amrex::MultiFab detJ, u, v, w;
     amrex::MultiFab ox, oy, oz;
     const PCase& c;
     Plane (const PCase& cc, const std::function<double(double, double)>& h, int dir, double along, double cross) : c(cc)
     {
-        gust::TerrainInputs t;
+        steer::TerrainInputs t;
         t.representation = "immersed_forcing";
         t.flat_height = 25;
-        const gust::BuildingsOptions opt = gust::immersed_terrain_options(t, kZ0);
+        const steer::BuildingsOptions opt = steer::immersed_terrain_options(t, kZ0);
         const amrex::MultiFab z = with_ground(c, h);
         b.build_from_surface(opt, "test", c.geom, z, c.ba, c.dm);
         detJ.define(c.ba, c.dm, 1, 1);
@@ -116,13 +116,13 @@ struct Plane
     }
     Rows rows (double c0, double eps)
     {
-        gust::TerrainInputs t;
+        steer::TerrainInputs t;
         t.representation = "immersed_forcing";
         t.flat_height = 25;
-        gust::BuildingsOptions opt = gust::immersed_terrain_options(t, kZ0);
+        steer::BuildingsOptions opt = steer::immersed_terrain_options(t, kZ0);
         opt.ground_lee_turn = c0;
         opt.ground_lee_turn_ramp = eps;
-        gust::BuildingForcing law;
+        steer::BuildingForcing law;
         law.build(b, opt, c.geom, detJ);
         EXPECT_EQ(law.lee_turn().active(), c0 > 0);
         law.update(u, v, w);
@@ -133,7 +133,7 @@ struct Plane
         Rv.setVal(0);
         r.Rw.setVal(0);
         law.add_sink(u, v, w, Ru, Rv, r.Rw);
-        r.A.define(w.boxArray(), c.dm, gust::n_implicit_coefs, 0);
+        r.A.define(w.boxArray(), c.dm, steer::n_implicit_coefs, 0);
         r.A.setVal(1);
         law.add_to_implicit(2, {&ox, &oy, &oz}, r.A);
         return r;
@@ -184,13 +184,13 @@ Errors compare (Plane& p, int dir, double m, double c0, double eps)
                 want_r = want_a * ww(i, j, k) - 0.5 * (w0 + w1);
             }
             const double got_r = static_cast<double>(ron(i, j, k)) - roff(i, j, k);
-            const double got_a = static_cast<double>(aon(i, j, k, gust::coef_P)) - aoff(i, j, k, gust::coef_P);
+            const double got_a = static_cast<double>(aon(i, j, k, steer::coef_P)) - aoff(i, j, k, steer::coef_P);
             e.rw = std::max(e.rw, std::abs(got_r - want_r));
             e.ap = std::max(e.ap, std::abs(got_a - want_a));
             e.scale = std::max(e.scale, std::abs(want_a));
             e.faces += (want_a > 0) ? 1 : 0;
             // The other couplings do not change.
-            for (int n = 1; n < gust::n_implicit_coefs; ++n) { e.ap = std::max(e.ap, std::abs(static_cast<double>(aon(i, j, k, n)) - aoff(i, j, k, n))); }
+            for (int n = 1; n < steer::n_implicit_coefs; ++n) { e.ap = std::max(e.ap, std::abs(static_cast<double>(aon(i, j, k, n)) - aoff(i, j, k, n))); }
         });
     }
     amrex::ParallelDescriptor::ReduceRealMax(e.rw);
@@ -219,19 +219,19 @@ TEST (ImmersedLeeTurn, RateMatchesTheClosedForm)
         double lam = 0, lw = 0;
         closed_form(k.sx, k.sy, k.ur, k.vr, k.dz, 10.0, 10.0, k.c0, k.eps, lam, lw);
         amrex::Real gl = -1, gw = -1;
-        gust::lee_turn_rate(static_cast<amrex::Real>(k.sx), static_cast<amrex::Real>(k.sy), static_cast<amrex::Real>(k.ur),
+        steer::lee_turn_rate(static_cast<amrex::Real>(k.sx), static_cast<amrex::Real>(k.sy), static_cast<amrex::Real>(k.ur),
                             static_cast<amrex::Real>(k.vr), static_cast<amrex::Real>(k.dz), amrex::Real(10), amrex::Real(10),
-                            static_cast<amrex::Real>(k.c0), static_cast<amrex::Real>(k.eps), gust::kBuildingMinSpeed, gl, gw);
+                            static_cast<amrex::Real>(k.c0), static_cast<amrex::Real>(k.eps), steer::kBuildingMinSpeed, gl, gw);
         EXPECT_NEAR(gl, lam, rtol * lam) << k.sx << " " << k.sy << " " << k.ur << " " << k.vr;
         EXPECT_NEAR(gw, lw, rtol * std::abs(lw)) << k.sx << " " << k.sy << " " << k.ur << " " << k.vr;
     }
     // Hand values: n = 1.5, |U| = sqrt(73), f = 1: lambda = 0.25 * 2.25 * sqrt(73) / 10.
     amrex::Real gl = 0, gw = 0;
-    gust::lee_turn_rate(amrex::Real(-1.5), 0, 8, 3, 10, 10, 10, amrex::Real(0.25), amrex::Real(0.05), gust::kBuildingMinSpeed, gl, gw);
+    steer::lee_turn_rate(amrex::Real(-1.5), 0, 8, 3, 10, 10, 10, amrex::Real(0.25), amrex::Real(0.05), steer::kBuildingMinSpeed, gl, gw);
     EXPECT_NEAR(gl, 0.25 * 2.25 * std::sqrt(73.0) / 10, rtol);
     EXPECT_NEAR(gw, -12.0 * 0.25 * 2.25 * std::sqrt(73.0) / 10, 10 * rtol);
     // The ramp: f = 0.02 * 8 / (0.05 sqrt(73)), n = 1.
-    gust::lee_turn_rate(amrex::Real(-0.02), 0, 8, 3, 10, 10, 10, amrex::Real(0.25), amrex::Real(0.05), gust::kBuildingMinSpeed, gl, gw);
+    steer::lee_turn_rate(amrex::Real(-0.02), 0, 8, 3, 10, 10, 10, amrex::Real(0.25), amrex::Real(0.05), steer::kBuildingMinSpeed, gl, gw);
     EXPECT_NEAR(gl, 0.16 / (0.05 * std::sqrt(73.0)) * 0.25 * std::sqrt(73.0) / 10, rtol);
 }
 
@@ -241,7 +241,7 @@ TEST (ImmersedLeeTurn, PlaneMatchesTheClosedForm)
 {
     for (const int mgs : {8, 4}) {
         // 8 x 8 x 24 cells of 10 m x 10 m x 10 m.
-        const PCase c = gust::lamtest::flat_case(8, 8, 24, 80, 80, 240, false, false, mgs);
+        const PCase c = steer::lamtest::flat_case(8, 8, 24, 80, 80, 240, false, false, mgs);
         for (const double m : {1.5, 0.02}) {
             for (const int dir : {0, 1}) {
                 SCOPED_TRACE("boxes of " + std::to_string(mgs) + ", slope " + std::to_string(m) + " along " + (dir == 0 ? "x" : "y"));
@@ -260,7 +260,7 @@ TEST (ImmersedLeeTurn, PlaneMatchesTheClosedForm)
 // The wind reversed: every cut cell is windward and the terms are 0; and terrain.lee_turn = 0 is off.
 TEST (ImmersedLeeTurn, WindwardAndOffGiveNothing)
 {
-    const PCase c = gust::lamtest::flat_case(8, 8, 24, 80, 80, 240, false, false, 4);
+    const PCase c = steer::lamtest::flat_case(8, 8, 24, 80, 80, 240, false, false, 4);
     Plane p(c, [] (double x, double) { return 150.0 - 1.5 * x; }, 0, -8.0, 3.0);
     const Errors e = compare(p, 0, 1.5, 0.25, 0.05);
     EXPECT_EQ(e.faces, 0.0);

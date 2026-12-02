@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -315,4 +315,4 @@ std::vector<std::string> check_abl_setup (const AblSetupOptions& opt, const AblS
     return err;
 }
 
-} // namespace gust
+} // namespace steer

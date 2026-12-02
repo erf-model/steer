@@ -1,5 +1,5 @@
-#ifndef GUST_BOUNDARY_CONDITIONS_K_H_
-#define GUST_BOUNDARY_CONDITIONS_K_H_
+#ifndef STEER_BOUNDARY_CONDITIONS_K_H_
+#define STEER_BOUNDARY_CONDITIONS_K_H_
 
 // Internal to the boundary-condition files (BoundaryConditions.cpp and
 // BoundaryDamping.cpp) and to NestFaces.cpp: the field numbering of the fills,
@@ -15,7 +15,7 @@
 
 #include <algorithm>
 
-namespace gust::bc_detail {
+namespace steer::bc_detail {
 
 //! The fields the fills act on, in the order of State::fields.
 enum Field : int { f_u = 0, f_v, f_w, f_p, f_theta, f_tke, n_fields };
@@ -67,6 +67,6 @@ inline bool touches (const amrex::Box& vb, const amrex::Box& dom, int d, bool lo
     return lo ? vb.smallEnd(d) == dom.smallEnd(d) : vb.bigEnd(d) == (nodal_d ? dom.bigEnd(d) + 1 : dom.bigEnd(d));
 }
 
-} // namespace gust::bc_detail
+} // namespace steer::bc_detail
 
 #endif

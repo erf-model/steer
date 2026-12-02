@@ -22,9 +22,9 @@ No external data.
 ## How to run
 ```bash
 python3 Tests/Canonical_RANS/Outflow_Steep_Terrain/make_terrain.py out
-mpirun -np 2 build-rel/gust Tests/Canonical_RANS/Outflow_Steep_Terrain/inputs_outflow_slope \
+mpirun -np 2 build-rel/steer Tests/Canonical_RANS/Outflow_Steep_Terrain/inputs_outflow_slope \
     terrain.file=out/outflow_slope.xyz steady.max_iterations=400
-mpirun -np 2 build-rel/gust Tests/Canonical_RANS/Outflow_Steep_Terrain/inputs_outflow_slope \
+mpirun -np 2 build-rel/steer Tests/Canonical_RANS/Outflow_Steep_Terrain/inputs_outflow_slope \
     terrain.file=out/outflow_slope_flat.xyz steady.max_iterations=400
 ```
 Other settings need a copy of the deck (a key in the deck cannot be given again on the command line).

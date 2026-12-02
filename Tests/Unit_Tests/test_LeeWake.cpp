@@ -26,28 +26,28 @@
 
 namespace {
 
-using gust::ClosureOptions;
-using gust::FaceType;
-using gust::Loc;
-using gust::MonitorSpec;
-using gust::PoissonFace;
-using gust::SteadyOptions;
-using gust::SteadyStatus;
-using gust::ptest::PCase;
-using gust::trtest::tol;
+using steer::ClosureOptions;
+using steer::FaceType;
+using steer::Loc;
+using steer::MonitorSpec;
+using steer::PoissonFace;
+using steer::SteadyOptions;
+using steer::SteadyStatus;
+using steer::ptest::PCase;
+using steer::trtest::tol;
 
 PCase make_mesh (int nx, int ny, int nz, double H0, bool stretched)
 {
-    gust::ptest::Manufactured ms;
+    steer::ptest::Manufactured ms;
     ms.Lx = 1000;
     ms.Ly = 800;
     ms.H0 = H0;
-    PCase c = gust::ptest::make_case(nx, ny, nz, PoissonFace::periodic, PoissonFace::periodic, ms, 0, stretched);
-    gust::trtest::smooth_vertical_ghost_nodes(c);
+    PCase c = steer::ptest::make_case(nx, ny, nz, PoissonFace::periodic, PoissonFace::periodic, ms, 0, stretched);
+    steer::trtest::smooth_vertical_ghost_nodes(c);
     return c;
 }
 
-void define_state (gust::State& q, const PCase& c)
+void define_state (steer::State& q, const PCase& c)
 {
     q.define(c.ba, c.dm);
     amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
@@ -76,14 +76,14 @@ double k_of (double k0, double x, double y)
     return k0 * (1 + 0.6 * std::sin(2 * M_PI * x / kLx) * std::cos(2 * M_PI * y / kLy));
 }
 
-void fill_closure_state (gust::State& q, const PCase& c, double k0)
+void fill_closure_state (steer::State& q, const PCase& c, double k0)
 {
-    gust::trtest::fill_loc(q.u, Loc::xface, c, [&] (double, double y, double z) { return kA * z + kB * std::sin(2 * M_PI * y / kLy); });
-    gust::trtest::fill_loc(q.v, Loc::yface, c, [&] (double x, double, double) { return kC * std::sin(2 * M_PI * x / kLx); });
+    steer::trtest::fill_loc(q.u, Loc::xface, c, [&] (double, double y, double z) { return kA * z + kB * std::sin(2 * M_PI * y / kLy); });
+    steer::trtest::fill_loc(q.v, Loc::yface, c, [&] (double x, double, double) { return kC * std::sin(2 * M_PI * x / kLx); });
     q.w.setVal(0.0);
     q.p.setVal(0.0);
     q.theta.setVal(300.0);
-    gust::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double) { return k_of(k0, x, y); });
+    steer::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double) { return k_of(k0, x, y); });
 }
 
 double strain_rate (const PCase& c, int i, int j)
@@ -105,15 +105,15 @@ double strain_rate (const PCase& c, int i, int j)
 TEST (LeeWake, RealizabilityCapIsTheMinimumWithTheClosedFormCap)
 {
     PCase c = make_mesh(8, 8, 8, 0, false);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_closure_state(q, c, 0.4);
     amrex::MultiFab dist;
-    gust::height_above_ground(q.z_phys_nd, dist);
-    const gust::BuoyancyOptions buoy;
+    steer::height_above_ground(q.z_phys_nd, dist);
+    const steer::BuoyancyOptions buoy;
     const amrex::Real z0 = amrex::Real(0.1);
-    gust::Closure plain(ClosureOptions{});
-    gust::ClosureFields f0;
+    steer::Closure plain(ClosureOptions{});
+    steer::ClosureFields f0;
     plain.evaluate(q, dist, z0, buoy, c.mesh, c.geom, f0);
     // The range of nu_t S / k over the valid cells.
     double lo = 1e30, hi = 0;
@@ -132,8 +132,8 @@ TEST (LeeWake, RealizabilityCapIsTheMinimumWithTheClosedFormCap)
     ASSERT_LT(lo, 0.9 * hi);
     ClosureOptions opt;
     opt.realizability = static_cast<amrex::Real>(0.5 * (lo + hi));
-    gust::Closure capped(opt);
-    gust::ClosureFields f1;
+    steer::Closure capped(opt);
+    steer::ClosureFields f1;
     capped.evaluate(q, dist, z0, buoy, c.mesh, c.geom, f1);
     int held = 0, free = 0;
     const double t = tol(1e-12, 1e-5);
@@ -166,18 +166,18 @@ TEST (LeeWake, RealizabilityCapIsTheMinimumWithTheClosedFormCap)
 TEST (LeeWake, RealizabilityCapComesBeforeTheRelaxation)
 {
     PCase c = make_mesh(8, 8, 8, 0, false);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_closure_state(q, c, 0.4);
     amrex::MultiFab dist;
-    gust::height_above_ground(q.z_phys_nd, dist);
-    const gust::BuoyancyOptions buoy;
+    steer::height_above_ground(q.z_phys_nd, dist);
+    const steer::BuoyancyOptions buoy;
     const amrex::Real z0 = amrex::Real(0.1), w = amrex::Real(0.6);
     // The plain closure at the second state (k three times larger), and C_r between the extremes of
     // nu_t S / k there, so the cap holds some cells of the new nu_t and not others.
     fill_closure_state(q, c, 1.2);
-    gust::Closure plain(ClosureOptions{});
-    gust::ClosureFields f1, f2, fp;
+    steer::Closure plain(ClosureOptions{});
+    steer::ClosureFields f1, f2, fp;
     plain.evaluate(q, dist, z0, buoy, c.mesh, c.geom, fp);
     double lo = 1e30, hi = 0;
     for (amrex::MFIter mfi(fp.nut, false); mfi.isValid(); ++mfi) {
@@ -194,7 +194,7 @@ TEST (LeeWake, RealizabilityCapComesBeforeTheRelaxation)
     ClosureOptions opt;
     opt.realizability = cr;
     opt.nut_relax = w;
-    gust::Closure relaxed(opt);
+    steer::Closure relaxed(opt);
     fill_closure_state(q, c, 0.4);
     relaxed.evaluate(q, dist, z0, buoy, c.mesh, c.geom, f1);
     relaxed.accept(f1);
@@ -219,24 +219,24 @@ TEST (LeeWake, RealizabilityCapComesBeforeTheRelaxation)
 TEST (LeeWake, RealizabilityRangeCheck)
 {
     ClosureOptions opt;
-    EXPECT_FALSE(mentions(gust::check_closure_options(opt), "turb.realizability"));
+    EXPECT_FALSE(mentions(steer::check_closure_options(opt), "turb.realizability"));
     opt.realizability = amrex::Real(0.309);
-    EXPECT_FALSE(mentions(gust::check_closure_options(opt), "turb.realizability"));
+    EXPECT_FALSE(mentions(steer::check_closure_options(opt), "turb.realizability"));
     opt.realizability = amrex::Real(-0.1);
-    EXPECT_TRUE(mentions(gust::check_closure_options(opt), "turb.realizability"));
+    EXPECT_TRUE(mentions(steer::check_closure_options(opt), "turb.realizability"));
     opt.realizability = std::numeric_limits<amrex::Real>::quiet_NaN();
-    EXPECT_TRUE(mentions(gust::check_closure_options(opt), "turb.realizability"));
+    EXPECT_TRUE(mentions(steer::check_closure_options(opt), "turb.realizability"));
     opt.realizability = std::numeric_limits<amrex::Real>::infinity();
-    EXPECT_TRUE(mentions(gust::check_closure_options(opt), "turb.realizability"));
+    EXPECT_TRUE(mentions(steer::check_closure_options(opt), "turb.realizability"));
     // the range [0.01, 10]: a tiny C_r would underflow the cap to 0
     opt.realizability = amrex::Real(0.005);
-    EXPECT_TRUE(mentions(gust::check_closure_options(opt), "turb.realizability"));
+    EXPECT_TRUE(mentions(steer::check_closure_options(opt), "turb.realizability"));
     opt.realizability = amrex::Real(0.01);
-    EXPECT_FALSE(mentions(gust::check_closure_options(opt), "turb.realizability"));
+    EXPECT_FALSE(mentions(steer::check_closure_options(opt), "turb.realizability"));
     opt.realizability = amrex::Real(10);
-    EXPECT_FALSE(mentions(gust::check_closure_options(opt), "turb.realizability"));
+    EXPECT_FALSE(mentions(steer::check_closure_options(opt), "turb.realizability"));
     opt.realizability = amrex::Real(10.5);
-    EXPECT_TRUE(mentions(gust::check_closure_options(opt), "turb.realizability"));
+    EXPECT_TRUE(mentions(steer::check_closure_options(opt), "turb.realizability"));
 }
 
 // ---------------------------------------------------------------------------
@@ -297,7 +297,7 @@ TEST (LeeWake, BlendTowardsUpwindAtEveryLocation)
         amrex::MultiFab out(fba, g.dm, 1, 0), up(fba, g.dm, 1, 0);
         fill_index(out, out_of);
         fill_index(up, up_of);
-        gust::blend_towards_upwind(loc, sigma, up, out);
+        steer::blend_towards_upwind(loc, sigma, up, out);
         for (amrex::MFIter mfi(out, false); mfi.isValid(); ++mfi) {
             const auto o = host_copy(out, mfi);
             amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k) {
@@ -315,7 +315,7 @@ TEST (LeeWake, BlendTowardsUpwindAtEveryLocation)
 TEST (LeeWake, HybridSigmaUpdateMatchesTheClosedForm)
 {
     Grid g;
-    gust::HybridOptions opt;
+    steer::HybridOptions opt;
     opt.sigma_max = amrex::Real(0.4);
     opt.height = 20;
     opt.relax = amrex::Real(0.25);
@@ -331,7 +331,7 @@ TEST (LeeWake, HybridSigmaUpdateMatchesTheClosedForm)
     // the closed-form factors themselves
     EXPECT_DOUBLE_EQ(smoothstep((0.9 - 0.8) / 0.2), 0.5);
     EXPECT_DOUBLE_EQ(smoothstep((30.0 - 25.0) / 10.0), 0.5);
-    gust::update_hybrid_sigma(opt, a, d, g.geom, sigma);
+    steer::update_hybrid_sigma(opt, a, d, g.geom, sigma);
     auto want_of = [&] (int i, int j, int k) {
         const int ii = ((i % 8) + 8) % 8, jj = ((j % 6) + 6) % 6;   // periodic images
         const double target = 0.4 * a_fac[ii % 3] * d_fac[jj % 3];
@@ -364,7 +364,7 @@ TEST (LeeWake, HybridSigmaGhostsAtAnOpenBoundary)
     amrex::BoxArray ba(dom);
     ba.maxSize(amrex::IntVect(4, 3, 5));
     amrex::DistributionMapping dm(ba);
-    gust::HybridOptions opt;
+    steer::HybridOptions opt;
     opt.sigma_max = amrex::Real(0.4);
     opt.height = 20;
     opt.relax = 1;
@@ -372,7 +372,7 @@ TEST (LeeWake, HybridSigmaGhostsAtAnOpenBoundary)
     fill_index(a, [] (int i, int, int) { return 0.8 + 0.05 * i; });   // a from 0.8 to 1.15
     fill_index(d, [] (int, int, int) { return 1.0; });
     fill_index(sigma, [] (int, int, int) { return 0.0; });
-    gust::update_hybrid_sigma(opt, a, d, geom, sigma);
+    steer::update_hybrid_sigma(opt, a, d, geom, sigma);
     auto want = [] (int i) { return 0.4 * smoothstep((0.05 * i) / 0.2); };
     for (amrex::MFIter mfi(sigma, false); mfi.isValid(); ++mfi) {
         const auto s = host_copy(sigma, mfi);
@@ -385,22 +385,22 @@ TEST (LeeWake, HybridSigmaGhostsAtAnOpenBoundary)
 
 TEST (LeeWake, HybridOptionsRangeChecks)
 {
-    gust::HybridOptions opt;
-    EXPECT_TRUE(gust::check_hybrid_options(opt).empty());   // off: height 0 allowed
+    steer::HybridOptions opt;
+    EXPECT_TRUE(steer::check_hybrid_options(opt).empty());   // off: height 0 allowed
     opt.sigma_max = amrex::Real(0.1);
-    EXPECT_TRUE(mentions(gust::check_hybrid_options(opt), "convection.hybrid_height"));
+    EXPECT_TRUE(mentions(steer::check_hybrid_options(opt), "convection.hybrid_height"));
     opt.height = 30;
-    EXPECT_TRUE(gust::check_hybrid_options(opt).empty());
+    EXPECT_TRUE(steer::check_hybrid_options(opt).empty());
     opt.sigma_max = amrex::Real(1.5);
-    EXPECT_TRUE(mentions(gust::check_hybrid_options(opt), "convection.hybrid_sigma_max"));
+    EXPECT_TRUE(mentions(steer::check_hybrid_options(opt), "convection.hybrid_sigma_max"));
     opt.sigma_max = amrex::Real(0.1);
     opt.relax = 0;
-    EXPECT_TRUE(mentions(gust::check_hybrid_options(opt), "convection.hybrid_relax"));
+    EXPECT_TRUE(mentions(steer::check_hybrid_options(opt), "convection.hybrid_relax"));
     opt.relax = amrex::Real(0.1);
     opt.freeze = 1;
-    EXPECT_TRUE(mentions(gust::check_hybrid_options(opt), "convection.hybrid_freeze"));
+    EXPECT_TRUE(mentions(steer::check_hybrid_options(opt), "convection.hybrid_freeze"));
     opt.freeze = 0;
-    EXPECT_TRUE(gust::check_hybrid_options(opt).empty());
+    EXPECT_TRUE(steer::check_hybrid_options(opt).empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -416,7 +416,7 @@ PCase flat_case (int nx, int ny, int nz, double Lx, double Ly, double H, int max
     c.make([] (double, double) { return 0.0; });
     c.z.FillBoundary(c.geom.periodicity());
     c.mesh.build_from_ground(c.in, c.geom, c.z);
-    gust::trtest::smooth_vertical_ghost_nodes(c);
+    steer::trtest::smooth_vertical_ghost_nodes(c);
     return c;
 }
 
@@ -446,10 +446,10 @@ void fill_random (amrex::MultiFab& mf, double lo, double hi, unsigned seed, cons
 struct Laminar
 {
     amrex::MultiFab nu, gt, gk;
-    gust::BoundaryInputs bin;
-    std::unique_ptr<gust::BoundaryConditions> bc;
-    gust::ResidualInputs in;
-    gust::PoissonOptions popt;
+    steer::BoundaryInputs bin;
+    std::unique_ptr<steer::BoundaryConditions> bc;
+    steer::ResidualInputs in;
+    steer::PoissonOptions popt;
     void make (const PCase& c, double visc)
     {
         for (auto* mf : {&nu, &gt, &gk}) {
@@ -464,13 +464,13 @@ struct Laminar
         in.buoyancy.gravity = 0;
         bin.face = {FaceType::periodic, FaceType::periodic, FaceType::slip_wall, FaceType::periodic, FaceType::periodic,
                     FaceType::slip_wall};
-        bc = std::make_unique<gust::BoundaryConditions>(bin, c.geom, c.mesh, in.coriolis);
+        bc = std::make_unique<steer::BoundaryConditions>(bin, c.geom, c.mesh, in.coriolis);
         in.bc = bc.get();
         popt.reltol = amrex::Real(0.1);
     }
 };
 
-void random_state (gust::State& q, const PCase& c, const Laminar& lam)
+void random_state (steer::State& q, const PCase& c, const Laminar& lam)
 {
     define_state(q, c);
     fill_random(q.u, 5, 10, 21, c);
@@ -500,22 +500,22 @@ TEST (LeeWake, ResidualBlendLimits)
     PCase c = flat_case(8, 6, 8, 1000, 800, 400, 4);
     Laminar lam;
     lam.make(c, 0.5);
-    gust::State q;
+    steer::State q;
     random_state(q, c, lam);
-    gust::ResidualFields R0, Rs0, Rs1, Rup;
-    gust::residual(q, lam.in, c.mesh, c.geom, R0);
+    steer::ResidualFields R0, Rs0, Rs1, Rup;
+    steer::residual(q, lam.in, c.mesh, c.geom, R0);
     amrex::MultiFab sigma(c.ba, c.dm, 1, 1);
-    gust::ResidualInputs in = lam.in;
+    steer::ResidualInputs in = lam.in;
     in.hybrid_sigma = &sigma;
     sigma.setVal(0.0);
-    gust::residual(q, in, c.mesh, c.geom, Rs0);
+    steer::residual(q, in, c.mesh, c.geom, Rs0);
     sigma.setVal(1.0);
-    gust::residual(q, in, c.mesh, c.geom, Rs1);
-    gust::ResidualInputs up = lam.in;
-    up.momentum.limiter = gust::Limiter::upwind;
-    up.theta.limiter = gust::Limiter::upwind;
-    gust::residual(q, up, c.mesh, c.geom, Rup);
-    auto ptrs = [] (const gust::ResidualFields& R) {
+    steer::residual(q, in, c.mesh, c.geom, Rs1);
+    steer::ResidualInputs up = lam.in;
+    up.momentum.limiter = steer::Limiter::upwind;
+    up.theta.limiter = steer::Limiter::upwind;
+    steer::residual(q, up, c.mesh, c.geom, Rup);
+    auto ptrs = [] (const steer::ResidualFields& R) {
         return std::vector<const amrex::MultiFab*>{&R.u, &R.v, &R.w, &R.p, &R.theta, &R.tke};
     };
     const auto f0 = ptrs(R0), fs0 = ptrs(Rs0), fs1 = ptrs(Rs1), fu = ptrs(Rup);
@@ -532,13 +532,13 @@ TEST (LeeWake, ResidualBlendLimits)
 // ---------------------------------------------------------------------------
 TEST (LeeWake, ResidualThresholdsAndVerdictFlags)
 {
-    gust::SteadyParams p;
+    steer::SteadyParams p;
     p.residual_tol = amrex::Real(1e-6);
     p.residual_drop_orders = 3;
     p.residual_ref_iterations = 2;
     p.monitor_window = 2;
     p.monitor_rel_tol = amrex::Real(1e-3);
-    gust::SteadyCriterion crit(p, {"a", "b", "c"}, {{"m", amrex::Real(1)}});
+    steer::SteadyCriterion crit(p, {"a", "b", "c"}, {{"m", amrex::Real(1)}});
     // no reference yet (0): floored at the tolerance, 1e-3 x 1e-6
     for (const amrex::Real t : crit.residual_thresholds()) { EXPECT_NEAR(t, 1e-9, tol(1e-22, 1e-14)); }
     crit.add({amrex::Real(5e-4), amrex::Real(1e-2), amrex::Real(1e-8)}, {amrex::Real(3)});
@@ -572,14 +572,14 @@ namespace {
 // A stage whose residual never drops (1, then 0.5), whose monitor is a
 // scripted sequence and whose confidence is a set share and height; it
 // records the thresholds the driver hands it.
-class ConfidenceStage : public gust::Stage
+class ConfidenceStage : public steer::Stage
 {
 public:
     ConfidenceStage (amrex::Real share, amrex::Real height, bool flat_monitor)
         : m_share(share), m_height(height), m_flat(flat_monitor) {}
     [[nodiscard]] std::string name () const override { return "confidence"; }
-    void init (gust::State&) override {}
-    void iterate (gust::State&, const amrex::MultiFab&) override
+    void init (steer::State&) override {}
+    void iterate (steer::State&, const amrex::MultiFab&) override
     {
         m_res = (iterates == 0) ? amrex::Real(1) : amrex::Real(0.5);
         ++iterates;
@@ -626,7 +626,7 @@ SteadyOptions confidence_options (double confidence, double height)
 }
 
 // Steps until the verdict is not NotSteady; returns the iterations taken.
-int run (gust::Driver& d, gust::State& q, SteadyStatus& status)
+int run (steer::Driver& d, steer::State& q, SteadyStatus& status)
 {
     int n = 0;
     status = SteadyStatus::NotSteady;
@@ -647,16 +647,16 @@ int run (gust::Driver& d, gust::State& q, SteadyStatus& status)
 TEST (LeeWake, ConfidenceStop)
 {
     PCase c = make_mesh(16, 8, 8, 0, false);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     struct Case { double share, height, conf, conf_h; bool flat; bool steady; };
     for (const Case cs : {Case{0.9, 50, 0.8, 0, true, true}, Case{0.7, 50, 0.8, 0, true, false},
                           Case{0.9, 50, 0.8, 0, false, false}, Case{0.9, 50, 0.8, 40, true, false},
                           Case{0.9, 50, 0.8, 60, true, true}, Case{0.9, 50, 0, 0, true, false}}) {
-        std::vector<std::unique_ptr<gust::Stage>> st;
+        std::vector<std::unique_ptr<steer::Stage>> st;
         st.push_back(std::make_unique<ConfidenceStage>(static_cast<amrex::Real>(cs.share), static_cast<amrex::Real>(cs.height), cs.flat));
         auto* stage = static_cast<ConfidenceStage*>(st[0].get());
-        gust::Driver d(confidence_options(cs.conf, cs.conf_h), std::move(st), c.mesh, c.geom, nullptr);
+        steer::Driver d(confidence_options(cs.conf, cs.conf_h), std::move(st), c.mesh, c.geom, nullptr);
         SteadyStatus status;
         const int n = run(d, q, status);
         const std::string tag = "share " + std::to_string(cs.share) + " conf " + std::to_string(cs.conf) + " h "
@@ -688,24 +688,24 @@ TEST (LeeWake, ConfidenceStop)
 TEST (LeeWake, ConfidenceRangeChecks)
 {
     SteadyOptions o;
-    EXPECT_FALSE(mentions(gust::check_steady_options(o), "steady.confidence"));
+    EXPECT_FALSE(mentions(steer::check_steady_options(o), "steady.confidence"));
     o.confidence = amrex::Real(1.5);
-    EXPECT_TRUE(mentions(gust::check_steady_options(o), "steady.confidence"));
+    EXPECT_TRUE(mentions(steer::check_steady_options(o), "steady.confidence"));
     o.confidence = amrex::Real(0.8);
-    EXPECT_FALSE(mentions(gust::check_steady_options(o), "steady.confidence"));
+    EXPECT_FALSE(mentions(steer::check_steady_options(o), "steady.confidence"));
     o.confidence = amrex::Real(-0.1);
-    EXPECT_TRUE(mentions(gust::check_steady_options(o), "steady.confidence"));
+    EXPECT_TRUE(mentions(steer::check_steady_options(o), "steady.confidence"));
     o.confidence = amrex::Real(0.8);
     o.confidence_height = -1;
-    EXPECT_TRUE(mentions(gust::check_steady_options(o), "steady.confidence_height"));
+    EXPECT_TRUE(mentions(steer::check_steady_options(o), "steady.confidence_height"));
     o.confidence_height = std::numeric_limits<amrex::Real>::infinity();
-    EXPECT_TRUE(mentions(gust::check_steady_options(o), "steady.confidence_height"));
+    EXPECT_TRUE(mentions(steer::check_steady_options(o), "steady.confidence_height"));
     // the height alone has no effect: refused
     o.confidence = 0;
     o.confidence_height = 50;
-    EXPECT_TRUE(mentions(gust::check_steady_options(o), "steady.confidence_height"));
+    EXPECT_TRUE(mentions(steer::check_steady_options(o), "steady.confidence_height"));
     o.confidence_height = 0;
-    EXPECT_FALSE(mentions(gust::check_steady_options(o), "steady.confidence_height"));
+    EXPECT_FALSE(mentions(steer::check_steady_options(o), "steady.confidence_height"));
 }
 
 // SimplecStage::confidence on its own residual: the share and the highest
@@ -716,17 +716,17 @@ TEST (LeeWake, SimplecConfidenceCountsTheConvergedCells)
     PCase c = flat_case(8, 6, 8, 1000, 800, 400, 4);
     Laminar lam;
     lam.make(c, 0.5);
-    gust::State q;
+    steer::State q;
     random_state(q, c, lam);
     amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
     dtau.setVal(30.0);
-    gust::SimplecOptions opt;
-    gust::SimplecStage stage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
+    steer::SimplecOptions opt;
+    steer::SimplecStage stage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
     stage.init(q);
     stage.iterate(q, dtau);
-    const gust::ResidualFields& R = stage.residual_fields();
+    const steer::ResidualFields& R = stage.residual_fields();
     amrex::MultiFab dist;
-    gust::height_above_ground(c.z, dist);
+    steer::height_above_ground(c.z, dist);
     const amrex::Real U = lam.in.jvp_scales.velocity, H = stage.norm_height();
     const amrex::Real scale[6] = {U * U / H, U * U / H, U * U / H, U / H, U * lam.in.jvp_scales.theta / H,
                                   U * lam.in.jvp_scales.tke / H};
@@ -780,18 +780,18 @@ TEST (LeeWake, SimplecEndsTheRelaxationBelowItsResidual)
     PCase c = flat_case(8, 6, 8, 1000, 800, 400, 4);
     Laminar lam;
     lam.make(c, 0.5);
-    gust::SimplecOptions sopt;
+    steer::SimplecOptions sopt;
     ClosureOptions on;
     on.nut_relax = amrex::Real(0.5);
     on.nut_relax_end = amrex::Real(0.01);
     ClosureOptions off = on;
     off.nut_relax_end = 0;
-    gust::Closure ending(on), never(off);
-    gust::ResidualInputs in1 = lam.in, in2 = lam.in;
+    steer::Closure ending(on), never(off);
+    steer::ResidualInputs in1 = lam.in, in2 = lam.in;
     in1.closure = &ending;
     in2.closure = &never;
-    gust::SimplecStage s1(sopt, 2, in1, &ending, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
-    gust::SimplecStage s2(sopt, 2, in2, &never, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
+    steer::SimplecStage s1(sopt, 2, in1, &ending, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
+    steer::SimplecStage s2(sopt, 2, in2, &never, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
     for (const double r : {0.5, 0.02, 0.01}) {
         s1.note_relative_residual(amrex::Real(r));
         EXPECT_FALSE(ending.relaxation_ended()) << r;
@@ -819,19 +819,19 @@ TEST (LeeWake, RestoreEndsTheRelaxationFromTheHistory)
     on.nut_relax = amrex::Real(0.5);
     on.nut_relax_end = amrex::Real(0.01);
     for (const double last : {0.0099, 0.011}) {
-        gust::Closure closure(on);
-        gust::ResidualInputs in = lam.in;
+        steer::Closure closure(on);
+        steer::ResidualInputs in = lam.in;
         in.closure = &closure;
-        std::vector<std::unique_ptr<gust::Stage>> st;
-        st.push_back(std::make_unique<gust::SimplecStage>(gust::SimplecOptions{}, 2, in, &closure, lam.popt, c.mesh,
+        std::vector<std::unique_ptr<steer::Stage>> st;
+        st.push_back(std::make_unique<steer::SimplecStage>(steer::SimplecOptions{}, 2, in, &closure, lam.popt, c.mesh,
                                                           c.geom, c.z, 0, c.ba, c.dm));
         const std::size_t nres = st.front()->residual_names().size();
         const std::size_t nmon = st.front()->monitor_specs().size();
-        gust::Driver d(confidence_options(0, 0), std::move(st), c.mesh, c.geom, nullptr);
-        gust::DriverHistory h;
+        steer::Driver d(confidence_options(0, 0), std::move(st), c.mesh, c.geom, nullptr);
+        steer::DriverHistory h;
         const double rs[] = {0.5, 0.02, last};
         for (int n = 0; n < 3; ++n) {
-            gust::IterationRecord rec;
+            steer::IterationRecord rec;
             rec.iteration = n;
             rec.cfl = 1;
             rec.relative_residual = amrex::Real(rs[n]);
@@ -846,7 +846,7 @@ TEST (LeeWake, RestoreEndsTheRelaxationFromTheHistory)
         h.criterion.res_ref.assign(nres, amrex::Real(1));
         h.criterion.res_last.assign(nres, amrex::Real(1));
         h.criterion.mon_hist.assign(nmon, std::vector<amrex::Real>{});
-        gust::State q;
+        steer::State q;
         define_state(q, c);
         EXPECT_FALSE(closure.relaxation_ended());
         d.restore(h, q);

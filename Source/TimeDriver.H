@@ -1,5 +1,5 @@
-#ifndef GUST_TIME_DRIVER_H_
-#define GUST_TIME_DRIVER_H_
+#ifndef STEER_TIME_DRIVER_H_
+#define STEER_TIME_DRIVER_H_
 
 // The time driver of unsteady RANS by dual time stepping (steady.stage =
 // unsteady). An outer loop over physical steps t^n -> t^{n+1} = t^n + dt;
@@ -78,7 +78,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 struct UnsteadyOptions
 {
@@ -198,6 +198,6 @@ private:
 //! One line for a step: "step 3: t = ... s, dt = ... s, 12 inner iterations, inner residual ...".
 std::string format_step (const StepRecord& s);
 
-} // namespace gust
+} // namespace steer
 
 #endif

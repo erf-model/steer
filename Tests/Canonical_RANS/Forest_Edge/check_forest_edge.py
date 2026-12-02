@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """A forest-clearing-forest pattern against the published adjustment length:
 
-    check_forest_edge.py -- LAUNCHER... GUST [ARGS ...]
+    check_forest_edge.py -- LAUNCHER... STEER [ARGS ...]
 
-LAUNCHER... GUST is the application with its launcher, ending with the
+LAUNCHER... STEER is the application with its launcher, ending with the
 application (the script replaces the number after "-n" for the 1- and 4-rank
 runs). ARGS are the deck (inputs_forest_edge) and the flags. The script writes
 the tables (an 18 m forest of 306 m on the 6 m columns, centres 3 to 303 m, of the 690 m period) and runs
@@ -63,9 +63,9 @@ def run(cmd, where, lai):
         sys.stdout.write(out.stdout[-3000:] + out.stderr[-3000:])
         raise SystemExit("check_forest_edge: exit code %d in %s/" % (out.returncode, where))
     text = out.stdout + out.stderr
-    if not any(ln.startswith("gust: steady after ") for ln in text.splitlines()):
+    if not any(ln.startswith("steer: steady after ") for ln in text.splitlines()):
         raise SystemExit("check_forest_edge: not steady in %s/" % where)
-    plt = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("gust: wrote ") and "_plt" in ln][-1]
+    plt = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("steer: wrote ") and "_plt" in ln][-1]
     _, a = ep.read_fields(os.path.join(where, plt), ["u", "w", "z"])
     return a
 

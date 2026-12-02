@@ -1,7 +1,8 @@
-# CLAUDE.md — GUST
+# CLAUDE.md — STEER
 
-Rules for working on **GUST** (Grid-sequenced Unified Steady Terrain solver; called ablsteady until October 2026;
-repository `erf-model/gust-abl`, formerly `hgopalan/gust-abl` and `ablsteadyrans`), a stand-alone AMReX steady RANS
+Rules for working on **STEER** (Steady Terrain-following and Embedded RANS; called ablsteady until October 2026 and
+GUST until December 2026; repository `erf-model/steer`, formerly `erf-model/gust-abl`, `hgopalan/gust-abl` and
+`ablsteadyrans`), a stand-alone AMReX steady RANS
 solver for the atmospheric boundary layer. This is the subset of the multi-code rules (written for ERF, AMR-Wind and
 related codes) that applies here, plus what is specific to this repository.
 

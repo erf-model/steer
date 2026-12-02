@@ -2,7 +2,7 @@
 # about 50 m above sea level, the Columbia Hills to the north up to about
 # 900 m, the plateau to the south at 300 m. columbia_gorge.py prepare
 # fetches dem.asc (SRTM 1 arc-second, AWS Terrain Tiles) and writes the
-# outer deck from this file with tools/make_gust_case.py.
+# outer deck from this file with tools/make_steer_case.py.
 case:
   name: gorge_outer
 domain:

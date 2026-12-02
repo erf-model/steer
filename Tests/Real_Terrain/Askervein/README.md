@@ -9,7 +9,7 @@ outflow, slip sides, no Coriolis, four sweeps, CFL cap 2, to the steady verdict.
 |---|---|
 | `inputs_steady_askervein` | The deck. Terrain file on the command line: `terrain.file=extern_erf/askervein.txt`. |
 
-Check script: `Supporting_Files/expect_abort.py --success "gust: steady after"` (shared).
+Check script: `Supporting_Files/expect_abort.py --success "steer: steady after"` (shared).
 
 ## Data and acknowledgements
 The terrain is ERF's Askervein terrain of `Exec/CanonicalTests/Real_Terrain/Askervein` (`extern_erf/askervein.txt`,

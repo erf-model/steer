@@ -1,5 +1,5 @@
-#ifndef GUST_NEST_RELAX_H_
-#define GUST_NEST_RELAX_H_
+#ifndef STEER_NEST_RELAX_H_
+#define STEER_NEST_RELAX_H_
 
 // The patches' feedback on the parent by relaxation over their footprints
 // (nest.feedback = relax, the fallback of the defect source, NestDefect.H). The
@@ -103,7 +103,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 class NestRelax
 {
@@ -193,6 +193,6 @@ private:
 //! nest.feedback_factor's check: finite and > 0. Empty: no problem.
 std::string check_feedback_factor (amrex::Real factor);
 
-} // namespace gust
+} // namespace steer
 
 #endif

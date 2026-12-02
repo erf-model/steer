@@ -1,5 +1,5 @@
-#ifndef GUST_BOUNDARYCONDITIONS_H_
-#define GUST_BOUNDARYCONDITIONS_H_
+#ifndef STEER_BOUNDARYCONDITIONS_H_
+#define STEER_BOUNDARYCONDITIONS_H_
 
 // Domain boundary conditions: one type per domain face, the
 // ghost-cell fills that express it, the rows of the residual and of the
@@ -89,7 +89,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 enum class FaceType { periodic, inflow, outflow, slip_wall, no_slip_wall, surface_layer, geostrophic, nest };
 
@@ -318,6 +318,6 @@ private:
     mutable std::vector<GhostSlabs> m_ghost_slabs;
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

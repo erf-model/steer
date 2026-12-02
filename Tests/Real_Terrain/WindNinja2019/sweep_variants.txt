@@ -1,4 +1,4 @@
-# One change each against the case's deck (the recommended GUST - CFD setting of the README: convection.limiter
+# One change each against the case's deck (the recommended STEER - CFD setting of the README: convection.limiter
 # van_leer with the blend, turb.max_geom_lscale 100 m, or uncapped on the Butte; wall distance terrain_height).
 upwind convection.limiter=upwind convection.hybrid_sigma_max=- convection.hybrid_height=-
 van_albada convection.limiter=van_albada

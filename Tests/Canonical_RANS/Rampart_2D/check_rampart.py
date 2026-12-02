@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Rampart_2D case: the ground step of the mesh report against the iterations to the steady verdict.
 
-    check_rampart.py -- LAUNCHER... GUST DECK [FLAGS ...]
+    check_rampart.py -- LAUNCHER... STEER DECK [FLAGS ...]
 
 DECK is inputs_rampart. The script writes the two terrains with make_terrain.py and runs, each in its own
 directory (emptied first):
@@ -80,7 +80,7 @@ def main(argv):
         check(abs(aspect - ref) <= 1e-3 * ref, "%s: aspect ratio %.2f (closed form %.2f, 0.1 %%)" % (name, aspect, ref))
         warned = "WARNING: the ground steps by up to" in log
         check(warned == (name == "steep2"), "%s: %s" % (name, "the report warns" if name == "steep2" else "no warning"))
-        m = re.search(r"gust: steady after (\d+) iterations", log)
+        m = re.search(r"steer: steady after (\d+) iterations", log)
         its[name] = int(m.group(1)) if m else None
     check(its["gentle2"] is not None and its["gentle2"] <= 400,
           "gentle2 is steady within 400 iterations (%s)" % its["gentle2"])

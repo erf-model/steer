@@ -29,25 +29,25 @@
 
 namespace {
 
-using gust::Equation;
-using gust::Loc;
-using gust::ptest::PCase;
-using gust::trtest::tol;
+using steer::Equation;
+using steer::Loc;
+using steer::ptest::PCase;
+using steer::trtest::tol;
 
 PCase make_mesh (int nx, int ny, int nz, double H0, bool periodic_x = true, bool periodic_y = true, int max_grid = 0,
                  bool reverse_ranks = false)
 {
-    gust::ptest::Manufactured ms;
+    steer::ptest::Manufactured ms;
     ms.Lx = 1000;
     ms.Ly = 800;
     ms.H0 = H0;
-    const auto px = periodic_x ? gust::PoissonFace::periodic : gust::PoissonFace::neumann;
-    const auto py = periodic_y ? gust::PoissonFace::periodic : gust::PoissonFace::neumann;
-    PCase c = gust::ptest::make_case(nx, ny, nz, px, py, ms, 0, true);
+    const auto px = periodic_x ? steer::PoissonFace::periodic : steer::PoissonFace::neumann;
+    const auto py = periodic_y ? steer::PoissonFace::periodic : steer::PoissonFace::neumann;
+    PCase c = steer::ptest::make_case(nx, ny, nz, px, py, ms, 0, true);
     if (max_grid > 0) {   // several boxes in x and y
         c.in.mesh.max_grid_size = {max_grid, max_grid};
         if (reverse_ranks) {   // the boxes on the ranks in reverse order
-            const auto ba = gust::make_box_array(c.in.mesh);
+            const auto ba = steer::make_box_array(c.in.mesh);
             c.pmap.resize(ba.size());
             for (int b = 0; b < ba.size(); ++b) { c.pmap[b] = (ba.size() - 1 - b) % amrex::ParallelDescriptor::NProcs(); }
         }
@@ -58,11 +58,11 @@ PCase make_mesh (int nx, int ny, int nz, double H0, bool periodic_x = true, bool
     // get different coefficients. Refill the ghosts and rebuild the mesh.
     c.z.FillBoundary(c.geom.periodicity());
     c.mesh.build_from_ground(c.in, c.geom, c.z);
-    gust::trtest::smooth_vertical_ghost_nodes(c);
+    steer::trtest::smooth_vertical_ghost_nodes(c);
     return c;
 }
 
-void define_state (gust::State& q, const PCase& c)
+void define_state (steer::State& q, const PCase& c)
 {
     q.define(c.ba, c.dm);
     amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
@@ -111,7 +111,7 @@ amrex::FArrayBox host_copy (const amrex::MultiFab& mf, const amrex::MFIter& mfi)
 
 // A state with a smooth, non-uniform wind (so that the residual and the
 // transport are not trivial), uniform theta, k = 1.
-void fill_state (gust::State& q, const PCase& c, unsigned seed, bool seed_per_box = false)
+void fill_state (steer::State& q, const PCase& c, unsigned seed, bool seed_per_box = false)
 {
     fill_random(q.u, 5, 10, seed, c, seed_per_box);
     fill_random(q.v, -2, 2, seed + 1, c, seed_per_box);
@@ -125,7 +125,7 @@ void fill_state (gust::State& q, const PCase& c, unsigned seed, bool seed_per_bo
 struct Coefficients
 {
     amrex::MultiFab nu, gt, gk;
-    gust::ResidualInputs in;
+    steer::ResidualInputs in;
     void make (const PCase& c, double numax, unsigned seed, bool seed_per_box = false)
     {
         for (auto* mf : {&nu, &gt, &gk}) { mf->define(c.ba, c.dm, 1, 1); }
@@ -196,8 +196,8 @@ void dense_solve (const amrex::MultiFab& A, const amrex::MultiFab& ap, const amr
             M[static_cast<std::size_t>(row) * n + row] += p(iv);
             rr[row] = r(iv);
             const int nb[6][3] = {{i - 1, j, k}, {i + 1, j, k}, {i, j - 1, k}, {i, j + 1, k}, {i, j, k - 1}, {i, j, k + 1}};
-            const int comp[6] = {gust::coef_XM, gust::coef_XP, gust::coef_YM, gust::coef_YP,
-                                 gust::coef_ZM, gust::coef_ZP};
+            const int comp[6] = {steer::coef_XM, steer::coef_XP, steer::coef_YM, steer::coef_YP,
+                                 steer::coef_ZM, steer::coef_ZP};
             for (int m = 0; m < 6; ++m) {
                 const int ii = wrap(nb[m][0], 0), jj = wrap(nb[m][1], 1), kk = nb[m][2];
                 if (ii < 0 || jj < 0 || kk < b.smallEnd(2) || kk > b.bigEnd(2)) { continue; }
@@ -256,13 +256,13 @@ double max_abs (const amrex::MultiFab& a) { return static_cast<double>(a.norm0()
 struct Problem
 {
     amrex::Array<amrex::MultiFab, 3> F;
-    gust::ResidualFields R;
+    steer::ResidualFields R;
     amrex::MultiFab A;
-    void make (const gust::State& q, const Coefficients& co, const PCase& c, Equation eq)
+    void make (const steer::State& q, const Coefficients& co, const PCase& c, Equation eq)
     {
-        gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
-        gust::residual(q, co.in, c.mesh, c.geom, R);
-        gust::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, co.in, eq, c.mesh, c.geom, A);
+        steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
+        steer::residual(q, co.in, c.mesh, c.geom, R);
+        steer::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, co.in, eq, c.mesh, c.geom, A);
     }
 };
 
@@ -277,7 +277,7 @@ struct Problem
 TEST (Predictor, APIsTheDiagonalPlusThePseudoTimeTerm)
 {
     PCase c = make_mesh(8, 4, 6, 60);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_state(q, c, 11);
     Coefficients co;
@@ -285,10 +285,10 @@ TEST (Predictor, APIsTheDiagonalPlusThePseudoTimeTerm)
     amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
     fill_random(dtau, 0.5, 2.0, 31, c);
     amrex::Array<amrex::MultiFab, 3> df;
-    gust::face_dtau(dtau, c.mesh, c.geom, df);
+    steer::face_dtau(dtau, c.mesh, c.geom, df);
     Problem pr;
     pr.make(q, co, c, Equation::u);
-    gust::State q1;
+    steer::State q1;
     define_state(q1, c);
     amrex::MultiFab::Copy(q1.u, q.u, 0, 0, 1, 2);
     amrex::MultiFab::Copy(q1.v, q.v, 0, 0, 1, 2);
@@ -296,13 +296,13 @@ TEST (Predictor, APIsTheDiagonalPlusThePseudoTimeTerm)
     amrex::MultiFab::Copy(q1.p, q.p, 0, 0, 1, 2);
     amrex::MultiFab::Copy(q1.theta, q.theta, 0, 0, 1, 2);
     amrex::MultiFab::Copy(q1.tke, q.tke, 0, 0, 1, 2);
-    gust::PredictorFields ap;
-    const auto r = gust::momentum_predictor(q1, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 3, ap);
+    steer::PredictorFields ap;
+    const auto r = steer::momentum_predictor(q1, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 3, ap);
     {
         // The line options reach the sweeps of u, v and w (the
         // diagonal ordering's launches, one per wavefront plane of the owned
         // region with the zero ghosts), not only steady.sweep.
-        gust::State q2;
+        steer::State q2;
         define_state(q2, c);
         // The element type is spelt out: nvcc cannot deduce a braced list
         // whose first element is a deduced std::pair{...}.
@@ -311,21 +311,21 @@ TEST (Predictor, APIsTheDiagonalPlusThePseudoTimeTerm)
                                                            {&q2.theta, &q.theta}, {&q2.tke, &q.tke}}) {
             amrex::MultiFab::Copy(*d, *s, 0, 0, 1, 2);
         }
-        gust::LineSweepOptions opt(gust::SweepKind::lusgs);
-        opt.ghosts = gust::LineGhosts::zero;
-        opt.order = gust::LineOrder::diagonal;
+        steer::LineSweepOptions opt(steer::SweepKind::lusgs);
+        opt.ghosts = steer::LineGhosts::zero;
+        opt.order = steer::LineOrder::diagonal;
         std::uint64_t planes = 0;
         for (const amrex::MultiFab* f : {&q2.u, &q2.v, &q2.w}) {
             const Loc loc = f->ixType().nodeCentered(0) ? Loc::xface : f->ixType().nodeCentered(1) ? Loc::yface : Loc::zface;
             for (amrex::MFIter mfi(*f, false); mfi.isValid(); ++mfi) {
-                const amrex::Box o = gust::line_owned_box(loc, mfi.validbox(), c.geom);
+                const amrex::Box o = steer::line_owned_box(loc, mfi.validbox(), c.geom);
                 planes += static_cast<std::uint64_t>(o.length(0) + o.length(1) - 1);
             }
         }
-        gust::PredictorFields ap2;
-        const auto n0 = gust::line_sweep_launches();
-        gust::momentum_predictor(q2, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 3, ap2, nullptr, nullptr, 1, opt);
-        EXPECT_EQ(gust::line_sweep_launches() - n0, 2u * 3u * planes);
+        steer::PredictorFields ap2;
+        const auto n0 = steer::line_sweep_launches();
+        steer::momentum_predictor(q2, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 3, ap2, nullptr, nullptr, 1, opt);
+        EXPECT_EQ(steer::line_sweep_launches() - n0, 2u * 3u * planes);
     }
     EXPECT_GT(r.max_du, 0);
     EXPECT_GT(r.max_dv, 0);
@@ -334,13 +334,13 @@ TEST (Predictor, APIsTheDiagonalPlusThePseudoTimeTerm)
     const amrex::MultiFab* aps[3] = {&ap.ap_u, &ap.ap_v, &ap.ap_w};
     for (int comp = 0; comp < 3; ++comp) {
         amrex::MultiFab tri;
-        gust::line_jacobian({&pr.F[0], &pr.F[1], &pr.F[2]}, q.z_phys_nd, co.in, eqs[comp], 2, c.mesh, c.geom, tri);
+        steer::line_jacobian({&pr.F[0], &pr.F[1], &pr.F[2]}, q.z_phys_nd, co.in, eqs[comp], 2, c.mesh, c.geom, tri);
         int seen = 0;
         for (amrex::MFIter mfi(tri, false); mfi.isValid(); ++mfi) {
             const auto t = host_copy(tri, mfi), p = host_copy(*aps[comp], mfi), d = host_copy(df[comp], mfi);
             amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k) {
                 const amrex::IntVect iv(i, j, k);
-                EXPECT_EQ(p(iv), amrex::Real(1) / d(iv) + t(iv, gust::line_diag)) << comp << " " << i << " " << j << " " << k;
+                EXPECT_EQ(p(iv), amrex::Real(1) / d(iv) + t(iv, steer::line_diag)) << comp << " " << i << " " << j << " " << k;
                 EXPECT_GT(p(iv), amrex::Real(1) / d(iv));   // the diagonal is positive
                 ++seen;
             });
@@ -358,7 +358,7 @@ TEST (Predictor, APIsTheDiagonalPlusThePseudoTimeTerm)
             amrex::Box lo = mfi.validbox();
             lo.setRange(0, 0, 1);
             amrex::LoopOnCpu(lo, [&] (int, int j, int k) {
-                for (int n = 0; n < gust::n_implicit_coefs; ++n) {
+                for (int n = 0; n < steer::n_implicit_coefs; ++n) {
                     EXPECT_EQ(a(amrex::IntVect(0, j, k), n), a(amrex::IntVect(nx, j, k), n)) << n << " " << j << " " << k;
                 }
                 EXPECT_EQ(u1(amrex::IntVect(0, j, k)) - u0(amrex::IntVect(0, j, k)), u1(amrex::IntVect(nx, j, k)) - u0(amrex::IntVect(nx, j, k)));
@@ -371,7 +371,7 @@ TEST (Predictor, APIsTheDiagonalPlusThePseudoTimeTerm)
     amrex::MultiFab rhs(pr.A.boxArray(), c.dm, 1, 0), delta;
     amrex::MultiFab::Copy(rhs, pr.R.u, 0, 0, 1, 0);
     rhs.mult(amrex::Real(-1), 0, 1, 0);
-    gust::zline_jacobi(Loc::xface, pr.A, ap.ap_u, rhs, 3, c.mesh, c.geom, delta);
+    steer::zline_jacobi(Loc::xface, pr.A, ap.ap_u, rhs, 3, c.mesh, c.geom, delta);
     amrex::MultiFab du(pr.A.boxArray(), c.dm, 1, 0);
     amrex::MultiFab::Copy(du, q1.u, 0, 0, 1, 0);
     amrex::MultiFab::Subtract(du, q.u, 0, 0, 1, 0);
@@ -394,7 +394,7 @@ TEST (Predictor, ZLineJacobiConvergesToTheDenseSolution)
     const Case cases[] = {{1, 1, 12, 0, 60, 1e-12}, {4, 4, 6, 60, 400, 1e-10}};
     for (const Case& cs : cases) {
         PCase c = make_mesh(cs.nx, cs.ny, cs.nz, cs.H0);
-        gust::State q;
+        steer::State q;
         define_state(q, c);
         fill_state(q, c, 5);
         Coefficients co;
@@ -402,7 +402,7 @@ TEST (Predictor, ZLineJacobiConvergesToTheDenseSolution)
         amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
         dtau.setVal(amrex::Real(20));   // a large step: the horizontal coupling matters
         amrex::Array<amrex::MultiFab, 3> df;
-        gust::face_dtau(dtau, c.mesh, c.geom, df);
+        steer::face_dtau(dtau, c.mesh, c.geom, df);
         Problem pr;
         pr.make(q, co, c, Equation::u);
         amrex::MultiFab ap(pr.A.boxArray(), c.dm, 1, 0);
@@ -411,7 +411,7 @@ TEST (Predictor, ZLineJacobiConvergesToTheDenseSolution)
             amrex::FArrayBox out(mfi.validbox(), 1, amrex::The_Pinned_Arena());
             amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k) {
                 const amrex::IntVect iv(i, j, k);
-                out(iv) = amrex::Real(1) / d(iv) + a(iv, gust::coef_P);
+                out(iv) = amrex::Real(1) / d(iv) + a(iv, steer::coef_P);
             });
             ap[mfi].copy<amrex::RunOn::Device>(out, mfi.validbox());
             amrex::Gpu::streamSynchronize();
@@ -429,13 +429,13 @@ TEST (Predictor, ZLineJacobiConvergesToTheDenseSolution)
         double prev = 1e300;
         for (int sweeps : {1, 2, 4, 8, 16}) {
             amrex::MultiFab delta;
-            gust::zline_jacobi(Loc::xface, pr.A, ap, rhs, sweeps, c.mesh, c.geom, delta);
+            steer::zline_jacobi(Loc::xface, pr.A, ap, rhs, sweeps, c.mesh, c.geom, delta);
             const double err = max_diff_gathered(delta, exact) / scale;
             if (prev > tol(1e-14, 1e-6)) { EXPECT_LT(err, prev) << sweeps; }   // until round-off
             prev = err;
         }
         amrex::MultiFab delta;
-        const amrex::Real change = gust::zline_jacobi(Loc::xface, pr.A, ap, rhs, cs.sweeps_exact, c.mesh, c.geom, delta);
+        const amrex::Real change = steer::zline_jacobi(Loc::xface, pr.A, ap, rhs, cs.sweeps_exact, c.mesh, c.geom, delta);
         EXPECT_LT(max_diff_gathered(delta, exact) / scale, tol(cs.tol_exact, 1e-4)) << cs.nx;
         EXPECT_LT(change / scale, tol(cs.tol_exact, 1e-4));
         // the ghost rows below the ground and above the top stay 0 (counted over the ranks)
@@ -464,7 +464,7 @@ TEST (Predictor, ZLineJacobiConvergesToTheDenseSolution)
 TEST (Predictor, UnderRelaxationIsAPseudoTimeStep)
 {
     PCase c = make_mesh(4, 4, 6, 60);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_state(q, c, 3);
     Coefficients co;
@@ -482,7 +482,7 @@ TEST (Predictor, UnderRelaxationIsAPseudoTimeStep)
             amrex::FArrayBox dt(mfi.validbox(), 1, amrex::The_Pinned_Arena()), apr(mfi.validbox(), 1, amrex::The_Pinned_Arena());
             amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k) {
                 const amrex::IntVect iv(i, j, k);
-                const double diag = a(iv, gust::coef_P);
+                const double diag = a(iv, steer::coef_P);
                 dt(iv) = static_cast<amrex::Real>(alpha / (1 - alpha) / diag);
                 apr(iv) = static_cast<amrex::Real>(diag / alpha);
             });
@@ -497,13 +497,13 @@ TEST (Predictor, UnderRelaxationIsAPseudoTimeStep)
             df[d].setVal(1.0);
         }
         amrex::MultiFab::Copy(df[static_cast<int>(loc == Loc::xface ? 0 : loc == Loc::yface ? 1 : 2)], dtau_f, 0, 0, 1, 0);
-        gust::State q1;
+        steer::State q1;
         define_state(q1, c);
         amrex::MultiFab::Copy(q1.u, q.u, 0, 0, 1, 2);
         amrex::MultiFab::Copy(q1.v, q.v, 0, 0, 1, 2);
         amrex::MultiFab::Copy(q1.w, q.w, 0, 0, 1, 2);
-        gust::PredictorFields ap;
-        gust::momentum_predictor(q1, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 400, ap);
+        steer::PredictorFields ap;
+        steer::momentum_predictor(q1, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 400, ap);
         const amrex::MultiFab& apc = eq == Equation::u ? ap.ap_u : eq == Equation::v ? ap.ap_v : ap.ap_w;
         // a_P = diag / alpha to round-off
         amrex::MultiFab dap(pr.A.boxArray(), c.dm, 1, 0);
@@ -538,7 +538,7 @@ TEST (Predictor, UnderRelaxationIsAPseudoTimeStep)
 TEST (Predictor, AConvergedStateIsAFixedPoint)
 {
     PCase c = make_mesh(8, 4, 6, 0);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     q.u.setVal(amrex::Real(7));
     q.v.setVal(amrex::Real(-3));
@@ -556,9 +556,9 @@ TEST (Predictor, AConvergedStateIsAFixedPoint)
     amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
     dtau.setVal(amrex::Real(5));
     amrex::Array<amrex::MultiFab, 3> df;
-    gust::face_dtau(dtau, c.mesh, c.geom, df);
-    gust::PredictorFields ap;
-    const auto r = gust::momentum_predictor(q, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 4, ap);
+    steer::face_dtau(dtau, c.mesh, c.geom, df);
+    steer::PredictorFields ap;
+    const auto r = steer::momentum_predictor(q, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 4, ap);
     EXPECT_EQ(r.max_du, 0);
     EXPECT_EQ(r.max_dv, 0);
     EXPECT_EQ(r.max_dw, 0);
@@ -583,13 +583,13 @@ TEST (Predictor, AConvergedStateIsAFixedPoint)
         const double before = max_abs(pp.R.u);
         EXPECT_GT(before, 0);
         dtau.setVal(amrex::Real(1e4));
-        gust::face_dtau(dtau, c.mesh, c.geom, df);
-        gust::PredictorFields ap2;
-        const auto r2 = gust::momentum_predictor(q, pp.R, {&pp.F[0], &pp.F[1], &pp.F[2]}, co.in, df, c.mesh, c.geom, 50, ap2);
+        steer::face_dtau(dtau, c.mesh, c.geom, df);
+        steer::PredictorFields ap2;
+        const auto r2 = steer::momentum_predictor(q, pp.R, {&pp.F[0], &pp.F[1], &pp.F[2]}, co.in, df, c.mesh, c.geom, 50, ap2);
         EXPECT_GT(r2.max_du, 0);
         q.u.FillBoundary(c.geom.periodicity());
-        gust::ResidualFields R2;
-        gust::residual(q, co.in, c.mesh, c.geom, R2);
+        steer::ResidualFields R2;
+        steer::residual(q, co.in, c.mesh, c.geom, R2);
         EXPECT_LT(max_abs(R2.u), 0.75 * before);   // measured 0.56: the pressure and transport are frozen
     }
 }
@@ -608,7 +608,7 @@ TEST (Predictor, FaceStepRefusalsAndRankIndependence)
     amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
     fill_random(dtau, 1, 3, 17, c);
     amrex::Array<amrex::MultiFab, 3> df;
-    gust::face_dtau(dtau, c.mesh, c.geom, df);
+    steer::face_dtau(dtau, c.mesh, c.geom, df);
     const amrex::MultiFab gd = gather(dtau), gx = gather(df[0]), gy = gather(df[1]), gz = gather(df[2]);
     int seen = 0;
     for (amrex::MFIter mfi(gd, false); mfi.isValid(); ++mfi) {   // rank 0
@@ -641,57 +641,57 @@ TEST (Predictor, FaceStepRefusalsAndRankIndependence)
         amrex::MultiFab dtau2(c2.ba, c2.dm, 1, 0);
         dtau2.ParallelCopy(dtau, 0, 0, 1);
         amrex::Array<amrex::MultiFab, 3> df2;
-        gust::face_dtau(dtau2, c2.mesh, c2.geom, df2);
+        steer::face_dtau(dtau2, c2.mesh, c2.geom, df2);
         EXPECT_EQ(max_diff_gathered(df2[0], gx), 0);
         EXPECT_EQ(max_diff_gathered(df2[1], gy), 0);
         EXPECT_EQ(max_diff_gathered(df2[2], gz), 0);
     }
     // the predictor on a hill, two sweeps: the last sweep's change is positive and below the whole correction
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_state(q, c, 23);
     Coefficients co;
     co.make(c, 1.0, 29);
     Problem pr;
     pr.make(q, co, c, Equation::u);
-    gust::PredictorFields ap;
-    const auto r = gust::momentum_predictor(q, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 2, ap);
+    steer::PredictorFields ap;
+    const auto r = steer::momentum_predictor(q, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 2, ap);
     EXPECT_GT(r.last_sweep_du, 0);
     EXPECT_LT(r.last_sweep_du, r.max_du);
     // one sweep: the change of the last sweep is the whole correction
-    gust::State q2;
+    steer::State q2;
     define_state(q2, c);
     fill_state(q2, c, 23);
-    gust::PredictorFields ap2;
-    const auto r1 = gust::momentum_predictor(q2, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 1, ap2);
+    steer::PredictorFields ap2;
+    const auto r1 = steer::momentum_predictor(q2, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 1, ap2);
     EXPECT_EQ(r1.last_sweep_du, r1.max_du);
     // refusals
-    EXPECT_THROW(gust::momentum_predictor(q, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 0, ap),
+    EXPECT_THROW(steer::momentum_predictor(q, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 0, ap),
                  std::runtime_error);
     amrex::MultiFab bad(c.ba, c.dm, 1, 0), delta;
-    EXPECT_THROW(gust::zline_jacobi(Loc::xface, pr.A, bad, bad, 1, c.mesh, c.geom, delta), std::runtime_error);
-    EXPECT_THROW(gust::zline_jacobi(Loc::xface, pr.A, ap.ap_u, ap.ap_u, 0, c.mesh, c.geom, delta), std::runtime_error);
+    EXPECT_THROW(steer::zline_jacobi(Loc::xface, pr.A, bad, bad, 1, c.mesh, c.geom, delta), std::runtime_error);
+    EXPECT_THROW(steer::zline_jacobi(Loc::xface, pr.A, ap.ap_u, ap.ap_u, 0, c.mesh, c.geom, delta), std::runtime_error);
     amrex::MultiFab badc(c.mesh.ax.boxArray(), c.dm, 1, 0);
-    EXPECT_THROW(gust::face_dtau(badc, c.mesh, c.geom, df), std::runtime_error);
+    EXPECT_THROW(steer::face_dtau(badc, c.mesh, c.geom, df), std::runtime_error);
     // a non-positive or non-finite step is refused, at the cells and at the faces
     amrex::MultiFab zero(c.ba, c.dm, 1, 0);
     zero.setVal(0.0);
     amrex::Array<amrex::MultiFab, 3> dfz;
-    EXPECT_THROW(gust::face_dtau(zero, c.mesh, c.geom, dfz), std::runtime_error);
+    EXPECT_THROW(steer::face_dtau(zero, c.mesh, c.geom, dfz), std::runtime_error);
     zero.setVal(std::numeric_limits<amrex::Real>::infinity());
-    EXPECT_THROW(gust::face_dtau(zero, c.mesh, c.geom, dfz), std::runtime_error);
+    EXPECT_THROW(steer::face_dtau(zero, c.mesh, c.geom, dfz), std::runtime_error);
     // a single bad cell (one rank holds it) is refused on every rank
     amrex::MultiFab one(c.ba, c.dm, 1, 0);
     amrex::MultiFab::Copy(one, dtau, 0, 0, 1, 0);
     const amrex::Box last = c.ba[c.ba.size() - 1];
-    gust::test::set_one_nan(one, last.bigEnd());
-    EXPECT_THROW(gust::face_dtau(one, c.mesh, c.geom, dfz), std::runtime_error);
-#ifdef GUST_DEBUG_CHECKS
+    steer::test::set_one_nan(one, last.bigEnd());
+    EXPECT_THROW(steer::face_dtau(one, c.mesh, c.geom, dfz), std::runtime_error);
+#ifdef STEER_DEBUG_CHECKS
     // At the faces in debug builds only: face_dtau checked the cells they come from (Reductions.H).
     amrex::Array<amrex::MultiFab, 3> dfn;
-    gust::face_dtau(dtau, c.mesh, c.geom, dfn);
+    steer::face_dtau(dtau, c.mesh, c.geom, dfn);
     dfn[1].setVal(amrex::Real(-1));
-    EXPECT_THROW(gust::momentum_predictor(q, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, dfn, c.mesh, c.geom, 2, ap),
+    EXPECT_THROW(steer::momentum_predictor(q, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, dfn, c.mesh, c.geom, 2, ap),
                  std::runtime_error);
 #endif
 }
@@ -706,19 +706,19 @@ TEST (Predictor, FaceStepRefusalsAndRankIndependence)
 TEST (Predictor, DirichletRowsAreSetExactly)
 {
     PCase c = make_mesh(8, 4, 6, 40, false, true);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_state(q, c, 41);
     Coefficients co;
     co.make(c, 1.0, 43);
-    gust::BoundaryInputs bin;
-    bin.face = {gust::FaceType::inflow, gust::FaceType::periodic, gust::FaceType::slip_wall,
-                gust::FaceType::outflow, gust::FaceType::periodic, gust::FaceType::slip_wall};
-    bin.inflow.kind = gust::InflowProfileOptions::Kind::log_law;
+    steer::BoundaryInputs bin;
+    bin.face = {steer::FaceType::inflow, steer::FaceType::periodic, steer::FaceType::slip_wall,
+                steer::FaceType::outflow, steer::FaceType::periodic, steer::FaceType::slip_wall};
+    bin.inflow.kind = steer::InflowProfileOptions::Kind::log_law;
     bin.inflow.ustar = amrex::Real(0.5);
     bin.inflow.z0 = amrex::Real(0.1);
-    const gust::CoriolisOptions cor;
-    const gust::BoundaryConditions bc(bin, c.geom, c.mesh, cor);
+    const steer::CoriolisOptions cor;
+    const steer::BoundaryConditions bc(bin, c.geom, c.mesh, cor);
     bc.fill_ghosts(q, nullptr, co.in.buoyancy);
     co.in.bc = &bc;
     Problem pr;
@@ -726,7 +726,7 @@ TEST (Predictor, DirichletRowsAreSetExactly)
     amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
     fill_random(dtau, 0.5, 2.0, 47, c);
     amrex::Array<amrex::MultiFab, 3> df;
-    gust::face_dtau(dtau, c.mesh, c.geom, df);
+    steer::face_dtau(dtau, c.mesh, c.geom, df);
     // the masks: the xlo face of u (4 x 6 points), the ground and top of w
     // (2 x 8 x 4), none for v (periodic y)
     amrex::MultiFab mu, mv, mw;
@@ -737,13 +737,13 @@ TEST (Predictor, DirichletRowsAreSetExactly)
     EXPECT_EQ(mw.sum(0), 2.0 * 8 * 4);
     EXPECT_EQ(mu.max(0), 1);
     EXPECT_EQ(mu.sum(0), 4.0 * 6);
-    gust::State q1;
+    steer::State q1;
     define_state(q1, c);
     amrex::MultiFab::Copy(q1.u, q.u, 0, 0, 1, 2);
     amrex::MultiFab::Copy(q1.v, q.v, 0, 0, 1, 2);
     amrex::MultiFab::Copy(q1.w, q.w, 0, 0, 1, 2);
-    gust::PredictorFields ap;
-    gust::momentum_predictor(q1, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 3, ap);
+    steer::PredictorFields ap;
+    steer::momentum_predictor(q1, pr.R, {&pr.F[0], &pr.F[1], &pr.F[2]}, co.in, df, c.mesh, c.geom, 3, ap);
     int seen = 0;
     for (amrex::MFIter mfi(ap.ap_u, false); mfi.isValid(); ++mfi) {
         const auto p = host_copy(ap.ap_u, mfi), d = host_copy(ap.d_u, mfi), m = host_copy(mu, mfi), dt = host_copy(df[0], mfi),
@@ -757,9 +757,9 @@ TEST (Predictor, DirichletRowsAreSetExactly)
                 EXPECT_EQ(u1(iv) - u0(iv), -r(iv));   // the face takes V in one step
                 ++seen;
             } else {
-                EXPECT_EQ(p(iv), amrex::Real(1) / dt(iv) + a(iv, gust::coef_P));
+                EXPECT_EQ(p(iv), amrex::Real(1) / dt(iv) + a(iv, steer::coef_P));
                 double nb = 0;
-                for (int n = 1; n < gust::n_implicit_coefs; ++n) { nb += a(iv, n); }
+                for (int n = 1; n < steer::n_implicit_coefs; ++n) { nb += a(iv, n); }
                 EXPECT_NEAR(d(iv), p(iv) - nb, tol(1e-14, 1e-5) * p(iv));
                 EXPECT_GT(d(iv), 0);
             }
@@ -779,14 +779,14 @@ TEST (Predictor, DirichletRowsAreSetExactly)
                 EXPECT_TRUE(k == 0 || k == 6) << k;
                 EXPECT_EQ(p(iv), 1);
                 EXPECT_EQ(d(iv), 0);
-                const amrex::Real wn = gust::massflux::no_flux_w(zn.const_array(), u0.const_array(), v0.const_array(), i, j, k, dxinv[0], dxinv[1]);
+                const amrex::Real wn = steer::massflux::no_flux_w(zn.const_array(), u0.const_array(), v0.const_array(), i, j, k, dxinv[0], dxinv[1]);
                 EXPECT_NEAR(w1(iv), wn, tol(1e-14, 1e-6) * (1 + std::abs(wn)));
             }
         });
     }
     // The inflow faces now hold the profile (the residual's Dirichlet rows are q - V).
-    gust::ResidualFields R1;
-    gust::residual(q1, co.in, c.mesh, c.geom, R1);
+    steer::ResidualFields R1;
+    steer::residual(q1, co.in, c.mesh, c.geom, R1);
     double worst = 0;
     for (amrex::MFIter mfi(R1.u, false); mfi.isValid(); ++mfi) {
         const auto r = host_copy(R1.u, mfi), m = host_copy(mu, mfi);
@@ -811,19 +811,19 @@ TEST (Predictor, DirichletRowsAreSetExactly)
 TEST (Predictor, WVnnCapAddsToTheWDiagonalAndD)
 {
     PCase c = make_mesh(8, 4, 6, 40, false, true, 4);   // 2 x 1 boxes
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_state(q, c, 61);
     Coefficients co;
     co.make(c, 2.0, 63);
-    gust::BoundaryInputs bin;
-    bin.face = {gust::FaceType::inflow, gust::FaceType::periodic, gust::FaceType::slip_wall,
-                gust::FaceType::outflow, gust::FaceType::periodic, gust::FaceType::slip_wall};
-    bin.inflow.kind = gust::InflowProfileOptions::Kind::log_law;
+    steer::BoundaryInputs bin;
+    bin.face = {steer::FaceType::inflow, steer::FaceType::periodic, steer::FaceType::slip_wall,
+                steer::FaceType::outflow, steer::FaceType::periodic, steer::FaceType::slip_wall};
+    bin.inflow.kind = steer::InflowProfileOptions::Kind::log_law;
     bin.inflow.ustar = amrex::Real(0.5);
     bin.inflow.z0 = amrex::Real(0.1);
-    const gust::CoriolisOptions cor;
-    const gust::BoundaryConditions bc(bin, c.geom, c.mesh, cor);
+    const steer::CoriolisOptions cor;
+    const steer::BoundaryConditions bc(bin, c.geom, c.mesh, cor);
     bc.fill_ghosts(q, nullptr, co.in.buoyancy);
     co.in.bc = &bc;
     Problem pr;
@@ -831,27 +831,27 @@ TEST (Predictor, WVnnCapAddsToTheWDiagonalAndD)
     amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
     fill_random(dtau, 400, 1600, 67, c);   // VNN = dtau (a_ZM + a_ZP) up to about 40: above the cap
     amrex::Array<amrex::MultiFab, 3> df;
-    gust::face_dtau(dtau, c.mesh, c.geom, df);
+    steer::face_dtau(dtau, c.mesh, c.geom, df);
     amrex::MultiFab mw;
     bc.dirichlet_rows(Equation::w, Loc::zface, c.mesh, mw);
     const amrex::Array<const amrex::MultiFab*, 3> F{&pr.F[0], &pr.F[1], &pr.F[2]};
-    auto copy_state = [&] (gust::State& to) {
+    auto copy_state = [&] (steer::State& to) {
         define_state(to, c);
         for (auto [d, s] : std::initializer_list<std::pair<amrex::MultiFab*, const amrex::MultiFab*>>{
                  {&to.u, &q.u}, {&to.v, &q.v}, {&to.w, &q.w}, {&to.p, &q.p}, {&to.theta, &q.theta}, {&to.tke, &q.tke}}) {
             amrex::MultiFab::Copy(*d, *s, 0, 0, 1, 2);
         }
     };
-    const gust::LineSweepOptions sweep;
+    const steer::LineSweepOptions sweep;
     const amrex::Real V = 16;
-    gust::State q0, qoff, qcap;
+    steer::State q0, qoff, qcap;
     copy_state(q0);
     copy_state(qoff);
     copy_state(qcap);
-    gust::PredictorFields p0, poff, pcap;
-    gust::momentum_predictor(q0, pr.R, F, co.in, df, c.mesh, c.geom, 3, p0, nullptr, nullptr, 1, sweep);
-    gust::momentum_predictor(qoff, pr.R, F, co.in, df, c.mesh, c.geom, 3, poff, nullptr, nullptr, 1, sweep, 0);
-    gust::momentum_predictor(qcap, pr.R, F, co.in, df, c.mesh, c.geom, 3, pcap, nullptr, nullptr, 1, sweep, V);
+    steer::PredictorFields p0, poff, pcap;
+    steer::momentum_predictor(q0, pr.R, F, co.in, df, c.mesh, c.geom, 3, p0, nullptr, nullptr, 1, sweep);
+    steer::momentum_predictor(qoff, pr.R, F, co.in, df, c.mesh, c.geom, 3, poff, nullptr, nullptr, 1, sweep, 0);
+    steer::momentum_predictor(qcap, pr.R, F, co.in, df, c.mesh, c.geom, 3, pcap, nullptr, nullptr, 1, sweep, V);
     // Off, and the u and v rows with the cap on: bit-identical.
     auto same = [] (const amrex::MultiFab& a, const amrex::MultiFab& b) {
         amrex::MultiFab dff(a.boxArray(), a.DistributionMap(), 1, 0);
@@ -877,16 +877,16 @@ TEST (Predictor, WVnnCapAddsToTheWDiagonalAndD)
                 EXPECT_EQ(d(iv), 0);
                 // Identity rows: no vertical neighbours, so the cap's keep
                 // factor is a guard (a mutant without it is equivalent here).
-                EXPECT_EQ(a(iv, gust::coef_ZM), 0);
-                EXPECT_EQ(a(iv, gust::coef_ZP), 0);
+                EXPECT_EQ(a(iv, steer::coef_ZM), 0);
+                EXPECT_EQ(a(iv, steer::coef_ZP), 0);
                 ++dirichlet;
                 return;
             }
-            const double K = double(a(iv, gust::coef_ZM)) + double(a(iv, gust::coef_ZP));
-            const double expect = 1.0 / double(dt(iv)) + K / double(V) + double(a(iv, gust::coef_P));
+            const double K = double(a(iv, steer::coef_ZM)) + double(a(iv, steer::coef_ZP));
+            const double expect = 1.0 / double(dt(iv)) + K / double(V) + double(a(iv, steer::coef_P));
             EXPECT_NEAR(p(iv), expect, tol(1e-14, 1e-6) * expect) << i << " " << j << " " << k;
             double nb = 0;
-            for (int n = 1; n < gust::n_implicit_coefs; ++n) { nb += a(iv, n); }
+            for (int n = 1; n < steer::n_implicit_coefs; ++n) { nb += a(iv, n); }
             EXPECT_NEAR(d(iv), expect - nb, tol(1e-13, 1e-5) * expect) << i << " " << j << " " << k;
             EXPECT_NEAR(d(iv) - d0(iv), K / double(V), tol(1e-13, 1e-5) * expect) << i << " " << j << " " << k;
             // The effective VNN: K times the step the solver's capped d
@@ -909,7 +909,7 @@ TEST (Predictor, WVnnCapAddsToTheWDiagonalAndD)
     amrex::MultiFab rhs(pr.A.boxArray(), c.dm, 1, 0), delta;
     amrex::MultiFab::Copy(rhs, pr.R.w, 0, 0, 1, 0);
     rhs.mult(amrex::Real(-1), 0, 1, 0);
-    gust::zline_jacobi(Loc::zface, pr.A, pcap.ap_w, rhs, 3, c.mesh, c.geom, delta);
+    steer::zline_jacobi(Loc::zface, pr.A, pcap.ap_w, rhs, 3, c.mesh, c.geom, delta);
     amrex::MultiFab dw(pr.A.boxArray(), c.dm, 1, 0);
     amrex::MultiFab::Copy(dw, qcap.w, 0, 0, 1, 0);
     amrex::MultiFab::Subtract(dw, q.w, 0, 0, 1, 0);
@@ -919,9 +919,9 @@ TEST (Predictor, WVnnCapAddsToTheWDiagonalAndD)
     // Refusals.
     for (const amrex::Real bad : {amrex::Real(-1), std::numeric_limits<amrex::Real>::quiet_NaN(),
                                   std::numeric_limits<amrex::Real>::infinity(), std::numeric_limits<amrex::Real>::denorm_min()}) {
-        gust::State qb;
+        steer::State qb;
         copy_state(qb);
-        EXPECT_THROW(gust::momentum_predictor(qb, pr.R, F, co.in, df, c.mesh, c.geom, 3, pcap, nullptr, nullptr, 1, sweep, bad),
+        EXPECT_THROW(steer::momentum_predictor(qb, pr.R, F, co.in, df, c.mesh, c.geom, 3, pcap, nullptr, nullptr, 1, sweep, bad),
                      std::runtime_error);
     }
 }
@@ -939,19 +939,19 @@ TEST (Predictor, WVnnCapAddsToTheWDiagonalAndD)
 TEST (Predictor, WVnnCapSlopeMarginKeepsThePressureOperatorDefinite)
 {
     PCase c = make_mesh(8, 4, 6, 150, false, true, 4);   // 2 x 1 boxes; ground slopes |h_x| <= 0.47, |h_y| <= 0.59
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_state(q, c, 61);
     Coefficients co;
     co.make(c, 2.0, 63);
-    gust::BoundaryInputs bin;
-    bin.face = {gust::FaceType::inflow, gust::FaceType::periodic, gust::FaceType::slip_wall,
-                gust::FaceType::outflow, gust::FaceType::periodic, gust::FaceType::slip_wall};
-    bin.inflow.kind = gust::InflowProfileOptions::Kind::log_law;
+    steer::BoundaryInputs bin;
+    bin.face = {steer::FaceType::inflow, steer::FaceType::periodic, steer::FaceType::slip_wall,
+                steer::FaceType::outflow, steer::FaceType::periodic, steer::FaceType::slip_wall};
+    bin.inflow.kind = steer::InflowProfileOptions::Kind::log_law;
     bin.inflow.ustar = amrex::Real(0.5);
     bin.inflow.z0 = amrex::Real(0.1);
-    const gust::CoriolisOptions cor;
-    const gust::BoundaryConditions bc(bin, c.geom, c.mesh, cor);
+    const steer::CoriolisOptions cor;
+    const steer::BoundaryConditions bc(bin, c.geom, c.mesh, cor);
     bc.fill_ghosts(q, nullptr, co.in.buoyancy);
     co.in.bc = &bc;
     Problem pr;
@@ -959,11 +959,11 @@ TEST (Predictor, WVnnCapSlopeMarginKeepsThePressureOperatorDefinite)
     amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
     fill_random(dtau, 400, 1600, 67, c);
     amrex::Array<amrex::MultiFab, 3> df;
-    gust::face_dtau(dtau, c.mesh, c.geom, df);
+    steer::face_dtau(dtau, c.mesh, c.geom, df);
     amrex::MultiFab mw;
     bc.dirichlet_rows(Equation::w, Loc::zface, c.mesh, mw);
     const amrex::Array<const amrex::MultiFab*, 3> F{&pr.F[0], &pr.F[1], &pr.F[2]};
-    auto copy_state = [&] (gust::State& to) {
+    auto copy_state = [&] (steer::State& to) {
         define_state(to, c);
         for (auto [d, s] : std::initializer_list<std::pair<amrex::MultiFab*, const amrex::MultiFab*>>{
                  {&to.u, &q.u}, {&to.v, &q.v}, {&to.w, &q.w}, {&to.p, &q.p}, {&to.theta, &q.theta}, {&to.tke, &q.tke}}) {
@@ -976,15 +976,15 @@ TEST (Predictor, WVnnCapSlopeMarginKeepsThePressureOperatorDefinite)
         amrex::MultiFab::Subtract(dff, b, 0, 0, 1, 0);
         return dff.norm0() == 0;
     };
-    const gust::LineSweepOptions sweep;
+    const steer::LineSweepOptions sweep;
     const amrex::Real V = 16;
     const amrex::Real smargin = 10;   // slope^2 reaches 0.12 and VNN 68 here: the limit binds on the steepest rows
-    gust::State q0, qs;
+    steer::State q0, qs;
     copy_state(q0);
     copy_state(qs);
-    gust::PredictorFields p0, ps;
-    gust::momentum_predictor(q0, pr.R, F, co.in, df, c.mesh, c.geom, 3, p0, nullptr, nullptr, 1, sweep);
-    gust::momentum_predictor(qs, pr.R, F, co.in, df, c.mesh, c.geom, 3, ps, nullptr, nullptr, 1, sweep, V, smargin);
+    steer::PredictorFields p0, ps;
+    steer::momentum_predictor(q0, pr.R, F, co.in, df, c.mesh, c.geom, 3, p0, nullptr, nullptr, 1, sweep);
+    steer::momentum_predictor(qs, pr.R, F, co.in, df, c.mesh, c.geom, 3, ps, nullptr, nullptr, 1, sweep, V, smargin);
     EXPECT_TRUE(same(p0.ap_u, ps.ap_u) && same(p0.d_u, ps.d_u) && same(p0.ap_v, ps.ap_v) && same(p0.d_v, ps.d_v));
     EXPECT_TRUE(same(q0.u, qs.u) && same(q0.v, qs.v));
     // r_c = a/(sqrt(1 + a) + 1)^2 is the smaller root of a r^2 - (2a + 4) r + a (the 2 x 2 form's discriminant);
@@ -1008,7 +1008,7 @@ TEST (Predictor, WVnnCapSlopeMarginKeepsThePressureOperatorDefinite)
             const double hx = 0.5 * (zn(i + 1, j + 1) + zn(i + 1, j) - zn(i, j + 1) - zn(i, j)) * double(dxi[0]);
             const double hy = 0.5 * (zn(i + 1, j + 1) + zn(i, j + 1) - zn(i + 1, j) - zn(i, j)) * double(dxi[1]);
             const double sl = hx * hx + hy * hy;
-            const double K = double(a(iv, gust::coef_ZM)) + double(a(iv, gust::coef_ZP));
+            const double K = double(a(iv, steer::coef_ZM)) + double(a(iv, steer::coef_ZP));
             const double tdt = double(dt(iv));
             double term = K / double(V);
             double rc = 0;
@@ -1035,10 +1035,10 @@ TEST (Predictor, WVnnCapSlopeMarginKeepsThePressureOperatorDefinite)
     EXPECT_GE(worst, 1 - tol(1e-12, 1e-5)) << "beta_z/beta_h >= s r_c on every sloped row";
     // a margin no cap can meet (s r_c > 1 on the steepest rows): those rows run without the cap, never below it
     {
-        gust::State qh;
+        steer::State qh;
         copy_state(qh);
-        gust::PredictorFields ph;
-        gust::momentum_predictor(qh, pr.R, F, co.in, df, c.mesh, c.geom, 3, ph, nullptr, nullptr, 1, sweep, V,
+        steer::PredictorFields ph;
+        steer::momentum_predictor(qh, pr.R, F, co.in, df, c.mesh, c.geom, 3, ph, nullptr, nullptr, 1, sweep, V,
                                       amrex::Real(100));
         int off = 0;
         for (amrex::MFIter mfi(ph.ap_w, false); mfi.isValid(); ++mfi) {
@@ -1056,11 +1056,11 @@ TEST (Predictor, WVnnCapSlopeMarginKeepsThePressureOperatorDefinite)
     // the range check
     for (const amrex::Real bad : {amrex::Real(0.5), std::numeric_limits<amrex::Real>::quiet_NaN(),
                                   std::numeric_limits<amrex::Real>::infinity()}) {
-        gust::State qb;
+        steer::State qb;
         copy_state(qb);
-        gust::PredictorFields pb;
+        steer::PredictorFields pb;
         try {
-            gust::momentum_predictor(qb, pr.R, F, co.in, df, c.mesh, c.geom, 3, pb, nullptr, nullptr, 1, sweep, V, bad);
+            steer::momentum_predictor(qb, pr.R, F, co.in, df, c.mesh, c.geom, 3, pb, nullptr, nullptr, 1, sweep, V, bad);
             ADD_FAILURE() << "no abort for margin " << bad;
         } catch (const std::runtime_error& e) {
             EXPECT_NE(std::string(e.what()).find("simplec.w_vnn_cap_slope_margin"), std::string::npos) << e.what();
@@ -1075,19 +1075,19 @@ TEST (Predictor, WVnnCapSlopeMarginKeepsThePressureOperatorDefinite)
 TEST (Predictor, WVnnCapSlopeMarginIsBitIdenticalOnFlatGround)
 {
     PCase c = make_mesh(8, 4, 6, 0, false, true, 4);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_state(q, c, 71);
     Coefficients co;
     co.make(c, 2.0, 73);
-    gust::BoundaryInputs bin;
-    bin.face = {gust::FaceType::inflow, gust::FaceType::periodic, gust::FaceType::slip_wall,
-                gust::FaceType::outflow, gust::FaceType::periodic, gust::FaceType::slip_wall};
-    bin.inflow.kind = gust::InflowProfileOptions::Kind::log_law;
+    steer::BoundaryInputs bin;
+    bin.face = {steer::FaceType::inflow, steer::FaceType::periodic, steer::FaceType::slip_wall,
+                steer::FaceType::outflow, steer::FaceType::periodic, steer::FaceType::slip_wall};
+    bin.inflow.kind = steer::InflowProfileOptions::Kind::log_law;
     bin.inflow.ustar = amrex::Real(0.5);
     bin.inflow.z0 = amrex::Real(0.1);
-    const gust::CoriolisOptions cor;
-    const gust::BoundaryConditions bc(bin, c.geom, c.mesh, cor);
+    const steer::CoriolisOptions cor;
+    const steer::BoundaryConditions bc(bin, c.geom, c.mesh, cor);
     bc.fill_ghosts(q, nullptr, co.in.buoyancy);
     co.in.bc = &bc;
     Problem pr;
@@ -1095,9 +1095,9 @@ TEST (Predictor, WVnnCapSlopeMarginIsBitIdenticalOnFlatGround)
     amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
     fill_random(dtau, 400, 1600, 77, c);
     amrex::Array<amrex::MultiFab, 3> df;
-    gust::face_dtau(dtau, c.mesh, c.geom, df);
+    steer::face_dtau(dtau, c.mesh, c.geom, df);
     const amrex::Array<const amrex::MultiFab*, 3> F{&pr.F[0], &pr.F[1], &pr.F[2]};
-    auto copy_state = [&] (gust::State& to) {
+    auto copy_state = [&] (steer::State& to) {
         define_state(to, c);
         for (auto [d, f] : std::initializer_list<std::pair<amrex::MultiFab*, const amrex::MultiFab*>>{
                  {&to.u, &q.u}, {&to.v, &q.v}, {&to.w, &q.w}, {&to.p, &q.p}, {&to.theta, &q.theta}, {&to.tke, &q.tke}}) {
@@ -1110,15 +1110,15 @@ TEST (Predictor, WVnnCapSlopeMarginIsBitIdenticalOnFlatGround)
         amrex::MultiFab::Subtract(dff, b, 0, 0, 1, 0);
         return dff.norm0() == 0;
     };
-    const gust::LineSweepOptions sweep;   // V = 20: 1/V is inexact, so a regrouped term would show
-    gust::State qn, q0, q4;
+    const steer::LineSweepOptions sweep;   // V = 20: 1/V is inexact, so a regrouped term would show
+    steer::State qn, q0, q4;
     copy_state(qn);
     copy_state(q0);
     copy_state(q4);
-    gust::PredictorFields pn, p0, p4;
-    gust::momentum_predictor(qn, pr.R, F, co.in, df, c.mesh, c.geom, 3, pn, nullptr, nullptr, 1, sweep);
-    gust::momentum_predictor(q0, pr.R, F, co.in, df, c.mesh, c.geom, 3, p0, nullptr, nullptr, 1, sweep, 20, 0);
-    gust::momentum_predictor(q4, pr.R, F, co.in, df, c.mesh, c.geom, 3, p4, nullptr, nullptr, 1, sweep, 20, 4);
+    steer::PredictorFields pn, p0, p4;
+    steer::momentum_predictor(qn, pr.R, F, co.in, df, c.mesh, c.geom, 3, pn, nullptr, nullptr, 1, sweep);
+    steer::momentum_predictor(q0, pr.R, F, co.in, df, c.mesh, c.geom, 3, p0, nullptr, nullptr, 1, sweep, 20, 0);
+    steer::momentum_predictor(q4, pr.R, F, co.in, df, c.mesh, c.geom, 3, p4, nullptr, nullptr, 1, sweep, 20, 4);
     EXPECT_FALSE(same(pn.ap_w, p0.ap_w)) << "not vacuous: the cap changes the w rows";
     EXPECT_TRUE(same(p0.ap_w, p4.ap_w));
     EXPECT_TRUE(same(p0.d_w, p4.d_w));
@@ -1135,7 +1135,7 @@ TEST (Predictor, IndependentOfTheBoxLayout)
     PCase c1 = make_mesh(8, 4, 6, 60);
     PCase c2 = make_mesh(8, 4, 6, 60, true, true, 4);
     ASSERT_GT(c2.ba.size(), c1.ba.size());
-    gust::State q1, q2;
+    steer::State q1, q2;
     define_state(q1, c1);
     define_state(q2, c2);
     fill_state(q1, c1, 51);
@@ -1164,13 +1164,13 @@ TEST (Predictor, IndependentOfTheBoxLayout)
     fill_random(dtau1, 0.5, 2.0, 57, c1);
     copy(dtau1, dtau2);
     amrex::Array<amrex::MultiFab, 3> df1, df2;
-    gust::face_dtau(dtau1, c1.mesh, c1.geom, df1);
-    gust::face_dtau(dtau2, c2.mesh, c2.geom, df2);
+    steer::face_dtau(dtau1, c1.mesh, c1.geom, df1);
+    steer::face_dtau(dtau2, c2.mesh, c2.geom, df2);
     Problem p1, p2;
     p1.make(q1, co1, c1, Equation::u);
     p2.make(q2, co2, c2, Equation::u);
     // the same start for the capped pass below (the predictor updates q)
-    gust::State q3, q4;
+    steer::State q3, q4;
     define_state(q3, c1);
     define_state(q4, c2);
     for (auto [d, f] : std::initializer_list<std::pair<amrex::MultiFab*, const amrex::MultiFab*>>{
@@ -1178,9 +1178,9 @@ TEST (Predictor, IndependentOfTheBoxLayout)
              {&q4.u, &q2.u}, {&q4.v, &q2.v}, {&q4.w, &q2.w}, {&q4.p, &q2.p}, {&q4.theta, &q2.theta}, {&q4.tke, &q2.tke}}) {
         amrex::MultiFab::Copy(*d, *f, 0, 0, 1, f->nGrow());
     }
-    gust::PredictorFields ap1, ap2;
-    const auto r1 = gust::momentum_predictor(q1, p1.R, {&p1.F[0], &p1.F[1], &p1.F[2]}, co1.in, df1, c1.mesh, c1.geom, 3, ap1);
-    const auto r2 = gust::momentum_predictor(q2, p2.R, {&p2.F[0], &p2.F[1], &p2.F[2]}, co2.in, df2, c2.mesh, c2.geom, 3, ap2);
+    steer::PredictorFields ap1, ap2;
+    const auto r1 = steer::momentum_predictor(q1, p1.R, {&p1.F[0], &p1.F[1], &p1.F[2]}, co1.in, df1, c1.mesh, c1.geom, 3, ap1);
+    const auto r2 = steer::momentum_predictor(q2, p2.R, {&p2.F[0], &p2.F[1], &p2.F[2]}, co2.in, df2, c2.mesh, c2.geom, 3, ap2);
     EXPECT_GT(r1.max_du, 0);
     const amrex::MultiFab* a[6] = {&q1.u, &q1.v, &q1.w, &ap1.ap_u, &ap1.d_u, &df1[0]};
     const amrex::MultiFab* b[6] = {&q2.u, &q2.v, &q2.w, &ap2.ap_u, &ap2.d_u, &df2[0]};
@@ -1193,11 +1193,11 @@ TEST (Predictor, IndependentOfTheBoxLayout)
     EXPECT_NEAR(r1.max_du, r2.max_du, tol(1e-12, 1e-5) * r1.max_du);
     // the w rows' cap with its slope margin (simplec.w_vnn_cap_slope_margin) reads the face's node heights: the
     // same on both layouts
-    gust::PredictorFields ap3, ap4;
-    const gust::LineSweepOptions sweep;
-    gust::momentum_predictor(q3, p1.R, {&p1.F[0], &p1.F[1], &p1.F[2]}, co1.in, df1, c1.mesh, c1.geom, 3, ap3,
+    steer::PredictorFields ap3, ap4;
+    const steer::LineSweepOptions sweep;
+    steer::momentum_predictor(q3, p1.R, {&p1.F[0], &p1.F[1], &p1.F[2]}, co1.in, df1, c1.mesh, c1.geom, 3, ap3,
                                   nullptr, nullptr, 1, sweep, 16, 4);
-    gust::momentum_predictor(q4, p2.R, {&p2.F[0], &p2.F[1], &p2.F[2]}, co2.in, df2, c2.mesh, c2.geom, 3, ap4,
+    steer::momentum_predictor(q4, p2.R, {&p2.F[0], &p2.F[1], &p2.F[2]}, co2.in, df2, c2.mesh, c2.geom, 3, ap4,
                                   nullptr, nullptr, 1, sweep, 16, 4);
     const amrex::MultiFab* e[3] = {&q3.w, &ap3.ap_w, &ap3.d_w};
     const amrex::MultiFab* f[3] = {&q4.w, &ap4.ap_w, &ap4.d_w};
@@ -1226,7 +1226,7 @@ TEST (Predictor, CoriolisMeanIsRankIndependent)
     PCase c1 = make_mesh(12, 8, 6, 60, true, false, 4);
     PCase c2 = make_mesh(12, 8, 6, 60, true, false, 4, true);
     ASSERT_EQ(c1.ba.size(), 6);
-    gust::State q1, q2;
+    steer::State q1, q2;
     define_state(q1, c1);
     define_state(q2, c2);
     fill_state(q1, c1, 61, true);
@@ -1234,15 +1234,15 @@ TEST (Predictor, CoriolisMeanIsRankIndependent)
     Coefficients co1, co2;
     co1.make(c1, 1.0, 67, true);
     co2.make(c2, 1.0, 67, true);
-    for (gust::ResidualInputs* in : {&co1.in, &co2.in}) {
+    for (steer::ResidualInputs* in : {&co1.in, &co2.in}) {
         in->coriolis.enabled = true;
         in->coriolis.latitude = 45;
         in->coriolis.three_d = false;
     }
-    gust::BoundaryInputs bin;
-    bin.face = {gust::FaceType::periodic, gust::FaceType::slip_wall, gust::FaceType::slip_wall,
-                gust::FaceType::periodic, gust::FaceType::slip_wall, gust::FaceType::slip_wall};
-    const gust::BoundaryConditions bc1(bin, c1.geom, c1.mesh, co1.in.coriolis), bc2(bin, c2.geom, c2.mesh, co1.in.coriolis);
+    steer::BoundaryInputs bin;
+    bin.face = {steer::FaceType::periodic, steer::FaceType::slip_wall, steer::FaceType::slip_wall,
+                steer::FaceType::periodic, steer::FaceType::slip_wall, steer::FaceType::slip_wall};
+    const steer::BoundaryConditions bc1(bin, c1.geom, c1.mesh, co1.in.coriolis), bc2(bin, c2.geom, c2.mesh, co1.in.coriolis);
     bc1.fill_ghosts(q1, nullptr, co1.in.buoyancy);
     bc2.fill_ghosts(q2, nullptr, co2.in.buoyancy);
     co1.in.bc = &bc1;
@@ -1251,14 +1251,14 @@ TEST (Predictor, CoriolisMeanIsRankIndependent)
     fill_random(dtau1, 0.5, 2.0, 71, c1, true);
     fill_random(dtau2, 0.5, 2.0, 71, c2, true);
     amrex::Array<amrex::MultiFab, 3> df1, df2;
-    gust::face_dtau(dtau1, c1.mesh, c1.geom, df1);
-    gust::face_dtau(dtau2, c2.mesh, c2.geom, df2);
+    steer::face_dtau(dtau1, c1.mesh, c1.geom, df1);
+    steer::face_dtau(dtau2, c2.mesh, c2.geom, df2);
     Problem p1, p2;
     p1.make(q1, co1, c1, Equation::u);
     p2.make(q2, co2, c2, Equation::u);
-    gust::PredictorFields ap1, ap2;
-    gust::momentum_predictor(q1, p1.R, {&p1.F[0], &p1.F[1], &p1.F[2]}, co1.in, df1, c1.mesh, c1.geom, 2, ap1);
-    gust::momentum_predictor(q2, p2.R, {&p2.F[0], &p2.F[1], &p2.F[2]}, co2.in, df2, c2.mesh, c2.geom, 2, ap2);
+    steer::PredictorFields ap1, ap2;
+    steer::momentum_predictor(q1, p1.R, {&p1.F[0], &p1.F[1], &p1.F[2]}, co1.in, df1, c1.mesh, c1.geom, 2, ap1);
+    steer::momentum_predictor(q2, p2.R, {&p2.F[0], &p2.F[1], &p2.F[2]}, co2.in, df2, c2.mesh, c2.geom, 2, ap2);
     for (auto [a, b] : std::initializer_list<std::pair<const amrex::MultiFab*, const amrex::MultiFab*>>{{&q1.u, &q2.u}, {&q1.v, &q2.v}}) {
         amrex::MultiFab on1(a->boxArray(), a->DistributionMap(), 1, 0);
         on1.ParallelCopy(*b, 0, 0, 1, 0, 0);
@@ -1307,8 +1307,8 @@ DenseSystem build_dense (const amrex::MultiFab& A, const amrex::MultiFab& ap, co
             d.kind[static_cast<std::size_t>(row) * d.n + row] = 1;
             d.rhs[row] = r(iv);
             const int nb[6][3] = {{i - 1, j, k}, {i + 1, j, k}, {i, j - 1, k}, {i, j + 1, k}, {i, j, k - 1}, {i, j, k + 1}};
-            const int comp[6] = {gust::coef_XM, gust::coef_XP, gust::coef_YM, gust::coef_YP,
-                                 gust::coef_ZM, gust::coef_ZP};
+            const int comp[6] = {steer::coef_XM, steer::coef_XP, steer::coef_YM, steer::coef_YP,
+                                 steer::coef_ZM, steer::coef_ZP};
             for (int m = 0; m < 6; ++m) {
                 int ii = nb[m][0], jj = nb[m][1];
                 const int kk = nb[m][2];
@@ -1424,20 +1424,20 @@ double max_abs_vec (const std::vector<double>& a)
 void random_system (const PCase& c, Loc loc, unsigned seed, double extra, amrex::MultiFab& A, amrex::MultiFab& ap, amrex::MultiFab& rhs)
 {
     const amrex::BoxArray ba = amrex::convert(c.ba, type_of(loc));
-    A.define(ba, c.dm, gust::n_implicit_coefs, 0);
+    A.define(ba, c.dm, steer::n_implicit_coefs, 0);
     ap.define(ba, c.dm, 1, 0);
     rhs.define(ba, c.dm, 1, 0);
     std::mt19937 gen(seed);
     std::uniform_real_distribution<double> dist(0.1, 1.0), rd(-1.0, 1.0);
     for (amrex::MFIter mfi(A, false); mfi.isValid(); ++mfi) {
         const amrex::Box b = mfi.validbox();
-        amrex::FArrayBox fa(b, gust::n_implicit_coefs, amrex::The_Pinned_Arena()), fp(b, 1, amrex::The_Pinned_Arena()),
+        amrex::FArrayBox fa(b, steer::n_implicit_coefs, amrex::The_Pinned_Arena()), fp(b, 1, amrex::The_Pinned_Arena()),
                          fr(b, 1, amrex::The_Pinned_Arena());
         amrex::LoopOnCpu(b, [&] (int i, int j, int k) {
             const amrex::IntVect iv(i, j, k);
             double sum = 0;
-            for (int n = 1; n < gust::n_implicit_coefs; ++n) { const double v = dist(gen); fa(iv, n) = static_cast<amrex::Real>(v); sum += v; }
-            fa(iv, gust::coef_P) = static_cast<amrex::Real>(sum);
+            for (int n = 1; n < steer::n_implicit_coefs; ++n) { const double v = dist(gen); fa(iv, n) = static_cast<amrex::Real>(v); sum += v; }
+            fa(iv, steer::coef_P) = static_cast<amrex::Real>(sum);
             fp(iv) = static_cast<amrex::Real>(sum + extra);
             fr(iv) = static_cast<amrex::Real>(rd(gen));
         });
@@ -1471,14 +1471,14 @@ TEST (Predictor, LusgsSweepMatchesTheDenseReference)
             for (int sweeps = 1; sweeps <= 2; ++sweeps) {
                 ref = dense_sgs_sweep(d, ref);
                 amrex::MultiFab delta;
-                gust::zline_lusgs(loc, A, ap, rhs, sweeps, c.mesh, c.geom, delta);
+                steer::zline_lusgs(loc, A, ap, rhs, sweeps, c.mesh, c.geom, delta);
                 const std::vector<double> got = as_vector(delta, d);
                 EXPECT_LT(max_diff_vec(got, ref), tol(1e-12, 1e-5) * max_abs_vec(ref)) << "periodic " << periodic << " sweeps " << sweeps;
             }
             // and the sweeps converge to the dense solution of the full system
             const std::vector<double> exact = solve_dense(d.N, d.rhs);
             amrex::MultiFab delta;
-            gust::zline_lusgs(loc, A, ap, rhs, 40, c.mesh, c.geom, delta);
+            steer::zline_lusgs(loc, A, ap, rhs, 40, c.mesh, c.geom, delta);
             EXPECT_LT(max_diff_vec(as_vector(delta, d), exact), tol(1e-11, 1e-4) * max_abs_vec(exact)) << "periodic " << periodic;
         }
     }
@@ -1503,10 +1503,10 @@ TEST (Predictor, LusgsOnTwoBoxesConvergesAndIsRankIndependent)
         const DenseSystem d = build_dense(A, ap, rhs, c.geom, loc);
         const std::vector<double> exact = solve_dense(d.N, d.rhs);
         amrex::MultiFab delta;
-        gust::zline_lusgs(loc, A, ap, rhs, 40, c.mesh, c.geom, delta);
+        steer::zline_lusgs(loc, A, ap, rhs, 40, c.mesh, c.geom, delta);
         EXPECT_LT(max_diff_vec(as_vector(delta, d), exact), tol(1e-11, 1e-4) * max_abs_vec(exact));
         amrex::MultiFab d2;
-        gust::zline_lusgs(loc, A, ap, rhs, 1, c.mesh, c.geom, d2);
+        steer::zline_lusgs(loc, A, ap, rhs, 1, c.mesh, c.geom, d2);
         // the shared face of the two boxes is single-valued
         if (loc == Loc::xface) {
             amrex::MultiFab copy(d2.boxArray(), d2.DistributionMap(), 1, 0);
@@ -1535,9 +1535,9 @@ TEST (Predictor, LusgsOnTwoBoxesConvergesAndIsRankIndependent)
             auto column = [&] (int i, int j, const amrex::FArrayBox& src) {
                 for (int k = klo; k <= khi; ++k) {
                     const amrex::IntVect iv(i, j, k);
-                    const double rk = r(iv) + a(iv, gust::coef_XM) * src(amrex::IntVect(i - 1, j, k)) + a(iv, gust::coef_XP) * src(amrex::IntVect(i + 1, j, k))
-                                      + a(iv, gust::coef_YM) * src(amrex::IntVect(i, j - 1, k)) + a(iv, gust::coef_YP) * src(amrex::IntVect(i, j + 1, k));
-                    const double lower = -a(iv, gust::coef_ZM), upper = -a(iv, gust::coef_ZP);
+                    const double rk = r(iv) + a(iv, steer::coef_XM) * src(amrex::IntVect(i - 1, j, k)) + a(iv, steer::coef_XP) * src(amrex::IntVect(i + 1, j, k))
+                                      + a(iv, steer::coef_YM) * src(amrex::IntVect(i, j - 1, k)) + a(iv, steer::coef_YP) * src(amrex::IntVect(i, j + 1, k));
+                    const double lower = -a(iv, steer::coef_ZM), upper = -a(iv, steer::coef_ZP);
                     if (k == klo) { cc(iv) = upper / p(iv); ee(iv) = rk / p(iv); }
                     else {
                         const double m = p(iv) - lower * cc(amrex::IntVect(i, j, k - 1));
@@ -1598,16 +1598,16 @@ TEST (Predictor, LusgsOnePassIsExactAlongTheWind)
     PCase c = make_mesh(7, 3, 4, 0, false, false);
     for (const bool plus : {true, false}) {
         const amrex::BoxArray ba = c.ba;
-        amrex::MultiFab A(ba, c.dm, gust::n_implicit_coefs, 0), ap(ba, c.dm, 1, 0), rhs(ba, c.dm, 1, 0);
+        amrex::MultiFab A(ba, c.dm, steer::n_implicit_coefs, 0), ap(ba, c.dm, 1, 0), rhs(ba, c.dm, 1, 0);
         A.setVal(0.0);
-        A.setVal(amrex::Real(3), plus ? gust::coef_XM : gust::coef_XP, 1, 0);
-        A.setVal(amrex::Real(3), gust::coef_P, 1, 0);
+        A.setVal(amrex::Real(3), plus ? steer::coef_XM : steer::coef_XP, 1, 0);
+        A.setVal(amrex::Real(3), steer::coef_P, 1, 0);
         ap.setVal(amrex::Real(3) + amrex::Real(0.25));   // 1/dtau = 0.25
         fill_random(rhs, -1, 1, plus ? 3u : 4u, c);
         const DenseSystem d = build_dense(A, ap, rhs, c.geom, Loc::cell);
         const std::vector<double> exact = solve_dense(d.N, d.rhs);
         amrex::MultiFab delta;
-        const amrex::Real change = gust::zline_lusgs(Loc::cell, A, ap, rhs, 1, c.mesh, c.geom, delta);
+        const amrex::Real change = steer::zline_lusgs(Loc::cell, A, ap, rhs, 1, c.mesh, c.geom, delta);
         EXPECT_LT(max_diff_vec(as_vector(delta, d), exact), tol(1e-12, 1e-5) * max_abs_vec(exact)) << plus;
         // the reported change is the backward pass's: nothing for +x (the
         // forward pass alone was exact), the whole solution for -x
@@ -1615,11 +1615,11 @@ TEST (Predictor, LusgsOnePassIsExactAlongTheWind)
         else { EXPECT_GT(change, 0.5 * max_abs_vec(exact)); }
         // a second sweep changes nothing: the first was exact
         amrex::MultiFab delta2;
-        const amrex::Real change2 = gust::zline_lusgs(Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, delta2);
+        const amrex::Real change2 = steer::zline_lusgs(Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, delta2);
         EXPECT_LT(change2, tol(1e-13, 1e-6) * max_abs_vec(exact)) << plus;
         // z-line Jacobi needs many sweeps for the same system (the lag)
         amrex::MultiFab dj;
-        gust::zline_jacobi(Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, dj);
+        steer::zline_jacobi(Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, dj);
         EXPECT_GT(max_diff_vec(as_vector(dj, d), exact), 1e-3 * max_abs_vec(exact)) << plus;
     }
 }
@@ -1633,7 +1633,7 @@ TEST (Predictor, LusgsConvergesForEitherWindSign)
 {
     for (const double wind : {6.0, -6.0}) {
         PCase c = make_mesh(4, 4, 6, 60);
-        gust::State q;
+        steer::State q;
         define_state(q, c);
         fill_state(q, c, 5);
         q.u.setVal(static_cast<amrex::Real>(wind));
@@ -1644,7 +1644,7 @@ TEST (Predictor, LusgsConvergesForEitherWindSign)
         amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
         dtau.setVal(amrex::Real(20));
         amrex::Array<amrex::MultiFab, 3> df;
-        gust::face_dtau(dtau, c.mesh, c.geom, df);
+        steer::face_dtau(dtau, c.mesh, c.geom, df);
         Problem pr;
         pr.make(q, co, c, Equation::u);
         amrex::MultiFab ap(pr.A.boxArray(), c.dm, 1, 0);
@@ -1653,7 +1653,7 @@ TEST (Predictor, LusgsConvergesForEitherWindSign)
             amrex::FArrayBox out(mfi.validbox(), 1, amrex::The_Pinned_Arena());
             amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k) {
                 const amrex::IntVect iv(i, j, k);
-                out(iv) = amrex::Real(1) / dd(iv) + a(iv, gust::coef_P);
+                out(iv) = amrex::Real(1) / dd(iv) + a(iv, steer::coef_P);
             });
             ap[mfi].copy<amrex::RunOn::Device>(out, mfi.validbox());
             amrex::Gpu::streamSynchronize();
@@ -1667,17 +1667,17 @@ TEST (Predictor, LusgsConvergesForEitherWindSign)
         double prev = 1e300, err4 = 0;
         for (int sweeps : {1, 2, 4, 8, 16}) {
             amrex::MultiFab delta;
-            gust::zline_lusgs(Loc::xface, pr.A, ap, rhs, sweeps, c.mesh, c.geom, delta);
+            steer::zline_lusgs(Loc::xface, pr.A, ap, rhs, sweeps, c.mesh, c.geom, delta);
             const double err = max_diff_gathered(delta, exact) / scale;
             if (prev > tol(1e-14, 1e-6)) { EXPECT_LT(err, prev) << wind << " " << sweeps; }
             prev = err;
             if (sweeps == 4) { err4 = err; }
         }
         amrex::MultiFab dj;
-        gust::zline_jacobi(Loc::xface, pr.A, ap, rhs, 4, c.mesh, c.geom, dj);
+        steer::zline_jacobi(Loc::xface, pr.A, ap, rhs, 4, c.mesh, c.geom, dj);
         EXPECT_LT(err4, max_diff_gathered(dj, exact) / scale) << wind;
         amrex::MultiFab delta;
-        const amrex::Real change = gust::zline_lusgs(Loc::xface, pr.A, ap, rhs, 40, c.mesh, c.geom, delta);
+        const amrex::Real change = steer::zline_lusgs(Loc::xface, pr.A, ap, rhs, 40, c.mesh, c.geom, delta);
         EXPECT_LT(max_diff_gathered(delta, exact) / scale, tol(1e-10, 1e-4)) << wind;
         EXPECT_LT(change / scale, tol(1e-10, 1e-4)) << wind;
     }
@@ -1695,23 +1695,23 @@ TEST (Predictor, LusgsFixedPointAndRefusals)
     rhs.setVal(0.0);
     for (const int sweeps : {1, 3}) {
         amrex::MultiFab delta;
-        const amrex::Real change = gust::zline_lusgs(Loc::cell, A, ap, rhs, sweeps, c.mesh, c.geom, delta);
+        const amrex::Real change = steer::zline_lusgs(Loc::cell, A, ap, rhs, sweeps, c.mesh, c.geom, delta);
         EXPECT_EQ(delta.norm0(), 0);
         EXPECT_EQ(change, 0);
     }
     random_system(c, Loc::cell, 11u, 0.5, A, ap, rhs);
     amrex::MultiFab d1, d2, d3;
-    gust::line_sweeps(gust::LineSweepOptions(gust::SweepKind::lusgs), Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, d1);
-    gust::zline_lusgs(Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, d2);
-    gust::line_sweeps(gust::LineSweepOptions(gust::SweepKind::zjacobi), Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, d3);
+    steer::line_sweeps(steer::LineSweepOptions(steer::SweepKind::lusgs), Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, d1);
+    steer::zline_lusgs(Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, d2);
+    steer::line_sweeps(steer::LineSweepOptions(steer::SweepKind::zjacobi), Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, d3);
     EXPECT_EQ(max_diff_gathered(d1, gather(d2)), 0);
     EXPECT_GT(max_diff_gathered(d1, gather(d3)), 0);
     amrex::MultiFab delta;
-    EXPECT_THROW(gust::zline_lusgs(Loc::cell, A, ap, rhs, 0, c.mesh, c.geom, delta), std::runtime_error);
+    EXPECT_THROW(steer::zline_lusgs(Loc::cell, A, ap, rhs, 0, c.mesh, c.geom, delta), std::runtime_error);
     amrex::MultiFab bad(c.ba, c.dm, 2, 0);
-    EXPECT_THROW(gust::zline_lusgs(Loc::cell, bad, ap, rhs, 1, c.mesh, c.geom, delta), std::runtime_error);
-    EXPECT_STREQ(gust::sweep_name(gust::SweepKind::lusgs), "lusgs");
-    EXPECT_STREQ(gust::sweep_name(gust::SweepKind::zjacobi), "zjacobi");
+    EXPECT_THROW(steer::zline_lusgs(Loc::cell, bad, ap, rhs, 1, c.mesh, c.geom, delta), std::runtime_error);
+    EXPECT_STREQ(steer::sweep_name(steer::SweepKind::lusgs), "lusgs");
+    EXPECT_STREQ(steer::sweep_name(steer::SweepKind::zjacobi), "zjacobi");
 }
 
 } // namespace

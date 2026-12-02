@@ -29,7 +29,7 @@ adds the step's outcome after ``r`` (the residual before and after, the line-sea
 GMRES iterations, ``FAILED`` for a failed step). With ``steady.confidence`` a SIMPLEC row adds after ``r`` the
 share of the cells that meet the residual criterion and the height of the highest one that does not.
 
-``io.iteration_log = full`` prints one ``gust: it`` line per row with the CFL, ``r``, the
+``io.iteration_log = full`` prints one ``steer: it`` line per row with the CFL, ``r``, the
 residuals in the order :math:`u, v, w, p, \theta, k`, the monitors, the Poisson iterations, the divergence before
 and after the correction, the clipped :math:`k` cells and, with ``steady.confidence``, the confidence share and height.
 
@@ -139,7 +139,7 @@ one for the node heights. A solution field's ghost cells that stand for another 
 hold that box's valid values, refreshed as the file is written; the running state is not changed. (Older
 checkpoints with one ghost layer restart unchanged, since only valid values are read back.)
 
-The ``Header`` starts with ``gust-checkpoint`` and lists the format version, the bytes per real (8 or 4), the step, the mesh (``n_cell``, and
+The ``Header`` starts with ``steer-checkpoint`` and lists the format version, the bytes per real (8 or 4), the step, the mesh (``n_cell``, and
 ``prob_lo`` and ``prob_hi`` in hexadecimal floating point so they read back exactly), ``is_periodic``, the reference
 z-levels (format version 2; hexadecimal floating point) and the BoxArray. The fields are ``u v w`` (faces), ``p theta tke`` (cell centres) and ``z_phys_nd`` (nodes).
 
@@ -150,5 +150,7 @@ build's multiply-adds differently, is reported in the log, and the run continues
 The restart fills the other ghost cells before the first step, whose local :math:`\Delta\tau` reads them. With the SIMPLEC stage the checkpoint also holds the driver history
 (``Driver``, :doc:`solution_algorithm`) and the closure's :math:`\nu_t` history (``Level_0/closure_nut``, :doc:`turbulence_model`).
 
-Checkpoints, driver and stage histories and reference archives written before the rename to GUST (October 2026)
-start with ``ablsteady-<kind>`` instead of ``gust-<kind>``. They are read the same way and restart unchanged.
+Checkpoints, driver and stage histories and reference archives written before the rename to STEER start with
+``gust-<kind>`` (October to December 2026) or ``ablsteady-<kind>`` (before October 2026) instead of
+``steer-<kind>``. They are read the same way and restart unchanged. So is an inflow column record that starts with
+``GustInflowColumn``.

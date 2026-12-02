@@ -1,5 +1,5 @@
-#ifndef GUST_NEST_INJECT_H_
-#define GUST_NEST_INJECT_H_
+#ifndef STEER_NEST_INJECT_H_
+#define STEER_NEST_INJECT_H_
 
 // The patches' feedback on the parent by injection (nest.feedback = inject).
 // The joint run
@@ -86,7 +86,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! nest.feedback_factor's default with nest.feedback = inject (NestInject.H, Why omega < 1).
 constexpr amrex::Real kInjectFactorDefault = amrex::Real(0.5);
@@ -166,6 +166,6 @@ private:
     bool m_held{false};
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

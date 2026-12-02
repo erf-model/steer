@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare a GUST run of the Castro et al. (2006) staggered cube array with the measurements.
+"""Compare a STEER run of the Castro et al. (2006) staggered cube array with the measurements.
 
     compare_array.py PLOTFILE TURBPLOT MEAS.csv [--latest] [--csv OUT.csv] [--pin NAME=VALUE ...]
 
@@ -13,11 +13,11 @@ In the deck's tile (h = 0.02 m) the cube of P0 is centred at (0.02, 0.06) m, so 
 P2 = (0.02, 0.04) and P3 = (0.04, 0.04). Every station lies on a cell face, so each value is the bilinear mean of the
 four nearest cell-centre columns, interpolated linearly in z between their own centres. A solid cell's u is 0.
 
-GUST's -<u'w'> is the closure's: nu_t (du/dz + dw/dx), from cell-centre differences of u and w, with nu_t (Kmv)
+STEER's -<u'w'> is the closure's: nu_t (du/dz + dw/dx), from cell-centre differences of u and w, with nu_t (Kmv)
 from the turbulence plotfile (io.turb_plot_file).
 
 Reported for u: bias, rms and the hit rate q (|du| <= 0.25 |u_meas| or <= 0.01, VDI 3783 Part 9's form with
-D = 0.01 u_r = 0.1 m/s, our choice) per station and in all; and the rms when GUST's u is scaled to the measured u at P0's highest point (how
+D = 0.01 u_r = 0.1 m/s, our choice) per station and in all; and the rms when STEER's u is scaled to the measured u at P0's highest point (how
 Munoz-Esparza et al. set their forcing). For -<u'w'>: rms per station and the peak near the roof (0.8 h < z < 1.3 h).
 --latest reads PLOTFILE and TURBPLOT as prefixes: the last plotfiles written with them.
 --pin NAME=VALUE fails the run when NAME (rms_u, q_u, rms_uw, peak_uw_P1, peak_uw_P3) differs from VALUE by more than 2 %
@@ -168,12 +168,12 @@ def main():
             zz = [z * H for z in [0.8 + 0.01 * k for k in range(51)]]
             gpk = max(f.at("uw", *STATIONS[st], z) for z in zz) / U_R ** 2 * 1e3
             mpk = max(r[3] for r in band) * 1e3
-            print(f"  -<u'w'> peak at {st}, 0.8 h < z < 1.3 h: GUST {gpk:.2f}, measured {mpk:.2f} (x 1e-3 u_r^2)")
+            print(f"  -<u'w'> peak at {st}, 0.8 h < z < 1.3 h: STEER {gpk:.2f}, measured {mpk:.2f} (x 1e-3 u_r^2)")
             res["peak_uw_" + st] = gpk
     if a.csv:
         with open(a.csv, "w", newline="") as fh:
             w = csv.writer(fh)
-            w.writerow(["station", "quantity", "z_over_h", "measured", "gust"])
+            w.writerow(["station", "quantity", "z_over_h", "measured", "steer"])
             w.writerows(rows)
     bad = 0
     for p in a.pin:

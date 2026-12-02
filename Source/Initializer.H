@@ -1,5 +1,5 @@
-#ifndef GUST_INITIALIZER_H_
-#define GUST_INITIALIZER_H_
+#ifndef STEER_INITIALIZER_H_
+#define STEER_INITIALIZER_H_
 
 // The mass-consistent initializer, WindNinja-style, with
 // FastWindTerrain's semantics for the anisotropy: a first guess u0 from the
@@ -62,7 +62,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 struct InitOptions
 {
@@ -193,6 +193,6 @@ InitResult correct_initial_state (const InitOptions& opt, const BoundaryInputs& 
 amrex::Real obrien_omega (const amrex::MultiFab& u, const amrex::MultiFab& v, const amrex::MultiFab& z_nd, const Mesh& mesh,
                           const amrex::Geometry& geom, amrex::MultiFab& omega);
 
-} // namespace gust
+} // namespace steer
 
 #endif

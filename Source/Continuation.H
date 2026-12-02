@@ -1,5 +1,5 @@
-#ifndef GUST_CONTINUATION_H_
-#define GUST_CONTINUATION_H_
+#ifndef STEER_CONTINUATION_H_
+#define STEER_CONTINUATION_H_
 
 // Pseudo-transient continuation around the Newton–Krylov step. One
 // continuation step from q:
@@ -63,7 +63,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 struct ContinuationOptions
 {
@@ -217,6 +217,6 @@ private:
     amrex::MultiFab m_dtau;
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

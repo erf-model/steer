@@ -1,11 +1,11 @@
 # Perdigao (Portugal) at 128 m cells: 96 x 96 cells (12.29 km a side), 56 layers (10 of 2 m, then 1.15 until
-# 128 m, then 128 m to 3063 m). The inflow is a table, perdigao_inflow.txt: GUST's converged single column
+# 128 m, then 128 m to 3063 m). The inflow is a table, perdigao_inflow.txt: STEER's converged single column
 # (inputs_perdigao_column) for the geostrophic wind that gives 10 m/s at 100 m from the south-west, across the
 # ridges, at 39.713 N over z0 = 0.398 m (the geometric mean of the roughness map along xlo and ylo). The wind
 # turns from 47 degrees at the ground to 22 degrees aloft, so it enters through xlo and ylo at every height;
 # outflow at xhi and yhi. The 3-D run keeps the Coriolis force and the geostrophic wind the column run found
 # (abl.drive = geostrophic_inflow), so the table stays in balance away from the terrain. The terrain file has a
-# flat border at the mean level (768 m flat, 1536 m slope). The first guess is GUST's column again (init.first_guess
+# flat border at the mean level (768 m flat, 1536 m slope). The first guess is STEER's column again (init.first_guess
 # = column), on z0 = 0.398 m (init.column_z0) while the 3-D run keeps the map. A slip top with damping of w from
 # 2400 m; truly neutral.
 # The terrain (terrain.xyz), the roughness map (roughness.xyz), the table and the levels (../zlevels_128m.txt) are

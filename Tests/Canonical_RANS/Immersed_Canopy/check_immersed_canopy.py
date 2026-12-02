@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The canopy cases of the body-fitted mesh over an immersed ground and on a hybrid mesh (README.md).
 
-    check_immersed_canopy.py GUST OUTDIR [--cases NAME ...] [--immersed F ...] [--hybrid H ...]
+    check_immersed_canopy.py STEER OUTDIR [--cases NAME ...] [--immersed F ...] [--hybrid H ...]
                              [--limits DU DK DKTOP] [--mpi "EXE FLAG"] [--fresh] [key=value ...]
 
 Each case is a deck of another case folder, run as it is (body-fitted) and with the ground offset:
@@ -107,7 +107,7 @@ def levels(c, below=0):
     return z
 
 
-def run(gust, name, c, cwd, extra):
+def run(steer, name, c, cwd, extra):
     """Run the case's deck with the keys of extra in cwd; (iterations or None, plotfile or None, ranks, log)."""
     write_tables(name, c, cwd)
     log = os.path.join(cwd, "log")
@@ -127,7 +127,7 @@ def run(gust, name, c, cwd, extra):
             else:
                 lines.append(kv)
         open(os.path.join(cwd, "deck"), "w").write("\n".join(lines) + "\n")
-        cmd = (MPI + [str(ranks)] if MPI else []) + [gust, "deck"]
+        cmd = (MPI + [str(ranks)] if MPI else []) + [steer, "deck"]
         with open(log, "w") as f:
             code = subprocess.run(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT).returncode
         open(os.path.join(cwd, "done"), "w").write("%d %d\n" % (code, ranks))
@@ -135,10 +135,10 @@ def run(gust, name, c, cwd, extra):
         ranks = int(open(os.path.join(cwd, "done")).read().split()[1])   # those the folder's run took
     code = int(open(os.path.join(cwd, "done")).read().split()[0])
     text = open(log).read()
-    m = re.search(r"gust: steady after (\d+)", text)
+    m = re.search(r"steer: steady after (\d+)", text)
     its = int(m.group(1)) if (m and code == 0) else None   # a run that ends with an error has no verdict
     # The plotfile this run wrote: an earlier run's may lie in the folder.
-    wrote = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("gust: wrote " + c["prefix"] + "_plt")]
+    wrote = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("steer: wrote " + c["prefix"] + "_plt")]
     return its, (os.path.join(cwd, wrote[-1]) if wrote else None), ranks, text
 
 
@@ -189,7 +189,7 @@ def compare(run_cols, ref_cols, c):
 
 def main(argv):
     global FRESH, MPI
-    gust, out = os.path.abspath(argv[1]), os.path.abspath(argv[2])
+    steer, out = os.path.abspath(argv[1]), os.path.abspath(argv[2])
     rest, limits, keys, bad = argv[3:], None, [], []
     lists = {"--immersed": None, "--hybrid": None, "--cases": None}
     into = None
@@ -226,7 +226,7 @@ def main(argv):
         common = ["init.first_guess=profile", "canopy.height_file=h.xyz", "canopy.lai_file=lai.xyz",
                   "steady.sweep=zjacobi", "steady.zline_sweeps=16", "steady.cfl_max=4", "solver.poisson_backend=gmres_fft"] + [k for k in keys if not k.startswith("terrain.")]
         ground_keys = [k for k in keys if k.startswith("terrain.")]
-        its, plt, ranks, text = run(gust, name, c, os.path.join(where, "body_fitted"), common)
+        its, plt, ranks, text = run(steer, name, c, os.path.join(where, "body_fitted"), common)
         if its is None or plt is None:
             print("FAIL %s body-fitted: no steady verdict" % name)
             bad.append(name + " body-fitted: no steady verdict")
@@ -254,7 +254,7 @@ def main(argv):
             if label.startswith("immersed"):
                 extra += ["mesh.n_cell=%s %s %d" % (deck_n[0], deck_n[1], int(deck_n[2]) + 2),
                           "mesh.prob_hi=%s %s %.12g" % (hi[0], hi[1], top)]
-            its, plt, ranks, text = run(gust, name, c, folder, common + extra + ground_keys)
+            its, plt, ranks, text = run(steer, name, c, folder, common + extra + ground_keys)
             if plt is None:
                 print("  %-16s  no plotfile: %s" % (label, text.strip().splitlines()[-1][:150] if text.strip() else "no output"))
                 bad.append("%s %s: no plotfile" % (name, label))

@@ -50,7 +50,7 @@ PLACEHOLDERS = {"face": ["xlo", "xhi", "ylo", "yhi", "zlo", "zhi"]}
 KEY = r"[a-z_]+\.(?:<name>\.)?[A-Za-z0-9_<>]+"
 
 HEADER = """\
-# GUST master input reference (all inputs, with defaults, ranges and meaning).
+# STEER master input reference (all inputs, with defaults, ranges and meaning).
 #
 # Generated from docs/inputs.rst by tools/input_reference.py --write; do not
 # edit by hand. The CTest input_reference_current checks that this file, the

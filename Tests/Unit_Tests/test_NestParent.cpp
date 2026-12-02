@@ -68,18 +68,18 @@ struct ScopedDir
 // heights built from the terrain inputs) and state.
 struct NestRun
 {
-    gust::Inputs in;
+    steer::Inputs in;
     amrex::Geometry geom;
     amrex::BoxArray ba;
     amrex::DistributionMapping dm;
-    gust::Mesh mesh;
-    gust::State q;
+    steer::Mesh mesh;
+    steer::State q;
 
     //! reverse: the boxes' ranks in reverse order (another rank map).
     void make (bool reverse = false)
     {
-        geom = gust::make_geometry(in.mesh);
-        ba = gust::make_box_array(in.mesh);
+        geom = steer::make_geometry(in.mesh);
+        ba = steer::make_box_array(in.mesh);
         dm = amrex::DistributionMapping(ba);
         if (reverse) {
             amrex::Vector<int> pmap = dm.ProcessorMap();
@@ -95,9 +95,9 @@ struct NestRun
 
 // The parent: 20 x 16 x 8 cells of 100 m, stretched layers (dz0 = 40), boxes
 // of at most 7 x 6 (uneven). hill: a round Agnesi hill.
-gust::Inputs parent_inputs (bool hill, int mgs = 7)
+steer::Inputs parent_inputs (bool hill, int mgs = 7)
 {
-    gust::Inputs in;
+    steer::Inputs in;
     in.mesh.n_cell = amrex::IntVect(20, 16, 8);
     in.mesh.prob_lo = {-1000, 500, 0};
     in.mesh.prob_hi = {1000, 2100, 800};
@@ -118,9 +118,9 @@ gust::Inputs parent_inputs (bool hill, int mgs = 7)
 // of 100/r m (ratio r; 24 x 20 cells of 50 m at r = 2), the parent's
 // z-levels, boxes of at most 9 x 7 (uneven, not a multiple of r). Its own
 // hill (centred in the patch) when hill: the node heights are the patch's.
-gust::Inputs patch_inputs (const gust::Inputs& parent, int mgs = 9, int r = 2)
+steer::Inputs patch_inputs (const steer::Inputs& parent, int mgs = 9, int r = 2)
 {
-    gust::Inputs in = parent;
+    steer::Inputs in = parent;
     in.mesh.n_cell = amrex::IntVect(12 * r, 10 * r, 8);
     in.mesh.prob_lo = {-700, 700, 0};
     in.mesh.prob_hi = {500, 1700, 800};
@@ -157,7 +157,7 @@ void fill_valid (amrex::MultiFab& mf, const std::function<double(int, int, int)>
 }
 
 // The six fields of a state with their field numbers.
-std::vector<std::pair<amrex::MultiFab*, int>> fields6 (gust::State& q)
+std::vector<std::pair<amrex::MultiFab*, int>> fields6 (steer::State& q)
 {
     return {{&q.u, 0}, {&q.v, 1}, {&q.w, 2}, {&q.p, 3}, {&q.theta, 4}, {&q.tke, 5}};
 }
@@ -171,18 +171,18 @@ std::string write_parent (NestRun& p, const std::string& prefix,
         const int cc = c;
         fill_valid(*mf, [&] (int i, int j, int k) { return fn(*m, cc, i, j, k); });
     }
-    return gust::write_checkpoint(prefix, p.q, p.in.mesh, &p.mesh.zlevels());
+    return steer::write_checkpoint(prefix, p.q, p.in.mesh, &p.mesh.zlevels());
 }
 
 // Largest |patch - expected| over the valid points grown by ngrow_state in x
 // and y (all valid levels), and the number of z ghost points that differ from
 // the nearest valid row. expected(mf, c, i, j, k) by patch index.
 struct Check { double err{0}; long zghost_bad{0}; long points{0}; };
-Check check_patch (gust::State& q, const std::function<double(const amrex::MultiFab&, int, int, int, int)>& expected)
+Check check_patch (steer::State& q, const std::function<double(const amrex::MultiFab&, int, int, int, int)>& expected)
 {
     Check r;
     for (auto [mf, c] : fields6(q)) {
-        const amrex::IntVect ngh(gust::ngrow_state, gust::ngrow_state, 0);
+        const amrex::IntVect ngh(steer::ngrow_state, steer::ngrow_state, 0);
         const int ngz = mf->nGrowVect()[2];
         for (amrex::MFIter mfi(*mf, false); mfi.isValid(); ++mfi) {
             const amrex::Box vb = amrex::grow(mfi.validbox(), ngh);
@@ -214,7 +214,7 @@ Check check_patch (gust::State& q, const std::function<double(const amrex::Multi
 void nest (const std::string& dir, NestRun& patch, int r = 2)
 {
     for (auto [mf, c] : fields6(patch.q)) { mf->setVal(amrex::Real(kBig)); }
-    const gust::NestParent parent(dir, patch.in.mesh, patch.mesh.zlevels(), patch.ba, patch.dm, false, r);
+    const steer::NestParent parent(dir, patch.in.mesh, patch.mesh.zlevels(), patch.ba, patch.dm, false, r);
     parent.interpolate(patch.q);
 }
 
@@ -252,54 +252,54 @@ TEST (NestParent, BilinearFieldIsReproducedAtRatios8And16) {
 }
 
 // The Header of the parent as check_nest_placement sees it.
-gust::CheckpointHeader header_of (const gust::Inputs& in, int version = 2)
+steer::CheckpointHeader header_of (const steer::Inputs& in, int version = 2)
 {
-    gust::CheckpointHeader h;
+    steer::CheckpointHeader h;
     h.version = version;
     h.n_cell = in.mesh.n_cell;
     h.prob_lo = {in.mesh.prob_lo[0], in.mesh.prob_lo[1], in.mesh.prob_lo[2]};
     h.prob_hi = {in.mesh.prob_hi[0], in.mesh.prob_hi[1], in.mesh.prob_hi[2]};
     h.is_periodic = in.mesh.is_periodic;
-    if (version >= 2) { h.zlevels = gust::make_zlevels(in.mesh, gust::make_geometry(in.mesh)); }
+    if (version >= 2) { h.zlevels = steer::make_zlevels(in.mesh, steer::make_geometry(in.mesh)); }
     return h;
 }
 
-std::vector<std::string> placement (const gust::CheckpointHeader& h, const gust::MeshInputs& m, amrex::IntVect* off = nullptr,
+std::vector<std::string> placement (const steer::CheckpointHeader& h, const steer::MeshInputs& m, amrex::IntVect* off = nullptr,
                                     int r = 2)
 {
-    return gust::check_nest_placement(h, m, gust::make_zlevels(m, gust::make_geometry(m)), r, off);
+    return steer::check_nest_placement(h, m, steer::make_zlevels(m, steer::make_geometry(m)), r, off);
 }
 
 // One fault at a time; each is refused, every message names the key.
 TEST (NestParent, EachPlacementFaultIsRefusedNamingTheKey)
 {
-    const gust::Inputs pin = parent_inputs(false);
-    const gust::CheckpointHeader h = header_of(pin);
-    const gust::MeshInputs good = patch_inputs(pin).mesh;
+    const steer::Inputs pin = parent_inputs(false);
+    const steer::CheckpointHeader h = header_of(pin);
+    const steer::MeshInputs good = patch_inputs(pin).mesh;
     amrex::IntVect off(-1);
     EXPECT_TRUE(placement(h, good, &off).empty());
     EXPECT_EQ(off, amrex::IntVect(3, 2, 0));
 
-    struct Fault { const char* what; std::function<void(gust::MeshInputs&)> make; gust::CheckpointHeader hdr; };
-    gust::CheckpointHeader h_per = h;
+    struct Fault { const char* what; std::function<void(steer::MeshInputs&)> make; steer::CheckpointHeader hdr; };
+    steer::CheckpointHeader h_per = h;
     h_per.is_periodic = {0, 0, 1};
     const std::vector<Fault> faults = {
-        {"outside", [] (gust::MeshInputs& m) { m.prob_lo[0] = -1100; m.n_cell[0] = 32; }, h},
-        {"inside the margin (lo)", [] (gust::MeshInputs& m) { m.prob_lo[0] = -900; m.n_cell[0] = 28; }, h},
-        {"inside the margin (hi)", [] (gust::MeshInputs& m) { m.prob_hi[1] = 2000; m.n_cell[1] = 26; }, h},
-        {"misaligned", [] (gust::MeshInputs& m) { m.prob_lo[0] += 30; m.prob_hi[0] += 30; }, h},
-        {"misaligned by a quarter cell", [] (gust::MeshInputs& m) { m.prob_lo[1] += 25; m.prob_hi[1] += 25; }, h},
-        {"ratio 4", [] (gust::MeshInputs& m) { m.n_cell[0] = 48; }, h},
-        {"ratio 1", [] (gust::MeshInputs& m) { m.n_cell[1] = 10; }, h},
-        {"other n_cell z", [] (gust::MeshInputs& m) { m.n_cell[2] = 10; }, h},
-        {"other prob_hi z", [] (gust::MeshInputs& m) { m.prob_hi[2] = 900; }, h},
-        {"other z-levels", [] (gust::MeshInputs& m) { m.dz0 = 30; }, h},
-        {"periodic patch, parent not", [] (gust::MeshInputs& m) { m.is_periodic[0] = 1; }, h},
-        {"periodic z", [] (gust::MeshInputs&) {}, h_per},
-        {"version 1", [] (gust::MeshInputs&) {}, header_of(pin, 1)},
+        {"outside", [] (steer::MeshInputs& m) { m.prob_lo[0] = -1100; m.n_cell[0] = 32; }, h},
+        {"inside the margin (lo)", [] (steer::MeshInputs& m) { m.prob_lo[0] = -900; m.n_cell[0] = 28; }, h},
+        {"inside the margin (hi)", [] (steer::MeshInputs& m) { m.prob_hi[1] = 2000; m.n_cell[1] = 26; }, h},
+        {"misaligned", [] (steer::MeshInputs& m) { m.prob_lo[0] += 30; m.prob_hi[0] += 30; }, h},
+        {"misaligned by a quarter cell", [] (steer::MeshInputs& m) { m.prob_lo[1] += 25; m.prob_hi[1] += 25; }, h},
+        {"ratio 4", [] (steer::MeshInputs& m) { m.n_cell[0] = 48; }, h},
+        {"ratio 1", [] (steer::MeshInputs& m) { m.n_cell[1] = 10; }, h},
+        {"other n_cell z", [] (steer::MeshInputs& m) { m.n_cell[2] = 10; }, h},
+        {"other prob_hi z", [] (steer::MeshInputs& m) { m.prob_hi[2] = 900; }, h},
+        {"other z-levels", [] (steer::MeshInputs& m) { m.dz0 = 30; }, h},
+        {"periodic patch, parent not", [] (steer::MeshInputs& m) { m.is_periodic[0] = 1; }, h},
+        {"periodic z", [] (steer::MeshInputs&) {}, h_per},
+        {"version 1", [] (steer::MeshInputs&) {}, header_of(pin, 1)},
     };
     for (const auto& f : faults) {
-        gust::MeshInputs m = good;
+        steer::MeshInputs m = good;
         f.make(m);
         const auto err = placement(f.hdr, m);
         EXPECT_FALSE(err.empty()) << f.what;
@@ -308,15 +308,15 @@ TEST (NestParent, EachPlacementFaultIsRefusedNamingTheKey)
 
     // A periodic parent: a patch touching its x faces is accepted (the
     // periodic images are its neighbours); a periodic patch must span it.
-    gust::CheckpointHeader hp = header_of(pin);
+    steer::CheckpointHeader hp = header_of(pin);
     hp.is_periodic = {1, 0, 0};
-    gust::MeshInputs edge = good;
+    steer::MeshInputs edge = good;
     edge.prob_lo[0] = -1000;
     edge.prob_hi[0] = 0;
     edge.n_cell[0] = 20;
     EXPECT_TRUE(placement(hp, edge, &off).empty());
     EXPECT_EQ(off[0], 0);
-    gust::MeshInputs span = edge;
+    steer::MeshInputs span = edge;
     span.prob_hi[0] = 1000;
     span.n_cell[0] = 40;
     span.is_periodic[0] = 1;
@@ -329,9 +329,9 @@ TEST (NestParent, EachPlacementFaultIsRefusedNamingTheKey)
 // that are refused (each message names bc.nest_ratio).
 TEST (NestParent, PlacementFollowsTheRatio)
 {
-    const gust::Inputs pin = parent_inputs(false);
-    const gust::CheckpointHeader h = header_of(pin);
-    const gust::MeshInputs good4 = patch_inputs(pin, 9, 4).mesh;   // 48 x 40 cells of 25 m
+    const steer::Inputs pin = parent_inputs(false);
+    const steer::CheckpointHeader h = header_of(pin);
+    const steer::MeshInputs good4 = patch_inputs(pin, 9, 4).mesh;   // 48 x 40 cells of 25 m
     amrex::IntVect off(-1);
     EXPECT_TRUE(placement(h, good4, &off, 4).empty());
     EXPECT_EQ(off, amrex::IntVect(3, 2, 0));
@@ -340,7 +340,7 @@ TEST (NestParent, PlacementFollowsTheRatio)
     }
     // At ratio 16, against the parent's high faces: 2 parent cells (the margin) are accepted, 1 is refused.
     for (const int gap : {2, 1}) {
-        gust::MeshInputs m = patch_inputs(pin, 9, 16).mesh;   // parent cells 3..14 x 2..11 of 20 x 16
+        steer::MeshInputs m = patch_inputs(pin, 9, 16).mesh;   // parent cells 3..14 x 2..11 of 20 x 16
         const amrex::Real sx = (20 - gap - 15) * 100.0, sy = (16 - gap - 12) * 100.0;
         m.prob_lo[0] += sx; m.prob_hi[0] += sx;
         m.prob_lo[1] += sy; m.prob_hi[1] += sy;
@@ -354,9 +354,9 @@ TEST (NestParent, PlacementFollowsTheRatio)
         }
     }
     // The ratio-2 patch at ratio 4, and the ratio-4 patch at ratio 2 or 8.
-    const gust::MeshInputs good2 = patch_inputs(pin).mesh;
+    const steer::MeshInputs good2 = patch_inputs(pin).mesh;
     // A named vector: nvcc cannot deduce a braced list of pairs in a range-for.
-    const std::vector<std::pair<gust::MeshInputs, int>> wrong_ratio{{good2, 4}, {good4, 2}, {good4, 8}};
+    const std::vector<std::pair<steer::MeshInputs, int>> wrong_ratio{{good2, 4}, {good4, 2}, {good4, 8}};
     for (const auto& [m, r] : wrong_ratio) {
         const auto err = placement(h, m, nullptr, r);
         ASSERT_EQ(err.size(), 2U) << "ratio " << r;   // x and y
@@ -367,15 +367,15 @@ TEST (NestParent, PlacementFollowsTheRatio)
         }
     }
     // Faces off the parent's cell faces by a patch cell (25 m) at ratio 4.
-    gust::MeshInputs shifted = good4;
+    steer::MeshInputs shifted = good4;
     shifted.prob_lo[0] += 25;
     shifted.prob_hi[0] += 25;
     EXPECT_FALSE(placement(h, shifted, nullptr, 4).empty());
     // Only 2, 4, 8 and 16.
-    for (const int r : {2, 4, 8, 16}) { EXPECT_TRUE(gust::valid_nest_ratio(r)) << r; }
+    for (const int r : {2, 4, 8, 16}) { EXPECT_TRUE(steer::valid_nest_ratio(r)) << r; }
     for (const int r : {-2, 0, 1, 3, 6, 10, 12, 32, 64}) {
-        EXPECT_FALSE(gust::valid_nest_ratio(r)) << r;
-        gust::MeshInputs m = good2;   // r >= 1: the cells that ratio would need
+        EXPECT_FALSE(steer::valid_nest_ratio(r)) << r;
+        steer::MeshInputs m = good2;   // r >= 1: the cells that ratio would need
         if (r >= 1) {
             m.n_cell[0] = 12 * r;
             m.n_cell[1] = 10 * r;
@@ -425,9 +425,9 @@ TEST (NestParent, OldOrMissingCheckpointAbortsNamingTheKey)
     ASSERT_TRUE(rewritten) << "the Header's first line does not end in format version 2";
     // A version-1 checkpoint still restarts (io.restart), bit for bit.
     {
-        gust::State r;
+        steer::State r;
         r.define(p.ba, p.dm);
-        gust::read_checkpoint(dir.name, r, p.in.mesh);
+        steer::read_checkpoint(dir.name, r, p.in.mesh);
         auto rf = fields6(r);
         auto pf = fields6(p.q);
         for (std::size_t n = 0; n < rf.size(); ++n) {
@@ -531,32 +531,32 @@ TEST (NestParent, RestartRecordHoldsTheRatio)
     const ScopedDir dir{write_parent(p, "ut_nest_hash", [] (const amrex::MultiFab&, int c, int i, int j, int k) {
         return 1.0 + c + 0.01 * i - 0.02 * j + 0.03 * k;
     })};
-    gust::BoundaryInputs b;
+    steer::BoundaryInputs b;
     b.nest_parent = dir.name;
-    for (int n = 0; n < 4; ++n) { b.face[amrex::Orientation(n / 2, n % 2 == 0 ? amrex::Orientation::low : amrex::Orientation::high)] = gust::FaceType::nest; }
+    for (int n = 0; n < 4; ++n) { b.face[amrex::Orientation(n / 2, n % 2 == 0 ? amrex::Orientation::low : amrex::Orientation::high)] = steer::FaceType::nest; }
     std::string h[2];
     std::string old_text;
     for (const int r : {2, 4}) {
         NestRun f;
         f.in = patch_inputs(p.in, 9, r);
         f.make();
-        const gust::NestParent parent(dir.name, f.in.mesh, f.mesh.zlevels(), f.ba, f.dm, false, r);
+        const steer::NestParent parent(dir.name, f.in.mesh, f.mesh.zlevels(), f.ba, f.dm, false, r);
         EXPECT_EQ(parent.ratio(), r);
         EXPECT_EQ(parent.offset(), amrex::IntVect(3, 2, 0));
-        h[r / 4] = gust::NestFaces::hash_inputs(parent, b, 0);
+        h[r / 4] = steer::NestFaces::hash_inputs(parent, b, 0);
         if (r == 2) {
             // The record's text as written before bc.nest_ratio (no ratio line).
             const amrex::IntVect pc = parent.parent_cells();
             old_text = "faces xlo=nest xhi=nest ylo=nest yhi=nest\nparent step " + std::to_string(parent.parent_step())
                        + " " + std::to_string(pc[0]) + " " + std::to_string(pc[1]) + " " + std::to_string(pc[2])
                        + "\nparent content " + parent.content_digest() + "\noffset 3 2\nblend "
-                       + gust::hexfloat_canonical(0.0) + "\nrelax " + std::to_string(b.nest_relax_width) + " "
-                       + gust::hexfloat_canonical(static_cast<double>(b.nest_relax_factor)) + "\n";
+                       + steer::hexfloat_canonical(0.0) + "\nrelax " + std::to_string(b.nest_relax_width) + " "
+                       + steer::hexfloat_canonical(static_cast<double>(b.nest_relax_factor)) + "\n";
         }
     }
     EXPECT_EQ(h[0].size(), 64U);
     // At ratio 2 the record is the one written before bc.nest_ratio, so older checkpoints restart.
-    EXPECT_EQ(h[0], gust::sha256_hex(old_text));
+    EXPECT_EQ(h[0], steer::sha256_hex(old_text));
     EXPECT_NE(h[0], h[1]);
 }
 

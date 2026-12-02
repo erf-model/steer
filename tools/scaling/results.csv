@@ -1,4 +1,4 @@
-device,nx,ny,nz,cells,nproc,boxes_x,boxes_y,cells_per_proc,iters_short,iters_long,stage_s_short,stage_s_long,wall_s_long,s_per_iter,status,gust_sha,node,date
+device,nx,ny,nz,cells,nproc,boxes_x,boxes_y,cells_per_proc,iters_short,iters_long,stage_s_short,stage_s_long,wall_s_long,s_per_iter,status,steer_sha,node,date
 gpu,32,32,32,32768,1,1,1,32768,10,40,0.194584,0.755956,4.995,0.0187124,ok,12a81339f,x3109c0s33b0n0,2026-10-26T18:54:04
 gpu,32,32,32,32768,2,2,1,16384,10,40,0.269569,1.064754,5.449,0.0265062,ok,12a81339f,x3109c0s33b0n0,2026-10-26T18:54:15
 gpu,32,32,32,32768,4,2,2,8192,10,40,0.294694,1.158644,8.638,0.0287983,ok,12a81339f,x3109c0s33b0n0,2026-10-26T18:54:29

@@ -3,7 +3,7 @@
 # Pages serves what this job uploads, so the job builds the docs first (the
 # same strict build as docs.yml: docs/Makefile carries -W --keep-going) and
 # uploads only docs/_build/html, not the repository. The PDF (make -C docs
-# latexpdf) is copied into it as gust.pdf, which the front page links.
+# latexpdf) is copied into it as steer.pdf, which the front page links.
 name: Deploy documentation to Pages
 
 on:
@@ -57,7 +57,7 @@ jobs:
           LATEXMKOPTS: -interaction=nonstopmode -halt-on-error
         run: |
           make -C docs latexpdf
-          cp docs/_build/latex/gust.pdf docs/_build/html/gust.pdf
+          cp docs/_build/latex/steer.pdf docs/_build/html/steer.pdf
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload artifact

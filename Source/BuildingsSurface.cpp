@@ -13,7 +13,7 @@
 // Buildings::build_from_surface: the geometry of an immersed ground that is a continuous surface
 // (Buildings.H, ImmersedSurface_K.H; docs/immersed_terrain.rst, Geometry).
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -165,16 +165,16 @@ void Buildings::build_from_surface (const BuildingsOptions& opt, const std::stri
                                     const amrex::DistributionMapping& dm)
 {
     if (!opt.active() || !opt.immersed_ground) {
-        amrex::Abort("gust: Buildings::build_from_surface needs the options of an immersed ground");
+        amrex::Abort("steer: Buildings::build_from_surface needs the options of an immersed ground");
     }
     if (z_nd.nComp() < 2) {
-        amrex::Abort("gust: Buildings::build_from_surface needs the ground's height as the node heights' second component");
+        amrex::Abort("steer: Buildings::build_from_surface needs the ground's height as the node heights' second component");
     }
     m_active = true;
     m_hash.clear();
     for (int n = 0; n < cell_ba.size(); ++n) {
         if (cell_ba[n].length(2) != geom.Domain().length(2)) {
-            amrex::Abort("gust: " + where + ": every box must span the column (the mesh's layout does)");
+            amrex::Abort("steer: " + where + ": every box must span the column (the mesh's layout does)");
         }
     }
     const auto dx = geom.CellSizeArray();
@@ -215,7 +215,7 @@ void Buildings::build_from_surface (const BuildingsOptions& opt, const std::stri
     amrex::Real top = amrex::get<0>(rdata.value(rop));
     amrex::ParallelDescriptor::ReduceRealMax(top);
     if (top > 0) {
-        amrex::Abort("gust: " + where + ": the ground reaches the top layer of the mesh; raise the top of the domain or lower the ground");
+        amrex::Abort("steer: " + where + ": the ground reaches the top layer of the mesh; raise the top of the domain or lower the ground");
     }
 
     // The faces. The round-off of a height is several ulp of the top of the mesh.
@@ -267,4 +267,4 @@ void Buildings::build_from_surface (const BuildingsOptions& opt, const std::stri
     image_ghost_columns(m_wall, geom);
 }
 
-} // namespace gust
+} // namespace steer

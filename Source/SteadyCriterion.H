@@ -1,12 +1,12 @@
-#ifndef GUST_STEADY_CRITERION_H_
-#define GUST_STEADY_CRITERION_H_
+#ifndef STEER_STEADY_CRITERION_H_
+#define STEER_STEADY_CRITERION_H_
 
 #include <AMReX_REAL.H>
 
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! The definition of "steady". The comments name the input key each value
 //! is read from (Driver.H).
@@ -130,6 +130,6 @@ private:
     SteadyHistory m_h;
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

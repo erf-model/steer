@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A single-band GeoTIFF (integer or float samples of 8 to 64 bits, by the
-SampleFormat tag; uncompressed or LZW, strips, no predictor) as a GUST
+SampleFormat tag; uncompressed or LZW, strips, no predictor) as a STEER
 terrain.type = xyz file, without GDAL: one "x y z" line per pixel centre
 (every STRIDE-th pixel), in the TIFF's own frame (ModelTiepoint +
 PixelScale; PixelIsPoint tie points shifted to the pixel corner),

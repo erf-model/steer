@@ -7,14 +7,14 @@
 #include <sstream>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
 void require_layout (const char* op, const amrex::MultiFab& a, const amrex::BoxArray& ba, const amrex::DistributionMapping& dm)
 {
     if (amrex::convert(a.boxArray(), amrex::IndexType::TheCellType()) != ba || a.DistributionMap() != dm) {
-        amrex::Abort(std::string("gust: NestInject::") + op + ": the field is not on the parent's layout");
+        amrex::Abort(std::string("steer: NestInject::") + op + ": the field is not on the parent's layout");
     }
 }
 
@@ -120,7 +120,7 @@ NestInject::NestInject (const amrex::BoxArray& ba, const amrex::DistributionMapp
     : m_ba(amrex::convert(ba, amrex::IndexType::TheCellType())), m_dm(dm), m_geom(geom), m_factor(factor)
 {
     const std::string err = check_inject_factor(factor);
-    if (!err.empty()) { amrex::Abort("gust: " + err); }
+    if (!err.empty()) { amrex::Abort("steer: " + err); }
     // u, v, w on their faces; p, theta, k on the cells.
     for (int n = 0; n < 6; ++n) {
         const amrex::BoxArray b = n < 3 ? amrex::convert(m_ba, amrex::IntVect::TheDimensionVector(n)) : m_ba;
@@ -136,7 +136,7 @@ void NestInject::restore_previous (const std::array<const amrex::MultiFab*, 5>& 
     for (int n = 0; n < 5; ++n) {
         amrex::MultiFab& t = m_target[static_cast<std::size_t>(ti[n])];
         if (f[n]->boxArray() != t.boxArray() || f[n]->DistributionMap() != t.DistributionMap()) {
-            amrex::Abort("gust: NestInject::restore_previous: the field is not on the parent's layout");
+            amrex::Abort("steer: NestInject::restore_previous: the field is not on the parent's layout");
         }
         amrex::MultiFab::Copy(t, *f[n], 0, 0, 1, 0);
     }
@@ -147,13 +147,13 @@ void NestInject::set (const std::vector<DefectRegion>& regions)
     for (std::size_t n = 0; n < regions.size(); ++n) {
         const auto& g = regions[n];
         if (!g.inner.ok() || !g.footprint.contains(g.inner) || !m_geom.Domain().contains(g.footprint)) {
-            amrex::Abort("gust: NestInject::set: " + g.name + ": the inner region is not inside the footprint and the "
+            amrex::Abort("steer: NestInject::set: " + g.name + ": the inner region is not inside the footprint and the "
                          "parent's domain");
         }
         // Shared points would take omega twice (Nests.cpp refuses overlapping nests; this keeps the class honest).
         for (std::size_t m = 0; m < n; ++m) {
             if (g.inner.intersects(regions[m].inner)) {
-                amrex::Abort("gust: NestInject::set: the inner regions of " + regions[m].name + " and " + g.name
+                amrex::Abort("steer: NestInject::set: the inner regions of " + regions[m].name + " and " + g.name
                              + " overlap");
             }
         }
@@ -184,7 +184,7 @@ void NestInject::inject (const State& qstar, State& q, bool full)
         require_layout("inject", *dst[n], m_ba, m_dm);
         amrex::MultiFab& t = m_target[static_cast<std::size_t>(n)];
         if (src[n]->ixType() != t.ixType() || dst[n]->ixType() != t.ixType()) {
-            amrex::Abort("gust: NestInject::inject: the state's fields differ in type");
+            amrex::Abort("steer: NestInject::inject: the state's fields differ in type");
         }
         for (const auto& g : m_regions) { copy_region(*src[n], g.inner, m_geom.Domain(), t); }
         if (!full) {
@@ -216,13 +216,13 @@ void NestInject::inject (const State& qstar, State& q, bool full)
 void NestInject::hold (State& q, int nfields) const
 {
     if (!m_active) { return; }
-    if (!m_held) { amrex::Abort("gust: NestInject::hold: no target yet (inject first)"); }
+    if (!m_held) { amrex::Abort("steer: NestInject::hold: no target yet (inject first)"); }
     // u, v, w first: hold(q, 3) is the velocity only.
     amrex::MultiFab* dst[6] = {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke};
     for (int n = 0; n < nfields; ++n) {
         require_layout("hold", *dst[n], m_ba, m_dm);
         const amrex::MultiFab& t = m_target[static_cast<std::size_t>(n)];
-        if (dst[n]->ixType() != t.ixType()) { amrex::Abort("gust: NestInject::hold: the state's fields differ in type"); }
+        if (dst[n]->ixType() != t.ixType()) { amrex::Abort("steer: NestInject::hold: the state's fields differ in type"); }
         for (const auto& g : m_regions) { copy_region(t, g.inner, m_geom.Domain(), *dst[n]); }
     }
 }
@@ -263,4 +263,4 @@ std::vector<amrex::Real> NestInject::differences (const State& q, const State& q
     return out;
 }
 
-} // namespace gust
+} // namespace steer

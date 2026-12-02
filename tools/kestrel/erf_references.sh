@@ -9,9 +9,9 @@
 #                                              archive (run on a CPU login node)
 #
 # Environment:
-#   GUST_ACCOUNT   Kestrel allocation (required for submit)
-#   GUST_REF_WORK  work directory (default /scratch/$USER/gust-refs)
-#   GUST_REFAVG    gust_refavg to use (default build-kestrel-cpu/gust_refavg)
+#   STEER_ACCOUNT   Kestrel allocation (required for submit)
+#   STEER_REF_WORK  work directory (default /scratch/$USER/steer-refs)
+#   STEER_REFAVG    steer_refavg to use (default build-kestrel-cpu/steer_refavg)
 #
 # Each run writes a plotfile every window/24 seconds of physical time
 # (erf.plot_per_1); the archive is the trapezoid time average of the
@@ -24,17 +24,25 @@
 # Not yet run on Kestrel. Partition and GPU request syntax follow Kestrel's
 # documentation as of October 2026 and may need adjusting.
 set -euo pipefail
+# The solver was called GUST until December 2026: a GUST_* variable that is set
+# still sets its STEER_* variable, unless that one is set too.
+for _old in $(compgen -v GUST_); do
+    _old=${_old#GUST_}
+    case "$_old" in ''|[!A-Za-z_]*|*[!A-Za-z0-9_]*) continue ;; esac
+    eval "[ -n \"\${STEER_${_old}+x}\" ] || export STEER_${_old}=\"\${GUST_${_old}-}\""
+done
+unset _old
 
 # Called ABLSTEADY_* before the rename to GUST (October 2026); the old names still work.
-GUST_ACCOUNT=${GUST_ACCOUNT:-${ABLSTEADY_ACCOUNT:-}}
-[ -n "$GUST_ACCOUNT" ] || unset GUST_ACCOUNT
+STEER_ACCOUNT=${STEER_ACCOUNT:-${ABLSTEADY_ACCOUNT:-}}
+[ -n "$STEER_ACCOUNT" ] || unset STEER_ACCOUNT
 
 here=$(cd "$(dirname "$0")" && pwd)
 src=$(cd "$here/../.." && pwd)
-work=${GUST_REF_WORK:-${ABLSTEADY_REF_WORK:-/scratch/$USER/gust-refs}}
+work=${STEER_REF_WORK:-${ABLSTEADY_REF_WORK:-/scratch/$USER/steer-refs}}
 erf_sha=$(awk '$1 == "erf" {print $2}' "$src/external/VERSIONS")
 erf_src="$work/ERF"
-refavg=${GUST_REFAVG:-${ABLSTEADY_REFAVG:-$src/build-kestrel-cpu/gust_refavg}}
+refavg=${STEER_REFAVG:-${ABLSTEADY_REFAVG:-$src/build-kestrel-cpu/steer_refavg}}
 
 usage () { sed -n '2,25p' "$0" >&2; exit 2; }
 
@@ -97,14 +105,14 @@ build)
         opts+=(-DERF_ENABLE_CUDA=ON -DAMReX_CUDA_ARCH=9.0 -DCMAKE_CUDA_HOST_COMPILER=CC)
     fi
     cmake -S "$erf_src" -B "$erf_build" "${opts[@]}"
-    cmake --build "$erf_build" -j "${GUST_BUILD_JOBS:-${ABLSTEADY_BUILD_JOBS:-16}}"
+    cmake --build "$erf_build" -j "${STEER_BUILD_JOBS:-${ABLSTEADY_BUILD_JOBS:-16}}"
     echo "ERF $erf_sha built in $erf_build"
     ;;
 
 smoke)
     # Guards the reference generation. Needs compute nodes.
     if [ -z "${SLURM_JOB_ID:-}" ]; then
-        echo "run inside an allocation, e.g. salloc -A \$GUST_ACCOUNT -N 1 -t 01:00:00" >&2
+        echo "run inside an allocation, e.g. salloc -A \$STEER_ACCOUNT -N 1 -t 01:00:00" >&2
         exit 2
     fi
     # shellcheck source=kestrel_env.sh
@@ -113,7 +121,7 @@ smoke)
     ;;
 
 submit)
-    : "${GUST_ACCOUNT:?set GUST_ACCOUNT to the Kestrel allocation}"
+    : "${STEER_ACCOUNT:?set STEER_ACCOUNT to the Kestrel allocation}"
     [ "$#" -gt 0 ] || usage
     [ "$1" = all ] && set -- $all_cases
     for c in "$@"; do
@@ -145,7 +153,7 @@ submit)
         }
         cat > "$run/job.sh" <<JOB
 #!/usr/bin/env bash
-#SBATCH --account=$GUST_ACCOUNT
+#SBATCH --account=$STEER_ACCOUNT
 #SBATCH --job-name=ref-$c-$target
 #SBATCH --time=$walltime
 #SBATCH --nodes=1

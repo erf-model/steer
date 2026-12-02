@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mesh runs of the forest edge (not a CTest; README, "Expected Results"):
 
-    mesh_study.py --gust "LAUNCHER... GUST" --deck inputs_forest_edge [--max-iterations 20000]
+    mesh_study.py --steer "LAUNCHER... STEER" --deck inputs_forest_edge [--max-iterations 20000]
 
 Builds its decks from inputs_forest_edge and runs, each in its own folder:
 
@@ -85,7 +85,7 @@ def score(name, c):
     i112 = min(range(nx), key=lambda i: abs(xs[i] - 112.0))
     log = open(os.path.join(name, "run.log")).read().splitlines()
     rows = [ln.split() for ln in log if ln[:1] == " " and ln.split()[:1] and ln.split()[0].isdigit()]
-    steady = any(ln.startswith("gust: steady after") for ln in log)
+    steady = any(ln.startswith(("steer: steady after", "gust: steady after")) for ln in log)
     print("%s: %s iterations, r %s, %s; u_ref %.3f; peak w/u_ref %.3f at %.0f m; adjustment %s m (%s h)"
           % (name, rows[-1][0], rows[-1][-1], "verdict" if steady else "no verdict", uref, wt[peak], xs[peak],
              "%.1f" % adj if adj else "none", "%.2f" % (adj / h) if adj else "-"))
@@ -96,7 +96,7 @@ def score(name, c):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--gust", required=True)
+    ap.add_argument("--steer", required=True)
     ap.add_argument("--deck", required=True)
     ap.add_argument("--max-iterations", type=int, default=20000)
     ap.add_argument("--no-run", action="store_true")
@@ -107,7 +107,7 @@ def main():
         if not args.no_run:
             write_case(name, c, base)
             with open(os.path.join(name, "run.log"), "w") as log:
-                procs[name] = subprocess.Popen(shlex.split(args.gust) + ["deck", "steady.max_iterations=%d" % args.max_iterations],
+                procs[name] = subprocess.Popen(shlex.split(args.steer) + ["deck", "steady.max_iterations=%d" % args.max_iterations],
                                                cwd=name, stdout=log, stderr=subprocess.STDOUT)
     for p in procs.values():
         p.wait()

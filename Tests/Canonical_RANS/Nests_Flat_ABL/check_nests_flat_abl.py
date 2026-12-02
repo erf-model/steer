@@ -170,9 +170,9 @@ def main():
     # a.
     if proc.returncode != 0:
         fail(f"the run exited {proc.returncode}")
-    if len(re.findall(r"^gust: steady after \d+ iterations", log, re.M)) < 2:
+    if len(re.findall(r"^steer: steady after \d+ iterations", log, re.M)) < 2:
         fail("the log does not have 'steady after' for the outer domain and the nest")
-    if not one_way and not re.search(r"^gust: joint run: steady after \d+ exchanges", log, re.M):
+    if not one_way and not re.search(r"^steer: joint run: steady after \d+ exchanges", log, re.M):
         fail("the joint run is not steady")
     outer, nest = plotfiles("outer_plt"), plotfiles("outer_plt_mid")
     want = 1 if one_way else 2

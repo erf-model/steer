@@ -1,5 +1,5 @@
-#ifndef GUST_TIME_TERM_H_
-#define GUST_TIME_TERM_H_
+#ifndef STEER_TIME_TERM_H_
+#define STEER_TIME_TERM_H_
 
 // The physical time term of unsteady RANS by dual time stepping (backward
 // Euler, BDF1). With q^n the solution at the last physical step and dt the
@@ -40,7 +40,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! The physical time term's options.
 struct TimeTermOptions
@@ -85,6 +85,6 @@ private:
     bool m_stored{false};
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

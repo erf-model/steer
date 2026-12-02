@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare a GUST run of the Snyder and Lawson (1994) cube with the measurements.
+"""Compare a STEER run of the Snyder and Lawson (1994) cube with the measurements.
 
     compare_snyder.py PLOTFILE [--latest] [--csv OUT.csv] [--pin NAME=VALUE ...]
 
@@ -10,8 +10,8 @@ interpolation there reads a log profile low (0.07 m/s at z = 0.02 m between cent
 the wall's value. The cube's upwind face is at x = 1.0 m and the domain centre at y = 0.6 m in the decks.
 
 Reported, for each plane (horizontal z = 0.02 m, vertical y = 0) and in all:
-- the bias, mean(u_GUST - u_meas), and the rms difference (m/s);
-- the hit rate q: the share of points with |u_GUST - u_meas| <= 0.25 |u_meas| or <= D (VDI 3783 Part 9's
+- the bias, mean(u_STEER - u_meas), and the rms difference (m/s);
+- the hit rate q: the share of points with |u_STEER - u_meas| <= 0.25 |u_meas| or <= D (VDI 3783 Part 9's
   form; here D = 0.1 m/s, about 0.03 of the approach speed at the cube's height);
 - the reattachment length behind the cube on the centreline at z = 0.02 m, the zero crossing of u between the
   stations at x = 0.4 and 0.5 m (measured: 1.36 H from the downwind face on the horizontal plane, 1.33 H on the
@@ -111,7 +111,7 @@ def main():
     if a.csv:
         with open(a.csv, "w", newline="") as fh:
             w = csv.writer(fh, lineterminator="\n")
-            w.writerow(["plane", "x", "y", "z", "u_meas", "u_gust"])
+            w.writerow(["plane", "x", "y", "z", "u_meas", "u_steer"])
             for r in res:
                 w.writerow([r[0], r[1], r[2], r[3], f"{r[4]:.3f}", f"{r[5]:.4f}"])
     got = {}

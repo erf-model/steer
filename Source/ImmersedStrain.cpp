@@ -5,7 +5,7 @@
 #include <cmath>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -118,7 +118,7 @@ void check_ground_roughness (const char* op, const Buildings& b, const Roughness
     if (rough.map != nullptr) {
         check_roughness_map(op, *rough.map, b.beta());
     } else if (!(rough.z0 > 0)) {
-        amrex::Abort(std::string("gust: ") + op + " needs z0 > 0");
+        amrex::Abort(std::string("steer: ") + op + " needs z0 > 0");
     }
 }
 
@@ -134,7 +134,7 @@ void apply_cut_cell_strain (const Buildings& b, const Roughness& rough, const St
 ImmersedStrain::ImmersedStrain (const BuildingForcing& law, const Roughness& rough) : m_b(law.geometry()), m_rough(rough)
 {
     if (m_b == nullptr || !law.immersed_ground()) {
-        amrex::Abort("gust: ImmersedStrain needs the wall law of an immersed ground (terrain.representation = immersed_forcing or hybrid)");
+        amrex::Abort("steer: ImmersedStrain needs the wall law of an immersed ground (terrain.representation = immersed_forcing or hybrid)");
     }
     check_ground_roughness("ImmersedStrain", *m_b, rough);
 }
@@ -149,4 +149,4 @@ void ImmersedStrain::apply (const State& q, const amrex::Geometry& geom, amrex::
     apply_cut_cell_strain(*m_b, m_rough, q, geom, S2);
 }
 
-}   // namespace gust
+}   // namespace steer

@@ -17,7 +17,7 @@
 #include <limits>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -43,7 +43,7 @@ amrex::Real weighted_mean (const amrex::MultiFab& mf, const amrex::MultiFab& J)
 
 [[noreturn]] void abort_all (const std::vector<std::string>& err)
 {
-    std::string all = "gust: invalid inputs:";
+    std::string all = "steer: invalid inputs:";
     for (const auto& e : err) { all += "\n  " + e; }
     amrex::Abort(all);
     std::abort();
@@ -456,13 +456,13 @@ void PoissonSolver::check_layout (const amrex::MultiFab& mf, const char* what) c
 {
     const amrex::BoxArray cc = amrex::convert(mf.boxArray(), amrex::IntVect(0));
     if (cc != m_mesh.detJ.boxArray() || mf.DistributionMap() != m_mesh.detJ.DistributionMap()) {
-        amrex::Abort(std::string("gust: PoissonSolver: ") + what
+        amrex::Abort(std::string("steer: PoissonSolver: ") + what
                      + " must be on the mesh's BoxArray and DistributionMapping");
     }
     // The ghost fills assume boxes that span the z column (make_box_array).
     for (int b = 0; b < cc.size(); ++b) {
         if (cc[b].smallEnd(2) != m_geom.Domain().smallEnd(2) || cc[b].bigEnd(2) != m_geom.Domain().bigEnd(2)) {
-            amrex::Abort("gust: PoissonSolver: every box must span the full z column");
+            amrex::Abort("steer: PoissonSolver: every box must span the full z column");
         }
     }
 }
@@ -472,7 +472,7 @@ void PoissonSolver::prepare (const FaceCoeffs& coeffs, const PoissonBC& bc)
     auto err = check_poisson_bc(bc, m_geom);
     if (!err.empty()) { abort_all(err); }
     if (!std::isfinite(coeffs.precond_ratio) || !(coeffs.precond_ratio > 0)) {
-        amrex::Abort("gust: FaceCoeffs::precond_ratio must be finite and > 0");
+        amrex::Abort("steer: FaceCoeffs::precond_ratio must be finite and > 0");
     }
     const amrex::MultiFab* b[4] = {coeffs.x, coeffs.y, coeffs.z, coeffs.z_cross};
     const char* bname[4] = {"FaceCoeffs::x", "FaceCoeffs::y", "FaceCoeffs::z", "FaceCoeffs::z_cross"};
@@ -480,26 +480,26 @@ void PoissonSolver::prepare (const FaceCoeffs& coeffs, const PoissonBC& bc)
     const bool held = coeffs.held_fluid != nullptr;
     if ((coeffs.held_open[0] != nullptr) != held || (coeffs.held_open[1] != nullptr) != held
         || (coeffs.held_open[2] != nullptr) != held) {
-        amrex::Abort("gust: FaceCoeffs::held_fluid and held_open must be given together");
+        amrex::Abort("steer: FaceCoeffs::held_fluid and held_open must be given together");
     }
     const bool masked = m_mesh.has_open_faces() || held;
     if (masked && m_opt.backend == "mlmg") {
-        amrex::Abort(std::string("gust: solver.poisson_backend = mlmg cannot solve with ")
+        amrex::Abort(std::string("steer: solver.poisson_backend = mlmg cannot solve with ")
                      + (held ? "nest.feedback = inject" : "buildings")
                      + ": its operator has no solid cells; use gmres_mlmg or gmres_fft");
     }
     if (masked && coeffs.z_cross != nullptr) {
-        amrex::Abort("gust: FaceCoeffs::z_cross with buildings or held cells is not supported");
+        amrex::Abort("steer: FaceCoeffs::z_cross with buildings or held cells is not supported");
     }
     if (held) {
         if (coeffs.held_fluid->boxArray() != m_mesh.detJ.boxArray()
             || coeffs.held_fluid->DistributionMap() != m_mesh.detJ.DistributionMap()) {
-            amrex::Abort("gust: FaceCoeffs::held_fluid must be a cell MultiFab on the mesh's box array");
+            amrex::Abort("steer: FaceCoeffs::held_fluid must be a cell MultiFab on the mesh's box array");
         }
         for (int d = 0; d < 3; ++d) {
             if (coeffs.held_open[d]->boxArray() != a[d]->boxArray()
                 || coeffs.held_open[d]->DistributionMap() != a[d]->DistributionMap()) {
-                amrex::Abort("gust: FaceCoeffs::held_open must be face MultiFabs on the mesh's box array");
+                amrex::Abort("steer: FaceCoeffs::held_open must be face MultiFabs on the mesh's box array");
             }
         }
     }
@@ -507,10 +507,10 @@ void PoissonSolver::prepare (const FaceCoeffs& coeffs, const PoissonBC& bc)
         if (b[d] == nullptr) { continue; }
         const amrex::MultiFab& ref = *a[d < 3 ? d : 2];
         if (b[d]->boxArray() != ref.boxArray() || b[d]->DistributionMap() != ref.DistributionMap()) {
-            amrex::Abort(std::string("gust: ") + bname[d] + " must be a face MultiFab on the mesh's box array");
+            amrex::Abort(std::string("steer: ") + bname[d] + " must be a face MultiFab on the mesh's box array");
         }
         if (!all_positive(*b[d])) {
-            amrex::Abort(std::string("gust: ") + bname[d] + " must be finite and > 0 everywhere");
+            amrex::Abort(std::string("steer: ") + bname[d] + " must be finite and > 0 everywhere");
         }
     }
 
@@ -561,11 +561,11 @@ void PoissonSolver::prepare (const FaceCoeffs& coeffs, const PoissonBC& bc)
     // ground; its kernel has no Dirichlet ground face).
     m_split = coeffs.z_cross != nullptr;
     if (m_split && m_opt.backend != "gmres_fft") {
-        amrex::Abort("gust: FaceCoeffs::z_cross needs solver.poisson_backend = gmres_fft "
+        amrex::Abort("steer: FaceCoeffs::z_cross needs solver.poisson_backend = gmres_fft "
                      "(MLTerrainPoisson has no split coefficient)");
     }
     if (m_split && bc.face[amrex::Orientation(2, amrex::Orientation::low)] == PoissonFace::dirichlet) {
-        amrex::Abort("gust: FaceCoeffs::z_cross with a Dirichlet ground is not supported");
+        amrex::Abort("steer: FaceCoeffs::z_cross with a Dirichlet ground is not supported");
     }
     if (m_split) {
         if (!m_dcross.ok() || new_layout) { m_dcross.define(m_mesh.az.boxArray(), m_mesh.az.DistributionMap(), 1, 0); }
@@ -615,15 +615,15 @@ void PoissonSolver::prepare (const FaceCoeffs& coeffs, const PoissonBC& bc)
 void PoissonSolver::apply (amrex::MultiFab& Aphi, amrex::MultiFab& phi, const FaceCoeffs& coeffs,
                            const PoissonBC& bc)
 {
-    if (phi.nGrowVect().min() < 1) { amrex::Abort("gust: PoissonSolver::apply needs phi with a ghost cell"); }
+    if (phi.nGrowVect().min() < 1) { amrex::Abort("steer: PoissonSolver::apply needs phi with a ghost cell"); }
     check_layout(phi, "phi");
     check_layout(Aphi, "Aphi");
     if (m_opt.backend != "gmres_fft") {
-        amrex::Abort("gust: PoissonSolver::apply is back end A's operator (solver.poisson_backend = gmres_fft)");
+        amrex::Abort("steer: PoissonSolver::apply is back end A's operator (solver.poisson_backend = gmres_fft)");
     }
     prepare(coeffs, bc);
     if (coeffs.held_fluid != nullptr) {
-        amrex::Abort("gust: PoissonSolver::apply does not take held cells (FaceCoeffs::held_fluid)");
+        amrex::Abort("steer: PoissonSolver::apply does not take held cells (FaceCoeffs::held_fluid)");
     }
     Op op(*m_op, m_geom, m_mesh, m_z, m_split ? &m_dcross : nullptr, nullptr, bc, m_ax, m_ay, m_az);
     op.apply(Aphi, phi);
@@ -631,7 +631,7 @@ void PoissonSolver::apply (amrex::MultiFab& Aphi, amrex::MultiFab& phi, const Fa
 
 void PoissonSolver::fill_ghosts (amrex::MultiFab& phi, const PoissonBC& bc)
 {
-    if (phi.nGrowVect().min() < 1) { amrex::Abort("gust: PoissonSolver::fill_ghosts needs phi with a ghost cell"); }
+    if (phi.nGrowVect().min() < 1) { amrex::Abort("steer: PoissonSolver::fill_ghosts needs phi with a ghost cell"); }
     check_layout(phi, "phi");
     auto err = check_poisson_bc(bc, m_geom);
     if (!err.empty()) { abort_all(err); }
@@ -641,7 +641,7 @@ void PoissonSolver::fill_ghosts (amrex::MultiFab& phi, const PoissonBC& bc)
 PoissonResult PoissonSolver::solve (amrex::MultiFab& rhs, amrex::MultiFab& phi, const FaceCoeffs& coeffs,
                                     const PoissonBC& bc, amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>* fluxes)
 {
-    if (phi.nGrowVect().min() < 1) { amrex::Abort("gust: PoissonSolver::solve needs phi with a ghost cell"); }
+    if (phi.nGrowVect().min() < 1) { amrex::Abort("steer: PoissonSolver::solve needs phi with a ghost cell"); }
     check_layout(rhs, "rhs");
     check_layout(phi, "phi");
     if (fluxes != nullptr) {
@@ -651,7 +651,7 @@ PoissonResult PoissonSolver::solve (amrex::MultiFab& rhs, amrex::MultiFab& phi, 
             // TerrainPoisson::getFluxes writes every point of its fluxes.
             if (f.nGrowVect().max() != 0 || f.boxArray() != a[d]->boxArray()
                 || f.DistributionMap() != a[d]->DistributionMap()) {
-                amrex::Abort("gust: PoissonSolver::solve: fluxes must be face MultiFabs on the mesh's box "
+                amrex::Abort("steer: PoissonSolver::solve: fluxes must be face MultiFabs on the mesh's box "
                              "array, without ghost cells");
             }
         }
@@ -719,7 +719,7 @@ PoissonResult PoissonSolver::solve (amrex::MultiFab& rhs, amrex::MultiFab& phi, 
 
     if (gmres.getStatus() != 0) {
         std::ostringstream os;
-        os << "gust: the Poisson solve did not converge in solver.poisson_max_iter = " << m_opt.max_iter
+        os << "steer: the Poisson solve did not converge in solver.poisson_max_iter = " << m_opt.max_iter
            << " iterations (residual " << res.final_residual << " of " << res.initial_residual
            << "; solver.poisson_reltol = " << m_opt.reltol << ", solver.poisson_abstol = " << m_opt.abstol << ")";
         amrex::Abort(os.str());
@@ -746,7 +746,7 @@ PoissonResult PoissonSolver::solve (amrex::MultiFab& rhs, amrex::MultiFab& phi, 
         }
     }
     if (m_opt.verbose > 0) {
-        amrex::Print() << "gust: Poisson solve: " << res.iterations << " iterations, residual "
+        amrex::Print() << "steer: Poisson solve: " << res.iterations << " iterations, residual "
                        << res.final_residual << " of " << res.initial_residual;
         if (res.singular) { amrex::Print() << ", removed mean " << res.removed_mean; }
         amrex::Print() << "\n";
@@ -833,7 +833,7 @@ PoissonResult PoissonSolver::solve_mlmg (amrex::MultiFab& rhs, amrex::MultiFab& 
     std::feclearexcept(FE_ALL_EXCEPT);
     amrex::setFPExcept(prev_fpe);
     if (phi.contains_nan(0, 1, 0) || phi.contains_inf(0, 1, 0)) {
-        amrex::Abort("gust: the Poisson solve (solver.poisson_backend = " + m_opt.backend
+        amrex::Abort("steer: the Poisson solve (solver.poisson_backend = " + m_opt.backend
                      + ") returned non-finite values");
     }
     if (res.singular) { phi.plus(-weighted_mean(phi, m_mesh.detJ), 0, 1, 0); }
@@ -846,7 +846,7 @@ PoissonResult PoissonSolver::solve_mlmg (amrex::MultiFab& rhs, amrex::MultiFab& 
     res.final_residual = r.norm2();
     if (!converged) {
         std::ostringstream os;
-        os << "gust: the Poisson solve (solver.poisson_backend = " << m_opt.backend
+        os << "steer: the Poisson solve (solver.poisson_backend = " << m_opt.backend
            << ") did not converge in solver.poisson_max_iter = " << m_opt.max_iter << " iterations (residual "
            << res.final_residual << " of " << res.initial_residual << "; solver.poisson_reltol = " << m_opt.reltol
            << ", solver.poisson_abstol = " << m_opt.abstol << ")";
@@ -863,7 +863,7 @@ PoissonResult PoissonSolver::solve_mlmg (amrex::MultiFab& rhs, amrex::MultiFab& 
         }
     }
     if (m_opt.verbose > 0) {
-        amrex::Print() << "gust: Poisson solve (" << m_opt.backend << "): " << res.iterations
+        amrex::Print() << "steer: Poisson solve (" << m_opt.backend << "): " << res.iterations
                        << " iterations, residual " << res.final_residual << " of " << res.initial_residual << "\n";
     }
     return res;
@@ -875,11 +875,11 @@ void face_divergence (const Mesh& mesh, const amrex::Geometry& geom,
     const amrex::MultiFab* a[3] = {&mesh.flux_area(0), &mesh.flux_area(1), &mesh.flux_area(2)};
     for (int d = 0; d < 3; ++d) {
         if (F[d]->boxArray() != a[d]->boxArray() || F[d]->DistributionMap() != a[d]->DistributionMap()) {
-            amrex::Abort("gust: face_divergence: F must be face MultiFabs on the mesh's box array");
+            amrex::Abort("steer: face_divergence: F must be face MultiFabs on the mesh's box array");
         }
     }
     if (div.boxArray() != mesh.detJ.boxArray() || div.DistributionMap() != mesh.detJ.DistributionMap()) {
-        amrex::Abort("gust: face_divergence: div must be on the mesh's box array");
+        amrex::Abort("steer: face_divergence: div must be on the mesh's box array");
     }
     const auto dxinv = geom.InvCellSizeArray();
     for (amrex::MFIter mfi(div, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
@@ -902,4 +902,4 @@ void face_divergence (const Mesh& mesh, const amrex::Geometry& geom,
     }
 }
 
-} // namespace gust
+} // namespace steer

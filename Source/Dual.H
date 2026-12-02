@@ -1,5 +1,5 @@
-#ifndef GUST_DUAL_H_
-#define GUST_DUAL_H_
+#ifndef STEER_DUAL_H_
+#define STEER_DUAL_H_
 
 // Forward-mode dual numbers (value, derivative) for the closure's analytic
 // source Jacobian: a kernel templated on the scalar type gives
@@ -12,7 +12,7 @@
 
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 struct Dual
 {
@@ -66,6 +66,6 @@ AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE amrex::Real max (amrex::Real x, amrex::
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE Dual max (Dual x, amrex::Real c) noexcept { return (x.v > c) ? x : Dual{c, 0}; }
 
 } // namespace dual
-} // namespace gust
+} // namespace steer
 
 #endif

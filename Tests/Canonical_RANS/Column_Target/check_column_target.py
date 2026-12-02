@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run GUST with a column target wind and check that the 3-D run keeps it.
+"""Run STEER with a column target wind and check that the 3-D run keeps it.
 
     check_column_target.py --target U --height Z --z0 Z0 [--mol L] [--table FILE] -- COMMAND [ARGS ...]
 
@@ -72,7 +72,7 @@ def main(argv):
     if pg and len(pg[0]) == 3 and took:
         fx = float(took[0].split("pressure gradient (")[1].split(",")[0])
         check("restart input forcing.pressure_gradient x vs the forcing taken", float(pg[0][0]), fx, 1e-5, "rel")
-    wrote = [ln.split()[-1] for ln in out.splitlines() if ln.startswith("gust: wrote ")]
+    wrote = [ln.split()[-1] for ln in out.splitlines() if ln.startswith("steer: wrote ")]
     plt = [n for n in wrote if n.endswith(tuple("0123456789")) and "_plt" in n]
     turb = [n for n in wrote if "_turb" in n]
     if not plt or not turb:

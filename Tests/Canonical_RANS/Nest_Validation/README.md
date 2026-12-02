@@ -24,15 +24,15 @@ ctest --test-dir <build> -R "nest_validation"
 ```
 The study, in a scratch directory (786 432 cells in the largest run):
 ```bash
-python3 nest_validation.py study -- mpiexec -n 4 <build>/gust
-python3 nest_validation.py study --stages one,zone -- mpiexec -n 4 <build>/gust
-python3 nest_validation.py study --stages ranks -- mpiexec -n 4 <build>/gust
+python3 nest_validation.py study -- mpiexec -n 4 <build>/steer
+python3 nest_validation.py study --stages one,zone -- mpiexec -n 4 <build>/steer
+python3 nest_validation.py study --stages ranks -- mpiexec -n 4 <build>/steer
 ```
 Single runs:
 ```bash
-python3 nest_validation.py run ref25 25 -- mpiexec -n 4 <build>/gust inputs_hill_domain
-python3 nest_validation.py run par50 50 -- mpiexec -n 4 <build>/gust inputs_hill_domain
-python3 nest_validation.py nest one_d600 par50 600 -- mpiexec -n 4 <build>/gust inputs_hill_nest
+python3 nest_validation.py run ref25 25 -- mpiexec -n 4 <build>/steer inputs_hill_domain
+python3 nest_validation.py run par50 50 -- mpiexec -n 4 <build>/steer inputs_hill_domain
+python3 nest_validation.py nest one_d600 par50 600 -- mpiexec -n 4 <build>/steer inputs_hill_nest
 python3 nest_validation.py compare one_d600 ref25 par50 --rms-hill 1e-3
 ```
 

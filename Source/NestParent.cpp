@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -152,7 +152,7 @@ NestParent::NestParent (const std::string& dir, const MeshInputs& patch, const a
     : m_dir(dir), m_ratio(ratio), m_patch_cells(patch.n_cell), m_patch_ba(patch_ba)
 {
     if (!valid_nest_ratio(ratio)) {
-        amrex::Abort("gust: bc.nest_ratio = " + std::to_string(ratio) + ": must be 2, 4, 8 or 16");
+        amrex::Abort("steer: bc.nest_ratio = " + std::to_string(ratio) + ": must be 2, 4, 8 or 16");
     }
     int has_header = 0;
     if (amrex::ParallelDescriptor::IOProcessor()) {
@@ -161,12 +161,12 @@ NestParent::NestParent (const std::string& dir, const MeshInputs& patch, const a
     }
     amrex::ParallelDescriptor::Bcast(&has_header, 1, amrex::ParallelDescriptor::IOProcessorNumber());
     if (has_header == 0) {
-        amrex::Abort("gust: bc.nest_parent = " + dir + ": no checkpoint Header there");
+        amrex::Abort("steer: bc.nest_parent = " + dir + ": no checkpoint Header there");
     }
     const CheckpointHeader h = read_checkpoint_header(dir, "bc.nest_parent");
     const auto err = check_nest_placement(h, patch, patch_zlevels, m_ratio, &m_offset);
     if (!err.empty()) {
-        std::string all = "gust: bc.nest_parent = " + dir + ":";
+        std::string all = "steer: bc.nest_parent = " + dir + ":";
         for (const auto& e : err) { all += "\n  " + e; }
         amrex::Abort(all);
     }
@@ -249,7 +249,7 @@ NestParent::NestParent (const std::string& dir, const MeshInputs& patch, const a
 void NestParent::interpolate (State& patch) const
 {
     if (patch.p.boxArray() != m_patch_ba || patch.p.DistributionMap() != m_p.DistributionMap()) {
-        amrex::Abort("gust: NestParent::interpolate: the patch state is not on the layout the parent was read for");
+        amrex::Abort("steer: NestParent::interpolate: the patch state is not on the layout the parent was read for");
     }
     const amrex::IntVect ng(ngrow_state, ngrow_state, 0);
     transfer::interpolate<stencil::CC>(m_theta, patch.theta, m_cx, m_cy, ng);
@@ -267,7 +267,7 @@ void NestParent::refresh (const State& parent)
 {
     const amrex::Box dom = parent.p.boxArray().minimalBox();
     if (dom.size() != m_parent_cells || dom.smallEnd() != amrex::IntVect(0)) {
-        amrex::Abort("gust: NestParent::refresh: the parent state does not cover the parent's domain");
+        amrex::Abort("steer: NestParent::refresh: the parent state does not cover the parent's domain");
     }
     const std::pair<const amrex::MultiFab*, amrex::MultiFab*> items[] = {
         {&parent.u, &m_u}, {&parent.v, &m_v}, {&parent.w, &m_w}, {&parent.p, &m_p}, {&parent.theta, &m_theta},
@@ -279,9 +279,9 @@ void NestParent::refresh (const State& parent)
 
 void NestParent::interpolate_ground (amrex::MultiFab& hp) const
 {
-    if (m_z.empty()) { amrex::Abort("gust: NestParent::interpolate_ground: the parent was read without its node heights"); }
+    if (m_z.empty()) { amrex::Abort("steer: NestParent::interpolate_ground: the parent was read without its node heights"); }
     if (hp.boxArray() != amrex::convert(m_patch_ba, amrex::IntVect(1, 1, 1)) || hp.DistributionMap() != m_z.DistributionMap()) {
-        amrex::Abort("gust: NestParent::interpolate_ground: hp is not nodal on the layout the parent was read for");
+        amrex::Abort("steer: NestParent::interpolate_ground: hp is not nodal on the layout the parent was read for");
     }
     const amrex::IntVect ng(std::min(hp.nGrowVect()[0], ngrow_state), std::min(hp.nGrowVect()[1], ngrow_state), 0);
     transfer::interpolate<stencil::XF | stencil::YF>(m_z, hp, m_nx, m_ny, ng);
@@ -308,9 +308,9 @@ void catmull_rom (amrex::Real t, amrex::Real* w) noexcept
 
 void NestParent::interpolate_ground_smooth (amrex::MultiFab& hp) const
 {
-    if (m_z.empty()) { amrex::Abort("gust: NestParent::interpolate_ground_smooth: the parent was read without its node heights"); }
+    if (m_z.empty()) { amrex::Abort("steer: NestParent::interpolate_ground_smooth: the parent was read without its node heights"); }
     if (hp.boxArray() != amrex::convert(m_patch_ba, amrex::IntVect(1, 1, 1)) || hp.DistributionMap() != m_z.DistributionMap()) {
-        amrex::Abort("gust: NestParent::interpolate_ground_smooth: hp is not nodal on the layout the parent was read for");
+        amrex::Abort("steer: NestParent::interpolate_ground_smooth: hp is not nodal on the layout the parent was read for");
     }
     const amrex::IntVect ng(std::min(hp.nGrowVect()[0], ngrow_state), std::min(hp.nGrowVect()[1], ngrow_state), 0);
     const transfer::Axis ax = m_nx, ay = m_ny;
@@ -350,7 +350,7 @@ void NestParent::interpolate_ground_smooth (amrex::MultiFab& hp) const
 std::string NestParent::summary () const
 {
     std::ostringstream os;
-    os << "gust: nest: parent " << m_dir << " (step " << m_step << ", " << m_parent_cells[0] << " x " << m_parent_cells[1]
+    os << "steer: nest: parent " << m_dir << " (step " << m_step << ", " << m_parent_cells[0] << " x " << m_parent_cells[1]
        << " x " << m_parent_cells[2] << " cells); the patch's " << m_patch_cells[0] << " x " << m_patch_cells[1]
        << " cells cover parent cells " << m_offset[0] << " to " << m_offset[0] + m_patch_cells[0] / m_ratio - 1 << " in x and "
        << m_offset[1] << " to " << m_offset[1] + m_patch_cells[1] / m_ratio - 1 << " in y, refinement " << m_ratio << " "
@@ -358,4 +358,4 @@ std::string NestParent::summary () const
     return os.str();
 }
 
-} // namespace gust
+} // namespace steer

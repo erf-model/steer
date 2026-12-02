@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """A horizontally uniform canopy against the canopy-flow relations:
 
-    check_homogeneous_canopy.py -- LAUNCHER... GUST [ARGS ...]
+    check_homogeneous_canopy.py -- LAUNCHER... STEER [ARGS ...]
 
-LAUNCHER... GUST is the application with its launcher, ending with the
+LAUNCHER... STEER is the application with its launcher, ending with the
 application (the script replaces the number after "-n" for the 1- and 4-rank
 runs). ARGS are the deck (inputs_homogeneous_canopy) and the flags. The script
 writes the tables and runs C_d = 0.2, h = 20 m at LAI 2, 5 and 10 (lai2/, lai5/,
@@ -57,9 +57,9 @@ def run(cmd, where, lai):
         sys.stdout.write(out.stdout[-3000:] + out.stderr[-3000:])
         raise SystemExit("check_homogeneous_canopy: exit code %d in %s/" % (out.returncode, where))
     text = out.stdout + out.stderr
-    if not any(ln.startswith("gust: steady after ") for ln in text.splitlines()):
+    if not any(ln.startswith("steer: steady after ") for ln in text.splitlines()):
         raise SystemExit("check_homogeneous_canopy: not steady in %s/" % where)
-    plt = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("gust: wrote ") and "_plt" in ln][-1]
+    plt = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("steer: wrote ") and "_plt" in ln][-1]
     _, a = ep.read_fields(os.path.join(where, plt), ["u", "z", "detJ"])
     nz = len(a["u"][0][0])
     return ([a["z"][0][0][k] for k in range(nz)], [a["u"][0][0][k] for k in range(nz)],

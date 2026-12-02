@@ -9,7 +9,7 @@
 #include <cmath>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -106,11 +106,11 @@ void check_layout (const char* op, const CanopyFaceDrag& drag, int c, const amre
     for (int d = 0; d < 3; ++d) {
         if (vel[d]->boxArray() != drag.f(d).boxArray() || vel[d]->DistributionMap() != drag.f(d).DistributionMap()
             || vel[d]->nGrow() < 1) {
-            amrex::Abort(std::string("gust: ") + op + ": the velocity must be on the canopy's layout with a ghost cell");
+            amrex::Abort(std::string("steer: ") + op + ": the velocity must be on the canopy's layout with a ghost cell");
         }
     }
     if (out.boxArray() != drag.f(c).boxArray() || out.DistributionMap() != drag.f(c).DistributionMap()) {
-        amrex::Abort(std::string("gust: ") + op + ": the output must be on the canopy's face layout");
+        amrex::Abort(std::string("steer: ") + op + ": the output must be on the canopy's face layout");
     }
 }
 
@@ -128,7 +128,7 @@ std::string canopy_diagonal_name (CanopyDiagonal d)
 
 void CanopyFaceDrag::build (const Canopy& canopy, const amrex::Geometry& geom)
 {
-    if (!canopy.active()) { amrex::Abort("gust: CanopyFaceDrag::build needs an active canopy"); }
+    if (!canopy.active()) { amrex::Abort("steer: CanopyFaceDrag::build needs an active canopy"); }
     m_diagonal = canopy.drag_diagonal();
     const amrex::MultiFab& cell = canopy.drag();
     const int klo = geom.Domain().smallEnd(2);
@@ -136,7 +136,7 @@ void CanopyFaceDrag::build (const Canopy& canopy, const amrex::Geometry& geom)
     for (int b = 0; b < static_cast<int>(cell.boxArray().size()); ++b) {
         const amrex::Box& bx = cell.boxArray()[b];
         if (bx.smallEnd(2) != klo || bx.bigEnd(2) != khi) {
-            amrex::Abort("gust: CanopyFaceDrag::build: every box must span the whole z column");
+            amrex::Abort("steer: CanopyFaceDrag::build: every box must span the whole z column");
         }
     }
     for (int c = 0; c < AMREX_SPACEDIM; ++c) {
@@ -184,7 +184,7 @@ void add_canopy_drag_to_implicit (const CanopyFaceDrag& drag, int c, const amrex
                                   const amrex::MultiFab& v, const amrex::MultiFab& w, amrex::MultiFab& A)
 {
     if (drag.empty()) { return; }
-    if (c < 0 || c > 2) { amrex::Abort("gust: add_canopy_drag_to_implicit: c must be 0, 1 or 2"); }
+    if (c < 0 || c > 2) { amrex::Abort("steer: add_canopy_drag_to_implicit: c must be 0, 1 or 2"); }
     check_layout("add_canopy_drag_to_implicit", drag, c, u, v, w, A);
     switch (c) {
     case 0: add_diagonal<0>(drag.diagonal(), drag.f(0), u, v, w, A, coef_P); break;
@@ -196,7 +196,7 @@ void add_canopy_drag_to_implicit (const CanopyFaceDrag& drag, int c, const amrex
 void canopy_rows (const CanopyFaceDrag& drag, const amrex::MultiFab& u, const amrex::MultiFab& v,
                   const amrex::MultiFab& w, CanopyRows& rows)
 {
-    if (drag.empty()) { amrex::Abort("gust: canopy_rows: no canopy"); }
+    if (drag.empty()) { amrex::Abort("steer: canopy_rows: no canopy"); }
     for (int c = 0; c < 3; ++c) {
         auto& a = rows.ap[static_cast<std::size_t>(c)];
         if (a.empty()) { a.define(drag.f(c).boxArray(), drag.f(c).DistributionMap(), 1, 0); }
@@ -208,4 +208,4 @@ void canopy_rows (const CanopyFaceDrag& drag, const amrex::MultiFab& u, const am
     add_diagonal<2>(drag.diagonal(), drag.f(2), u, v, w, rows.ap[2], 0);
 }
 
-} // namespace gust
+} // namespace steer

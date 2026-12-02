@@ -14,7 +14,7 @@
 
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 using namespace bc_detail;
 
@@ -220,4 +220,4 @@ void BoundaryConditions::add_damping_to_implicit (Equation eq, Loc loc, const am
     }
 }
 
-} // namespace gust
+} // namespace steer

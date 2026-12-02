@@ -2,7 +2,7 @@
 
 #include "BuildingForcing.H"
 
-namespace gust {
+namespace steer {
 
 void ImmersedLeeTurn::build (const Buildings& b, const amrex::Geometry& geom, const amrex::MultiFab& detJ, amrex::Real c0,
                              amrex::Real eps)
@@ -15,7 +15,7 @@ void ImmersedLeeTurn::build (const Buildings& b, const amrex::Geometry& geom, co
     m_active = c0 > amrex::Real(0) && b.from_surface();
     m_rates.clear();
     if (m_active) {
-        if (!(eps > amrex::Real(0))) { amrex::Abort("gust: ImmersedLeeTurn needs terrain.lee_turn_ramp > 0"); }
+        if (!(eps > amrex::Real(0))) { amrex::Abort("steer: ImmersedLeeTurn needs terrain.lee_turn_ramp > 0"); }
         m_rates.define(b.beta().boxArray(), b.beta().DistributionMap(), kNumLeeTurnRates, 1);
         m_rates.setVal(0.0);
     }
@@ -92,4 +92,4 @@ void ImmersedLeeTurn::add_to_implicit (amrex::MultiFab& A) const
     }
 }
 
-}   // namespace gust
+}   // namespace steer

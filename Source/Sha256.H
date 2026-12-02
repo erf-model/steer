@@ -1,12 +1,12 @@
-#ifndef GUST_SHA256_H_
-#define GUST_SHA256_H_
+#ifndef STEER_SHA256_H_
+#define STEER_SHA256_H_
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 //! SHA-256 (FIPS 180-4), for the checksums of reference archives and of the
 //! checkpoint records. Host only.
@@ -44,6 +44,6 @@ std::string hexfloat_canonical (double v);
 //! point too when nothing is left after it. Text in that form already is returned unchanged.
 std::string canonical_hexfloat_text (const std::string& a);
 
-} // namespace gust
+} // namespace steer
 
 #endif

@@ -26,7 +26,7 @@ cells miss the ground by at most 1.8 m. That is above the tool's misfit gate at 
 | `ycut` | 750 1000 | 2250 1400 | south, north | 55° |
 
 The winds are given as `nest_placement.py` reads them (degrees from north, the direction the wind comes from):
-- 270°: GUST `bc.inflow_direction = 0`, slip walls on the y faces;
+- 270°: STEER `bc.inflow_direction = 0`, slip walls on the y faces;
 - 180°: `= 90`, slip walls on the x faces;
 - 225°: `= 45`, inflow on the west and south faces, outflow on the east and north faces.
 
@@ -34,9 +34,9 @@ The winds are given as `nest_placement.py` reads them (degrees from north, the d
 None. The case is analytic.
 
 ## How to run
-From an empty directory, with `<repo>` the GUST checkout and `<build>` its build directory:
+From an empty directory, with `<repo>` the STEER checkout and `<build>` its build directory:
 ```bash
-python3 <repo>/Tests/Canonical_RANS/Nest_Placement_Runs/nest_placement_runs.py -- mpiexec -n 2 <build>/gust <repo>/Tests/Canonical_RANS/Nest_Placement_Runs/inputs_outer
+python3 <repo>/Tests/Canonical_RANS/Nest_Placement_Runs/nest_placement_runs.py -- mpiexec -n 2 <build>/steer <repo>/Tests/Canonical_RANS/Nest_Placement_Runs/inputs_outer
 ```
 `--only 270 180` runs some winds only. For each wind the script runs:
 - the uniform 25 m reference (`ref_<wind>/`);

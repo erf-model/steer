@@ -1,5 +1,5 @@
-#ifndef GUST_NEST_FACES_H_
-#define GUST_NEST_FACES_H_
+#ifndef STEER_NEST_FACES_H_
+#define STEER_NEST_FACES_H_
 
 // The lateral faces of a nested patch that take their values from the parent
 // run (bc.xlo, bc.xhi, bc.ylo, bc.yhi = nest; NestParent.H reads the parent).
@@ -69,7 +69,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! The checks of a run with a nested patch that need more than the bc.*
 //! keys (check_boundary_inputs has the rest), one message per problem naming
@@ -211,6 +211,6 @@ private:
     std::array<amrex::MultiFab, 4> m_rate;   //!< at XF, YF, ZF, CC
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

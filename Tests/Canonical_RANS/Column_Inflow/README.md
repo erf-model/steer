@@ -46,12 +46,12 @@ after 93, largest relative difference 1e-10 in p).
 No external data.
 
 ## How to run
-From a build directory (`gust` built), in an empty folder:
+From a build directory (`steer` built), in an empty folder:
 ```bash
-mpiexec -n 2 ../gust ../Tests/Canonical_RANS/Column_Inflow/inputs_column > two.log 2>&1
+mpiexec -n 2 ../steer ../Tests/Canonical_RANS/Column_Inflow/inputs_column > two.log 2>&1
 ```
 ```bash
-mpiexec -n 2 ../gust ../Tests/Canonical_RANS/Column_Inflow/inputs_inflow_column steady.max_iterations=4 > one.log 2>&1
+mpiexec -n 2 ../steer ../Tests/Canonical_RANS/Column_Inflow/inputs_inflow_column steady.max_iterations=4 > one.log 2>&1
 ```
 ```bash
 python3 ../Tests/Canonical_RANS/Column_Inflow/check_inflow_column.py same-column two_run_inflow.txt two.log one_run_inflow.txt one.log
@@ -65,10 +65,10 @@ expected. Each run takes about a second.
 ## Expected Results
 The two tables (33 rows) are equal value for value. Both logs print the same forcing: `forcing.ug = 9.26889497`,
 `forcing.vg = 5.13447251`. The single run's log names the faces' column:
-`gust: inflow faces: the converged column (bc.inflow_profile = column), 33 rows, z0 0.05 m, with the target wind's forcing`.
+`steer: inflow faces: the converged column (bc.inflow_profile = column), 33 rows, z0 0.05 m, with the target wind's forcing`.
 
 A restart from the checkpoint of iteration 2, run to iteration 4, gives a plotfile equal to the uninterrupted run's
-at iteration 4 (fcompare with zero tolerances). The restart must use the same rank count. GUST's results change with
+at iteration 4 (fcompare with zero tolerances). The restart must use the same rank count. STEER's results change with
 the rank count by about 1e-5 (relative) after four iterations, with any inflow profile. That dependence was there
 before this option.
 
@@ -81,7 +81,7 @@ Limits, shared with `bc.inflow_profile = file`:
 - Below the first cell centre, the faces interpolate linearly from the table's z = 0 row; they do not follow the
   column's log law there.
 - Nothing refuses a column whose wind, turned by Coriolis, leaves through a face set to `inflow`; the log warns
-  per face (`gust: warning: bc.ylo = inflow: the column's wind leaves through this face in ...`). A target from
+  per face (`steer: warning: bc.ylo = inflow: the column's wind leaves through this face in ...`). A target from
   the north-east on this deck (inflow on x-lo and y-lo) does not converge.
 - The target is measured with the column's log interpolation between cell centres; the faces interpolate the
   table linearly. Off the column's centre heights a face cell sees up to about 0.5 % less wind (50 m cells).

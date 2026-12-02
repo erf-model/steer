@@ -36,8 +36,8 @@ ctest --test-dir <build> -R "^rt_immersed_open_faces"
 ```
 By hand:
 ```bash
-python3 sweep_flat.py <build>/gust <folder> [--limits DU DK] [--fresh] [key=value ...] [F ...]
-python3 sweep_band.py <build>/gust <folder> [key=value ...]
+python3 sweep_flat.py <build>/steer <folder> [--limits DU DK] [--fresh] [key=value ...] [F ...]
+python3 sweep_band.py <build>/steer <folder> [key=value ...]
 ```
 `key=value` arguments replace or add deck keys in every run (each run folder holds its deck as `deck`; `key=` with no value removes a key);
 `terrain.*` keys go to the immersed runs only. With no F the sweep is 0 to 0.9 in steps of 0.1, 0.99 and 1. A run already in the folder is read, not repeated,

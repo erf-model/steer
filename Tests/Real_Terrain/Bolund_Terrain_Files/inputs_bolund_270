@@ -1,6 +1,6 @@
 # Bolund, wind from 270 degrees, with the terrain and the roughness map both read from files named here:
 # terrain.file = bolund.xyz ("x y z" points) and bc.surface_z0_file = bolund_z0.xyz ("x y z0" points), made by
-# to_gust_xyz.py in this folder from the Bolund GeoTIFF (README.md). Run from the folder that holds the two files.
+# to_steer_xyz.py in this folder from the Bolund GeoTIFF (README.md). Run from the folder that holds the two files.
 # Roughness: 0.0003 m over water and 0.015 m over land (the Bolund blind comparison's values, Bechmann et al.
 # 2011). Inflow: the log law over water, z0 = 0.0003 m, with u* giving 10.9 m/s at 5 m (kappa = 0.41), towards
 # 0 degrees counter-clockwise from x. 256 x 128 x 48 cells over 800 m x 420 m (3.1 m x 3.3 m), a 0.5 m first
@@ -47,7 +47,7 @@ forcing.gravity  = 0.
 turb.tke_floor   = 1.e-6
 simplec.w_vnn_cap = 16
 
-# The recommended GUST - CFD setting (lee wake): the nu_t cap C_r k/S with C_r = Cmu0^2, nu_t under-
+# The recommended STEER - CFD setting (lee wake): the nu_t cap C_r k/S with C_r = Cmu0^2, nu_t under-
 # relaxation, a 10 % blend towards upwind where the cap holds nu_t below 2.5 terrain heights, and (except where
 # the deck sets its own) a 100 m Blackadar length.
 turb.realizability = 0.309

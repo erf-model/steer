@@ -63,7 +63,7 @@ def run(cmd, where, extra):
 
 def verdict(stdout):
     for ln in stdout.splitlines():
-        if ln.startswith("gust: steady after "):
+        if ln.startswith("steer: steady after "):
             return int(ln.split()[3])
     return None
 
@@ -80,7 +80,7 @@ def residual_at(stdout, it):
 def last_plotfile(stdout, where):
     # Level 0's plotfile (with sequencing the coarse levels' are <plot_file>_level<l>_<step>).
     wrote = [ln.split()[-1] for ln in stdout.splitlines()
-             if ln.startswith("gust: wrote ") and "_plt" in ln and "_level" not in ln]
+             if ln.startswith("steer: wrote ") and "_plt" in ln and "_level" not in ln]
     if not wrote:
         raise SystemExit("check_canopy_drag: no plotfile written in %s/" % where)
     return os.path.join(where, wrote[-1])
@@ -161,7 +161,7 @@ def main(argv):
           % (r_none, r_der, "pass" if good else "FAIL"))
 
     first = run(cmd, "first", ["steady.max_iterations=40"] + fresh)
-    chk = [ln.split()[-1] for ln in first.splitlines() if ln.startswith("gust: wrote ") and "_chk" in ln]
+    chk = [ln.split()[-1] for ln in first.splitlines() if ln.startswith("steer: wrote ") and "_chk" in ln]
     if not chk:
         raise SystemExit("check_canopy_drag: no checkpoint written in first/")
     cont = subprocess.run(cmd + ["steady.max_iterations=80", "io.restart=" + chk[-1]], cwd="first",

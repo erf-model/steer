@@ -46,7 +46,7 @@ ctest --test-dir <build> -R "nests_"
 ```
 By hand, in a scratch directory:
 ```bash
-python3 check_nests_one_process.py <build>/amrex_fcompare -- mpiexec -n 2 <build>/gust inputs_outer
+python3 check_nests_one_process.py <build>/amrex_fcompare -- mpiexec -n 2 <build>/steer inputs_outer
 ```
 The script makes `joint/` (the outer deck with the nests), `outer/` (the outer deck alone) and `sep_<name>/` (each
 nest from `inputs_nest`).

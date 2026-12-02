@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Big Southern Butte, the seven side-on library sectors: steady and unsteady runs at 128 m.
 
-    butte_side_on.py decks WORK --executable GUST [--sectors 5 15 ...] [--levels N] [--limiter L]
+    butte_side_on.py decks WORK --executable STEER [--sectors 5 15 ...] [--levels N] [--limiter L]
                             [--cell-size DX] [--unsteady] [--overwrite]
     butte_side_on.py steady WORK
     butte_side_on.py unsteady WORK
@@ -9,9 +9,9 @@
 decks     writes one case folder per sector in WORK from WORK/butte.yaml (the
           Library_Validation case file, which names bsb.xyz; both are written
           by ../Library_Validation/library_validation.py prepare) through
-          tools/make_gust_case.py, with
+          tools/make_steer_case.py, with
           mesh.hierarchy_levels = N (default 1: no grid sequencing; the
-          make_gust_case default for this mesh is 3), the limiter L (van_leer,
+          make_steer_case default for this mesh is 3), the limiter L (van_leer,
           the default, or van_albada), horizontal cells of DX m (default 128,
           the case file's) and at most 2000 iterations, plus the probe
           file probes.txt (a 20 x 20 grid at 3 m above the ground, 512 m apart).
@@ -51,7 +51,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
-MAKE = os.path.join(REPO, "tools", "make_gust_case.py")
+MAKE = os.path.join(REPO, "tools", "make_steer_case.py")
 SECTORS = (5, 15, 25, 165, 175, 195, 345)
 LIMITERS = ("van_leer", "van_albada")
 PROBE_SPACING = 512.0      # m: 20 x 20 probes over the 10.24 km square, at cell-group centres
@@ -87,7 +87,7 @@ def deck_keys(path):
 
 
 def to_unsteady(path):
-    """The unsteady deck of a steady deck written by make_gust_case (one sector, one level)."""
+    """The unsteady deck of a steady deck written by make_steer_case (one sector, one level)."""
     out = []
     with open(path) as f:
         lines = f.readlines()
@@ -131,11 +131,11 @@ def cmd_decks(a):
                "--output-dir", work, "--set", "mesh.hierarchy_levels=%d" % a.levels, "--cell-size", "%g" % a.cell_size,
                "--set", "solver.max_iterations=2000", "--set", "run.executable=%s" % os.path.abspath(a.executable)]
         if a.limiter != "van_leer":
-            cmd += ["--set", "gust_inputs.convection.limiter=%s" % a.limiter]
+            cmd += ["--set", "steer_inputs.convection.limiter=%s" % a.limiter]
         if a.overwrite:
             cmd.append("--overwrite")
         if subprocess.run(cmd, cwd=work).returncode:
-            sys.exit("decks: make_gust_case.py refused sector %d (above); fix the cause and run again with "
+            sys.exit("decks: make_steer_case.py refused sector %d (above); fix the cause and run again with "
                      "--overwrite" % d)
         run_dir = os.path.join(work, name, "dir_%03d" % d)
         with open(os.path.join(run_dir, "probes.txt"), "w") as f:
@@ -197,7 +197,7 @@ def cmd_steady(a):
         verdict = "stopped"
         with open(log) as fh:
             for line in fh:
-                if re.match(r"^gust: (steady|not steady|diverged) after", line):
+                if re.match(r"^(?:steer|gust): (steady|not steady|diverged) after", line):
                     verdict = line[6:].split(" (")[0].strip()
         rows = finest_residuals(log)
         last = "%d %.1e" % rows[-1] if rows else "-"
@@ -209,7 +209,7 @@ def cmd_steady(a):
 
 
 def read_probes(csv):
-    """(time or iteration, u, v, probe lines) of a GUST probe file, or None with fewer than two complete rows.
+    """(time or iteration, u, v, probe lines) of a STEER probe file, or None with fewer than two complete rows.
 
     A row with the wrong number of fields (a line still being written) is skipped."""
     import numpy as np

@@ -1,5 +1,5 @@
-#ifndef GUST_MESH_H_
-#define GUST_MESH_H_
+#ifndef STEER_MESH_H_
+#define STEER_MESH_H_
 
 #include "Inputs.H"
 
@@ -12,7 +12,7 @@
 #include <limits>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 //! The largest MeshQuality::max_ground_step_layers of the cliff runs of
 //! Tests/Canonical_RANS/Rampart_2D that reached the steady verdict quickly
@@ -184,6 +184,6 @@ amrex::Real free_stream_divergence (const Mesh& mesh, const amrex::Geometry& geo
 //! Aborts on a mesh without levels.
 amrex::Real residual_scale_height (const Mesh& mesh, const amrex::Geometry& geom);
 
-} // namespace gust
+} // namespace steer
 
 #endif

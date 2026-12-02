@@ -1,5 +1,5 @@
-#ifndef GUST_CANOPY_K_H_
-#define GUST_CANOPY_K_H_
+#ifndef STEER_CANOPY_K_H_
+#define STEER_CANOPY_K_H_
 
 // Point relations of the canopy's leaf area density (Canopy.H).
 //
@@ -37,7 +37,7 @@
 
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 //! The constants of one Lalic–Mihailovic profile (make_lm_profile).
 struct LmProfile
@@ -142,6 +142,6 @@ double cell_drag (double z_b, double z_t, double h, double lai, double cd, const
     return cd * lai * fraction(z_b / h, z_t / h) / (z_t - z_b);
 }
 
-} // namespace gust
+} // namespace steer
 
 #endif

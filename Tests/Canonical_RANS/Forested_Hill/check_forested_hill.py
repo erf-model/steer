@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """A canopy on a train of cosine hills against the published lower-canopy balance:
 
-    check_forested_hill.py --flume DECK --deep DECK -- LAUNCHER... GUST [FLAGS ...]
+    check_forested_hill.py --flume DECK --deep DECK -- LAUNCHER... STEER [FLAGS ...]
 
-LAUNCHER... GUST is the application with its launcher, ending with the
+LAUNCHER... STEER is the application with its launcher, ending with the
 application (the script replaces the number after "-n" for the 1- and 4-rank
 runs). DECK are inputs_flume_hill and inputs_deep_hill. The script writes the
 tables and runs:
@@ -76,9 +76,9 @@ def run(cmd, where, c):
         sys.stdout.write(out.stdout[-3000:] + out.stderr[-3000:])
         raise SystemExit("check_forested_hill: exit code %d in %s/" % (out.returncode, where))
     text = out.stdout + out.stderr
-    if not any(ln.startswith("gust: steady after ") for ln in text.splitlines()):
+    if not any(ln.startswith("steer: steady after ") for ln in text.splitlines()):
         raise SystemExit("check_forested_hill: not steady in %s/" % where)
-    plt = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("gust: wrote ") and "_plt" in ln][-1]
+    plt = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("steer: wrote ") and "_plt" in ln][-1]
     _, a = ep.read_fields(os.path.join(where, plt), ["u", "p", "z"])
     return a
 
@@ -135,7 +135,7 @@ def main(argv):
         raise SystemExit(__doc__)
     flume, deep = os.path.abspath(argv[2]), os.path.abspath(argv[4])
     cmd = argv[6:]
-    exe = next(i for i, c in enumerate(cmd) if os.path.basename(c).startswith("gust"))
+    exe = next(i for i, c in enumerate(cmd) if os.path.basename(c).startswith("steer"))
     launcher, flags = cmd[:exe + 1], cmd[exe + 1:]   # the flags go after the deck
     ok = True
 

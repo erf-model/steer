@@ -1,5 +1,5 @@
-#ifndef GUST_PSEUDO_TIME_H_
-#define GUST_PSEUDO_TIME_H_
+#ifndef STEER_PSEUDO_TIME_H_
+#define STEER_PSEUDO_TIME_H_
 
 // The local pseudo-time step: in every cell
 //
@@ -48,7 +48,7 @@
 #include <AMReX_Geometry.H>
 #include <AMReX_MultiFab.H>
 
-namespace gust {
+namespace steer {
 
 //! 1/s; dtau <= CFL / kMinRate.
 inline constexpr amrex::Real kMinRate = amrex::Real(1.0e-12);
@@ -74,6 +74,6 @@ void local_dtau (const State& q, const amrex::MultiFab* nu, const Mesh& mesh, co
 amrex::Real ser_cfl (amrex::Real cfl, amrex::Real r, amrex::Real cfl0, amrex::Real cfl_max, amrex::Real p,
                      amrex::Real growth);
 
-} // namespace gust
+} // namespace steer
 
 #endif

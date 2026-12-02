@@ -3,7 +3,7 @@
 #include <cmath>
 #include <limits>
 
-namespace gust {
+namespace steer {
 
 void nut_cap_field (const State& q, const amrex::MultiFab& S2, const ClosureOptions& opt, const ClosureConstants& c,
                     amrex::MultiFab& cap, const amrex::MultiFab* weight)
@@ -28,7 +28,7 @@ void nut_cap_field (const State& q, const amrex::MultiFab& S2, const ClosureOpti
     }
     if (weight == nullptr) { return; }
     if (weight->boxArray() != cap.boxArray() || weight->DistributionMap() != cap.DistributionMap() || weight->nGrow() < 1) {
-        amrex::Abort("gust: nut_cap_field: the cap's weight is not on the closure's cells with a ghost layer");
+        amrex::Abort("steer: nut_cap_field: the cap's weight is not on the closure's cells with a ghost layer");
     }
     // The weight: its own kernel (no option branch in the cap's). cap / w, the largest Real at w = 0 (and where
     // the cap is already that).
@@ -46,4 +46,4 @@ void nut_cap_field (const State& q, const amrex::MultiFab& S2, const ClosureOpti
     }
 }
 
-} // namespace gust
+} // namespace steer

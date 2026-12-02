@@ -1,5 +1,5 @@
-#ifndef GUST_BUILDING_LOADS_H_
-#define GUST_BUILDING_LOADS_H_
+#ifndef STEER_BUILDING_LOADS_H_
+#define STEER_BUILDING_LOADS_H_
 
 // The force of the air on the buildings (docs/buildings.rst), summed from the momentum
 // residual on the blocked faces:
@@ -32,7 +32,7 @@
 #include <array>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 //! F_c = - sum over the blocked c-faces of R_c V (above), with the domain faces that are not
 //! periodic and the ground's w left out. R: the residual before the buildings' fixed rows.
@@ -67,6 +67,6 @@ private:
     ResidualWorkspace m_ws;   //!< the residual's scratch, kept between the steps of an unsteady run
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

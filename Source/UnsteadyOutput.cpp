@@ -16,11 +16,11 @@
 #include <limits>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
-constexpr const char* kRecordMagic = "gust-unsteady";
+constexpr const char* kRecordMagic = "steer-unsteady";
 constexpr int kRecordVersion = 1;
 
 std::string hexfloat (double x)
@@ -154,7 +154,7 @@ std::pair<int, amrex::Real> nearest_cell (const amrex::MultiFab& z_phys_nd, cons
 
 void probe_error (ProbeAxis axis, const std::string& file, const std::string& what)
 {
-    amrex::Abort(std::string("gust: ") + probes_key(axis) + " = " + file + ": " + what);
+    amrex::Abort(std::string("steer: ") + probes_key(axis) + " = " + file + ": " + what);
 }
 
 // The log's prefix and the first column's name for an axis.
@@ -221,12 +221,12 @@ void RunningAverages::read_checkpoint (const std::string& dir, double weight)
         const char* name = (pair == &m_mean) ? "unsteady_mean" : "unsteady_m2";
         const std::string file = amrex::MultiFabFileFullPrefix(0, dir, "Level_", name);
         if (!amrex::VisMF::Exist(file)) {
-            amrex::Abort("gust: io.restart = " + dir + ": the unsteady record is there but " + name + " is missing");
+            amrex::Abort("steer: io.restart = " + dir + ": the unsteady record is there but " + name + " is missing");
         }
         amrex::MultiFab src;   // defined from the file's own layout
         amrex::VisMF::Read(src, file);
         if (src.nComp() != kUnsteadyFields) {
-            amrex::Abort("gust: io.restart = " + dir + ": " + name + " has " + std::to_string(src.nComp()) + " components, not "
+            amrex::Abort("steer: io.restart = " + dir + ": " + name + " has " + std::to_string(src.nComp()) + " components, not "
                          + std::to_string(kUnsteadyFields));
         }
         pair->ParallelCopy(src, 0, 0, kUnsteadyFields, 0, 0);
@@ -300,7 +300,7 @@ Probes::Probes (std::vector<Probe> probes, const amrex::MultiFab& z_phys_nd, con
     for (int b = 0; b < nba.size(); ++b) {
         const amrex::Box cb = amrex::enclosedCells(nba[b]);
         if (cb.smallEnd(2) != dom.smallEnd(2) || cb.bigEnd(2) != dom.bigEnd(2)) {
-            amrex::Abort(std::string("gust: ") + probes_key(m_axis) + ": every box must span the whole column (mesh.max_grid_size is horizontal)");
+            amrex::Abort(std::string("steer: ") + probes_key(m_axis) + ": every box must span the whole column (mesh.max_grid_size is horizontal)");
         }
     }
     for (std::size_t n = 0; n < m_probes.size(); ++n) {
@@ -346,7 +346,7 @@ std::unique_ptr<Probes> Probes::read (const std::string& probes_file, const amre
     std::vector<std::string> perr;
     std::vector<Probe> list = parse_probes(std::string(text.dataPtr()), probes_file, perr, axis);
     if (!perr.empty()) {
-        std::string all = "gust: invalid inputs:";
+        std::string all = "steer: invalid inputs:";
         for (const auto& e : perr) { all += "\n  " + e; }
         amrex::Abort(all);
     }
@@ -392,7 +392,7 @@ std::vector<amrex::Real> Probes::sample (const State& q) const
 
 std::string Probes::header () const
 {
-    std::string h = "# GUST probes: x y h (m, h above the ground) -> the cell (i j k) and its centre's height above the ground (m)\n";
+    std::string h = "# STEER probes: x y h (m, h above the ground) -> the cell (i j k) and its centre's height above the ground (m)\n";
     std::string cols = axis_column(m_axis);
     for (std::size_t n = 0; n < m_probes.size(); ++n) {
         const Probe& p = m_probes[n];
@@ -418,10 +418,10 @@ bool Probes::open_io (const std::string& out, const std::string& probes_file, do
     std::string kept;
     const bool exists = std::filesystem::exists(out);
     if (keep_until >= 0 && !exists) {
-        amrex::Print() << "gust: " << axis_run(m_axis) << ": no probe file " << out << " to continue; a new one starts at the checkpoint's "
+        amrex::Print() << "steer: " << axis_run(m_axis) << ": no probe file " << out << " to continue; a new one starts at the checkpoint's "
                        << (m_axis == ProbeAxis::time ? "time" : "iteration") << "\n";
     } else if (keep_until < 0 && exists) {
-        amrex::Print() << "gust: " << axis_run(m_axis) << ": replaces the probe file " << out << "\n";
+        amrex::Print() << "steer: " << axis_run(m_axis) << ": replaces the probe file " << out << "\n";
     }
     if (keep_until >= 0 && exists) {
         std::ifstream is(out);
@@ -449,7 +449,7 @@ bool Probes::open_io (const std::string& out, const std::string& probes_file, do
         // The header shows the probes, not the run: the last kept row's time lets a user see that
         // the file is the checkpoint's run (its row at the checkpoint's time).
         const char* unit = m_axis == ProbeAxis::time ? " s" : "";
-        amrex::Print() << "gust: " << axis_run(m_axis) << ": keeps the probe rows of " << out << " up to " << axis_column(m_axis) << " = "
+        amrex::Print() << "steer: " << axis_run(m_axis) << ": keeps the probe rows of " << out << " up to " << axis_column(m_axis) << " = "
                        << exact(last_kept) << unit << " (the checkpoint is at " << exact(keep_until) << unit << ")\n";
     }
     // Written beside the file and renamed over it, so a job stopped here leaves the old rows.
@@ -459,11 +459,11 @@ bool Probes::open_io (const std::string& out, const std::string& probes_file, do
         if (!os.good()) { amrex::FileOpenFailed(tmp); }
         os << head << kept;
         os.flush();
-        if (!os.good()) { amrex::Abort("gust: could not write " + tmp); }
+        if (!os.good()) { amrex::Abort("steer: could not write " + tmp); }
     }
     std::error_code ec;
     std::filesystem::rename(tmp, out, ec);
-    if (ec) { amrex::Abort("gust: could not rename " + tmp + " to " + out + ": " + ec.message()); }
+    if (ec) { amrex::Abort("steer: could not rename " + tmp + " to " + out + ": " + ec.message()); }
     return keep_until >= 0 && exists;
 }
 
@@ -477,7 +477,7 @@ void Probes::write_row (const std::string& out, double t, const State& q) const
     if (!os.good()) { amrex::FileOpenFailed(out); }
     os << row << "\n";
     os.flush();
-    if (!os.good()) { amrex::Abort("gust: could not write " + out); }
+    if (!os.good()) { amrex::Abort("steer: could not write " + out); }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -497,7 +497,7 @@ void write_unsteady_record (const std::string& dir, const UnsteadyRecord& r)
        << "anchor_time " << hexfloat(r.anchor_time) << "\n"
        << "anchor_steps " << r.anchor_steps << "\n";
     os.flush();
-    if (!os.good()) { amrex::Abort("gust: could not write " + dir + "/Unsteady"); }
+    if (!os.good()) { amrex::Abort("steer: could not write " + dir + "/Unsteady"); }
 }
 
 bool read_unsteady_record (const std::string& dir, UnsteadyRecord& r)
@@ -510,7 +510,7 @@ bool read_unsteady_record (const std::string& dir, UnsteadyRecord& r)
     amrex::Vector<char> buf;
     amrex::ParallelDescriptor::ReadAndBcastFile(file, buf);
     std::istringstream is(std::string(buf.dataPtr()));
-    auto fail = [&] (const std::string& what) { amrex::Abort("gust: io.restart = " + dir + ": Unsteady: " + what); };
+    auto fail = [&] (const std::string& what) { amrex::Abort("steer: io.restart = " + dir + ": Unsteady: " + what); };
     std::string magic;
     int version = 0;
     is >> magic >> version;
@@ -551,4 +551,4 @@ std::string probes_output_file (const std::string& plot_file, ProbeAxis axis)
     return plot_file + (axis == ProbeAxis::time ? "_probes.csv" : "_steady_probes.csv");
 }
 
-} // namespace gust
+} // namespace steer

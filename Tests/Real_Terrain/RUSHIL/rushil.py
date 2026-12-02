@@ -210,7 +210,7 @@ def compare(a):
                 w.writerow(["station", f"{xa:.3f}", f"{zh:.4f}", um, f"{mm:.4f}"])
 
 
-GUST, TUNNEL, MWT, LES = "#2ca02c", "black", "#1f77b4", "grey"
+STEER, TUNNEL, MWT, LES = "#2ca02c", "black", "#1f77b4", "grey"
 
 
 def manning_series(path, fig, panel):
@@ -244,7 +244,7 @@ def plot(a):
             u, z = column(cols, x)
             xa.append(i / 100.0)
             sp.append(u_at(u, [zz - g(x) for zz in z], zf * H) / uref)
-        ax.plot(xa, sp, color=GUST, label="GUST - CFD")
+        ax.plot(xa, sp, color=STEER, label="STEER - CFD")
         if a.manning and figs:
             ser = manning_series(a.manning, figs[0], f"Z{zf:g}h")
             if "MWT" in ser:
@@ -280,7 +280,7 @@ def plot(a):
         u, z = column(cols, XC + x)
         zr = [zz - g(XC + x) for zz in z]
         k = [i for i, v in enumerate(zr) if v <= 1.2 * H]
-        ax.plot([u[i] / uref for i in k], [zr[i] / H for i in k], color=GUST, label="GUST - CFD")
+        ax.plot([u[i] / uref for i in k], [zr[i] / H for i in k], color=STEER, label="STEER - CFD")
         ax.plot([p[1] / uref for p in prof], [p[0] / H for p in prof], "o", ms=3, color=TUNNEL,
                 label="tunnel (ERCOFTAC)")
         if a.manning and figs:

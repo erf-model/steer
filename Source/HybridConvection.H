@@ -1,5 +1,5 @@
-#ifndef GUST_HYBRIDCONVECTION_H_
-#define GUST_HYBRIDCONVECTION_H_
+#ifndef STEER_HYBRIDCONVECTION_H_
+#define STEER_HYBRIDCONVECTION_H_
 
 // A near-ground blend of the convection scheme towards first-order upwind. The momentum and
 // theta convection terms of the residual become
@@ -30,7 +30,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 struct HybridOptions
 {
@@ -54,6 +54,6 @@ void update_hybrid_sigma (const HybridOptions& opt, const amrex::MultiFab& cap_r
 //! the cell field interpolated there (one ghost cell read).
 void blend_towards_upwind (int loc, const amrex::MultiFab& sigma, const amrex::MultiFab& up, amrex::MultiFab& out);
 
-} // namespace gust
+} // namespace steer
 
 #endif

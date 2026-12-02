@@ -1,5 +1,5 @@
-#ifndef GUST_SMOOTHNESS_H_
-#define GUST_SMOOTHNESS_H_
+#ifndef STEER_SMOOTHNESS_H_
+#define STEER_SMOOTHNESS_H_
 
 // Smoothness handling around the Newton stage.
 //
@@ -66,7 +66,7 @@
 
 #include <string>
 
-namespace gust {
+namespace steer {
 
 struct SmoothnessOptions
 {
@@ -121,6 +121,6 @@ private:
     bool m_active{false};
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

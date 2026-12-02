@@ -3,7 +3,7 @@
 
     nest_placement_runs.py [--only WIND ...] -- COMMAND [ARGS ...]
 
-COMMAND runs GUST on a deck (an argument ending in inputs_outer); ARGS go to every run after the deck. In the
+COMMAND runs STEER on a deck (an argument ending in inputs_outer); ARGS go to every run after the deck. In the
 working directory the script
 
 1. writes the terrain file escarpment.xyz: z = (H/2)(1 + tanh(s/L)), H = 60 m, L = 60 m, s the distance from the
@@ -50,7 +50,7 @@ H, LW, BETA = 60.0, 60.0, 35.0           # escarpment height and width (m), cont
 CENTRE = (1500.0, 1200.0)
 NESTS = {"xcut": ((1250.0, 800.0), (1750.0, 1600.0)),    # the step crosses the xlo and xhi faces
          "ycut": ((750.0, 1000.0), (2250.0, 1400.0))}    # the step crosses the ylo and yhi faces
-# Wind from (degrees from north, as nest_placement.py reads it): GUST's bc.inflow_direction (towards, counter-
+# Wind from (degrees from north, as nest_placement.py reads it): STEER's bc.inflow_direction (towards, counter-
 # clockwise from x) and the side faces.
 WINDS = {270: (0.0, {"xlo": "inflow", "xhi": "outflow", "ylo": "slip_wall", "yhi": "slip_wall"}),
          180: (90.0, {"xlo": "slip_wall", "xhi": "slip_wall", "ylo": "inflow", "yhi": "outflow"}),
@@ -96,7 +96,7 @@ def run(cmd, deck_at, args, where):
     logfile = os.path.join(where, "log")
     if os.path.exists(logfile):
         log = open(logfile).read()
-        if re.search(r"^gust: (joint run: )?steady after \d+", log, re.M):
+        if re.search(r"^steer: (joint run: )?steady after \d+", log, re.M):
             return log
     os.makedirs(where, exist_ok=True)
     full = cmd[:deck_at + 1] + args + cmd[deck_at + 1:]
@@ -105,7 +105,7 @@ def run(cmd, deck_at, args, where):
     log = open(os.path.join(where, "log")).read()
     if rc != 0:
         fail(f"{where}: the run exited {rc}; see {where}/log")
-    if not re.search(r"^gust: (joint run: )?steady after \d+", log, re.M):
+    if not re.search(r"^steer: (joint run: )?steady after \d+", log, re.M):
         fail(f"{where}: no steady verdict; see {where}/log")
     return log
 
@@ -182,7 +182,7 @@ def main():
             n = []
             for suffix, extra in (("", []), ("_flux", ["nest.feedback_flux=nest"])):
                 log = run(cmd, deck_at, nest + extra, where + suffix)
-                m = re.search(r"^gust: joint run: steady after (\d+) exchanges", log, re.M)
+                m = re.search(r"^steer: joint run: steady after (\d+) exchanges", log, re.M)
                 n.append(int(m.group(1)) if m else -1)
             res = compare(ref, where, name)
             for key, val in compare(ref, where + "_flux", name).items():

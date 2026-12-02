@@ -1,5 +1,5 @@
-#ifndef GUST_STATEIO_H_
-#define GUST_STATEIO_H_
+#ifndef STEER_STATEIO_H_
+#define STEER_STATEIO_H_
 
 // Named StateIO.H, not IO.H: Windows file systems ignore case, so an IO.H on
 // the include path would stand in for the system <io.h>.
@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! Plotfile variable names, in order. Velocities are face averages to cell
 //! centres; z is the mean of the cell's eight node heights.
@@ -63,7 +63,7 @@ struct CheckpointHeader
 };
 
 //! Read and check <dir>/Header (read on the I/O rank and broadcast). Aborts
-//! with "gust: <key> = <dir>: ..." if it is missing, corrupt, of an unknown
+//! with "steer: <key> = <dir>: ..." if it is missing, corrupt, of an unknown
 //! format version, or was written with another precision.
 CheckpointHeader read_checkpoint_header (const std::string& dir, const std::string& key);
 
@@ -82,6 +82,6 @@ void read_checkpoint (const std::string& dir, State& state, const MeshInputs& me
 //! Local (no communication); call it on the I/O rank and broadcast.
 bool same_directory (const std::string& target, const std::string& restart);
 
-} // namespace gust
+} // namespace steer
 
 #endif

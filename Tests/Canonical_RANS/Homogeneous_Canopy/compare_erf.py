@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""ERF on the homogeneous canopy deck against GUST; not a CTest, it needs an ERF build:
+"""ERF on the homogeneous canopy deck against STEER; not a CTest, it needs an ERF build:
 
-    compare_erf.py --erf ERF_EXEC --gust-runs DIR [--run] [--stop 12000]
+    compare_erf.py --erf ERF_EXEC --steer-runs DIR [--run] [--stop 12000]
 
 ERF (a build with the canopy terms of erf-model/ERF#4340) on a 2 x 2 x 200 periodic column of 1 m layers
 with the deck's canopy, drag, pressure gradient and wall, the k-eqn RANS closure with the same canopy
 terms, a top at 200 m (the deck: 199.7 m), marching in time from rest to --stop seconds (--run; 0.1 s steps). The script reads ERF's
-last plotfile in erf_lai2/, erf_lai5/, and GUST's runs lai2/, lai5/ of check_homogeneous_canopy.py in
+last plotfile in erf_lai2/, erf_lai5/, and STEER's runs lai2/, lai5/ of check_homogeneous_canopy.py in
 DIR, and prints u and k at seven heights, and ERF's drift over its last 6000 s. The exit code is 0.
 """
 import argparse
@@ -85,7 +85,7 @@ def erf_column(plt):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--erf", required=True)
-    ap.add_argument("--gust-runs", required=True)
+    ap.add_argument("--steer-runs", required=True)
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--stop", type=float, default=12000.0)
     args = ap.parse_args()
@@ -106,11 +106,11 @@ def main():
             raise SystemExit("compare_erf: %s has %d plotfiles, needs 4 (--stop at least 6000)" % (where, len(plts)))
         uerf, ke = erf_column(plts[-1])
         drift, _ = erf_column(plts[-4])
-        gp = sorted(p for p in glob.glob(os.path.join(args.gust_runs, "lai%d" % lai, "*_plt*")))[-1]
+        gp = sorted(p for p in glob.glob(os.path.join(args.steer_runs, "lai%d" % lai, "*_plt*")))[-1]
         _, a = ep.read_fields(gp, ["u", "tke", "z"])
         zg = list(a["z"][0][0])
-        print("LAI %d, ERF at %s, GUST %s" % (lai, os.path.basename(plts[-1]), os.path.basename(gp)))
-        print("   z/h   u ERF  u GUST   diff %   k ERF  k GUST   diff %   ERF drift (m/s, last 3 outputs)")
+        print("LAI %d, ERF at %s, STEER %s" % (lai, os.path.basename(plts[-1]), os.path.basename(gp)))
+        print("   z/h   u ERF  u STEER   diff %   k ERF  k STEER   diff %   ERF drift (m/s, last 3 outputs)")
         for q in HEIGHTS:
             z = q * HC
             u1, u2 = np.interp(z, zerf, uerf), np.interp(z, zg, a["u"][0][0])

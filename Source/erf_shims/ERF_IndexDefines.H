@@ -1,10 +1,10 @@
-#ifndef GUST_ERF_SHIM_INDEX_DEFINES_H_
-#define GUST_ERF_SHIM_INDEX_DEFINES_H_
+#ifndef STEER_ERF_SHIM_INDEX_DEFINES_H_
+#define STEER_ERF_SHIM_INDEX_DEFINES_H_
 
 // Shim for ERF's ERF_IndexDefines.H, which the files in extern_erf/ include.
 // They use only the boundary-condition enum below and the two state
 // component indices that ERF_CanopyTurbulence.H's AddCanopyTKESources names
-// (not called by GUST); both are ERF's (Source/ERF_IndexDefines.H at the
+// (not called by STEER); both are ERF's (Source/ERF_IndexDefines.H at the
 // commit in external/VERSIONS), the enumerators in ERF's order. ERF's
 // licence: extern_erf/LICENSE.md.
 

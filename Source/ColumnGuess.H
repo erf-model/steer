@@ -1,5 +1,5 @@
-#ifndef GUST_COLUMNGUESS_H_
-#define GUST_COLUMNGUESS_H_
+#ifndef STEER_COLUMNGUESS_H_
+#define STEER_COLUMNGUESS_H_
 
 // The converged-column first guess (init.first_guess =
 // column): the deck's horizontally uniform column is solved as a 1-D
@@ -95,7 +95,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 struct ColumnGuessResult
 {
@@ -206,6 +206,6 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
                                     const ClosureOptions& copt, const ForcingOptions& fopt,
                                     const std::string& table_file = std::string(), const ColumnCanopy& canopy = ColumnCanopy());
 
-} // namespace gust
+} // namespace steer
 
 #endif

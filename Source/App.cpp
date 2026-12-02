@@ -51,7 +51,7 @@
 #include <limits>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 std::string run_domain (const DomainRole& role)
 {
@@ -68,7 +68,7 @@ std::string run_domain (const DomainRole& role)
     // The named set-up (AblSetup.H) gives its keys their defaults before any reader.
     const AblSetupOptions abl = read_abl_setup_options();
     if (!abl.errors.empty()) {
-        std::string all = "gust: invalid inputs:";
+        std::string all = "steer: invalid inputs:";
         for (const auto& e : abl.errors) { all += "\n  " + e; }
         amrex::Abort(all);
     }
@@ -80,7 +80,7 @@ std::string run_domain (const DomainRole& role)
     auto err = validate(in);
     // The hybrid mesh's defaults need valid mesh inputs (HybridTerrain.H).
     if (err.empty()) {
-        for (const auto& line : apply_hybrid_defaults(in)) { amrex::Print() << "gust: " << line << "\n"; }
+        for (const auto& line : apply_hybrid_defaults(in)) { amrex::Print() << "steer: " << line << "\n"; }
     }
     InitOptions iopt = read_init_options();
     SteadyOptions sopt = read_steady_options();
@@ -464,15 +464,15 @@ std::string run_domain (const DomainRole& role)
                               "and theta only): use bc.rayleigh_fields = w or w theta, or nest.damping = outer");
             }
             if (bin.sponge_width > 0) {
-                amrex::Print() << "gust: note: " << fbk << " with bc.sponge_width > 0: the nests have no side "
+                amrex::Print() << "steer: note: " << fbk << " with bc.sponge_width > 0: the nests have no side "
                                   "sponge, so over a nest's footprint inside the sponge the joint run does not damp "
                                   "(place the nests outside bc.sponge_width)\n";
             }
         }
     }
-    const std::string invalid = nest != nullptr ? "gust: invalid inputs for nest." + nest->name + " (the outer deck with "
+    const std::string invalid = nest != nullptr ? "steer: invalid inputs for nest." + nest->name + " (the outer deck with "
                                                   "the nest's derived settings, Nests.H):"
-                                                : std::string("gust: invalid inputs:");
+                                                : std::string("steer: invalid inputs:");
     if (!err.empty()) {
         std::string all = invalid;
         for (const auto& e : err) { all += "\n  " + e; }
@@ -487,7 +487,7 @@ std::string run_domain (const DomainRole& role)
         const auto near = check_nest_buildings(read_building_map(buildings_opt.file, buildings_opt.format), buildings_opt.file,
                                                bin, geom, in.terrain.nest_blend_width);
         if (!near.empty()) {
-            std::string all = "gust: invalid inputs:";
+            std::string all = "steer: invalid inputs:";
             for (const auto& e : near) { all += "\n  " + e; }
             amrex::Abort(all);
         }
@@ -503,7 +503,7 @@ std::string run_domain (const DomainRole& role)
         immersed_hash = immersed_terrain_hash(in.terrain, surf.z0, surf.z0_file);
         // A restart keeps the checkpoint's representation, so the advice is for a fresh start only.
         const std::string advice = in.io.restart.empty() ? immersed_terrain_advice(in.terrain) : std::string{};
-        if (!advice.empty()) { amrex::Print() << "gust: warning: " << advice << "\n"; }
+        if (!advice.empty()) { amrex::Print() << "steer: warning: " << advice << "\n"; }
     }
     // With a grid hierarchy, boxes every level coarsens exactly.
     const amrex::BoxArray ba = hierarchy_box_array(in.mesh);
@@ -553,10 +553,10 @@ std::string run_domain (const DomainRole& role)
     }();
 
     if (abl.active()) {
-        amrex::Print() << "gust: set-up: abl.drive = " << abl_drive_name(abl.drive) << ", abl.theta = "
+        amrex::Print() << "steer: set-up: abl.drive = " << abl_drive_name(abl.drive) << ", abl.theta = "
                        << abl_theta_name(abl.theta) << "\n";
     }
-    amrex::Print() << "gust: " << in.mesh.n_cell << " cells, " << ba.size()
+    amrex::Print() << "steer: " << in.mesh.n_cell << " cells, " << ba.size()
                    << " boxes (each spans the full z column)\n";
 
     State state;
@@ -578,20 +578,20 @@ std::string run_domain (const DomainRole& role)
             const auto& zl = mesh.zlevels();
             const std::string low = check_immersed_terrain_height(in.terrain, static_cast<double>(zl[1]),
                                                                   static_cast<double>(zl[zl.size() - 2]));
-            if (!low.empty()) { amrex::Abort("gust: " + low); }
+            if (!low.empty()) { amrex::Abort("steer: " + low); }
             // The ground's height at the nodes, from the inputs (a restart's too: its record pins them).
             fill_immersed_ground(state.z_phys_nd, geom, in.terrain);
             // A hybrid mesh's layers follow the envelope: the ground against each column's own nodes.
             const std::string out = hybrid ? check_hybrid_ground_extent(state.z_phys_nd, geom)
                                            : check_immersed_ground_extent(state.z_phys_nd, static_cast<double>(zl[1]),
                                                                           static_cast<double>(zl[zl.size() - 2]));
-            if (!out.empty()) { amrex::Abort("gust: " + out); }
+            if (!out.empty()) { amrex::Abort("steer: " + out); }
             const std::string rep = "terrain.representation = " + in.terrain.representation;
             buildings.build_from_surface(buildings_opt, rep, geom, state.z_phys_nd, ba, dm);
             if (hybrid) {
                 const HybridGap gap = hybrid_gap(state.z_phys_nd, zl);
                 const amrex::IntVect p = hybrid_envelope_nodes(in.terrain.hybrid_half_width, geom);
-                amrex::Print() << "gust: hybrid mesh (terrain.hybrid_half_width = " << in.terrain.hybrid_half_width << " m: "
+                amrex::Print() << "steer: hybrid mesh (terrain.hybrid_half_width = " << in.terrain.hybrid_half_width << " m: "
                                << p[0] << " x " << p[1] << " nodes): the mesh follows the terrain's lower envelope; the gap "
                                << "to the ground runs from " << gap.min << " m to " << gap.max
                                << " m, and the layers keep the first one's thickness to " << gap.uniform_top
@@ -603,19 +603,19 @@ std::string run_domain (const DomainRole& role)
                 // The envelope's own gap: the ground's height above the lower face less terrain.flat_height.
                 const amrex::Real excess = gap.max - in.terrain.flat_height;
                 if (relief > 0 && excess > amrex::Real(0.2) * relief) {
-                    amrex::Print() << "gust: warning: the largest gap of the envelope below the terrain (" << excess
+                    amrex::Print() << "steer: warning: the largest gap of the envelope below the terrain (" << excess
                                    << " m) is more than 0.2 of the "
                                    << "ground's height range (" << relief << " m); tools/hybrid_width.py gives the "
                                    << "range of terrain.hybrid_half_width for this terrain and spacing\n";
                 }
             }
-            amrex::Print() << "gust: immersed terrain (" << rep << ", terrain.type = "
+            amrex::Print() << "steer: immersed terrain (" << rep << ", terrain.type = "
                            << in.terrain.type << ", terrain.flat_height = " << in.terrain.flat_height
                            << " m, terrain.small_volfrac = " << in.terrain.small_volfrac << ", ground from "
                            << state.z_phys_nd.min(state.z_phys_nd.nComp() - 1) << " m to "
                            << state.z_phys_nd.max(state.z_phys_nd.nComp() - 1) << " m): "
                            << buildings.summary(mesh.detJ, geom, true) << "\n"
-                           << "gust: immersed terrain: the form 7 wall law with ";
+                           << "steer: immersed terrain: the form 7 wall law with ";
             if (surf.z0_file.empty()) {
                 amrex::Print() << "bc.surface_z0 = " << buildings_opt.z0 << " m";
             } else {
@@ -624,10 +624,10 @@ std::string run_domain (const DomainRole& role)
             amrex::Print() << " at the fluid's mean height above the ground, the wall value of k in the cut cells\n";
         } else if (buildings_opt.active()) {
             buildings.build(buildings_opt, geom, state.z_phys_nd, ba, dm);
-            amrex::Print() << "gust: buildings (buildings.type = " << buildings_opt.type_name << "): "
+            amrex::Print() << "steer: buildings (buildings.type = " << buildings_opt.type_name << "): "
                            << buildings.summary(mesh.detJ, geom) << "\n";
             // The choices as the run takes them, their defaults included.
-            amrex::Print() << "gust: buildings: with a stage, buildings.wall_form = " << buildings_opt.wall_form_name;
+            amrex::Print() << "steer: buildings: with a stage, buildings.wall_form = " << buildings_opt.wall_form_name;
             if (buildings_opt.wall_form != BuildingWallForm::drag) {
                 amrex::Print() << ", buildings.wall_speed = "
                                << (buildings_opt.wall_speed == BuildingWallSpeed::open_faces ? "open_faces" : "all_faces");
@@ -654,31 +654,31 @@ std::string run_domain (const DomainRole& role)
         if (restart) { Canopy::check_restart(in.io.restart, canopy_opt.active() ? Canopy::hash_inputs(canopy_opt) : ""); }
         if (!canopy_opt.active()) { return; }
         canopy.build(canopy_opt, geom, state.z_phys_nd, ba, dm);
-        amrex::Print() << "gust: canopy (canopy.type = " << canopy_opt.type_name << "): " << canopy.summary(mesh.detJ, geom)
-                       << "\ngust: canopy: the drag acts on the momentum equations when a stage runs, "
+        amrex::Print() << "steer: canopy (canopy.type = " << canopy_opt.type_name << "): " << canopy.summary(mesh.detJ, geom)
+                       << "\nsteer: canopy: the drag acts on the momentum equations when a stage runs, "
                           "canopy.drag_diagonal = " << canopy_diagonal_name(canopy_opt.drag_diagonal) << "\n";
         const CanopyTkeOptions& t = canopy_opt.tke;
         if (t.on) {
-            amrex::Print() << "gust: canopy: k terms on (canopy.tke): beta_p " << t.beta_p << ", beta_d " << t.beta_d
+            amrex::Print() << "steer: canopy: k terms on (canopy.tke): beta_p " << t.beta_p << ", beta_d " << t.beta_d
                            << ", length cap alpha / f with canopy.length_alpha " << t.length_alpha << "\n";
         } else {
-            amrex::Print() << "gust: canopy: k terms off (canopy.tke = off): the drag only\n";
+            amrex::Print() << "steer: canopy: k terms off (canopy.tke = off): the drag only\n";
         }
         const CanopyHeatOptions& hh = canopy_opt.heat;
         if (!hh.on()) {
-            amrex::Print() << "gust: canopy: leaf heat off (canopy.heat = off)\n";
+            amrex::Print() << "steer: canopy: leaf heat off (canopy.heat = off)\n";
         } else if (!solve) {
-            amrex::Print() << "gust: canopy: leaf heat (canopy.heat = fixed, canopy.leaf_theta " << hh.leaf_theta
+            amrex::Print() << "steer: canopy: leaf heat (canopy.heat = fixed, canopy.leaf_theta " << hh.leaf_theta
                            << " K) acts on theta when a stage runs; the leaf area density is written as canopy_lad\n";
         } else if (!simplec.theta_frozen) {
-            amrex::Print() << "gust: canopy: leaf heat on (canopy.heat = fixed): theta relaxes towards canopy.leaf_theta "
+            amrex::Print() << "steer: canopy: leaf heat on (canopy.heat = fixed): theta relaxes towards canopy.leaf_theta "
                            << hh.leaf_theta << " K at the rate 2 a / r_b\n";
         } else if (hh.frozen == CanopyFrozenHeat::skip) {
-            amrex::Print() << "gust: WARNING: canopy.heat = fixed with simplec.theta = frozen and canopy.heat_frozen = skip: "
+            amrex::Print() << "steer: WARNING: canopy.heat = fixed with simplec.theta = frozen and canopy.heat_frozen = skip: "
                            << "theta is not solved, so the leaf heat is left out; canopy.heat_frozen = blend sets theta in "
                            << "the canopy from the leaf exchange instead\n";
         } else {
-            amrex::Print() << "gust: canopy: leaf heat with theta frozen (canopy.heat_frozen = blend): in the canopy theta = "
+            amrex::Print() << "steer: canopy: leaf heat with theta frozen (canopy.heat_frozen = blend): in the canopy theta = "
                            << "theta_f + w (" << hh.leaf_theta << " K - theta_f), w = lambda k / (eps + lambda k)\n";
         }
     };
@@ -729,7 +729,7 @@ std::string run_domain (const DomainRole& role)
                     int layers = 0;
                     double fmax = 0;
                     for (double f : ccan.f) { layers += (f > 0) ? 1 : 0; fmax = std::max(fmax, f); }
-                    amrex::Print() << "gust: column guess: with the canopy's layer profile (f > 0 in " << layers << " of "
+                    amrex::Print() << "steer: column guess: with the canopy's layer profile (f > 0 in " << layers << " of "
                                    << ccan.f.size() << " layers, largest f " << fmax << " 1/m; the k terms "
                                    << (ccan.tke.on ? "on" : "off")
                                    << (canopy.heat().on() ? "; the leaf heat is not in the column" : "") << ")\n";
@@ -738,20 +738,20 @@ std::string run_domain (const DomainRole& role)
                                                             in.io.column_guess_file, ccan);
                 char cl[512];
                 if (cg.time > 0) {
-                    std::snprintf(cl, sizeof(cl), "gust: column guess: marched to t = %.6g s in %d steps (%.3f s)%s, %d levels, "
+                    std::snprintf(cl, sizeof(cl), "steer: column guess: marched to t = %.6g s in %d steps (%.3f s)%s, %d levels, "
                                   "u* %.4f m/s, u %.4f v %.4f m/s at the top\n", cg.time, cg.iterations, cg.wall_seconds,
                                   iopt.column_wall_k == InitOptions::ColumnWallK::solved ? " with the first cell's k solved" : "",
                                   static_cast<int>(cg.z.size()) - 1, static_cast<double>(cg.ustar),
                                   static_cast<double>(cg.u.back()), static_cast<double>(cg.v.back()));
                 } else {
-                    std::snprintf(cl, sizeof(cl), "gust: column guess: converged after %d steps in %d columns (%.3f s), %d levels, "
+                    std::snprintf(cl, sizeof(cl), "steer: column guess: converged after %d steps in %d columns (%.3f s), %d levels, "
                                   "u* %.4f m/s, u %.4f v %.4f m/s at the top\n", cg.iterations, cg.columns, cg.wall_seconds,
                                   static_cast<int>(cg.z.size()) - 1, static_cast<double>(cg.ustar),
                                   static_cast<double>(cg.u.back()), static_cast<double>(cg.v.back()));
                 }
                 amrex::Print() << cl;
                 if (!surf.z0_file.empty()) {
-                    std::snprintf(cl, sizeof(cl), "gust: column guess: z0 %.6g m (init.column_z0); the 3-D run keeps the map of "
+                    std::snprintf(cl, sizeof(cl), "steer: column guess: z0 %.6g m (init.column_z0); the 3-D run keeps the map of "
                                   "bc.surface_z0_file\n", static_cast<double>(iopt.column_z0));
                     amrex::Print() << cl;
                 }
@@ -760,11 +760,11 @@ std::string run_domain (const DomainRole& role)
                 if (column_theta_evolves(iopt, surf)) {
                     const double L = cg.inv_L != 0 ? 1.0 / static_cast<double>(cg.inv_L) : std::numeric_limits<double>::infinity();
                     if (cg.time > 0) {
-                        std::snprintf(cl, sizeof(cl), "gust: column guess: at t = %.6g s: surface heat flux %.4e K m/s, L %.4g m, "
+                        std::snprintf(cl, sizeof(cl), "steer: column guess: at t = %.6g s: surface heat flux %.4e K m/s, L %.4g m, "
                                       "surface theta %.4f K\n", cg.time, static_cast<double>(cg.heat_flux), L,
                                       static_cast<double>(cg.theta_surface));
                     } else {
-                        std::snprintf(cl, sizeof(cl), "gust: column guess: surface heat flux %.4e K m/s, L %.4g m, surface theta %.4f K "
+                        std::snprintf(cl, sizeof(cl), "steer: column guess: surface heat flux %.4e K m/s, L %.4g m, surface theta %.4f K "
                                       "after %d surface adjustments\n", static_cast<double>(cg.heat_flux), L,
                                       static_cast<double>(cg.theta_surface), cg.flux_iterations);
                     }
@@ -773,15 +773,15 @@ std::string run_domain (const DomainRole& role)
                     if (surf.stability == SurfaceLayerOptions::Stability::heat_flux) {
                         if (mol) {   // the 3-D surface takes the column's flux (check_column_guess)
                             surf.heat_flux = cg.heat_flux;
-                            amrex::Print() << "gust: column guess: the run takes this flux as bc.surface_heat_flux\n";
+                            amrex::Print() << "steer: column guess: the run takes this flux as bc.surface_heat_flux\n";
                             std::snprintf(cl, sizeof(cl), "  bc.surface_heat_flux = %.9g\n", static_cast<double>(cg.heat_flux));
                             restart_lines += cl;
                         }
                     } else if (cg.time > 0) {
-                        amrex::Print() << "gust: column guess: the 3-D surface is neutral; the flux above is the time-marching "
+                        amrex::Print() << "steer: column guess: the 3-D surface is neutral; the flux above is the time-marching "
                                           "column's at init.column_time only\n";
                     } else {
-                        amrex::Print() << "gust: column guess: the 3-D surface is neutral; for the same surface set "
+                        amrex::Print() << "steer: column guess: the 3-D surface is neutral; for the same surface set "
                                           "bc.surface_stability = heat_flux"
                                        << (mol ? " (the run then takes this flux)\n"
                                                : " and bc.surface_heat_flux to this flux with init.column_stability = heat_flux\n");
@@ -805,18 +805,18 @@ std::string run_domain (const DomainRole& role)
                                       static_cast<double>(fopt.pressure_gradient[2]));
                         restart_lines += cl;
                     }
-                    std::snprintf(cl, sizeof(cl), "gust: column guess: target wind reached after %d forcing adjustments; the run "
+                    std::snprintf(cl, sizeof(cl), "steer: column guess: target wind reached after %d forcing adjustments; the run "
                                   "takes geostrophic wind (%.6g, %.6g) m/s and pressure gradient (%.6g, %.6g) m/s^2\n",
                                   cg.target_iterations - 1, static_cast<double>(cg.ug), static_cast<double>(cg.vg),
                                   static_cast<double>(cg.pressure_gradient_x), static_cast<double>(cg.pressure_gradient_y));
                     amrex::Print() << cl;
                 }
                 if (!restart_lines.empty()) {
-                    amrex::Print() << "gust: column guess: a restart from this run's checkpoints needs these inputs in place of "
+                    amrex::Print() << "steer: column guess: a restart from this run's checkpoints needs these inputs in place of "
                                       "the init.* keys:\n" << restart_lines;
                 }
                 if (cg.time == 0 && cg.tol > static_cast<double>(iopt.column_tol)) {
-                    std::snprintf(cl, sizeof(cl), "gust: column guess: init.column_tol = %.3e lifted to %.3e (100 epsilon of Real)\n",
+                    std::snprintf(cl, sizeof(cl), "steer: column guess: init.column_tol = %.3e lifted to %.3e (100 epsilon of Real)\n",
                                   static_cast<double>(iopt.column_tol), cg.tol);
                     amrex::Print() << cl;
                 }
@@ -827,9 +827,9 @@ std::string run_domain (const DomainRole& role)
                                                                   fopt.coriolis);
                     use_inflow_column(inflow_column_rec, bin.inflow);
                     for (const auto& w : inflow_column_outflow_rows(inflow_column_rec.table, bin)) {
-                        amrex::Print() << "gust: warning: " << w << "\n";
+                        amrex::Print() << "steer: warning: " << w << "\n";
                     }
-                    std::snprintf(cl, sizeof(cl), "gust: inflow faces: the converged column (bc.inflow_profile = column), %d rows, "
+                    std::snprintf(cl, sizeof(cl), "steer: inflow faces: the converged column (bc.inflow_profile = column), %d rows, "
                                   "z0 %.6g m%s\n", static_cast<int>(cg.z.size()), static_cast<double>(inflow_column_rec.z0),
                                   inflow_column_rec.target ? ", with the target wind's forcing (kept in the checkpoint):" : "");
                     amrex::Print() << cl;
@@ -860,7 +860,7 @@ std::string run_domain (const DomainRole& role)
                 const amrex::Real tmin = state.theta.min(0), tmax = state.theta.max(0);
                 const double tmean = static_cast<double>(state.theta.sum(0)) / static_cast<double>(ba.numPts());
                 char tl[200];
-                std::snprintf(tl, sizeof(tl), "gust: theta frozen at the parent run's theta (bc.nest_parent), interpolated: "
+                std::snprintf(tl, sizeof(tl), "steer: theta frozen at the parent run's theta (bc.nest_parent), interpolated: "
                               "min %.15e, max %.15e, mean %.6f K", static_cast<double>(tmin), static_cast<double>(tmax), tmean);
                 amrex::Print() << tl << "\n";
             }
@@ -881,13 +881,13 @@ std::string run_domain (const DomainRole& role)
             const bool geo = fopt.coriolis.enabled && fopt.coriolis.geostrophic;
             const auto rerr = check_inflow_column_restart(inflow_column_rec, fopt, surf, in.io.restart);
             if (!rerr.empty()) {
-                std::string m = "gust: the restart deck cannot continue the checkpoint's column:";
+                std::string m = "steer: the restart deck cannot continue the checkpoint's column:";
                 for (const auto& e : rerr) { m += "\n  " + e; }
                 amrex::Abort(m);
             }
             apply_inflow_column_forcing(inflow_column_rec, fopt);
             char cl[400];
-            std::snprintf(cl, sizeof(cl), "gust: inflow faces: the column of the checkpoint (bc.inflow_profile = column), %d rows, "
+            std::snprintf(cl, sizeof(cl), "steer: inflow faces: the column of the checkpoint (bc.inflow_profile = column), %d rows, "
                           "z0 %.6g m%s\n", static_cast<int>(inflow_column_rec.table.z.size()),
                           static_cast<double>(inflow_column_rec.z0),
                           !inflow_column_rec.target ? ""
@@ -896,7 +896,7 @@ std::string run_domain (const DomainRole& role)
             amrex::Print() << cl;
         }
         mesh.check_restart(in, geom, state.z_phys_nd, ground_edit, levels_edit);
-        amrex::Print() << "gust: restarted from " << in.io.restart
+        amrex::Print() << "steer: restarted from " << in.io.restart
                        << " at step " << state.step << "\n";
         build_canopy();
         build_nest_faces();
@@ -921,7 +921,7 @@ std::string run_domain (const DomainRole& role)
         }
         amrex::ParallelDescriptor::Bcast(&same, 1, amrex::ParallelDescriptor::IOProcessorNumber());
         if (same != 0) {
-            amrex::Abort("gust: io.chk_file = " + in.io.chk_file + " would overwrite io.restart = "
+            amrex::Abort("steer: io.chk_file = " + in.io.chk_file + " would overwrite io.restart = "
                          + in.io.restart + "; choose another io.chk_file or set io.write_checkpoint = 0");
         }
     };
@@ -956,7 +956,7 @@ std::string run_domain (const DomainRole& role)
     auto write_hierarchy = [&] {
         if (!hierarchy) { return; }
         for (const auto& name : hierarchy->write_plotfiles(in.io.plot_file, state.step)) {
-            amrex::Print() << "gust: wrote " << name << "\n";
+            amrex::Print() << "steer: wrote " << name << "\n";
         }
     };
 
@@ -986,7 +986,7 @@ std::string run_domain (const DomainRole& role)
         if (buildings.active()) {
             const amrex::Long sealed = count_sealed_fluid_cells(buildings, geom);
             if (sealed > 0) {
-                amrex::Abort("gust: buildings.file = " + buildings_opt.file + ": " + std::to_string(sealed)
+                amrex::Abort("steer: buildings.file = " + buildings_opt.file + ": " + std::to_string(sealed)
                              + " fluid cells are sealed off by buildings; the pressure correction cannot solve there. Open "
                                "the pocket, or fill it in the map");
             }
@@ -1067,17 +1067,17 @@ std::string run_domain (const DomainRole& role)
             // read_checkpoint restores the valid points only (and z_phys_nd's
             // ghost nodes); the stage's init fills the ghosts before the first
             // step (SimplecStage::init, NewtonStage::init).
-            amrex::Print() << "gust: driver history restored: " << driver.history().records.size()
+            amrex::Print() << "steer: driver history restored: " << driver.history().records.size()
                            << " iterations, cfl " << driver.cfl() << ", reference hold " << driver.hold_iterations()
                            << " iterations" << (driver.history().hold == 0 ? " (released: a seeded level of grid sequencing)" : "")
                            << "\n";
             UnsteadyRecord urec;
             if (!unsteady && read_unsteady_record(in.io.restart, urec)) {
-                amrex::Print() << "gust: the checkpoint is of an unsteady run at t = " << urec.time
+                amrex::Print() << "steer: the checkpoint is of an unsteady run at t = " << urec.time
                                << " s; the steady stage takes its state and driver history (its averages are not used)\n";
             }
         }
-        amrex::Print() << "gust: SIMPLEC stage: " << sopt.zline_sweeps << " " << sweep_name(sopt.sweep) << " sweeps";
+        amrex::Print() << "steer: SIMPLEC stage: " << sopt.zline_sweeps << " " << sweep_name(sopt.sweep) << " sweeps";
         if (sopt.sweep == SweepKind::lusgs) {
             amrex::Print() << " (ghosts " << line_ghosts_name(sopt.line_ghosts) << ", overlap " << sopt.line_overlap << ", "
                            << line_order_name(sopt.line_order) << " order"
@@ -1095,7 +1095,7 @@ std::string run_domain (const DomainRole& role)
         amrex::Print() << ", cfl0 " << sopt.cfl0
                        << ", cfl_max " << sopt.cfl_max << "\n";
         if (newton) {
-            amrex::Print() << "gust: Newton stage after " << sopt.switch_window << " iterations at r <= " << sopt.switch_residual
+            amrex::Print() << "steer: Newton stage after " << sopt.switch_window << " iterations at r <= " << sopt.switch_residual
                            << (sopt.switch_monitor_tol > 0 ? " with the monitors settled" : "") << "; GMRES("
                            << newton_opt.newton.gmres_restart << "), " << newton_preconditioner_name(sopt.newton_preconditioner)
                            << " preconditioner, back to SIMPLEC after " << sopt.newton_fallback_failures << " failed steps\n";
@@ -1104,7 +1104,7 @@ std::string run_domain (const DomainRole& role)
         // prolongation into the level-0 state (Sequencing.H).
         std::vector<LevelSummary> levels;
         if (sequencing) {
-            amrex::Print() << "gust: grid sequencing over " << hierarchy->num_levels() << " levels: loose stop at "
+            amrex::Print() << "steer: grid sequencing over " << hierarchy->num_levels() << " levels: loose stop at "
                            << seq.drop_orders << " orders";
             if (seq.monitor_tol > 0) { amrex::Print() << " or monitors within " << seq.monitor_tol; }
             amrex::Print() << ", strict stop on level 0; "
@@ -1113,7 +1113,7 @@ std::string run_domain (const DomainRole& role)
                            << (seq.cfl_previous ? ", starting at the previous level's CFL" : "") << "\n";
             levels = sequence_coarse_levels(*hierarchy, setup, seq, iopt, column.get(), level0, state);
         } else if (solve && seq.enabled) {
-            amrex::Print() << "gust: grid sequencing: the restart continues on level 0; the coarse levels are not run"
+            amrex::Print() << "steer: grid sequencing: the restart continues on level 0; the coarse levels are not run"
                            << " (steady.sequencing, sequencing_drop_orders, sequencing_monitor_tol, sequencing_hold and sequencing_cfl_start"
                            << " have no effect; the checkpoint keeps level 0's reference hold)\n";
         }
@@ -1143,7 +1143,7 @@ std::string run_domain (const DomainRole& role)
                 write_unsteady_record(name, *rec);
                 averages->write_checkpoint(name);
             }
-            amrex::Print() << "gust: wrote " << name << "\n";
+            amrex::Print() << "steer: wrote " << name << "\n";
             final_chk = name;
         };
         // A plotfile of the state, with the averages in an unsteady run, at the time t.
@@ -1153,10 +1153,10 @@ std::string run_domain (const DomainRole& role)
             if (averages) { averages->plot_fields(avg_fields, avg_names); }
             const auto name = write_plotfile(in.io.plot_file, state, geom, &mesh.detJ, canopy_plot, lad_plot, beta_plot, wall_plot, t,
                                              averages ? &avg_fields : nullptr, averages ? &avg_names : nullptr);
-            amrex::Print() << "gust: wrote " << name << "\n";
+            amrex::Print() << "steer: wrote " << name << "\n";
         };
         if (unsteady) {
-            amrex::Print() << "gust: unsteady: physical steps to t = " << uopt.stop_time << " s, "
+            amrex::Print() << "steer: unsteady: physical steps to t = " << uopt.stop_time << " s, "
                            << (uopt.cfl > 0 ? "dt from unsteady.cfl " + std::to_string(double(uopt.cfl))
                                             : "dt " + std::to_string(double(uopt.dt)) + " s")
                            << "; each step to " << uopt.inner_drop_orders << " orders below its first residual (floor "
@@ -1171,13 +1171,13 @@ std::string run_domain (const DomainRole& role)
             if (resumed) {
                 if (urec.average_start != double(uopt.average_start)) {
                     char msg[160];
-                    std::snprintf(msg, sizeof(msg), "gust: unsteady.average_start = %.17g s differs from the checkpoint's %.17g s",
+                    std::snprintf(msg, sizeof(msg), "steer: unsteady.average_start = %.17g s differs from the checkpoint's %.17g s",
                                   double(uopt.average_start), urec.average_start);
                     amrex::Abort(std::string(msg) + " (io.restart = " + in.io.restart + "); the averages would mix two starts");
                 }
                 td.resume(urec.time, urec.steps, urec.dt, urec.anchor_time, urec.anchor_steps);
                 averages->read_checkpoint(in.io.restart, urec.weight);
-                amrex::Print() << "gust: unsteady: continues from t = " << urec.time << " s after " << urec.steps
+                amrex::Print() << "steer: unsteady: continues from t = " << urec.time << " s after " << urec.steps
                                << " physical steps (averaged over " << urec.weight << " s)\n";
             }
             if (loads) {
@@ -1190,7 +1190,7 @@ std::string run_domain (const DomainRole& role)
                 // The first row is the state the run starts from (a restart that kept the file has the
                 // checkpoint's row).
                 if (!kept) { probes->write_row(probes_out, td.time_exact(), state); }
-                amrex::Print() << "gust: unsteady: " << probes->probes().size() << " probes to " << probes_out << "\n";
+                amrex::Print() << "steer: unsteady: " << probes->probes().size() << " probes to " << probes_out << "\n";
             }
             auto record_now = [&] {
                 UnsteadyRecord r;
@@ -1208,7 +1208,7 @@ std::string run_domain (const DomainRole& role)
                 const StepRecord& st = td.advance(state);
                 done += st.inner;
                 state.step += st.inner;
-                amrex::Print() << "gust: " << format_step(st) << "\n";
+                amrex::Print() << "steer: " << format_step(st) << "\n";
                 if (td.diverged()) { break; }
                 averages->add(state, t0, td.time_exact());
                 if (probes) { probes->write_row(probes_out, td.time_exact(), state); }
@@ -1230,7 +1230,7 @@ std::string run_domain (const DomainRole& role)
             }
             phys_time = td.time();
             const int nsteps = static_cast<int>(td.records().size());
-            amrex::Print() << "gust: unsteady: " << nsteps << " physical steps to t = " << td.time() << " s, "
+            amrex::Print() << "steer: unsteady: " << nsteps << " physical steps to t = " << td.time() << " s, "
                            << td.inner_iterations() << " inner iterations ("
                            << (nsteps > 0 ? double(td.inner_iterations()) / nsteps : 0.0) << " per step), "
                            << td.unconverged_steps() << " steps stopped at unsteady.max_inner\n";
@@ -1242,7 +1242,7 @@ std::string run_domain (const DomainRole& role)
             probes = Probes::read(sopt.probes_file, state.z_phys_nd, geom, ProbeAxis::iteration);
             const auto n0 = static_cast<double>(driver.history().records.size());
             if (!probes->open(probes_out, sopt.probes_file, restart ? n0 : -1.0)) { probes->write_row(probes_out, n0, state); }
-            amrex::Print() << "gust: steady: " << probes->probes().size() << " probes to " << probes_out << ", a row per iteration\n";
+            amrex::Print() << "steer: steady: " << probes->probes().size() << " probes to " << probes_out << ", a row per iteration\n";
         }
         // A joint restart (DomainRole::resume) joins the joint run at once: its checkpoint is a joint one.
         while (!unsteady && role.resume == nullptr && static_cast<int>(driver.history().records.size()) < sopt.max_iterations) {
@@ -1262,11 +1262,11 @@ std::string run_domain (const DomainRole& role)
                            : (v.status == SteadyStatus::Diverged) ? "diverged" : "not steady";
         std::string reasons;
         for (const auto& r : v.reasons) { reasons += "\n  " + r; }
-        amrex::Print() << "gust: " << (joint_pass ? "joint run: " + role_name + " " : std::string()) << status << " after "
+        amrex::Print() << "steer: " << (joint_pass ? "joint run: " + role_name + " " : std::string()) << status << " after "
                        << done << (joint_pass ? " joint" : "") << " iterations ("
                        << driver.history().records.size() << " over the run)" << reasons << "\n";
         for (const auto& acc : driver.history().accounts) {
-            amrex::Print() << "gust: stage account: " << acc.iterations << " iterations, " << acc.wall_seconds
+            amrex::Print() << "steer: stage account: " << acc.iterations << " iterations, " << acc.wall_seconds
                            << " s, " << acc.au << " AU\n";
         }
         if (!levels.empty() && !joint_pass) { amrex::Print() << sequencing_report(levels, driver.history(), status, sopt.criterion.residual_ref_iterations); }
@@ -1274,13 +1274,13 @@ std::string run_domain (const DomainRole& role)
             // The walls' heat exchange at the final state (its ghost cells and the law's rates at it).
             bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
             building_forcing.update(state.u, state.v, state.w);
-            amrex::Print() << "gust: buildings: the walls take " << double(building_theta.wall_heat(state.theta))
+            amrex::Print() << "steer: buildings: the walls take " << double(building_theta.wall_heat(state.theta))
                            << " K m^3/s of heat from the air (negative: they heat it)\n";
         }
         if (loads && !unsteady && v.status != SteadyStatus::Diverged) {
             const auto F = force_now();
             loads->write_row(0.0, F);
-            amrex::Print() << "gust: buildings: force on the buildings (per unit density) " << F[0] << " " << F[1] << " " << F[2]
+            amrex::Print() << "steer: buildings: force on the buildings (per unit density) " << F[0] << " " << F[1] << " " << F[2]
                            << " m^4/s^2 to " << loads->file() << "\n";
         }
         check_overwrite();   // the step is final here, before any output
@@ -1296,7 +1296,7 @@ std::string run_domain (const DomainRole& role)
         if (in.io.write_checkpoint == 1) {
             if (unsteady && v.status == SteadyStatus::Diverged) {
                 // Its state is not t^n's (the record's): a restart would not continue the run.
-                amrex::Print() << "gust: no checkpoint: the unsteady run diverged\n";
+                amrex::Print() << "steer: no checkpoint: the unsteady run diverged\n";
             } else {
                 write_full_checkpoint(unsteady ? &urec : nullptr);
             }
@@ -1317,9 +1317,9 @@ std::string run_domain (const DomainRole& role)
             const auto name = write_turbulence_plotfile(in.io.turb_plot_file, state, cf, dist, surface_layer ? &ss : nullptr,
                                                         copt, geom, &R,
                                                         res_in.surface != nullptr ? res_in.surface->z0_map : nullptr);
-            amrex::Print() << "gust: wrote " << name << "\n";
+            amrex::Print() << "steer: wrote " << name << "\n";
         }
-        if (v.status == SteadyStatus::Diverged) { amrex::Abort("gust: the run diverged" + reasons); }
+        if (v.status == SteadyStatus::Diverged) { amrex::Abort("steer: the run diverged" + reasons); }
         if (role.outcome != nullptr) { role.outcome->steady = (v.status == SteadyStatus::Steady); }
         };
         // A joint restart writes nothing before its joint iterations: its step is the checkpoint's.
@@ -1340,7 +1340,7 @@ std::string run_domain (const DomainRole& role)
             if (nest != nullptr && role.resume == nullptr && v.status != SteadyStatus::Steady) {
                 // One value caps the one-way passes and the joint exchanges: a run stopped here and restarted with a
                 // larger steady.max_iterations does not repeat a run that went straight through with that value.
-                amrex::Print() << "gust: nest." << nest->name << ": its one-way run ended without reaching steady "
+                amrex::Print() << "steer: nest." << nest->name << ": its one-way run ended without reaching steady "
                                   "(steady.max_iterations = " << sopt.max_iterations << "); it joins the joint run as it is\n";
             }
             if (role.resume != nullptr) {
@@ -1414,7 +1414,7 @@ std::string run_domain (const DomainRole& role)
     // No stage: the run writes its state and stops.
     if (in.io.write_plotfile == 1) {
         const auto name = write_plotfile(in.io.plot_file, state, geom, &mesh.detJ, canopy_plot, lad_plot, beta_plot, wall_plot);
-        amrex::Print() << "gust: wrote " << name << "\n";
+        amrex::Print() << "steer: wrote " << name << "\n";
         write_hierarchy();
     }
     if (in.io.write_checkpoint == 1) {
@@ -1425,10 +1425,10 @@ std::string run_domain (const DomainRole& role)
         NestFaces::write_checkpoint(name, nest_hash);
         // The column's record: of this run, or carried from the checkpoint of a restart with no stage.
         if (!inflow_column_rec.table.z.empty()) { write_inflow_column_checkpoint(name, inflow_column_rec); }
-        amrex::Print() << "gust: wrote " << name << "\n";
+        amrex::Print() << "steer: wrote " << name << "\n";
         final_chk = name;
     }
     return final_chk;
 }
 
-} // namespace gust
+} // namespace steer

@@ -2,14 +2,14 @@
 """Two-way nesting over the Columbia River Gorge: prepare, run, compare.
 
     columbia_gorge.py prepare [--work DIR]
-    columbia_gorge.py run --gust GUST [--work DIR] [--mpi "mpiexec -n 4"] [--relax F ...] [--inject F ...]
+    columbia_gorge.py run --steer STEER [--work DIR] [--mpi "mpiexec -n 4"] [--relax F ...] [--inject F ...]
                           [--relax-consistent F ...] [--relax-only]
     columbia_gorge.py compare [--work DIR]
 
 prepare: fetches the terrain (tools/fetch_terrain.py, SRTM 1 arc-second
          from the AWS Terrain Tiles; nothing is downloaded when the tiles
          are in the cache) to DIR/dem.asc, and writes the outer deck
-         DIR/gorge_outer/inputs from case.yaml (tools/make_gust_case.py),
+         DIR/gorge_outer/inputs from case.yaml (tools/make_steer_case.py),
          with turb.nut_relax_end = 0.01 added, plus inputs_ref, the same
          deck on 100 m cells.
 run:     runs, one after another in DIR/gorge_outer: the uniform 100 m
@@ -73,7 +73,7 @@ def prepare(work):
     sh([sys.executable, os.path.join(ROOT, "tools", "fetch_terrain.py"), "--box", *BOX,
         "--out", os.path.join(work, "dem.asc")], work)
     shutil.copy(os.path.join(HERE, "case.yaml"), os.path.join(work, "case.yaml"))
-    sh([sys.executable, os.path.join(ROOT, "tools", "make_gust_case.py"), "case.yaml", "--overwrite"], work)
+    sh([sys.executable, os.path.join(ROOT, "tools", "make_steer_case.py"), "case.yaml", "--overwrite"], work)
     case = os.path.join(work, "gorge_outer")
     deck = os.path.join(case, "inputs")
     with open(deck) as fh:
@@ -95,9 +95,9 @@ def prepare(work):
     print(f"columbia_gorge: wrote {deck} and inputs_ref")
 
 
-def run(work, gust, mpi, relax=(), relax_only=False, inject=(), consistent=()):
+def run(work, steer, mpi, relax=(), relax_only=False, inject=(), consistent=()):
     case = os.path.join(work, "gorge_outer")
-    launch = mpi.split() + [os.path.abspath(gust)]
+    launch = mpi.split() + [os.path.abspath(steer)]
     if not relax_only:
         sh(launch + ["inputs_ref", "io.plot_file=ref_plt", "io.chk_file=ref_chk"], case, "ref.log")
         sh(launch + ["inputs", *NEST, "nest.feedback=none", "io.plot_file=ow_plt", "io.chk_file=ow_chk"], case, "ow.log")
@@ -194,7 +194,7 @@ def compare(work, plot=None):
         if os.path.exists(log):
             with open(log) as fh:
                 for line in fh:
-                    if re.match(r"gust: (stage account|joint run: steady)", line):
+                    if re.match(r"(?:steer|gust): (stage account|joint run: steady)", line):
                         print(f"{name}: {line.strip()}")
     if plot:
         import matplotlib
@@ -225,7 +225,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["prepare", "run", "compare"])
     ap.add_argument("--work", default="columbia_gorge_run", help="working directory (default columbia_gorge_run)")
-    ap.add_argument("--gust", help="the gust executable (run)")
+    ap.add_argument("--steer", help="the steer executable (run)")
     ap.add_argument("--plot", help="compare: also write the map of the speed differences to this PNG")
     ap.add_argument("--mpi", default="mpiexec -n 4", help='MPI launcher (default "mpiexec -n 4")')
     ap.add_argument("--relax", type=float, nargs="+", default=[], metavar="F",
@@ -241,11 +241,11 @@ def main():
     if a.step == "prepare":
         prepare(work)
     elif a.step == "run":
-        if not a.gust:
-            ap.error("run needs --gust")
+        if not a.steer:
+            ap.error("run needs --steer")
         if a.relax_only and not (a.relax or a.inject or a.relax_consistent):
             ap.error("--relax-only needs --relax, --inject or --relax-consistent")
-        run(work, a.gust, a.mpi, a.relax, a.relax_only, a.inject, a.relax_consistent)
+        run(work, a.steer, a.mpi, a.relax, a.relax_only, a.inject, a.relax_consistent)
     else:
         compare(work, a.plot)
     return 0

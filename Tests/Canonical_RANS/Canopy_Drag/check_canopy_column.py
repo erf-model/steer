@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The column first guess with a uniform canopy (ColumnGuess.H):
 
-    check_canopy_column.py --tol T --max-ratio R -- LAUNCHER... GUST [ARGS ...]
+    check_canopy_column.py --tol T --max-ratio R -- LAUNCHER... STEER [ARGS ...]
 
 ARGS are the deck (Tests/Canonical_RANS/Canopy_Drag/inputs_canopy_drag) and the
 flags, without canopy.type (the script gives the map canopy). The script
@@ -61,7 +61,7 @@ def run(cmd, where, extra, expect_fail=False):
 
 def verdict(stdout):
     for ln in stdout.splitlines():
-        if ln.startswith("gust: steady after "):
+        if ln.startswith("steer: steady after "):
             return int(ln.split()[3])
     return None
 
@@ -75,7 +75,7 @@ def first_residuals(stdout):
 
 def last_plotfile(stdout, where):
     wrote = [ln.split()[-1] for ln in stdout.splitlines()
-             if ln.startswith("gust: wrote ") and "_plt" in ln and "_level" not in ln]
+             if ln.startswith("steer: wrote ") and "_plt" in ln and "_level" not in ln]
     return os.path.join(where, wrote[-1])
 
 

@@ -13,7 +13,7 @@
 #include <string>
 #include <utility>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -62,8 +62,8 @@ InitOptions read_init_options ()
     for (const char* key : kKeys) {
         if (!pp.contains(key)) { continue; }
         opt.given.emplace_back(key);
-        if (pp.countname(key) > 1) { amrex::Abort(std::string("gust: init.") + key + " is given more than once"); }
-        if (pp.countval(key) != 1) { amrex::Abort(std::string("gust: init.") + key + " takes exactly one value"); }
+        if (pp.countname(key) > 1) { amrex::Abort(std::string("steer: init.") + key + " is given more than once"); }
+        if (pp.countval(key) != 1) { amrex::Abort(std::string("steer: init.") + key + " takes exactly one value"); }
     }
     std::string fg = "none";
     pp.query("first_guess", fg);
@@ -71,10 +71,10 @@ InitOptions read_init_options ()
     else if (fg == "profile") { opt.first_guess = InitOptions::FirstGuess::profile; }
     else if (fg == "column") { opt.first_guess = InitOptions::FirstGuess::column; }
     else if (fg == "nest") { opt.first_guess = InitOptions::FirstGuess::nest; }
-    else { amrex::Abort("gust: init.first_guess = " + fg + ": must be none, profile, column or nest"); }
+    else { amrex::Abort("steer: init.first_guess = " + fg + ": must be none, profile, column or nest"); }
     int proj = 1;
     pp.query("projection", proj);
-    if (proj != 0 && proj != 1) { amrex::Abort("gust: init.projection must be 0 or 1"); }
+    if (proj != 0 && proj != 1) { amrex::Abort("steer: init.projection must be 0 or 1"); }
     opt.projection = (proj == 1);
     pp.query("column_tol", opt.column_tol);
     pp.query("column_max_iterations", opt.column_max_iterations);
@@ -83,7 +83,7 @@ InitOptions read_init_options ()
     if (cs == "mol") { opt.column_stability = InitOptions::ColumnStability::mol; }
     else if (cs == "heat_flux") { opt.column_stability = InitOptions::ColumnStability::heat_flux; }
     else if (cs == "surface_temperature") { opt.column_stability = InitOptions::ColumnStability::surface_temperature; }
-    else { amrex::Abort("gust: init.column_stability = " + cs + ": must be mol, heat_flux or surface_temperature"); }
+    else { amrex::Abort("steer: init.column_stability = " + cs + ": must be mol, heat_flux or surface_temperature"); }
     pp.query("column_mol", opt.column_mol);
     pp.query("column_surface_theta", opt.column_surface_theta);
     pp.query("column_target_u", opt.column_target_u);
@@ -97,7 +97,7 @@ InitOptions read_init_options ()
     pp.query("column_wall_k", wk);
     if (wk == "fixed") { opt.column_wall_k = InitOptions::ColumnWallK::fixed; }
     else if (wk == "solved") { opt.column_wall_k = InitOptions::ColumnWallK::solved; }
-    else { amrex::Abort("gust: init.column_wall_k = " + wk + ": must be fixed or solved"); }
+    else { amrex::Abort("steer: init.column_wall_k = " + wk + ": must be fixed or solved"); }
     pp.query("column_z0", opt.column_z0);
     pp.query("z_agl_min", opt.z_agl_min);
     pp.query("alpha_h", opt.alpha_h);
@@ -105,11 +105,11 @@ InitOptions read_init_options ()
     pp.query("k_decay_height", opt.k_decay_height);
     int ob = 0;
     pp.query("obrien", ob);
-    if (ob != 0 && ob != 1) { amrex::Abort("gust: init.obrien must be 0 or 1"); }
+    if (ob != 0 && ob != 1) { amrex::Abort("steer: init.obrien must be 0 or 1"); }
     opt.obrien = (ob == 1);
     const auto err = check_init_options(opt);
     if (!err.empty()) {
-        std::string all = "gust: invalid inputs:";
+        std::string all = "steer: invalid inputs:";
         for (const auto& e : err) { all += "\n  " + e; }
         amrex::Abort(all);
     }
@@ -275,7 +275,7 @@ amrex::Real obrien_omega (const amrex::MultiFab& u, const amrex::MultiFab& v, co
         const amrex::Box zb = z_nd[mfi].box();
         amrex::FArrayBox zn(zb, 1, amrex::The_Pinned_Arena());
         if (vb.smallEnd(2) != klo || vb.length(2) != nz + 1) {
-            amrex::Abort("gust: obrien_omega: every box must span the whole column (mesh.max_grid_size is horizontal)");
+            amrex::Abort("steer: obrien_omega: every box must span the whole column (mesh.max_grid_size is horizontal)");
         }
         J.copy<amrex::RunOn::Device>(mesh.detJ[mfi], cb);
         Dc.copy<amrex::RunOn::Device>(dh[mfi], dcb);
@@ -332,11 +332,11 @@ amrex::Real first_guess_state (const InitOptions& opt, const BoundaryInputs& bc,
 {
     {
         const auto err = check_init_options(opt);
-        if (!err.empty()) { amrex::Abort("gust: first_guess_state: " + err.front()); }
+        if (!err.empty()) { amrex::Abort("steer: first_guess_state: " + err.front()); }
     }
     if (opt.first_guess == InitOptions::FirstGuess::none) { return 0; }
     if (opt.first_guess == InitOptions::FirstGuess::nest) {
-        amrex::Abort("gust: first_guess_state: init.first_guess = nest takes its field from the parent (NestParent.H)");
+        amrex::Abort("steer: first_guess_state: init.first_guess = nest takes its field from the parent (NestParent.H)");
     }
     const char* op = "first_guess_state";
     check_operator_field(op, "u", q.u, Loc::xface, mesh, 2);
@@ -344,7 +344,7 @@ amrex::Real first_guess_state (const InitOptions& opt, const BoundaryInputs& bc,
     check_nodal_heights(op, q.z_phys_nd, mesh);
     const BoundaryConditions bcs(bc, geom, mesh, coriolis);   // checks bc for this geometry (a geostrophic top needs the run's Coriolis)
     if (opt.first_guess == InitOptions::FirstGuess::column && column == nullptr) {
-        amrex::Abort("gust: first_guess_state: init.first_guess = column needs the column's profile");
+        amrex::Abort("steer: first_guess_state: init.first_guess = column needs the column's profile");
     }
     const InflowProfile::View prof = (column != nullptr) ? column->view() : bcs.profile().view();
     const int klo = geom.Domain().smallEnd(2);
@@ -411,7 +411,7 @@ InitResult correct_initial_state (const InitOptions& opt, const BoundaryInputs& 
 {
     {
         const auto err = check_init_options(opt);
-        if (!err.empty()) { amrex::Abort("gust: correct_initial_state: " + err.front()); }
+        if (!err.empty()) { amrex::Abort("steer: correct_initial_state: " + err.front()); }
     }
     InitResult res;
     const amrex::MultiFab& z = q.z_phys_nd;
@@ -483,4 +483,4 @@ InitResult correct_initial_state (const InitOptions& opt, const BoundaryInputs& 
     return res;
 }
 
-} // namespace gust
+} // namespace steer

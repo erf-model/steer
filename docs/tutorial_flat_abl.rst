@@ -60,7 +60,7 @@ The input file
    turb.max_geom_lscale = 30.
 
 The pressure-gradient force of tutorial 1 is replaced by the geostrophic forcing. The deck sets
-``turb.max_geom_lscale = 30`` (ERF's default, and GUST's before it became 100 m), and the line ``turb.face_mean``
+``turb.max_geom_lscale = 30`` (ERF's default, and STEER's before it became 100 m), and the line ``turb.face_mean``
 is removed, so the face averages are arithmetic.
 
 **Why only two orders of residual drop?** The boundary layer slowly entrains the warm air of the inversion and warms
@@ -74,14 +74,14 @@ Run the case
 .. code-block:: bash
 
    mkdir -p runs/flat && cd runs/flat
-   mpirun -n 2 ../../build-rel/gust ../../Tests/Canonical_RANS/Neutral_ABL_Flat/inputs_steady_neutral_flat
+   mpirun -n 2 ../../build-rel/steer ../../Tests/Canonical_RANS/Neutral_ABL_Flat/inputs_steady_neutral_flat
 
 The run ends with
 
 .. code-block:: text
 
      2840  2.000e+00  zjacobi      1.793e-05  6.202e-06  5.720e-06  1.488e-05  7.754e-06  6.324e-08  6.816e-03
-   gust: steady after 2840 iterations (2840 over the run)
+   steer: steady after 2840 iterations (2840 over the run)
 
 Unlike tutorial 1, all six residuals are non-zero: the Coriolis force couples :math:`u` and :math:`v`, and the
 inversion couples :math:`w` and :math:`\theta`. The largest wind speed is 11.1 m/s, slightly above the geostrophic
@@ -109,6 +109,6 @@ What you have seen
 
 - Coriolis forcing and a sounding are set in the ``forcing`` and ``bc`` namespaces.
 - With rotation and stratification the solver needs a smaller CFL cap than the column (2 instead of 50).
-- ERF's check scripts work directly on GUST's turbulence plotfile.
+- ERF's check scripts work directly on STEER's turbulence plotfile.
 
 Next: :doc:`tutorial_hill` adds terrain.

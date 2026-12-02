@@ -1,7 +1,7 @@
 Terrain-following coordinates
 =============================
 
-Over hills the ground is not flat, so a regular box-shaped grid does not fit it. GUST uses a
+Over hills the ground is not flat, so a regular box-shaped grid does not fit it. STEER uses a
 terrain-following mesh instead: the grid lines run parallel to the ground near the surface and become flat
 higher up. The grid is still regular in computational space, which keeps the solver simple and fast.
 An alternative in progress keeps a flat mesh and represents the ground by immersed forcing (:doc:`immersed_terrain`).
@@ -48,7 +48,7 @@ selects one of ERF's three mappings:
      A(z) = \cos^6\!\Bigl(\frac{\pi}{2}\frac{z}{z_H}\Bigr),\quad z_H = \frac{2.44\,h_\mathrm{max}}{1 - \gamma_m},\\
    \text{2, Sullivan:}\quad & z = z_k + \Bigl(1 - \frac{z_k}{z_\mathrm{top}}\Bigr)^3 h .
 
-- **BTF** (basic terrain following) shrinks every column linearly; the terrain is felt up to the top. GUST
+- **BTF** (basic terrain following) shrinks every column linearly; the terrain is felt up to the top. STEER
   evaluates it as :math:`z = z_k + h\,(z_\mathrm{top} - z_k)/z_\mathrm{top}`, ERF's formula rearranged so that no
   product feeds a sum: gcc fuses such a sum into a multiply-add differently in a vectorised loop and its scalar
   remainder, so with ERF's form the node heights changed in the last bits with ``mesh.max_grid_size``.

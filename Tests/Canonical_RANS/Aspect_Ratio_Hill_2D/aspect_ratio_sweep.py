@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Aspect-ratio sweep on the 2-D hill: iterations to a relative residual of 1e-4 for dx/dz1 = 10 ... 5000.
 
-    python3 aspect_ratio_sweep.py --gust build-rel/gust --out ar-runs [--np 2] [--ratios 10 25 50 100 200 500]
+    python3 aspect_ratio_sweep.py --steer build-rel/steer --out ar-runs [--np 2] [--ratios 10 25 50 100 200 500]
         [--max-iterations 8000] [--check] [--mpiexec "mpirun -np"]
 
 For each ratio the deck inputs_aspect_ratio_hill is copied with mesh.dz0 = dx/ratio and enough layers (stretched by
@@ -45,8 +45,8 @@ def first_below(log, target):
     for line in open(log):
         # A table row (io.iteration_log = table): iteration, CFL, line solver, six residuals, r.
         m = re.match(r"\s*(\d+)\s+\S+\s+[a-z]+(?:\s+\S+){6}\s+(\S+)", line)
-        # The "gust: it" line (io.iteration_log = full).
-        m = m or re.match(r"gust: it\s+(\d+)\s+cfl\s+\S+\s+r\s+(\S+)", line)
+        # The "steer: it" line (io.iteration_log = full).
+        m = m or re.match(r"(?:steer|gust): it\s+(\d+)\s+cfl\s+\S+\s+r\s+(\S+)", line)
         if m and float(m.group(2)) < target:
             return int(m.group(1))
     return None
@@ -54,7 +54,7 @@ def first_below(log, target):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--gust", required=True)
+    ap.add_argument("--steer", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--np", type=int, default=2)
     ap.add_argument("--ratios", type=float, nargs="+", default=[10, 25, 50, 100, 200, 500])
@@ -62,7 +62,7 @@ def main():
     ap.add_argument("--target", type=float, default=1e-4)
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--mpiexec", default="mpirun -np", help="launcher and its rank flag; empty for a serial build")
-    ap.add_argument("--gust-arg", action="append", default=[], help="extra key=value for gust (repeatable)")
+    ap.add_argument("--steer-arg", action="append", default=[], help="extra key=value for steer (repeatable)")
     a = ap.parse_args()
     ok = True
     print("| dx/dz1 | dz1 (m) | layers | iterations to r < 1e-4 | verdict |")
@@ -73,11 +73,11 @@ def main():
         dz, nz = write_deck(os.path.join(d, "inputs"), ratio, a.max_iterations)
         with open(os.path.join(d, "log.txt"), "w") as lg:
             launch = a.mpiexec.split() + [str(a.np)] if a.mpiexec.strip() else []
-            rc = subprocess.run(launch + [os.path.abspath(a.gust), "inputs"] + a.gust_arg, cwd=d,
+            rc = subprocess.run(launch + [os.path.abspath(a.steer), "inputs"] + a.steer_arg, cwd=d,
                                 stdin=subprocess.DEVNULL, stdout=lg, stderr=subprocess.STDOUT).returncode
         log = os.path.join(d, "log.txt")
         it = first_below(log, a.target)
-        verdict = next((l.split("gust: ")[1].strip() for l in open(log) if re.search(r"steady after|not steady", l)), "no verdict")
+        verdict = next((re.split(r"(?:steer|gust): ", l, maxsplit=1)[-1].strip() for l in open(log) if re.search(r"steady after|not steady", l)), "no verdict")
         print(f"| {ratio:g} | {dz:g} | {nz} | {it if it is not None else 'not reached'} | {verdict} |", flush=True)
         if ratio <= CHECKED_UP_TO and (it is None or rc != 0):
             ok = False

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare a column table that GUST just wrote with a committed one (Flatirons_InflowFile, Perdigao_TargetWind).
+"""Compare a column table that STEER just wrote with a committed one (Flatirons_InflowFile, Perdigao_TargetWind).
 
     python3 check_column_table.py NEW --committed <case>/<case>_inflow.txt [--tol 1e-4] [--theta-tol 1e-3]
 

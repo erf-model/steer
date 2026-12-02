@@ -57,17 +57,17 @@ constexpr double kTol = kDouble ? 1.0e-11 : 2.0e-4;
 
 struct DefectCase
 {
-    gust::Inputs in;
+    steer::Inputs in;
     amrex::Geometry geom{};
     amrex::BoxArray ba{};
     amrex::DistributionMapping dm{};
-    gust::Mesh mesh{};
-    gust::State q{};
+    steer::Mesh mesh{};
+    steer::State q{};
 
     void make (bool reverse = false)
     {
-        geom = gust::make_geometry(in.mesh);
-        ba = gust::make_box_array(in.mesh);
+        geom = steer::make_geometry(in.mesh);
+        ba = steer::make_box_array(in.mesh);
         dm = amrex::DistributionMapping(ba);
         if (reverse) {
             amrex::Vector<int> pmap = dm.ProcessorMap();
@@ -83,9 +83,9 @@ struct DefectCase
 
 // The parent: 20 x 16 x 8 cells of 100 m, stretched layers, uneven boxes;
 // hill: a round Agnesi hill at the parent's centre (BTF, as nests need).
-gust::Inputs parent_inputs (bool hill)
+steer::Inputs parent_inputs (bool hill)
 {
-    gust::Inputs in;
+    steer::Inputs in;
     in.mesh.n_cell = amrex::IntVect(20, 16, 8);
     in.mesh.prob_lo = {-1000, 500, 0};
     in.mesh.prob_hi = {1000, 2100, 800};
@@ -105,9 +105,9 @@ gust::Inputs parent_inputs (bool hill)
 // The nest over parent cells 3 to 14 in x and 2 to 11 in y: 24 x 20 cells of
 // 50 m, the parent's z-levels, boxes of at most mgs x (mgs - 2) cells (even:
 // they must coarsen by 2).
-gust::Inputs nest_inputs (const gust::Inputs& parent, int mgs = 8)
+steer::Inputs nest_inputs (const steer::Inputs& parent, int mgs = 8)
 {
-    gust::Inputs in = parent;
+    steer::Inputs in = parent;
     in.mesh.n_cell = amrex::IntVect(24, 20, 8);
     in.mesh.prob_lo = {-700, 700, 0};
     in.mesh.prob_hi = {500, 1700, 800};
@@ -177,7 +177,7 @@ double field (double x, double y, int k, int c)
 // The parent's state: its own values everywhere (ghosts included), distinct from the nest's.
 void fill_parent (DefectCase& p)
 {
-    gust::State& q = p.q;
+    steer::State& q = p.q;
     amrex::MultiFab* f[6] = {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke};
     for (int c = 0; c < 6; ++c) {
         const amrex::MultiFab* m = f[c];
@@ -187,7 +187,7 @@ void fill_parent (DefectCase& p)
 
 void fill_nest (DefectCase& n, const std::function<double(const amrex::MultiFab&, int, int, int, int)>& fn)
 {
-    gust::State& q = n.q;
+    steer::State& q = n.q;
     amrex::MultiFab* f[6] = {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke};
     for (int c = 0; c < 6; ++c) {
         const amrex::MultiFab* m = f[c];
@@ -196,9 +196,9 @@ void fill_nest (DefectCase& n, const std::function<double(const amrex::MultiFab&
 }
 
 // The parent's ghost fill for restrict_patch: the interior ghosts; the footprint keeps two cells from the domain.
-std::function<void(gust::State&)> ghosts (const amrex::Geometry& g)
+std::function<void(steer::State&)> ghosts (const amrex::Geometry& g)
 {
-    return [g] (gust::State& s) {
+    return [g] (steer::State& s) {
         for (amrex::MultiFab* m : {&s.u, &s.v, &s.w, &s.p, &s.theta, &s.tke}) { m->FillBoundary(g.periodicity()); }
     };
 }
@@ -213,7 +213,7 @@ amrex::Box footprint (const DefectCase& p)
 amrex::MultiFab jdiv (DefectCase& r)
 {
     amrex::MultiFab div(r.ba, r.dm, 1, 0);
-    gust::velocity_divergence(r.q.u, r.q.v, r.q.w, r.q.z_phys_nd, r.mesh, r.geom, div);
+    steer::velocity_divergence(r.q.u, r.q.v, r.q.w, r.q.z_phys_nd, r.mesh, r.geom, div);
     amrex::MultiFab::Multiply(div, r.mesh.detJ, 0, 0, 1, 0);
     return div;
 }
@@ -234,7 +234,7 @@ TEST(NestDefect, RestrictionConservesTheFluxesOnAHill)
     const amrex::MultiFab* const all[6] = {&p.q.u, &p.q.v, &p.q.w, &p.q.p, &p.q.theta, &p.q.tke};
     std::vector<double> before[6];
     for (int f = 0; f < 6; ++f) { before[f] = gather(*all[f], dom_c); }
-    gust::restrict_patch(n.q, n.mesh, n.geom, kR, kOffset, p.mesh, p.geom, ghosts(p.geom), p.q);
+    steer::restrict_patch(n.q, n.mesh, n.geom, kR, kOffset, p.mesh, p.geom, ghosts(p.geom), p.q);
 
     const std::vector<double> dc = gather(jdiv(p), dom_c);
     const std::vector<double> df = gather(jdiv(n), n.geom.Domain());
@@ -275,11 +275,11 @@ TEST(NestDefect, RestrictionConservesTheFluxesOnAHill)
 // restriction sets both (a ParallelCopy without the periodicity sets face 0 only).
 TEST(NestDefect, RestrictionSetsBothCopiesOfAPeriodicSeamFace)
 {
-    gust::Inputs parent_in = parent_inputs(false);
+    steer::Inputs parent_in = parent_inputs(false);
     parent_in.mesh.is_periodic = {1, 0, 0};
     DefectCase p{parent_in};
     p.make();
-    gust::Inputs nest_in = nest_inputs(p.in);
+    steer::Inputs nest_in = nest_inputs(p.in);
     nest_in.mesh.is_periodic = {0, 0, 0};
     nest_in.mesh.prob_lo = {-1000, 700, 0};
     nest_in.mesh.prob_hi = {200, 1700, 800};
@@ -290,7 +290,7 @@ TEST(NestDefect, RestrictionSetsBothCopiesOfAPeriodicSeamFace)
         return field(pos(n.geom, m, i, 0), pos(n.geom, m, j, 1), k, c);
     });
     const amrex::IntVect off(0, 2, 0);
-    gust::restrict_patch(n.q, n.mesh, n.geom, kR, off, p.mesh, p.geom, ghosts(p.geom), p.q);
+    steer::restrict_patch(n.q, n.mesh, n.geom, kR, off, p.mesh, p.geom, ghosts(p.geom), p.q);
     const amrex::Box dom_c = p.geom.Domain();
     const std::vector<double> u = gather(p.q.u, dom_c);
     const amrex::Box box_u = amrex::convert(dom_c, p.q.u.ixType());
@@ -320,7 +320,7 @@ TEST(NestDefect, TouchingNestsKeepTheRestrictedOmegaOnBothFootprints)
     std::vector<std::unique_ptr<DefectCase>> nests;
     const amrex::IntVect offs[2] = {amrex::IntVect(3, 2, 0), amrex::IntVect(9, 2, 0)};
     for (int m = 0; m < 2; ++m) {
-        gust::Inputs in = nest_inputs(p.in);
+        steer::Inputs in = nest_inputs(p.in);
         in.mesh.n_cell = amrex::IntVect(12, 20, 8);
         in.mesh.prob_lo = {amrex::Real(-700.0 + 600.0 * m), 700, 0};
         in.mesh.prob_hi = {amrex::Real(-100.0 + 600.0 * m), 1700, 800};
@@ -333,13 +333,13 @@ TEST(NestDefect, TouchingNestsKeepTheRestrictedOmegaOnBothFootprints)
         });
     }
     fill_parent(p);
-    std::vector<gust::NestImage> images;
+    std::vector<steer::NestImage> images;
     for (int m = 0; m < 2; ++m) { images.push_back({&nests[m]->q, &nests[m]->mesh, &nests[m]->geom, kR, offs[m]}); }
-    gust::restrict_patches(images, p.mesh, p.geom, ghosts(p.geom), p.q);
+    steer::restrict_patches(images, p.mesh, p.geom, ghosts(p.geom), p.q);
 
     const amrex::IndexType ZF(amrex::IntVect(0, 0, 1));
     amrex::MultiFab om_c(p.q.w.boxArray(), p.dm, 1, 0);
-    gust::omega_from_w(p.q.u, p.q.v, p.q.w, p.q.z_phys_nd, p.mesh, p.geom, om_c, 0);
+    steer::omega_from_w(p.q.u, p.q.v, p.q.w, p.q.z_phys_nd, p.mesh, p.geom, om_c, 0);
     const amrex::Box dom_c = p.geom.Domain();
     const std::vector<double> oc = gather(om_c, dom_c), ac = gather(p.mesh.az, dom_c);
     const amrex::Box zc = amrex::convert(dom_c, ZF);
@@ -348,7 +348,7 @@ TEST(NestDefect, TouchingNestsKeepTheRestrictedOmegaOnBothFootprints)
     for (int m = 0; m < 2; ++m) {
         DefectCase& n = *nests[m];
         amrex::MultiFab om_f(n.q.w.boxArray(), n.dm, 1, 0);
-        gust::omega_from_w(n.q.u, n.q.v, n.q.w, n.q.z_phys_nd, n.mesh, n.geom, om_f, 0);
+        steer::omega_from_w(n.q.u, n.q.v, n.q.w, n.q.z_phys_nd, n.mesh, n.geom, om_f, 0);
         const amrex::Box dom_f = n.geom.Domain();
         const std::vector<double> of = gather(om_f, dom_f), af = gather(n.mesh.az, dom_f);
         const amrex::Box zf = amrex::convert(dom_f, ZF);
@@ -439,7 +439,7 @@ TEST(NestDefect, RestrictionWeightsTheOpenFaceAreas)
         if (c == 2) { return 1.0 + (i % 2) + 2.0 * (j % 2) + 0.1 * k; }
         return 300.0;
     });
-    gust::restrict_patch(n.q, n.mesh, n.geom, kR, kOffset, p.mesh, p.geom, ghosts(p.geom), p.q);
+    steer::restrict_patch(n.q, n.mesh, n.geom, kR, kOffset, p.mesh, p.geom, ghosts(p.geom), p.q);
 
     const amrex::Box dom_c = p.geom.Domain(), dom_f = n.geom.Domain();
     const amrex::MultiFab* qc[3] = {&p.q.u, &p.q.v, &p.q.w};
@@ -498,7 +498,7 @@ TEST(NestDefect, RestrictionOfCellFieldsAndThePressureLevel)
             return c == 4 ? 300.0 + 0.01 * pos(n.geom, m, i, 0) - 0.02 * pos(n.geom, m, j, 1) + 0.5 * k
                           : field(pos(n.geom, m, i, 0), pos(n.geom, m, j, 1), k, c);
         });
-        gust::restrict_patch(n.q, n.mesh, n.geom, kR, kOffset, p.mesh, p.geom, ghosts(p.geom), p.q);
+        steer::restrict_patch(n.q, n.mesh, n.geom, kR, kOffset, p.mesh, p.geom, ghosts(p.geom), p.q);
         const amrex::Box fp = footprint(p);
         double err = 0;
         each_valid(p.q.theta, [&] (int i, int j, int k, double v) {
@@ -526,7 +526,7 @@ TEST(NestDefect, RestrictionOfCellFieldsAndThePressureLevel)
     amrex::ParallelDescriptor::ReduceRealSum(mean_before);
     mean_before /= static_cast<double>(fp.numPts());
     const std::vector<double> pf = gather(n.q.p, n.geom.Domain());
-    gust::restrict_patch(n.q, n.mesh, n.geom, kR, kOffset, p.mesh, p.geom, ghosts(p.geom), p.q);
+    steer::restrict_patch(n.q, n.mesh, n.geom, kR, kOffset, p.mesh, p.geom, ghosts(p.geom), p.q);
 
     double kerr = 0;
     each_valid(p.q.tke, [&] (int i, int j, int k, double v) {
@@ -577,16 +577,16 @@ TEST(NestDefect, ThePressureLevelDoesNotReachTheSource)
     p.q.tke.setVal(0.3);
     amrex::MultiFab nu(p.ba, p.dm, 1, 1);
     nu.setVal(2.0);
-    gust::ResidualInputs in;
+    steer::ResidualInputs in;
     in.nu = &nu;
     in.gamma_theta = &nu;
     in.gamma_tke = &nu;
     in.theta_ref.z = {0};
     in.theta_ref.theta = {300};
     const amrex::Box dom_c = p.geom.Domain();
-    const gust::DefectRegion g = gust::defect_region("nest.a", amrex::IntVect(24, 20, 8), kR, kOffset, dom_c);
-    gust::ResidualFields R0, R1;
-    gust::residual(p.q, in, p.mesh, p.geom, R0);
+    const steer::DefectRegion g = steer::defect_region("nest.a", amrex::IntVect(24, 20, 8), kR, kOffset, dom_c);
+    steer::ResidualFields R0, R1;
+    steer::residual(p.q, in, p.mesh, p.geom, R0);
     // p + C on the footprint's cells and on the ghosts below and above them (as restrict_patch then the ghost fill
     // leave it: the ground and top ghosts of p copy the cells next to them).
     constexpr double kC = 1234.5;
@@ -596,7 +596,7 @@ TEST(NestDefect, ThePressureLevelDoesNotReachTheSource)
         if (b.ok()) { p.q.p[mfi].plus<amrex::RunOn::Device>(amrex::Real(kC), b, 0, 1); }
     }
     amrex::Gpu::streamSynchronize();
-    gust::residual(p.q, in, p.mesh, p.geom, R1);
+    steer::residual(p.q, in, p.mesh, p.geom, R1);
     const amrex::MultiFab* r0[3] = {&R0.u, &R0.v, &R0.w};
     const amrex::MultiFab* r1[3] = {&R1.u, &R1.v, &R1.w};
     double inner = 0, ring = 0, scale = 0;
@@ -632,7 +632,7 @@ TEST(NestDefect, RestrictionDoesNotDependOnTheNestLayout)
         fill_nest(n, [&] (const amrex::MultiFab& m, int c, int i, int j, int k) {
             return field(pos(n.geom, m, i, 0), pos(n.geom, m, j, 1), k, c);
         });
-        gust::restrict_patch(n.q, n.mesh, n.geom, kR, kOffset, p.mesh, p.geom, ghosts(p.geom), p.q);
+        steer::restrict_patch(n.q, n.mesh, n.geom, kR, kOffset, p.mesh, p.geom, ghosts(p.geom), p.q);
         std::vector<double> all;
         for (const amrex::MultiFab* m : {&p.q.u, &p.q.v, &p.q.w, &p.q.theta, &p.q.tke}) {
             const std::vector<double> g = gather(*m, p.geom.Domain());
@@ -649,17 +649,17 @@ TEST(NestDefect, RestrictionDoesNotDependOnTheNestLayout)
 TEST(NestDefect, RegionAndSource)
 {
     const amrex::Box dom(amrex::IntVect(0, 0, 0), amrex::IntVect(19, 15, 7));
-    const gust::DefectRegion g = gust::defect_region("nest.a", amrex::IntVect(24, 20, 8), 2, kOffset, dom);
+    const steer::DefectRegion g = steer::defect_region("nest.a", amrex::IntVect(24, 20, 8), 2, kOffset, dom);
     EXPECT_EQ(g.footprint, amrex::Box(amrex::IntVect(3, 2, 0), amrex::IntVect(14, 11, 7)));
-    EXPECT_EQ(g.inner, amrex::Box(amrex::IntVect(3 + gust::kDefectMargin, 2 + gust::kDefectMargin, 0),
-                                  amrex::IntVect(14 - gust::kDefectMargin, 11 - gust::kDefectMargin, 7)));
+    EXPECT_EQ(g.inner, amrex::Box(amrex::IntVect(3 + steer::kDefectMargin, 2 + steer::kDefectMargin, 0),
+                                  amrex::IntVect(14 - steer::kDefectMargin, 11 - steer::kDefectMargin, 7)));
     // A nest periodic in y (it spans a periodic parent direction) has no y faces: the region keeps the whole span.
-    const gust::DefectRegion gp = gust::defect_region("nest.a", amrex::IntVect(24, 20, 8), 2, kOffset, dom, {false, true});
-    EXPECT_EQ(gp.inner, amrex::Box(amrex::IntVect(3 + gust::kDefectMargin, 2, 0), amrex::IntVect(14 - gust::kDefectMargin, 11, 7)));
+    const steer::DefectRegion gp = steer::defect_region("nest.a", amrex::IntVect(24, 20, 8), 2, kOffset, dom, {false, true});
+    EXPECT_EQ(gp.inner, amrex::Box(amrex::IntVect(3 + steer::kDefectMargin, 2, 0), amrex::IntVect(14 - steer::kDefectMargin, 11, 7)));
 
     DefectCase p{parent_inputs(false)};
     p.make();
-    gust::ResidualFields R, Rsum;
+    steer::ResidualFields R, Rsum;
     R.define(p.ba, p.dm);
     Rsum.define(p.ba, p.dm);
     auto rv = [] (int i, int j, int k, int c) { return 1.0 + i + 100.0 * j + 1.0e4 * k + 0.25 * c; };
@@ -668,7 +668,7 @@ TEST(NestDefect, RegionAndSource)
         const int cc = c++;
         fill_all(*f.mf, [&] (int i, int j, int k) { return rv(i, j, k, cc); });
     }
-    gust::NestDefect S(p.ba, p.dm);
+    steer::NestDefect S(p.ba, p.dm);
     EXPECT_FALSE(S.active());
     c = 0;
     for (auto& f : Rsum.fields()) {
@@ -704,10 +704,10 @@ TEST(NestDefect, RegionAndSource)
 TEST(NestDefect, ChangeOfTheSourceBetweenTwoSets)
 {
     const amrex::Box dom(amrex::IntVect(0, 0, 0), amrex::IntVect(19, 15, 7));
-    const gust::DefectRegion g = gust::defect_region("nest.a", amrex::IntVect(24, 20, 8), 2, kOffset, dom);
+    const steer::DefectRegion g = steer::defect_region("nest.a", amrex::IntVect(24, 20, 8), 2, kOffset, dom);
     DefectCase p{parent_inputs(false)};
     p.make();
-    gust::ResidualFields R1, R2;
+    steer::ResidualFields R1, R2;
     R1.define(p.ba, p.dm);
     R2.define(p.ba, p.dm);
     auto rv = [] (int i, int j, int k, int c) { return 1.0 + i - 2.0 * j + 3.0 * k + 0.25 * c; };
@@ -727,7 +727,7 @@ TEST(NestDefect, ChangeOfTheSourceBetweenTwoSets)
             return rv(i, j, k, cc) + bump;
         });
     }
-    gust::NestDefect S(p.ba, p.dm);
+    steer::NestDefect S(p.ba, p.dm);
     S.set(R1, {g});
     EXPECT_TRUE(S.change().first);
     S.set(R2, {g});
@@ -751,25 +751,25 @@ TEST(NestDefect, ChangeOfTheSourceBetweenTwoSets)
 
 TEST(NestDefect, RelativeFeedbackChangeClosedForm)
 {
-    gust::FeedbackChange c;
+    steer::FeedbackChange c;
     const std::array<amrex::Real, 5> nofloor{};
-    EXPECT_TRUE(std::isinf(static_cast<double>(gust::relative_feedback_change(c, nofloor))));   // first
+    EXPECT_TRUE(std::isinf(static_cast<double>(steer::relative_feedback_change(c, nofloor))));   // first
     c.first = false;
     c.change = {1, 2, 0, 3, 0.5};
     c.size = {10, 100, 0, 1, 50};
     // max(1/10, 2/100, 0/0 = 0, 3/1, 0.5/50) = 3
     const double eps = 4.0 * static_cast<double>(std::numeric_limits<amrex::Real>::epsilon());   // relative
-    EXPECT_NEAR(static_cast<double>(gust::relative_feedback_change(c, nofloor)), 3.0, 3.0 * eps);
+    EXPECT_NEAR(static_cast<double>(steer::relative_feedback_change(c, nofloor)), 3.0, 3.0 * eps);
     // A floor above the size measures absolutely: theta 3 / 30.
     const std::array<amrex::Real, 5> floor{0, 0, 0, 30, 0};
-    EXPECT_NEAR(static_cast<double>(gust::relative_feedback_change(c, floor)), 0.1, 0.1 * eps);
+    EXPECT_NEAR(static_cast<double>(steer::relative_feedback_change(c, floor)), 0.1, 0.1 * eps);
     c.change[2] = 1;   // a change over a size and floor of 0
-    EXPECT_TRUE(std::isinf(static_cast<double>(gust::relative_feedback_change(c, floor))));
+    EXPECT_TRUE(std::isinf(static_cast<double>(steer::relative_feedback_change(c, floor))));
     c.change[2] = 0;
     {
-        const gust::test::ScopedNoInvalidTrap no_trap;   // the NaN is planted on purpose
+        const steer::test::ScopedNoInvalidTrap no_trap;   // the NaN is planted on purpose
         c.change[4] = std::numeric_limits<amrex::Real>::quiet_NaN();
-        EXPECT_TRUE(std::isinf(static_cast<double>(gust::relative_feedback_change(c, floor))));
+        EXPECT_TRUE(std::isinf(static_cast<double>(steer::relative_feedback_change(c, floor))));
     }
 }
 
@@ -777,7 +777,7 @@ TEST(NestDefect, RelativeFeedbackChangeClosedForm)
 TEST(NestDefect, FeedbackWindowSumAndAitken)
 {
     const amrex::Real tol = 1.0e-3;
-    gust::FeedbackWindow w(4, tol);
+    steer::FeedbackWindow w(4, tol);
     const amrex::Real inf = std::numeric_limits<amrex::Real>::infinity();
     w.add(inf);   // the first exchange
     EXPECT_FALSE(w.settled());
@@ -785,25 +785,25 @@ TEST(NestDefect, FeedbackWindowSumAndAitken)
     EXPECT_TRUE(std::isinf(static_cast<double>(w.sum())));   // 3 of 4
     EXPECT_FALSE(w.settled());
     // A steady drift of 1e-4 per exchange: sum 4e-4 <= tol, but rho = 1.
-    gust::FeedbackWindow drift(4, tol);
+    steer::FeedbackWindow drift(4, tol);
     for (int n = 0; n < 4; ++n) { drift.add(amrex::Real(1.0e-4)); }
     EXPECT_NEAR(static_cast<double>(drift.sum()), 4.0e-4,
                 4.0e-4 * 8.0 * static_cast<double>(std::numeric_limits<amrex::Real>::epsilon()));
     EXPECT_FALSE(drift.settled());
     // Halving each exchange: d1 = 1.5e-4, d2 = 3.75e-5, rho = 0.25, remainder 1.25e-5.
-    gust::FeedbackWindow fast(4, tol);
+    steer::FeedbackWindow fast(4, tol);
     for (const double d : {1.0e-4, 5.0e-5, 2.5e-5, 1.25e-5}) { fast.add(amrex::Real(d)); }
     EXPECT_TRUE(fast.settled());
     // Sum 9.5e-4 <= tol, but rho = 0.9: remainder 4.5e-4 * 0.9 / 0.1 = 4.05e-3 > tol.
-    gust::FeedbackWindow slow(4, tol);
+    steer::FeedbackWindow slow(4, tol);
     for (const double d : {2.5e-4, 2.5e-4, 2.25e-4, 2.25e-4}) { slow.add(amrex::Real(d)); }
     EXPECT_FALSE(slow.settled());
     // The same with a 1.2e-3 sum (rho = 0.2) fails on the sum alone.
-    gust::FeedbackWindow big(4, tol);
+    steer::FeedbackWindow big(4, tol);
     for (const double d : {5.0e-4, 5.0e-4, 1.0e-4, 1.0e-4}) { big.add(amrex::Real(d)); }
     EXPECT_FALSE(big.settled());
     // The oldest leaves the window: after 1e-2 and four zeros the window is all zeros (round-off: settled).
-    gust::FeedbackWindow old(4, tol);
+    steer::FeedbackWindow old(4, tol);
     old.add(amrex::Real(1.0e-2));
     for (int n = 0; n < 4; ++n) { old.add(0); }
     EXPECT_EQ(static_cast<double>(old.sum()), 0.0);

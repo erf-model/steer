@@ -23,11 +23,11 @@
 
 namespace fs = std::filesystem;
 
-namespace gust {
+namespace steer {
 
 namespace {
 
-constexpr const char* kMagic = "gust-reference";
+constexpr const char* kMagic = "steer-reference";
 constexpr int kVersion = 1;
 
 // Every file-system call below runs on the I/O rank only, uses the
@@ -81,7 +81,7 @@ bool is_word (const std::string& s)
 
 [[noreturn]] void fail (const std::string& msg)
 {
-    amrex::Abort("gust: " + msg);
+    amrex::Abort("steer: " + msg);
     std::abort();   // not reached; amrex::Abort does not return
 }
 
@@ -160,7 +160,7 @@ Manifest parse_manifest (const std::vector<std::string>& lines, std::vector<std:
         hs >> magic >> ver;
         int version = 0;
         if (!is_file_magic(magic, kMagic) || !parse_int(ver, version) || version != kVersion) {
-            err.emplace_back("MANIFEST: not a GUST reference manifest of version " + std::to_string(kVersion));
+            err.emplace_back("MANIFEST: not a STEER reference manifest of version " + std::to_string(kVersion));
             return m;
         }
     }
@@ -596,4 +596,4 @@ Reference load_reference (const std::string& dir)
     return r;
 }
 
-} // namespace gust
+} // namespace steer

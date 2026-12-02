@@ -100,7 +100,7 @@ def keep_last(prefix, kind):
 
 
 def need_steady(log, bad):
-    if not re.search(r"^gust: steady after \d+ iterations", log, re.M):
+    if not re.search(r"^steer: steady after \d+ iterations", log, re.M):
         bad.append("the run did not reach the steady verdict")
 
 
@@ -116,10 +116,10 @@ def parent(prefix, cmd):
 def patch(parent_plt, prefix, ox, oy, tol_vel, tol_tke, net_lo, net_hi, cmd, removed=True):
     log = run(named(prefix, cmd))
     bad = []
-    if not re.search(r"^gust: nest faces: .* take the parent's u, v, w, theta and k", log, re.M):
+    if not re.search(r"^steer: nest faces: .* take the parent's u, v, w, theta and k", log, re.M):
         bad.append("the log does not name the nest faces")
     verdict = "removed before the pressure solve" if removed else r"not removed \(an outflow face carries it\)"
-    m = re.search(r"^gust: nest faces: net outward flux (\S+) of the flux entering; " + verdict, log, re.M)
+    m = re.search(r"^steer: nest faces: net outward flux (\S+) of the flux entering; " + verdict, log, re.M)
     if not m:
         bad.append("the log does not report the net flux as " + verdict.replace("\\", ""))
     else:
@@ -127,7 +127,7 @@ def patch(parent_plt, prefix, ox, oy, tol_vel, tol_tke, net_lo, net_hi, cmd, rem
         print(f"check_nest_faces: |net flux| / flux entering = {net:.3e} (allowed {net_lo:g} to {net_hi:g})")
         if not net_lo <= net <= net_hi:
             bad.append(f"|net flux| / flux entering = {net:.3e} is outside [{net_lo:g}, {net_hi:g}]")
-    m = re.search(r"^gust: initializer: .* divergence (\S+) before, (\S+) after", log, re.M)
+    m = re.search(r"^steer: initializer: .* divergence (\S+) before, (\S+) after", log, re.M)
     if not m:
         bad.append("the log has no initializer line")
     else:
@@ -174,7 +174,7 @@ def frozen(parent_plt, prefix, ox, oy, tol_theta, min_range, tol_vel, tol_tke, c
     logs = {}
     for name, count in ((prefix + "_one", 1), (prefix, 2000)):
         logs[name] = run(named(name, cmd) + ["simplec.theta=frozen", f"steady.max_iterations={count}"])
-        if not re.search(r"^gust: theta frozen at the parent run's theta \(bc\.nest_parent\), interpolated: min \S+, "
+        if not re.search(r"^steer: theta frozen at the parent run's theta \(bc\.nest_parent\), interpolated: min \S+, "
                          r"max \S+, mean \S+ K$", logs[name], re.M):
             bad.append(f"{name}: the log does not say theta is frozen at the parent run's theta")
         # The iteration table: Iter CFL solver u v w tke theta p r.

@@ -37,7 +37,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-using gust::ptest::PCase;
+using steer::ptest::PCase;
 
 constexpr double rtol = std::is_same_v<amrex::Real, double> ? 1e-12 : 3e-5;
 
@@ -64,7 +64,7 @@ double flat (double, double) { return 0.0; }
 // Write a file on the I/O rank (precision 17); every rank waits.
 std::string write_file (const std::string& name, const std::function<void(std::ofstream&)>& body)
 {
-    const fs::path dir = fs::temp_directory_path() / ("gust_canopy_" + std::to_string(amrex::ParallelDescriptor::NProcs()));
+    const fs::path dir = fs::temp_directory_path() / ("steer_canopy_" + std::to_string(amrex::ParallelDescriptor::NProcs()));
     const std::string file = (dir / name).string();
     if (amrex::ParallelDescriptor::IOProcessor()) {
         fs::create_directories(dir);
@@ -106,7 +106,7 @@ std::string abort_message (const std::function<void()>& f)
 // columns, with lai(y) = lai0 + lai_y y at the column centre, and the
 // number of columns whose integral is not finite.
 struct ColumnError { double max_rel{0}; amrex::Long bad{0}; };
-ColumnError column_error (const amrex::MultiFab& f, const gust::Mesh& mesh, const amrex::Geometry& geom, double cd,
+ColumnError column_error (const amrex::MultiFab& f, const steer::Mesh& mesh, const amrex::Geometry& geom, double cd,
                           double lai0, double lai_y)
 {
     const amrex::Box& dom = geom.Domain();
@@ -225,17 +225,17 @@ double layout_difference (const amrex::MultiFab& a, const amrex::MultiFab& b)
     return static_cast<double>(c.norm0(0));
 }
 
-gust::CanopyOptions map_options (const std::string& h, const std::string& lai, double cd, bool lm, double laimax = 0.8)
+steer::CanopyOptions map_options (const std::string& h, const std::string& lai, double cd, bool lm, double laimax = 0.8)
 {
-    gust::CanopyOptions o;
-    o.type = gust::CanopyType::map;
+    steer::CanopyOptions o;
+    o.type = steer::CanopyType::map;
     o.type_name = "map";
     o.height_file = h;
     o.lai_file = lai;
     o.cd = cd;
     o.given = {"type", "height_file", "lai_file", "cd"};
     if (lm) {
-        o.profile = gust::CanopyProfile::lalic_mihailovic;
+        o.profile = steer::CanopyProfile::lalic_mihailovic;
         o.profile_name = "lalic_mihailovic";
         o.laimax = laimax;
         o.given.emplace_back("profile");
@@ -244,10 +244,10 @@ gust::CanopyOptions map_options (const std::string& h, const std::string& lai, d
     return o;
 }
 
-gust::CanopyOptions patch_options (const std::string& file)
+steer::CanopyOptions patch_options (const std::string& file)
 {
-    gust::CanopyOptions o;
-    o.type = gust::CanopyType::patches;
+    steer::CanopyOptions o;
+    o.type = steer::CanopyType::patches;
     o.type_name = "patches";
     o.file = file;
     o.given = {"type", "file"};
@@ -265,40 +265,40 @@ TEST(Canopy, LalicMihailovicProfileIntegratesToOne)
     const std::vector<std::pair<double, double>> pinned{
         {0.0, 0.688640915162}, {0.3, 0.747688277971}, {0.8, 0.313841713572}, {0.95, 0.078941679300}};
     for (const auto& [m, n_quad] : pinned) {
-        const gust::LmProfile p = gust::make_lm_profile(m);
+        const steer::LmProfile p = steer::make_lm_profile(m);
         EXPECT_NEAR(p.norm, n_quad, 1e-11) << "laimax " << m;
         // Simpson on [0, m] and [m, 1 - 1e-12] (the shape has a kink at m).
         auto simpson = [&p] (double a, double b, int n) {
             if (b <= a) { return 0.0; }
             const double h = (b - a) / n;
-            double s = gust::lm_shape(a, p) + gust::lm_shape(b, p);
-            for (int i = 1; i < n; ++i) { s += (i % 2 == 1 ? 4.0 : 2.0) * gust::lm_shape(a + i * h, p); }
+            double s = steer::lm_shape(a, p) + steer::lm_shape(b, p);
+            for (int i = 1; i < n; ++i) { s += (i % 2 == 1 ? 4.0 : 2.0) * steer::lm_shape(a + i * h, p); }
             return s * h / 3;
         };
         const double integral = simpson(0, m, 20000) + simpson(m, 1 - 1e-12, 200000);
         EXPECT_NEAR(integral / p.norm, 1.0, 1e-8) << "laimax " << m;
-        EXPECT_EQ(gust::lm_cdf(0.0, p), 0.0);
-        EXPECT_EQ(gust::lm_cdf(1.0, p), 1.0);
-        EXPECT_NEAR(gust::lm_cdf(m * (1 - 1e-15), p), gust::lm_cdf(m * (1 + 1e-15) + 1e-15, p), 1e-12) << "laimax " << m;
+        EXPECT_EQ(steer::lm_cdf(0.0, p), 0.0);
+        EXPECT_EQ(steer::lm_cdf(1.0, p), 1.0);
+        EXPECT_NEAR(steer::lm_cdf(m * (1 - 1e-15), p), steer::lm_cdf(m * (1 + 1e-15) + 1e-15, p), 1e-12) << "laimax " << m;
         double prev = 0;
         for (double eta = 0.01; eta < 1; eta += 0.01) {
-            const double F = gust::lm_cdf(eta, p);
+            const double F = steer::lm_cdf(eta, p);
             EXPECT_GE(F, prev);
             const double d = 1e-6;
-            const double slope = (gust::lm_cdf(eta + d, p) - gust::lm_cdf(eta - d, p)) / (2 * d);
-            if (std::abs(eta - m) > 2 * d) { EXPECT_NEAR(slope, gust::lm_shape(eta, p) / p.norm, 1e-6) << "eta " << eta; }
+            const double slope = (steer::lm_cdf(eta + d, p) - steer::lm_cdf(eta - d, p)) / (2 * d);
+            if (std::abs(eta - m) > 2 * d) { EXPECT_NEAR(slope, steer::lm_shape(eta, p) / p.norm, 1e-6) << "eta " << eta; }
             prev = F;
         }
         // The fraction between two heights is F(b) - F(a), and stays > 0 just
         // below the top, where F is within rounding of 1.
         for (const double a : {0.0, 0.1, m * 0.5, m, 0.5 * (m + 1), 0.9}) {
             for (const double b : {a + 0.01, a + 0.2, 1.0, 1.5}) {
-                EXPECT_NEAR(gust::lm_fraction(a, b, p), gust::lm_cdf(b, p) - gust::lm_cdf(a, p), 1e-13) << a << " " << b;
+                EXPECT_NEAR(steer::lm_fraction(a, b, p), steer::lm_cdf(b, p) - steer::lm_cdf(a, p), 1e-13) << a << " " << b;
             }
         }
-        EXPECT_GT(gust::lm_fraction(1 - 1e-3, 1, p), 0.0);
-        EXPECT_LT(gust::lm_fraction(1 - 1e-3, 1, p), 1e-6);
-        EXPECT_EQ(gust::lm_fraction(0.5, 0.5, p), 0.0);
+        EXPECT_GT(steer::lm_fraction(1 - 1e-3, 1, p), 0.0);
+        EXPECT_LT(steer::lm_fraction(1 - 1e-3, 1, p), 1e-6);
+        EXPECT_EQ(steer::lm_fraction(0.5, 0.5, p), 0.0);
     }
 }
 
@@ -307,19 +307,19 @@ TEST(Canopy, LalicMihailovicProfileIntegratesToOne)
 TEST(Canopy, ThinCellGivesErfPointValue)
 {
     const double h = 22, lai = 5, cd = 0.2, d = 1e-5;
-    const gust::LmProfile p = gust::make_lm_profile(0.7);
+    const steer::LmProfile p = steer::make_lm_profile(0.7);
     for (const double z : {0.5, 5.0, 15.0, 15.4, 21.0}) {
-        const double erf_value = cd * lai / h * gust::lm_shape(z / h, p) / p.norm;
-        const double ours = gust::cell_drag(z - d, z + d, h, lai, cd, [&p] (double a, double b) { return gust::lm_fraction(a, b, p); });
+        const double erf_value = cd * lai / h * steer::lm_shape(z / h, p) / p.norm;
+        const double ours = steer::cell_drag(z - d, z + d, h, lai, cd, [&p] (double a, double b) { return steer::lm_fraction(a, b, p); });
         EXPECT_NEAR(ours / erf_value, 1.0, 1e-6) << "z " << z;
-        const double uni = gust::cell_drag(z - d, z + d, h, lai, cd, [] (double a, double b) { return gust::uniform_fraction(a, b); });
+        const double uni = steer::cell_drag(z - d, z + d, h, lai, cd, [] (double a, double b) { return steer::uniform_fraction(a, b); });
         EXPECT_NEAR(uni / (cd * lai / h), 1.0, 1e-9) << "z " << z;   // eta of a 2e-5 m cell: ~1e-10 rounding
     }
-    auto uni = [] (double a, double b) { return gust::uniform_fraction(a, b); };
-    EXPECT_EQ(gust::cell_drag(22, 30, h, lai, cd, uni), 0.0);
-    EXPECT_NEAR(gust::cell_drag(20, 30, h, lai, cd, uni), cd * lai / h * 2 / 10, 1e-15);
-    EXPECT_EQ(gust::cell_drag(0, 1, 0, lai, cd, uni), 0.0);
-    EXPECT_EQ(gust::cell_drag(0, 1, h, 0, cd, uni), 0.0);
+    auto uni = [] (double a, double b) { return steer::uniform_fraction(a, b); };
+    EXPECT_EQ(steer::cell_drag(22, 30, h, lai, cd, uni), 0.0);
+    EXPECT_NEAR(steer::cell_drag(20, 30, h, lai, cd, uni), cd * lai / h * 2 / 10, 1e-15);
+    EXPECT_EQ(steer::cell_drag(0, 1, 0, lai, cd, uni), 0.0);
+    EXPECT_EQ(steer::cell_drag(0, 1, h, 0, cd, uni), 0.0);
 }
 
 // Every column's sum of f detJ dzeta is Cd LAI, with the canopy
@@ -335,13 +335,13 @@ TEST(Canopy, ColumnIntegralIsCdLai)
     const std::string cf = write_map("cd.xyz", n, [] (double, double) { return 0.15; });
     for (const bool lm : {false, true}) {
         for (const bool cd_map : {false, true}) {
-            gust::CanopyOptions o = map_options(hf, lf, 0.25, lm, 0.65);
+            steer::CanopyOptions o = map_options(hf, lf, 0.25, lm, 0.65);
             double cd = 0.25;
             if (cd_map) {
                 o.cd_file = cf;
                 cd = 0.15;
             }
-            gust::Canopy can;
+            steer::Canopy can;
             can.build(o, c.geom, c.z, c.ba, c.dm);
             const ColumnError e = column_error(can.drag(), c.mesh, c.geom, cd, 2.0, 0.01);
             EXPECT_EQ(e.bad, 0);
@@ -367,14 +367,14 @@ TEST(Canopy, ColumnProfileIsTheLayerMeanAndSpread)
     const std::string lh = write_map("lai36.xyz", n, [] (double x, double) { return x < 200.0 ? 3.0 : 6.0; });
     // The flat mesh's levels: the nodal heights of any column (z has ghost nodes; the valid nodes of the first box).
     double ztop = 0;
-    const std::vector<double> zn = gust::column_flat_levels(c.in, ztop);
+    const std::vector<double> zn = steer::column_flat_levels(c.in, ztop);
     auto expected = [&] (double lai, int k) {
         const double zb = zn[static_cast<std::size_t>(k)], zt = zn[static_cast<std::size_t>(k) + 1];
         const double fb = std::min(std::max(zb / h, 0.0), 1.0), ft = std::min(std::max(zt / h, 0.0), 1.0);
         return cd * lai * (ft - fb) / (zt - zb);
     };
     for (const bool uniform : {true, false}) {
-        gust::Canopy can;
+        steer::Canopy can;
         can.build(map_options(hf, uniform ? lu : lh, cd, false), c.geom, c.z, c.ba, c.dm);
         double spread = -1;
         const std::vector<double> prof = can.column_profile(c.geom, spread);
@@ -386,14 +386,14 @@ TEST(Canopy, ColumnProfileIsTheLayerMeanAndSpread)
         }
         if (uniform) {
             EXPECT_EQ(spread, 0.0);
-            const gust::ColumnCanopy cc = gust::column_canopy(can, c.geom, true);
+            const steer::ColumnCanopy cc = steer::column_canopy(can, c.geom, true);
             EXPECT_EQ(cc.f, prof);
             EXPECT_EQ(cc.tke.on, can.tke().on);
-            const std::string hill = abort_message([&] { (void) gust::column_canopy(can, c.geom, false); });
+            const std::string hill = abort_message([&] { (void) steer::column_canopy(can, c.geom, false); });
             EXPECT_NE(hill.find("needs flat terrain (terrain.type = flat)"), std::string::npos) << hill;
         } else {
             EXPECT_NEAR(spread, 3.0 / 4.5, rtol);
-            const std::string msg = abort_message([&] { (void) gust::column_canopy(can, c.geom, true); });
+            const std::string msg = abort_message([&] { (void) steer::column_canopy(can, c.geom, true); });
             EXPECT_NE(msg.find("init.first_guess = column needs a horizontally uniform canopy"), std::string::npos) << msg;
         }
     }
@@ -410,7 +410,7 @@ TEST(Canopy, FollowsLocalGroundOnHill)
     });
     const std::string hf = write_map("h20.xyz", n, [] (double, double) { return 20.0; });
     const std::string lf = write_map("lai3.xyz", n, [] (double, double) { return 3.0; });
-    gust::Canopy can;
+    steer::Canopy can;
     can.build(map_options(hf, lf, 0.25, false), c.geom, c.z, c.ba, c.dm);
     const ColumnError e = column_error(can.drag(), c.mesh, c.geom, 0.25, 3.0, 0.0);
     EXPECT_EQ(e.bad, 0);
@@ -424,7 +424,7 @@ TEST(Canopy, FollowsLocalGroundOnHill)
 // relative error of f against cdlai / h times the part of the cell between the ground and the canopy top over
 // the cell's height (0 below the ground and above the top), and the number of cells below the ground.
 struct GroundError { double integral{0}; double cell{0}; amrex::Long below{0}; };
-GroundError immersed_ground_error (const amrex::MultiFab& f, const amrex::MultiFab& z, const gust::Mesh& mesh,
+GroundError immersed_ground_error (const amrex::MultiFab& f, const amrex::MultiFab& z, const steer::Mesh& mesh,
                                    const amrex::Geometry& geom, double h, double cdlai)
 {
     const amrex::Box& dom = geom.Domain();
@@ -485,16 +485,16 @@ TEST(Canopy, StandsOnTheImmersedGround)
     auto ground_at = [&] (double g) {
         amrex::MultiFab z(c.z.boxArray(), c.dm, 2, c.z.nGrow());
         amrex::MultiFab::Copy(z, c.z, 0, 0, 1, c.z.nGrow());
-        gust::TerrainInputs t;
+        steer::TerrainInputs t;
         t.representation = "immersed_forcing";
         t.flat_height = static_cast<amrex::Real>(g);
-        gust::fill_immersed_ground(z, c.geom, t);
+        steer::fill_immersed_ground(z, c.geom, t);
         return z;
     };
     for (const double cut : {0.0, 0.3, 0.7, 0.999}) {
         const amrex::MultiFab z = ground_at(zlo + cut * (zhi - zlo));
         for (const bool lm : {false, true}) {
-            gust::Canopy can;
+            steer::Canopy can;
             can.build(map_options(hf, lf, cd, lm, 0.65), c.geom, z, c.ba, c.dm);
             const GroundError e = immersed_ground_error(can.drag(), z, c.mesh, c.geom, h, cd * lai);
             EXPECT_LT(e.integral, rtol) << "cut " << cut << ", lalic_mihailovic " << lm;
@@ -506,8 +506,8 @@ TEST(Canopy, StandsOnTheImmersedGround)
             EXPECT_NE(line.find("canopy on 256 of 256 columns"), std::string::npos) << line;
             EXPECT_EQ(line.find("WARNING"), std::string::npos) << line;
             // So does the rough-ground warning (the first cells of a column lie below the ground).
-            EXPECT_EQ(gust::canopy_columns_on_rough_ground(can.drag(), gust::Roughness{amrex::Real(1.0)},
-                                                           gust::kForestSizedZ0), static_cast<amrex::Long>(n) * n);
+            EXPECT_EQ(steer::canopy_columns_on_rough_ground(can.drag(), steer::Roughness{amrex::Real(1.0)},
+                                                           steer::kForestSizedZ0), static_cast<amrex::Long>(n) * n);
         }
     }
     // A ground that slopes in x and y (heights 2.3 m to 8.3 m): the ground's component at each node.
@@ -524,7 +524,7 @@ TEST(Canopy, StandsOnTheImmersedGround)
         z[mfi].copy<amrex::RunOn::Device>(host, mfi.fabbox(), 0, mfi.fabbox(), 1, 1);
         amrex::Gpu::streamSynchronize();   // before host leaves scope
     }
-    gust::Canopy can;
+    steer::Canopy can;
     can.build(map_options(hf, lf, cd, false), c.geom, z, c.ba, c.dm);
     const GroundError e = immersed_ground_error(can.drag(), z, c.mesh, c.geom, h, cd * lai);
     EXPECT_LT(e.integral, rtol);
@@ -535,7 +535,7 @@ TEST(Canopy, StandsOnTheImmersedGround)
     const std::string pf = write_file("patch_round.txt", [h, cd, lai] (std::ofstream& os) {
         os << "1 200 200 " << h << " 400 " << cd << " " << lai << " 0\n";
     });
-    gust::Canopy pat;
+    steer::Canopy pat;
     pat.build(patch_options(pf), c.geom, z, c.ba, c.dm);
     amrex::Long want = 0;
     for (int j = 0; j < n; ++j) {
@@ -566,7 +566,7 @@ TEST(Canopy, StandsOnTheImmersedGround)
     amrex::ParallelAllReduce::Sum(inside, amrex::ParallelDescriptor::Communicator());
     EXPECT_EQ(inside, want);
     EXPECT_LT(worst, 100 * rtol);
-    EXPECT_EQ(gust::canopy_columns_on_rough_ground(pat.drag(), gust::Roughness{amrex::Real(1.0)}, gust::kForestSizedZ0),
+    EXPECT_EQ(steer::canopy_columns_on_rough_ground(pat.drag(), steer::Roughness{amrex::Real(1.0)}, steer::kForestSizedZ0),
               want);
 }
 
@@ -588,7 +588,7 @@ TEST(Canopy, PatchesSameOnEveryLayoutAcrossSeam)
     PCase one_box = make_case(n, 32, false, flat);
     PCase many = make_case(n, 8, false, flat);
     PCase uneven = make_case(n, 12, false, flat);
-    gust::Canopy a, b, u;
+    steer::Canopy a, b, u;
     a.build(patch_options(pf), one_box.geom, one_box.z, one_box.ba, one_box.dm);
     b.build(patch_options(pf), many.geom, many.z, many.ba, many.dm);
     u.build(patch_options(pf), uneven.geom, uneven.z, uneven.ba, uneven.dm);
@@ -599,19 +599,19 @@ TEST(Canopy, PatchesSameOnEveryLayoutAcrossSeam)
     // is 11.25 m from it through the seam; row j = 8 (y = 106.25).
     const amrex::Vector<amrex::Real>& zl = one_box.mesh.zlevels();
     const double z0 = static_cast<double>(zl[0]), z1 = static_cast<double>(zl[1]);
-    auto uni = [] (double a, double b) { return gust::uniform_fraction(a, b); };
-    const double want_seam = gust::cell_drag(0, z1 - z0, 12, 3, 0.25, uni);
+    auto uni = [] (double a, double b) { return steer::uniform_fraction(a, b); };
+    const double want_seam = steer::cell_drag(0, z1 - z0, 12, 3, 0.25, uni);
     EXPECT_NEAR(cell_value(a.drag(), 31, 8, 0), want_seam, rtol * want_seam);
     EXPECT_NEAR(cell_value(a.drag(), 0, 8, 0), want_seam, rtol * want_seam);
     // (200, 200) is in both overlapping patches: they add.
-    const gust::LmProfile p = gust::make_lm_profile(0.7);
-    const double want_both = gust::cell_drag(0, z1 - z0, 18, 4, 0.2, uni)
-                             + gust::cell_drag(0, z1 - z0, 25, 6, 0.3, [&p] (double a, double b) { return gust::lm_fraction(a, b, p); });
+    const steer::LmProfile p = steer::make_lm_profile(0.7);
+    const double want_both = steer::cell_drag(0, z1 - z0, 18, 4, 0.2, uni)
+                             + steer::cell_drag(0, z1 - z0, 25, 6, 0.3, [&p] (double a, double b) { return steer::lm_fraction(a, b, p); });
     EXPECT_NEAR(cell_value(a.drag(), 15, 15, 0), want_both, rtol * want_both);
     // Layer 11 (18.53 to 21.38 m) is above the 18 m patch: the 25 m one alone.
     const double z11 = static_cast<double>(zl[11] - zl[0]), z12 = static_cast<double>(zl[12] - zl[0]);
     ASSERT_GT(z11, 18.0);
-    const double want_top = gust::cell_drag(z11, z12, 25, 6, 0.3, [&p] (double a, double b) { return gust::lm_fraction(a, b, p); });
+    const double want_top = steer::cell_drag(z11, z12, 25, 6, 0.3, [&p] (double a, double b) { return steer::lm_fraction(a, b, p); });
     EXPECT_NEAR(cell_value(a.drag(), 15, 15, 11), want_top, rtol * want_top);
     // Ghosts: periodic in x (i = -1 is i = 31), nearest column in y (j = -1 is j = 0).
     EXPECT_EQ(cell_value(b.drag(), -1, 8, 0), cell_value(b.drag(), 31, 8, 0));
@@ -639,14 +639,14 @@ TEST(Canopy, RestrictionKeepsLayerIntegrals)
         c.in.terrain.hill_half_width = 80;
         c.in.terrain.smoothing = 1;
         c.in.terrain.hierarchy_passes = 2;
-        c.geom = gust::make_geometry(c.in.mesh);
-        c.ba = gust::hierarchy_box_array(c.in.mesh);
+        c.geom = steer::make_geometry(c.in.mesh);
+        c.ba = steer::hierarchy_box_array(c.in.mesh);
         c.dm = amrex::DistributionMapping(c.ba);
-        c.z.define(amrex::convert(c.ba, amrex::IntVect(1)), c.dm, 1, gust::ngrow_nodal);
+        c.z.define(amrex::convert(c.ba, amrex::IntVect(1)), c.dm, 1, steer::ngrow_nodal);
         c.z.setVal(0.0);
         c.mesh.define(c.ba, c.dm);
         c.mesh.build(c.in, c.geom, c.z);
-        gust::MeshHierarchy h(c.in, c.geom, c.z, c.mesh, gather);
+        steer::MeshHierarchy h(c.in, c.geom, c.z, c.mesh, gather);
         const std::string hf = write_file("h_hier.xyz", [] (std::ofstream& os) {
             for (int j = 0; j < 9; ++j) {
                 for (int i = 0; i < 9; ++i) { os << 50 * i << " " << 50 * j << " " << 10 + 2 * i + j << "\n"; }
@@ -657,14 +657,14 @@ TEST(Canopy, RestrictionKeepsLayerIntegrals)
                 for (int i = 0; i < 9; ++i) { os << 50 * i << " " << 50 * j << " " << ((i + j) % 3 == 0 ? 0 : 2 + i) << "\n"; }
             }
         });
-        gust::Canopy fine;
+        steer::Canopy fine;
         fine.build(map_options(hf, lf, 0.2, true), c.geom, c.z, c.ba, c.dm);
         const std::vector<double> want = layer_integrals(fine.drag(), c.mesh.detJ, c.geom);
         double total = 0;
         for (const double v : want) { total += v; }
         ASSERT_GT(total, 0.0);
         for (int l = 1; l < 3; ++l) {
-            gust::Canopy coarse;
+            steer::Canopy coarse;
             coarse.restrict_from(fine, c.mesh.detJ, h.geom(l), h.mesh(l), h.boxArray(l), h.DistributionMap(l));
             EXPECT_EQ(coarse.input_hash(), fine.input_hash());
             const std::vector<double> got = layer_integrals(coarse.drag(), h.mesh(l).detJ, h.geom(l));
@@ -684,20 +684,20 @@ TEST(Canopy, RestartRefusesAnotherCanopy)
     PCase c = make_case(8, 8, true, flat);
     const std::string pa = write_file("restart_a.txt", [] (std::ofstream& os) { os << "1 200 200 18 90 0.2 4 0.8\n"; });
     const std::string pb = write_file("restart_b.txt", [] (std::ofstream& os) { os << "1 200 200 18 90 0.2 4.5 0.8\n"; });
-    const fs::path base = fs::temp_directory_path() / ("gust_canopy_" + std::to_string(amrex::ParallelDescriptor::NProcs()));
+    const fs::path base = fs::temp_directory_path() / ("steer_canopy_" + std::to_string(amrex::ParallelDescriptor::NProcs()));
     const std::string with = (base / "chk_with").string(), without = (base / "chk_without").string();
     if (amrex::ParallelDescriptor::IOProcessor()) {
         fs::create_directories(with);
         fs::create_directories(without);
-        fs::remove(gust::canopy_checkpoint_file(without));
+        fs::remove(steer::canopy_checkpoint_file(without));
     }
     amrex::ParallelDescriptor::Barrier();
-    gust::Canopy a, b, none;
+    steer::Canopy a, b, none;
     a.build(patch_options(pa), c.geom, c.z, c.ba, c.dm);
     b.build(patch_options(pb), c.geom, c.z, c.ba, c.dm);
     a.write_checkpoint(with);
     none.write_checkpoint(without);
-    auto check = [] (const std::string& dir, const gust::Canopy& c) { gust::Canopy::check_restart(dir, c.input_hash()); };
+    auto check = [] (const std::string& dir, const steer::Canopy& c) { steer::Canopy::check_restart(dir, c.input_hash()); };
     EXPECT_EQ(abort_message([&] { check(with, a); }), "");
     EXPECT_EQ(abort_message([&] { check(without, none); }), "");
     EXPECT_NE(abort_message([&] { check(with, b); }).find("the canopy inputs differ"), std::string::npos);
@@ -706,27 +706,27 @@ TEST(Canopy, RestartRefusesAnotherCanopy)
     EXPECT_NE(a.input_hash(), b.input_hash());
     // The hash follows the contents, not the name.
     const std::string pa2 = write_file("restart_a_copy.txt", [] (std::ofstream& os) { os << "1 200 200 18 90 0.2 4 0.8\n"; });
-    EXPECT_EQ(gust::Canopy::hash_inputs(patch_options(pa2)), a.input_hash());
+    EXPECT_EQ(steer::Canopy::hash_inputs(patch_options(pa2)), a.input_hash());
 }
 
 // The option checks name the input.
 TEST(Canopy, OptionChecks)
 {
     const std::string ok = write_file("ok.xyz", [] (std::ofstream& os) { os << "0 0 1\n"; });
-    auto first = [] (const gust::CanopyOptions& o) {
-        const auto e = gust::check_canopy_options(o);
+    auto first = [] (const steer::CanopyOptions& o) {
+        const auto e = steer::check_canopy_options(o);
         return e.empty() ? std::string() : e.front();
     };
-    gust::CanopyOptions none;
-    EXPECT_TRUE(gust::check_canopy_options(none).empty());
+    steer::CanopyOptions none;
+    EXPECT_TRUE(steer::check_canopy_options(none).empty());
     EXPECT_FALSE(none.active());
     none.given = {"cd"};
     EXPECT_EQ(first(none), "canopy.cd has no effect with canopy.type = none");
-    gust::CanopyOptions bad;
+    steer::CanopyOptions bad;
     bad.type_name = "forest";
     EXPECT_EQ(first(bad), "canopy.type must be none, patches or map (got forest)");
 
-    gust::CanopyOptions p = patch_options("");
+    steer::CanopyOptions p = patch_options("");
     EXPECT_EQ(first(p), "canopy.file is required with canopy.type = patches");
     p = patch_options("no_such_canopy_file.txt");
     EXPECT_EQ(first(p), "canopy.file = no_such_canopy_file.txt: cannot be read");
@@ -734,8 +734,8 @@ TEST(Canopy, OptionChecks)
     p.given.emplace_back("profile");
     EXPECT_NE(first(p).find("canopy.profile has no effect with canopy.type = patches"), std::string::npos);
 
-    gust::CanopyOptions m = map_options(ok, ok, 0.2, false);
-    EXPECT_TRUE(gust::check_canopy_options(m).empty());
+    steer::CanopyOptions m = map_options(ok, ok, 0.2, false);
+    EXPECT_TRUE(steer::check_canopy_options(m).empty());
     m.given = {"type", "height_file", "lai_file"};
     EXPECT_NE(first(m).find("needs canopy.cd or canopy.cd_file"), std::string::npos);
     m.given = {"type", "height_file", "lai_file", "cd", "cd_file"};
@@ -743,7 +743,7 @@ TEST(Canopy, OptionChecks)
     m = map_options(ok, ok, 0.0, false);
     EXPECT_EQ(first(m), "canopy.cd must be finite and > 0");
     {
-        const gust::test::ScopedNoInvalidTrap no_trap;   // a NaN input: gcc's ordered compare raises FE_INVALID
+        const steer::test::ScopedNoInvalidTrap no_trap;   // a NaN input: gcc's ordered compare raises FE_INVALID
         m = map_options(ok, ok, std::nan(""), false);
         EXPECT_EQ(first(m), "canopy.cd must be finite and > 0");
     }
@@ -772,7 +772,7 @@ TEST(Canopy, OptionChecks)
     m.given.emplace_back("drag_diagonal");
     for (const char* name : {"derivative", "picard", "none"}) {
         m.drag_diagonal_name = name;
-        EXPECT_TRUE(gust::check_canopy_options(m).empty()) << name;
+        EXPECT_TRUE(steer::check_canopy_options(m).empty()) << name;
     }
     none.given = {"drag_diagonal"};
     EXPECT_EQ(first(none), "canopy.drag_diagonal has no effect with canopy.type = none");
@@ -786,11 +786,11 @@ TEST(Canopy, OptionChecks)
     p = patch_options(ok);
     p.tke.name = "off";
     p.tke.on = false;
-    EXPECT_TRUE(gust::check_canopy_options(p).empty());
+    EXPECT_TRUE(steer::check_canopy_options(p).empty());
     p.given.emplace_back("length_alpha");
     EXPECT_EQ(first(p), "canopy.length_alpha has no effect with canopy.tke = off");
     auto coef = [&] (double bp, double bd, double a) {
-        gust::CanopyOptions o = patch_options(ok);
+        steer::CanopyOptions o = patch_options(ok);
         o.tke.beta_p = bp;
         o.tke.beta_d = bd;
         o.tke.length_alpha = a;
@@ -802,7 +802,7 @@ TEST(Canopy, OptionChecks)
     EXPECT_NE(coef(1.5, 4, 0.04).find("canopy.beta_p must be in [0, 1]"), std::string::npos);
     EXPECT_NE(coef(-0.1, 4, 0.04).find("canopy.beta_p must be in [0, 1]"), std::string::npos);
     {
-        const gust::test::ScopedNoInvalidTrap no_trap;   // a NaN input: gcc's ordered compare raises FE_INVALID
+        const steer::test::ScopedNoInvalidTrap no_trap;   // a NaN input: gcc's ordered compare raises FE_INVALID
         EXPECT_NE(coef(std::nan(""), 4, 0.04).find("canopy.beta_p must be in [0, 1]"), std::string::npos);
     }
     EXPECT_NE(coef(1, -1, 0.04).find("canopy.beta_d must be finite and >= 0"), std::string::npos);
@@ -817,9 +817,9 @@ TEST(Canopy, OptionChecks)
         pp.add("type", std::string("map"));
         pp.add("cd", std::string("0.2x"));
         pp.addarr("laimax", std::vector<amrex::Real>{amrex::Real(0.5), amrex::Real(0.6)});
-        const gust::CanopyOptions r = gust::read_canopy_options(6, 2.0);
-        EXPECT_EQ(r.type, gust::CanopyType::map);
-        const auto e = gust::check_canopy_options(r);
+        const steer::CanopyOptions r = steer::read_canopy_options(6, 2.0);
+        EXPECT_EQ(r.type, steer::CanopyType::map);
+        const auto e = steer::check_canopy_options(r);
         auto found = [&e] (const std::string& s) {
             for (const auto& x : e) { if (x.find(s) != std::string::npos) { return true; } }
             return false;
@@ -827,7 +827,7 @@ TEST(Canopy, OptionChecks)
         EXPECT_TRUE(found("canopy.laimax takes exactly one value"));
         EXPECT_TRUE(found("canopy.cd = 0.2x is not a number"));
         pp.add("type", std::string("map"));
-        EXPECT_TRUE(gust::read_canopy_options(6, 2.0).parse_errors.front().find("canopy.type is given more than once")
+        EXPECT_TRUE(steer::read_canopy_options(6, 2.0).parse_errors.front().find("canopy.type is given more than once")
                     != std::string::npos);
         for (const char* k : {"type", "cd", "laimax"}) { while (pp.remove(k) > 0) {} }
     }
@@ -848,7 +848,7 @@ TEST(Canopy, PatchFileChecks)
            << "1 0 0 10 20 0.2 3 nan\n"     // 9: not finite
            << "1 0 0 10 20 0.2 3 0.8x\n";   // 10: not a number
     });
-    const std::string msg = abort_message([&] { (void)gust::read_canopy_patches(f, "canopy.file"); });
+    const std::string msg = abort_message([&] { (void)steer::read_canopy_patches(f, "canopy.file"); });
     for (const char* s : {"line 2: 7 values", "line 3: type must be 1", "line 4: height must be > 0",
                           "line 5: diameter must be > 0", "line 6: cd must be >= 0", "line 7: lai must be >= 0",
                           "line 8: laimax must satisfy", "line 9: 'nan' is not a finite number",
@@ -857,14 +857,14 @@ TEST(Canopy, PatchFileChecks)
     }
     EXPECT_EQ(msg.find("line 1:"), std::string::npos) << msg;
     const std::string empty = write_file("empty_patches.txt", [] (std::ofstream& os) { os << "# nothing\n\n"; });
-    EXPECT_NE(abort_message([&] { (void)gust::read_canopy_patches(empty, "canopy.file"); }).find("holds no patch"),
+    EXPECT_NE(abort_message([&] { (void)steer::read_canopy_patches(empty, "canopy.file"); }).find("holds no patch"),
               std::string::npos);
     // A map with a negative value is refused when the field is built.
     PCase c = make_case(8, 8, true, flat);
     const std::string neg = write_file("neg.xyz", [] (std::ofstream& os) { os << "0 0 10\n100 0 -1\n0 100 10\n"; });
     const std::string ok = write_file("pos.xyz", [] (std::ofstream& os) { os << "0 0 1\n100 0 1\n0 100 1\n"; });
-    gust::Canopy can;
-    gust::CanopyOptions o = map_options(neg, ok, 0.2, false);
+    steer::Canopy can;
+    steer::CanopyOptions o = map_options(neg, ok, 0.2, false);
     o.idw_neighbors = 3;
     EXPECT_NE(abort_message([&] { can.build(o, c.geom, c.z, c.ba, c.dm); }).find("canopy.height_file = " + neg),
               std::string::npos);

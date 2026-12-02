@@ -1,7 +1,7 @@
 Input reference
 ===============
 
-This page lists every input of GUST. The first table is a quick reference; the sections after it give the
+This page lists every input of STEER. The first table is a quick reference; the sections after it give the
 allowed range and meaning of each input, grouped by namespace.
 
 The same keys, with their defaults and the text of the detailed tables, are in ``Tests/inputs_reference``: a
@@ -1828,7 +1828,7 @@ otherwise.
    * - ``io.iteration_log``
      - ``table``
      - ``table`` or ``full``: the per-iteration log (:doc:`output`). ``table``: aligned columns (iteration, CFL,
-       line solver, the u, v, w, tke, theta and p residuals, r). ``full``: one ``gust: it`` line per row with
+       line solver, the u, v, w, tke, theta and p residuals, r). ``full``: one ``steer: it`` line per row with
        every diagnostic (the log before this input).
    * - ``io.column_guess_file``
      - ``column_guess.dat``
@@ -1864,7 +1864,7 @@ the outer run's final forcing.
      - Names of the nests, each once: a letter, then letters, digits or ``_``; not ``names``, ``feedback``, ``feedback_factor``, ``feedback_flux`` or ``damping``. With nests the outer
        deck needs ``steady.stage = simplec`` or ``simplec_newton`` and ``io.write_checkpoint = 1``; buildings are
        refused, and so is ``terrain.smoothing = 1`` over terrain other than ``flat``.
-       The nests run only if the outer domain reaches steady; GUST stops with an error after the nests if one did
+       The nests run only if the outer domain reaches steady; STEER stops with an error after the nests if one did
        not (with ``nest.feedback`` other than ``none``, after the joint run).
    * - ``nest.<name>.lo``
      - required
@@ -1940,7 +1940,7 @@ the outer run's final forcing.
 ``refavg`` (reference-averaging tool)
 -------------------------------------
 
-The separate tool ``gust_refavg`` (:doc:`references`) reads only the ``refavg`` namespace.
+The separate tool ``steer_refavg`` (:doc:`references`) reads only the ``refavg`` namespace.
 
 .. list-table::
    :header-rows: 1

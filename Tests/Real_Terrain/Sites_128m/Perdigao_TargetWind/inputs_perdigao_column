@@ -1,7 +1,7 @@
-# The inflow table of the Perdigao case (perdigao_inflow.txt): GUST's single column on flat ground, doubly
+# The inflow table of the Perdigao case (perdigao_inflow.txt): STEER's single column on flat ground, doubly
 # periodic, the 56 levels of the 3-D deck (given on the command line: mesh.zlevels_file=../zlevels_128m.txt),
 # z0 = 0.398 m (the geometric mean of the roughness map along the xlo and ylo faces), Coriolis at 39.713 N, truly
-# neutral. The geostrophic wind is not given: GUST finds the one that gives 10 m/s at 100 m from the south-west
+# neutral. The geostrophic wind is not given: STEER finds the one that gives 10 m/s at 100 m from the south-west
 # (45 degrees, across the ridges) and reports it in the log ("the run takes geostrophic wind (15.3874, 6.43277)
 # m/s"); inputs_perdigao_target_wind uses that value. init.first_guess = column writes the converged column to
 # io.column_guess_file before the 3-D iterations, which are not needed: one is run, and the run ends

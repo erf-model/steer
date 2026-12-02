@@ -17,7 +17,7 @@ The check tests the drag and the canopy k terms against:
 |---|---|
 | `inputs_homogeneous_canopy` | The deck: 8 x 8 x 143 cells, a 0.25 m first layer stretched by 1.02 (top at 199.7 m), `abl.drive = pressure_driven`, the column first guess, `steady.dtau_floor = 1`. |
 | `check_homogeneous_canopy.py` | Writes the canopy tables, runs the five runs, and checks them; the exit code is the verdict. |
-| `compare_erf.py` | ERF on the same column against GUST's runs (not a CTest; it needs an ERF build with erf-model/ERF#4340). |
+| `compare_erf.py` | ERF on the same column against STEER's runs (not a CTest; it needs an ERF build with erf-model/ERF#4340). |
 
 ## Data and acknowledgements
 No external data. β is compared with D. Poggi et al. (2008), Q. J. R. Meteorol. Soc. 134, 1095–1112, https://doi.org/10.1002/qj.276. The relations are from E. Inoue (1963), J. Meteor. Soc. Japan 41(6), 317–326, and I. N. Harman and
@@ -54,7 +54,7 @@ Finnigan's own value has not been read from the paper.
 their tolerances.
 
 **ERF on the same column** (`compare_erf.py`; an ERF build, 2 x 2 x 200 cells of 1 m,
-12000 s from rest). GUST minus ERF:
+12000 s from rest). STEER minus ERF:
 
 | LAI | u(h/4) | u(h/2) | u(h) | k(h) | u(1.5 h) | u(5 h) | ERF drift in its last 6000 s at 5 h |
 |---|---|---|---|---|---|---|---|
@@ -62,7 +62,7 @@ their tolerances.
 | 5 | −0.0 % | −0.9 % | +3.2 % | +6.1 % | +2.2 % | +1.0 % | 0.029 m/s |
 
 The closures share their canopy terms (extern_erf), so this tests the two solvers and meshes, not the closure. ERF's
-upper column was still accelerating when it stopped; its layers are 1 m at the canopy top where GUST's are 0.65 m, and
+upper column was still accelerating when it stopped; its layers are 1 m at the canopy top where STEER's are 0.65 m, and
 the LAI 5 difference at the top has not been separated into these two.
 
 ## CTest

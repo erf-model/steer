@@ -1,5 +1,5 @@
-#ifndef GUST_BUILDING_THETA_H_
-#define GUST_BUILDING_THETA_H_
+#ifndef STEER_BUILDING_THETA_H_
+#define STEER_BUILDING_THETA_H_
 
 // How buildings act on the potential temperature (buildings.theta_mode = ambient | fixed;
 // Buildings.H has the geometry, BuildingForcing.H the wall law; docs/buildings.rst). The
@@ -42,7 +42,7 @@
 #include <AMReX_Geometry.H>
 #include <AMReX_MultiFab.H>
 
-namespace gust {
+namespace steer {
 
 //! G[d], the diffusive flux of a scalar through the d-faces: times the open part of each face. Used
 //! by BuildingTheta and, for theta, by the immersed ground (heat-free: no flux through its surface).
@@ -89,6 +89,6 @@ private:
     amrex::MultiFab m_tb;
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

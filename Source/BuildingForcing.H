@@ -1,5 +1,5 @@
-#ifndef GUST_BUILDING_FORCING_H_
-#define GUST_BUILDING_FORCING_H_
+#ifndef STEER_BUILDING_FORCING_H_
+#define STEER_BUILDING_FORCING_H_
 
 // How buildings act on momentum (Buildings.H has the geometry; docs/buildings.rst):
 //
@@ -61,7 +61,7 @@
 #include <array>
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 //! The wall law of one cell: u*^2 of the own and reference speeds.
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
@@ -292,6 +292,6 @@ amrex::Long sealed_cell_label (int i, int j, int k, const amrex::Dim3& lo, const
     return amrex::Long(i - lo.x) + amrex::Long(len.x) * (amrex::Long(j - lo.y) + amrex::Long(len.y) * amrex::Long(k - lo.z));
 }
 
-} // namespace gust
+} // namespace steer
 
 #endif

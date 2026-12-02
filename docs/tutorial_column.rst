@@ -2,12 +2,12 @@ Tutorial 1: A neutral surface layer
 ===================================
 
 This first tutorial runs the simplest case: wind over flat, uniform ground with no temperature effects. The
-answer is known exactly, so you can check that GUST reproduces it. The run takes a few seconds on a laptop.
+answer is known exactly, so you can check that STEER reproduces it. The run takes a few seconds on a laptop.
 
-**You will learn to:** run GUST, read its log, find its output and compare a wind profile with theory.
+**You will learn to:** run STEER, read its log, find its output and compare a wind profile with theory.
 
-**Before you start:** build GUST (:doc:`building`). The commands below assume you are in the repository
-directory and the executable is ``build-rel/gust``.
+**Before you start:** build STEER (:doc:`building`). The commands below assume you are in the repository
+directory and the executable is ``build-rel/steer``.
 
 The physical problem
 --------------------
@@ -93,7 +93,7 @@ Run it in a new directory, on two MPI ranks:
 .. code-block:: bash
 
    mkdir -p runs/column && cd runs/column
-   mpirun -n 2 ../../build-rel/gust ../../Tests/Canonical_RANS/Neutral_Column/inputs_steady_column
+   mpirun -n 2 ../../build-rel/steer ../../Tests/Canonical_RANS/Neutral_Column/inputs_steady_column
 
 Read the log
 ------------
@@ -102,12 +102,12 @@ The log starts with the mesh and the initial field:
 
 .. code-block:: text
 
-   gust: (4,4,64) cells, 1 boxes (each spans the full z column)
-   gust: initializer: 0 Poisson iterations (gmres_mlmg, reltol 1.000e-10), divergence 0.000000000e+00 ...
-   gust: mesh quality
+   steer: (4,4,64) cells, 1 boxes (each spans the full z column)
+   steer: initializer: 0 Poisson iterations (gmres_mlmg, reltol 1.000e-10), divergence 0.000000000e+00 ...
+   steer: mesh quality
      min cell thickness / flat layer thickness  = 1.000000000e+00
      ...
-   gust: SIMPLEC stage: 2 zjacobi sweeps, pressure gmres_mlmg reltol 0.001, alpha_p 1, w_vnn_cap off, cfl0 1, cfl_max 50
+   steer: SIMPLEC stage: 2 zjacobi sweeps, pressure gmres_mlmg reltol 0.001, alpha_p 1, w_vnn_cap off, cfl0 1, cfl_max 50
 
 Over flat ground the initial profile already conserves mass, so the initializer needs no Poisson iterations. Then
 the solver prints one table row per iteration (the first ten, then every tenth) under a header it repeats every
@@ -138,7 +138,7 @@ the solver prints one table row per iteration (the first ten, then every tenth) 
    * - ``r``
      - Largest residual relative to its reference value.
 
-``io.iteration_log = full`` prints instead one ``gust: it`` line per row that also has the monitors (largest wind
+``io.iteration_log = full`` prints instead one ``steer: it`` line per row that also has the monitors (largest wind
 speed, mean TKE, mean friction velocity :math:`u_*`), the Poisson iterations, the divergence before and after the
 correction and the cells where :math:`k` was raised to its floor (:doc:`output`).
 
@@ -147,11 +147,11 @@ The run ends with the verdict:
 .. code-block:: text
 
      2231  5.000e+01  zjacobi      6.863e-10  0.000e+00  0.000e+00  9.990e-09  0.000e+00  0.000e+00  1.373e-07
-   gust: steady after 2231 iterations (2231 over the run)
-   gust: stage account: 2231 iterations, 3.459247747 s, 0 AU
-   gust: wrote steady_column_plt02231
-   gust: wrote steady_column_turb02231
-   gust: wrote steady_column_chk02231
+   steer: steady after 2231 iterations (2231 over the run)
+   steer: stage account: 2231 iterations, 3.459247747 s, 0 AU
+   steer: wrote steady_column_plt02231
+   steer: wrote steady_column_turb02231
+   steer: wrote steady_column_chk02231
 
 The mean friction velocity (the last monitor of ``io.iteration_log = full``) is 0.3500 m/s, the exact value.
 

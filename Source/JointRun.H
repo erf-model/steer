@@ -1,5 +1,5 @@
-#ifndef GUST_JOINT_RUN_H_
-#define GUST_JOINT_RUN_H_
+#ifndef STEER_JOINT_RUN_H_
+#define STEER_JOINT_RUN_H_
 
 // The joint two-level run (nest.feedback = defect; nest.feedback = relax
 // takes NestRelax::set in place of NestDefect::set in step 1, NestRelax.H;
@@ -46,7 +46,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! What the joint run did.
 struct JointResult
@@ -77,6 +77,6 @@ constexpr int kJointLogNameWidth = 24;
 //! first 12 and last 9 characters around "..." (kJointLogNameWidth in all), so a suffix of up to 9 characters stays readable.
 std::string joint_log_name (const std::string& name);
 
-} // namespace gust
+} // namespace steer
 
 #endif

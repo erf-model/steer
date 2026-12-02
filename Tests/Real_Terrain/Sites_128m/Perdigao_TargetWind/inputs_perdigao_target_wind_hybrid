@@ -1,7 +1,7 @@
 # Perdigao (Portugal) at 128 m cells: 96 x 96 cells (12.29 km a side), 56 layers (10 of 2 m, then 1.15
 # until 128 m, then 128 m to 3063 m) on the hybrid mesh: the mesh follows the terrain's lower envelope
 # (terrain.hybrid_half_width = 256 m) and the ground is immersed in it, one level, LU-SGS. The inflow is a table,
-# perdigao_inflow.txt: GUST's converged single column (inputs_perdigao_column) for the geostrophic wind that gives
+# perdigao_inflow.txt: STEER's converged single column (inputs_perdigao_column) for the geostrophic wind that gives
 # 10 m/s at 100 m from the south-west, across the ridges, at 39.713 N over z0 = 0.398 m (the geometric mean of the
 # roughness map along xlo and ylo). The wind turns from 47 degrees at the ground to 22 degrees aloft, so it enters
 # through xlo and ylo at every height; outflow at xhi and yhi. The 3-D run keeps the Coriolis force and the

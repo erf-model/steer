@@ -26,7 +26,7 @@ point files; `../prepare_sites.py` downloads the sources again to remake them.
 
 ## How to run
 ```bash
-mpirun -np 4 <build>/gust inputs_altamont_power_law terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz mesh.zlevels_file=../zlevels_128m.txt
+mpirun -np 4 <build>/steer inputs_altamont_power_law terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz mesh.zlevels_file=../zlevels_128m.txt
 ```
 
 ## Expected Results
@@ -35,4 +35,4 @@ Steady after 617 iterations on 2 ranks: 46 on the 512 m level, 56 on the 256 m l
 
 ## CTest
 `rt_sites128_altamont_power_law` (label `nightly`, 4 ranks) runs the deck to the steady verdict
-(`Supporting_Files/expect_abort.py --success "gust: steady after"`).
+(`Supporting_Files/expect_abort.py --success "steer: steady after"`).

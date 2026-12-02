@@ -2,16 +2,16 @@
 """Runs the hill sweep of library_ensemble.yaml, builds a wind library and checks its ensemble statistics and
 WindNinja-format grids (CTest rt_library_ensemble).
 
-    check_library_ensemble.py --gust EXE [--mpi "mpiexec -n 4"] [-- key=value ...]
+    check_library_ensemble.py --steer EXE [--mpi "mpiexec -n 4"] [-- key=value ...]
 
 The run happens in the current directory: library_ensemble.yaml is copied there, hill.asc is written there (UTM
-metres of domain.center_lat_lon's zone), the case folder is written with tools/make_gust_case.py --strict and
-run.sh runs the four directions (0, 90, 180 and 270 degrees) with GUST=EXE and MPI=<--mpi>. The arguments after
+metres of domain.center_lat_lon's zone), the case folder is written with tools/make_steer_case.py --strict and
+run.sh runs the four directions (0, 90, 180 and 270 degrees) with STEER=EXE and MPI=<--mpi>. The arguments after
 -- go to run.sh.
 
 Checks:
-- each run reached GUST's steady verdict;
-- make_gust_library.py ensemble over 10 members (the directions 0, 45, 90, 180 and 270 degrees with weights 0.1,
+- each run reached STEER's steady verdict;
+- make_steer_library.py ensemble over 10 members (the directions 0, 45, 90, 180 and 270 degrees with weights 0.1,
   0.15, 0.2, 0.25, 0.3, each at 6 and 10 m/s with weights 0.5, 0.5) at 10 m and 50 m: the mean speed, its standard
   deviation, the 10th, 50th and 90th percentiles, the probability of a speed above 8 m/s and the probability of a
   reversal in every column equal the same statistics computed here, cell by cell, from the runs' own plotfiles
@@ -40,9 +40,9 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from gust_case import geo  # noqa: E402
-from gust_library import Library, build, grids, index  # noqa: E402
-from gust_library.sample import at_point  # noqa: E402
+from steer_case import geo  # noqa: E402
+from steer_library import Library, build, grids, index  # noqa: E402
+from steer_library.sample import at_point  # noqa: E402
 
 CASE = "library_ensemble"
 LAT, LON = 40.0, -105.5
@@ -86,7 +86,7 @@ def write_hill(path, east, north):
 
 
 def read_asc(path):
-    """Header dict and the values as written (rows north first), read here without gust_library."""
+    """Header dict and the values as written (rows north first), read here without steer_library."""
     with open(path) as fh:
         header = {}
         for _ in range(6):
@@ -125,7 +125,7 @@ def member_winds(stored, height_index, xc, yc, ref):
 
 
 def reference_statistics(u, v):
-    """The statistics, cell by cell with plain loops (an implementation separate from gust_library.ensemble)."""
+    """The statistics, cell by cell with plain loops (an implementation separate from steer_library.ensemble)."""
     ms = members()
     w = [m[2] for m in ms]
     out = {k: np.zeros(u.shape[1:]) for k in ("mean_speed", "std_speed", "pexceed", "preversal", "mean_direction")}
@@ -166,8 +166,8 @@ def main():
         n = argv.index("--")
         argv, extra = argv[:n], argv[n + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--gust", required=True, help="the GUST executable")
-    ap.add_argument("--mpi", default="", help="the launcher run.sh puts before GUST (empty: none)")
+    ap.add_argument("--steer", required=True, help="the STEER executable")
+    ap.add_argument("--mpi", default="", help="the launcher run.sh puts before STEER (empty: none)")
     opts = ap.parse_args(argv)
 
     east, north, zone, south = geo.latlon_to_utm(LAT, LON)
@@ -176,12 +176,12 @@ def main():
     write_hill("hill.asc", east, north)
     if os.path.isdir(CASE):
         shutil.rmtree(CASE)
-    made = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make_gust_case.py"), CASE + ".yaml",
+    made = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make_steer_case.py"), CASE + ".yaml",
                            "--quiet", "--strict"])
-    check("make_gust_case.py --strict exit status", float(made.returncode), 0.0, 0.0)
+    check("make_steer_case.py --strict exit status", float(made.returncode), 0.0, 0.0)
     if made.returncode != 0:
         return 1
-    env = dict(os.environ, GUST=os.path.abspath(opts.gust), MPI=opts.mpi)
+    env = dict(os.environ, STEER=os.path.abspath(opts.steer), MPI=opts.mpi)
     ran = subprocess.run(["bash", os.path.join(CASE, "run.sh")] + extra, env=env)
     check("run.sh exit status", float(ran.returncode), 0.0, 0.0)
     if ran.returncode != 0:
@@ -192,7 +192,7 @@ def main():
         except index.LibraryError as err:
             print(err)
             status = None
-        check("from %d: GUST's steady verdict" % d, float(status == "steady"), 1.0, 0.0)
+        check("from %d: STEER's steady verdict" % d, float(status == "steady"), 1.0, 0.0)
     if FAILED:
         return 1
 
@@ -204,7 +204,7 @@ def main():
         _, fields, grid, _ = index.sector(os.path.join(CASE, "dir_%03d" % d), list(HEIGHTS), ref)
         stored[d] = fields
     xc, yc = grid["x"], grid["y"]
-    tool = os.path.join(ROOT, "tools", "make_gust_library.py")
+    tool = os.path.join(ROOT, "tools", "make_steer_library.py")
     with open("points.txt", "w") as fh:
         fh.write("%r %r hilltop\n" % ref)
     for n, h in enumerate(HEIGHTS):

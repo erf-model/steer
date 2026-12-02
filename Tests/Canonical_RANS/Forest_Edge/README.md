@@ -51,7 +51,7 @@ A 3 m mesh (`mesh_study.py`, 17898 iterations to the verdict) also gives 8.42 h.
   leaf profiles; their case 3, with a sparse trunk space, had not adjusted at the end of the forest, 20 h), with half a canopy height either side.
 - **The low-k zone behind the edge is not reproduced.** In the LES, k at the canopy top falls behind the edge and recovers
   further on. Here it rises at once to its forest value (k/u_ref² 0.03 in the clearing, 0.06 at 0.8 h, 0.068 from 3 h).
-- The enhanced gust zone and the skewness of the LES have no counterpart in a steady RANS model.
+- The enhanced steer zone and the skewness of the LES have no counterpart in a steady RANS model.
 
 **What the check detects** (each makes it fail): `canopy.cd` 0.4 (budget −48 %; its adjustment 7.44 h was on the first tables, and is
 close to the range's edge, so the budget is what catches it), `canopy.cd` 0.02 (budget, no adjustment found), `canopy.tke = off`

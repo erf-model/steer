@@ -1,5 +1,5 @@
-#ifndef GUST_INPUTS_H_
-#define GUST_INPUTS_H_
+#ifndef STEER_INPUTS_H_
+#define STEER_INPUTS_H_
 
 #include <AMReX_Array.H>
 #include <AMReX_IntVect.H>
@@ -10,9 +10,9 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
-//! The input namespaces GUST owns. Every key in one of them must be read
+//! The input namespaces STEER owns. Every key in one of them must be read
 //! by this version of the code, or the run aborts (see unknown_inputs).
 inline const std::vector<std::string>& owned_namespaces ()
 {
@@ -143,7 +143,7 @@ struct IOInputs
     //! other than none).
     std::string turb_plot_file;
     //! The per-iteration log: "table" (aligned columns: iteration, CFL, line
-    //! solver, the residuals, r) or "full" (one "gust: it" line with every
+    //! solver, the residuals, r) or "full" (one "steer: it" line with every
     //! diagnostic).
     std::string iteration_log{"table"};
     //! The converged column's table (init.first_guess = column), written on
@@ -179,7 +179,7 @@ struct InputEntry
 std::vector<std::string> unknown_inputs (const std::vector<InputEntry>& entries);
 
 //! The same check for a program that owns other namespaces (a tool such as
-//! gust_refavg owns only "refavg").
+//! steer_refavg owns only "refavg").
 std::vector<std::string> unknown_inputs (const std::vector<InputEntry>& entries,
                                          const std::vector<std::string>& owned);
 
@@ -200,6 +200,6 @@ inline constexpr const char* kContinuationInputKeys[] = {"newton_armijo_c", "new
 //! The current ParmParse table as InputEntry records.
 std::vector<InputEntry> parmparse_entries ();
 
-} // namespace gust
+} // namespace steer
 
 #endif

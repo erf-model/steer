@@ -1,7 +1,7 @@
 Performance and scaling
 =======================
 
-Strong scaling of GUST: CPU runs on 1 to 64 MPI ranks of a Kestrel CPU node (104 Intel Xeon Sapphire Rapids cores), and GPU runs on 1, 2 and 4 GPUs of a Kestrel GPU node (4 × NVIDIA H100); one rank per GPU. GUST 12a81339f on x1002c0s0b0n0, x3109c0s33b0n0.
+Strong scaling of STEER: CPU runs on 1 to 64 MPI ranks of a Kestrel CPU node (104 Intel Xeon Sapphire Rapids cores), and GPU runs on 1, 2 and 4 GPUs of a Kestrel GPU node (4 × NVIDIA H100); one rank per GPU. STEER 12a81339f on x1002c0s0b0n0, x3109c0s33b0n0.
 
 Set-up
 ------
@@ -21,7 +21,7 @@ Set-up
    * - Launch
      - CPU ``srun --cpu-bind=cores``; GPU ``srun --gpus-per-task=1 --gpu-bind=none``
    * - Timing
-     - seconds per iteration from the difference of a 10- and a 40-iteration run, using the solver's stage time (``gust: stage account``); set-up, the first guess and CUDA start-up are left out
+     - seconds per iteration from the difference of a 10- and a 40-iteration run, using the solver's stage time (``steer: stage account``); set-up, the first guess and CUDA start-up are left out
    * - Throughput
      - cell-iterations per second (cells / seconds per iteration), in millions (Mcell-it/s); per rank or per GPU, divided by the count
 
@@ -697,4 +697,4 @@ Plots
 Reproducing
 -----------
 
-``run_scaling.sh`` (in a one-node allocation; ``CPU_TARGET=spr`` on a CPU node) builds GUST for CPU and CUDA, runs every point and writes ``results.csv``; ``analyze_scaling.py results.csv`` writes the plots into ``--out`` and this page and the README section (``scaling.rst``, ``readme_scaling.md``) next to ``results.csv``; copy the plots to ``docs/figures/scaling/``, the page to ``docs/`` and the section into ``README.md``. Finished points are skipped when ``run_scaling.sh`` runs again. The measured ``results.csv`` and ``analyze_scaling.py`` are in ``tools/scaling/``; ``run_scaling.sh`` is not in the repository yet.
+``run_scaling.sh`` (in a one-node allocation; ``CPU_TARGET=spr`` on a CPU node) builds STEER for CPU and CUDA, runs every point and writes ``results.csv``; ``analyze_scaling.py results.csv`` writes the plots into ``--out`` and this page and the README section (``scaling.rst``, ``readme_scaling.md``) next to ``results.csv``; copy the plots to ``docs/figures/scaling/``, the page to ``docs/`` and the section into ``README.md``. Finished points are skipped when ``run_scaling.sh`` runs again. The measured ``results.csv`` and ``analyze_scaling.py`` are in ``tools/scaling/``; ``run_scaling.sh`` is not in the repository yet.

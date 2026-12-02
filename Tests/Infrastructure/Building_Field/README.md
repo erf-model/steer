@@ -13,7 +13,7 @@ restart on another layout gives the same plotfile, and a restart with another ma
 | `inputs_restart_none` | Restart on the deck's boxes without buildings: refused. |
 | `building_map.txt` | ERF format on 20 m points: a 30 m block, and a 17.5 m block across the periodic seam. |
 | `building_map_changed.txt` | The same with a 33 m block: the check must fail on it, and a restart must refuse it. |
-| `plot_building_kinds.py` | Runs GUST on a map of building kinds, flat and on a hill, and writes `docs/figures/buildings/`. Not a test. |
+| `plot_building_kinds.py` | Runs STEER on a map of building kinds, flat and on a hill, and writes `docs/figures/buildings/`. Not a test. |
 | `check_buildings.py` | The column volumes against the map; the exit code is the verdict. |
 
 ## Data and acknowledgements

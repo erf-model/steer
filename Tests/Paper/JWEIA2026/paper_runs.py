@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Every run of the GUST paper (realizability sensor, JWEIA 2026), one after another, with the case decks of
+"""Every run of the STEER paper (realizability sensor, JWEIA 2026), one after another, with the case decks of
 Tests/Real_Terrain and their prepare / compare / sample scripts.
 
     python3 paper_runs.py prepare --out RUNS --wntools ~/windninja-tools --iz-data IZDIR --rushil-data RUSHILDIR
-    python3 paper_runs.py run --gust build-rel/gust --out RUNS [--np 8] [GROUPS]
+    python3 paper_runs.py run --steer build-rel/steer --out RUNS [--np 8] [GROUPS]
     python3 paper_runs.py stats --out RUNS
 
 Every run gets its own deck copy in RUNS/runs/<tag>/inputs (keys replaced or added; None removes a key), so no key
@@ -182,7 +182,7 @@ class Runner:
             for stale in glob.glob(f"{d}/plt[0-9]*") + glob.glob(f"{d}/turb[0-9]*"):
                 subprocess.run(["rm", "-rf", stale])
             with open(f"{d}/log.txt", "w") as lg:
-                r = subprocess.run(self.launch() + [os.path.abspath(self.a.gust), "inputs"], cwd=d,
+                r = subprocess.run(self.launch() + [os.path.abspath(self.a.steer), "inputs"], cwd=d,
                                    stdin=subprocess.DEVNULL, stdout=lg, stderr=subprocess.STDOUT)
             if r.returncode == 0:
                 open(f"{d}/done", "w").close()
@@ -207,7 +207,7 @@ class Runner:
             write_deck(f"{HERE}/{deck}", {**keys, "steady.max_iterations": str(self.a.max_iterations)}, f"{d}/inputs")
             if not os.path.exists(f"{d}/done"):
                 with open(f"{d}/log.txt", "w") as lg:
-                    r = subprocess.run(self.launch() + [os.path.abspath(self.a.gust), "inputs"], cwd=d,
+                    r = subprocess.run(self.launch() + [os.path.abspath(self.a.steer), "inputs"], cwd=d,
                                        stdin=subprocess.DEVNULL, stdout=lg, stderr=subprocess.STDOUT)
                 if r.returncode == 0:
                     open(f"{d}/done", "w").close()
@@ -301,7 +301,7 @@ def main():
     p.add_argument("--rushil-data", required=True, help="the ERCOFTAC AC5-05 (RUSHIL) files")
     r = sub.add_parser("run")
     r.add_argument("groups", nargs="?", default="MAHSCE")
-    r.add_argument("--gust", required=True)
+    r.add_argument("--steer", required=True)
     r.add_argument("--out", required=True)
     r.add_argument("--np", type=int, default=8)
     r.add_argument("--mpiexec", default="mpirun -np", help="launcher and its rank flag; empty for a serial build")

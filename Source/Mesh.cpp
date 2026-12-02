@@ -17,14 +17,14 @@
 #include <iomanip>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
 constexpr amrex::Real kRadToDeg = amrex::Real(57.29577951308232);
 
 // ERF's boundary types for the terrain construction: only symmetry would
-// change it (mirrored ghost nodes), and GUST has none yet.
+// change it (mirrored ghost nodes), and STEER has none yet.
 amrex::GpuArray<ERF_BC, AMREX_SPACEDIM * 2> terrain_bc (const amrex::Geometry& geom)
 {
     amrex::GpuArray<ERF_BC, AMREX_SPACEDIM * 2> bc{};
@@ -157,12 +157,12 @@ void Mesh::build_from_ground (const Inputs& in, const amrex::Geometry& geom, amr
 
     const auto& q = m_quality;
     if (!(q.max_ground_height < m_zlevels.back())) {
-        amrex::Abort("gust: the terrain (terrain.type = " + in.terrain.type + ") reaches "
+        amrex::Abort("steer: the terrain (terrain.type = " + in.terrain.type + ") reaches "
                      + std::to_string(q.max_ground_height) + " m, at or above the top level "
                      + std::to_string(m_zlevels.back()) + " m; raise mesh.prob_hi z");
     }
     if (!(q.min_thickness_ratio > 0) || !(q.min_nodal_thickness_ratio > 0)) {
-        amrex::Abort("gust: the terrain-following mesh has inverted or empty cells (min layer thickness "
+        amrex::Abort("steer: the terrain-following mesh has inverted or empty cells (min layer thickness "
                      "ratio " + std::to_string(q.min_nodal_thickness_ratio) + "); raise mesh.prob_hi z or "
                      "use terrain.smoothing = 1 (STF; not with nest.names)");
     }
@@ -220,13 +220,13 @@ void Mesh::check_restart (const Inputs& in, const amrex::Geometry& geom, amrex::
     amrex::ParallelAllReduce::Sum(nbad, amrex::ParallelDescriptor::Communicator());
     amrex::ParallelAllReduce::Max(maxdiff, amrex::ParallelDescriptor::Communicator());
     if (nbad != 0) {
-        amrex::Abort("gust: io.restart: the checkpoint's node heights differ from the ones the "
+        amrex::Abort("steer: io.restart: the checkpoint's node heights differ from the ones the "
                      "mesh and terrain inputs give at " + std::to_string(nbad)
                      + " nodes (by more than " + fmt_real(tol) + " m); restart with the inputs the checkpoint was "
                      "written with");
     }
     if (maxdiff > 0) {
-        amrex::Print() << "gust: io.restart: the checkpoint's node heights differ from this build's by up to "
+        amrex::Print() << "steer: io.restart: the checkpoint's node heights differ from this build's by up to "
                        << maxdiff << " m (within " << tol << " m); the run continues on this build's heights\n";
     }
     // This build's heights, ghost nodes too: a checkpoint written before
@@ -373,7 +373,7 @@ std::string Mesh::quality_report () const
         std::snprintf(line, sizeof(line), "  %-42s = %.9e\n", name, v);
         os << line;
     };
-    os << "gust: mesh quality\n";
+    os << "steer: mesh quality\n";
     put("min cell thickness / flat layer thickness", q.min_thickness_ratio);
     put("min nodal layer thickness / flat thickness", q.min_nodal_thickness_ratio);
     put("max ground height (m)", q.max_ground_height);
@@ -406,7 +406,7 @@ std::string Mesh::quality_report () const
 amrex::Real residual_scale_height (const Mesh& mesh, const amrex::Geometry& geom)
 {
     const auto& z = mesh.zlevels();
-    if (z.empty()) { amrex::Abort("gust: residual_scale_height: the mesh has no levels (not built)"); }
+    if (z.empty()) { amrex::Abort("steer: residual_scale_height: the mesh has no levels (not built)"); }
     const amrex::Real depth = z.back() - z.front();
     const amrex::Real box = geom.ProbHi(2) - geom.ProbLo(2);
     const amrex::Real tol = amrex::Real(1000) * std::numeric_limits<amrex::Real>::epsilon() * box;
@@ -449,7 +449,7 @@ void Mesh::set_open_faces (const amrex::MultiFab& beta_x, const amrex::MultiFab&
     const amrex::MultiFab* a[3] = {&ax, &ay, &az};
     for (int d = 0; d < 3; ++d) {
         if (b[d]->boxArray() != a[d]->boxArray() || b[d]->DistributionMap() != a[d]->DistributionMap()) {
-            amrex::Abort("gust: Mesh::set_open_faces: the face fractions are not on the mesh's layout");
+            amrex::Abort("steer: Mesh::set_open_faces: the face fractions are not on the mesh's layout");
         }
         const auto sd = static_cast<std::size_t>(d);
         m_open[sd].define(a[d]->boxArray(), a[d]->DistributionMap(), 1, a[d]->nGrowVect());
@@ -472,4 +472,4 @@ void Mesh::set_open_faces (const amrex::MultiFab& beta_x, const amrex::MultiFab&
     m_has_open = true;
 }
 
-} // namespace gust
+} // namespace steer

@@ -10,7 +10,7 @@
 #include <cmath>
 #include <limits>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -153,7 +153,7 @@ void restrict_horizontal (const State& fine, const Mesh& mesh_f, int r, const am
     const amrex::BoxArray& fba = fine.p.boxArray();
     const amrex::DistributionMapping& fdm = fine.p.DistributionMap();
     if (!fba.coarsenable(amrex::IntVect(r, r, 1))) {
-        amrex::Abort("gust: restrict_horizontal: the nest's boxes do not coarsen by " + std::to_string(r));
+        amrex::Abort("steer: restrict_horizontal: the nest's boxes do not coarsen by " + std::to_string(r));
     }
     const amrex::IndexType CC = amrex::IndexType::TheCellType();
     const amrex::IndexType XF(amrex::IntVect(1, 0, 0)), YF(amrex::IntVect(0, 1, 0));
@@ -208,7 +208,7 @@ void restrict_w (const State& fine, const Mesh& mesh_f, const amrex::Geometry& g
     const amrex::BoxArray& fba = fine.p.boxArray();
     const amrex::DistributionMapping& fdm = fine.p.DistributionMap();
     if (!fba.coarsenable(amrex::IntVect(r, r, 1))) {
-        amrex::Abort("gust: restrict_w: the nest's boxes do not coarsen by " + std::to_string(r));
+        amrex::Abort("steer: restrict_w: the nest's boxes do not coarsen by " + std::to_string(r));
     }
     const amrex::IndexType ZF(amrex::IntVect(0, 0, 1));
     // w from the restricted vertical flux Omega: the restricted field is divergence-free on the parent cells
@@ -308,7 +308,7 @@ DefectRegion defect_region (const std::string& name, const amrex::IntVect& fine_
                             const amrex::Box& dom_c, std::array<bool, 2> periodic)
 {
     if (fine_cells[0] % r != 0 || fine_cells[1] % r != 0) {
-        amrex::Abort("gust: " + name + ": the nest's cells do not coarsen by " + std::to_string(r));
+        amrex::Abort("steer: " + name + ": the nest's cells do not coarsen by " + std::to_string(r));
     }
     DefectRegion g;
     g.name = name;
@@ -320,7 +320,7 @@ DefectRegion defect_region (const std::string& name, const amrex::IntVect& fine_
         if (!periodic[d]) { g.inner.grow(d, -kDefectMargin); }
     }
     if (!g.inner.ok()) {
-        amrex::Abort("gust: " + name + ": with nest.feedback other than none a nest spans at least "
+        amrex::Abort("steer: " + name + ": with nest.feedback other than none a nest spans at least "
                      + std::to_string(2 * kDefectMargin + 1) + " parent cells in x and y (the feedback keeps "
                      + std::to_string(kDefectMargin) + " cells from its faces)");
     }
@@ -339,7 +339,7 @@ void NestDefect::set (const ResidualFields& R, const std::vector<DefectRegion>& 
     const amrex::MultiFab* r[5] = {&R.u, &R.v, &R.w, &R.theta, &R.tke};
     for (int n = 0; n < 5; ++n) {
         if (r[n]->boxArray() != S[n]->boxArray() || r[n]->DistributionMap() != S[n]->DistributionMap()) {
-            amrex::Abort("gust: NestDefect::set: the residual is not on the parent's layout");
+            amrex::Abort("steer: NestDefect::set: the residual is not on the parent's layout");
         }
         // The change from the S of the last set (zero outside the inner boxes, before and after).
         amrex::Real ch = 0;
@@ -359,7 +359,7 @@ void NestDefect::restore_previous (const std::array<const amrex::MultiFab*, 5>& 
     for (std::size_t n = 0; n < 5; ++n) {
         amrex::MultiFab& d = *dst[n];
         if (f[n]->boxArray() != d.boxArray() || f[n]->DistributionMap() != d.DistributionMap()) {
-            amrex::Abort("gust: NestDefect::restore_previous: the field is not on the parent's layout");
+            amrex::Abort("steer: NestDefect::restore_previous: the field is not on the parent's layout");
         }
         amrex::MultiFab::Copy(d, *f[n], 0, 0, 1, 0);
     }
@@ -368,12 +368,12 @@ void NestDefect::restore_previous (const std::array<const amrex::MultiFab*, 5>& 
 
 void NestDefect::add (const ResidualFields& C)
 {
-    if (!m_active) { amrex::Abort("gust: NestDefect::add: the source is not set"); }
+    if (!m_active) { amrex::Abort("steer: NestDefect::add: the source is not set"); }
     amrex::MultiFab* S[5] = {&m_S.u, &m_S.v, &m_S.w, &m_S.theta, &m_S.tke};
     const amrex::MultiFab* c[5] = {&C.u, &C.v, &C.w, &C.theta, &C.tke};
     for (int n = 0; n < 5; ++n) {
         if (c[n]->boxArray() != S[n]->boxArray() || c[n]->DistributionMap() != S[n]->DistributionMap()) {
-            amrex::Abort("gust: NestDefect::add: the correction is not on the parent's layout");
+            amrex::Abort("steer: NestDefect::add: the correction is not on the parent's layout");
         }
         amrex::MultiFab::Add(*S[n], *c[n], 0, 0, 1, 0);
     }
@@ -386,7 +386,7 @@ void NestDefect::add_to_residual (ResidualFields& R) const
     amrex::MultiFab* r[5] = {&R.u, &R.v, &R.w, &R.theta, &R.tke};
     for (int n = 0; n < 5; ++n) {
         if (r[n]->boxArray() != S[n]->boxArray() || r[n]->DistributionMap() != S[n]->DistributionMap()) {
-            amrex::Abort("gust: NestDefect::add_to_residual: the residual is not on the parent's layout");
+            amrex::Abort("steer: NestDefect::add_to_residual: the residual is not on the parent's layout");
         }
         amrex::MultiFab::Subtract(*r[n], *S[n], 0, 0, 1, 0);
     }
@@ -397,4 +397,4 @@ std::vector<amrex::Real> NestDefect::max_norms () const
     return {m_S.u.norm0(), m_S.v.norm0(), m_S.w.norm0(), m_S.theta.norm0(), m_S.tke.norm0()};
 }
 
-} // namespace gust
+} // namespace steer

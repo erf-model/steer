@@ -43,9 +43,9 @@ jobs:
         run: |
           cmake -S . -B build-ci -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
-            -DGUST_MPI=ON \
-            -DGUST_TESTING=ON \
-            -DGUST_MPIEXEC_PREFLAGS=--oversubscribe \
+            -DSTEER_MPI=ON \
+            -DSTEER_TESTING=ON \
+            -DSTEER_MPIEXEC_PREFLAGS=--oversubscribe \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 

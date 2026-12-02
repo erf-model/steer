@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """steady.probes_file on the steady 2-D hill, with a restart.
 
-    check_steady_probes.py -- LAUNCHER... GUST DECK [FLAGS ...]
+    check_steady_probes.py -- LAUNCHER... STEER DECK [FLAGS ...]
 
 DECK is Tests/Canonical_RANS/Neutral_Hill_2D/inputs_steady_hill2d_restart. The
 script runs it from the log-law first guess with the four probes of
@@ -49,7 +49,7 @@ def run(cmd, where, extra, clean=True):
 
 def wrote(stdout, what):
     names = [ln.split()[-1] for ln in stdout.splitlines()
-             if ln.startswith("gust: wrote ") and what in ln and "_level" not in ln]
+             if ln.startswith("steer: wrote ") and what in ln and "_level" not in ln]
     if not names:
         raise SystemExit("check_steady_probes: the run wrote no %s" % what)
     return names[-1]
@@ -95,7 +95,7 @@ def main(argv):
           "one probe file, <io.plot_file>_steady_probes.csv (found %s)" % ", ".join(files))
     if len(files) != 1:
         return 1
-    check("gust: steady: 4 probes to " + os.path.basename(files[0]) + ", a row per iteration" in out,
+    check("steer: steady: 4 probes to " + os.path.basename(files[0]) + ", a row per iteration" in out,
           "the log names the probe file and its four probes")
     cells, cols, rows = read_probes(files[0])
     check(len(cells) == 4 and cols.startswith("iteration,p1_u,p1_v,p1_w,p1_theta,p1_tke,p2_u")

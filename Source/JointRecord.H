@@ -1,5 +1,5 @@
-#ifndef GUST_JOINT_RECORD_H_
-#define GUST_JOINT_RECORD_H_
+#ifndef STEER_JOINT_RECORD_H_
+#define STEER_JOINT_RECORD_H_
 
 // The joint run's record (JointRun.H), written into the outer domain's last
 // checkpoint after the joint run: how many exchanges were taken, and for the
@@ -10,7 +10,7 @@
 // checkpoint and goes on with the exchanges (Run.cpp).
 //
 // <dir>/Joint, text:
-//   GUST_JOINT 3
+//   STEER_JOINT 3
 //   feedback <defect|relax|relax_consistent|inject>
 //   exchanges <n>
 //   outer <cfl floor, hex float>
@@ -36,7 +36,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 struct JointRecord
 {
@@ -77,6 +77,6 @@ void write_joint_feedback (const std::string& dir, const std::array<const amrex:
 void read_joint_feedback (const std::string& dir, const std::array<const amrex::MultiFab*, 5>& like,
                           std::array<amrex::MultiFab, 5>& out);
 
-} // namespace gust
+} // namespace steer
 
 #endif

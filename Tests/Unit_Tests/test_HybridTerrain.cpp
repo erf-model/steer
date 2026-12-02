@@ -26,7 +26,7 @@
 
 namespace {
 
-using gust::ptest::PCase;
+using steer::ptest::PCase;
 
 std::vector<double> grid (int nx, int ny, double (*f)(int, int))
 {
@@ -43,7 +43,7 @@ TEST (HybridTerrain, EnvelopeOfAPlaneIsTheShiftedPlane)
 {
     const int nx = 40, ny = 30, px = 3, py = 2;
     const auto h = grid(nx, ny, [] (int i, int j) { return 0.7 * i - 0.4 * j + 5.0; });
-    const auto e = gust::lower_envelope(h, nx, ny, px, py, false, false);
+    const auto e = steer::lower_envelope(h, nx, ny, px, py, false, false);
     double worst = 0, above = 0;
     for (int j = 0; j < ny; ++j) {
         for (int i = 0; i < nx; ++i) {
@@ -58,7 +58,7 @@ TEST (HybridTerrain, EnvelopeOfAPlaneIsTheShiftedPlane)
     EXPECT_LT(worst, 1e-12);
     EXPECT_LE(above, 0.0);
     // No half-width: the ground itself.
-    EXPECT_EQ(gust::lower_envelope(h, nx, ny, 0, 0, false, false), h);
+    EXPECT_EQ(steer::lower_envelope(h, nx, ny, 0, 0, false, false), h);
 }
 
 // A V-shaped valley a |i - c|: the minimum is a max(0, |i - c| - p), and the mean of that over the window of
@@ -68,7 +68,7 @@ TEST (HybridTerrain, EnvelopeOfAValleyIsTheMeanOfTheMinimum)
     const int nx = 41, c = 20, p = 4;
     std::vector<double> h(nx);
     for (int i = 0; i < nx; ++i) { h[static_cast<std::size_t>(i)] = 1.5 * std::abs(i - c); }
-    const auto e = gust::lower_envelope(h, nx, 1, p, 0, false, false);
+    const auto e = steer::lower_envelope(h, nx, 1, p, 0, false, false);
     EXPECT_NEAR(e[c], 0.0, 1e-14);
     EXPECT_NEAR(e[c + p], 1.5 * p * (p + 1) / (2.0 * (2 * p + 1)), 1e-14);
     EXPECT_NEAR(e[c - p], 1.5 * p * (p + 1) / (2.0 * (2 * p + 1)), 1e-14);
@@ -81,12 +81,12 @@ TEST (HybridTerrain, EnvelopeRemovesASpikeAndStaysBelowTheGround)
     const int nx = 21, ny = 1;
     std::vector<double> h(nx, 3.0);
     h[10] = 50;
-    const auto e = gust::lower_envelope(h, nx, ny, 1, 0, false, false);
+    const auto e = steer::lower_envelope(h, nx, ny, 1, 0, false, false);
     for (int i = 0; i < nx; ++i) { EXPECT_DOUBLE_EQ(e[static_cast<std::size_t>(i)], 3.0) << i; }
     // A rough ground: never above it.
     const auto r = grid(31, 17, [] (int i, int j) { return std::sin(1.3 * i) * std::cos(0.7 * j) * 20 + 0.1 * i * j; });
     for (const bool per : {false, true}) {
-        const auto er = gust::lower_envelope(r, 31, 17, 4, 3, per, per);
+        const auto er = steer::lower_envelope(r, 31, 17, 4, 3, per, per);
         for (std::size_t n = 0; n < r.size(); ++n) { EXPECT_LE(er[n], r[n]) << n; }
     }
 }
@@ -102,8 +102,8 @@ TEST (HybridTerrain, PeriodicEnvelopeWraps)
             b[static_cast<std::size_t>(j) * nx + i] = f((i + shift) % nx) + j;
         }
     }
-    const auto ea = gust::lower_envelope(a, nx, ny, 5, 1, true, true);
-    const auto eb = gust::lower_envelope(b, nx, ny, 5, 1, true, true);
+    const auto ea = steer::lower_envelope(a, nx, ny, 5, 1, true, true);
+    const auto eb = steer::lower_envelope(b, nx, ny, 5, 1, true, true);
     for (int j = 0; j < ny; ++j) {
         for (int i = 0; i < nx; ++i) {
             EXPECT_NEAR(eb[static_cast<std::size_t>(j) * nx + i], ea[static_cast<std::size_t>(j) * nx + (i + shift) % nx], 1e-12) << i << " " << j;
@@ -111,16 +111,16 @@ TEST (HybridTerrain, PeriodicEnvelopeWraps)
     }
     // A square wider than the line: every node's minimum is the line's, and so is the mean.
     const std::vector<double> line{4.0, 1.0, 7.0, 2.0};
-    const auto el = gust::lower_envelope(line, 4, 1, 5, 0, true, false);
+    const auto el = steer::lower_envelope(line, 4, 1, 5, 0, true, false);
     for (const double v : el) { EXPECT_DOUBLE_EQ(v, 1.0); }
 }
 
 TEST (HybridTerrain, HalfWidthInNodes)
 {
-    const PCase c = gust::lamtest::flat_case(64, 8, 4, 1024, 320, 400, true, true, 32);   // dx 16, dy 40
-    EXPECT_EQ(gust::hybrid_envelope_nodes(128, c.geom), amrex::IntVect(8, 3, 0));
-    EXPECT_EQ(gust::hybrid_envelope_nodes(127.9, c.geom), amrex::IntVect(7, 3, 0));
-    EXPECT_EQ(gust::hybrid_envelope_nodes(0, c.geom), amrex::IntVect(0, 0, 0));
+    const PCase c = steer::lamtest::flat_case(64, 8, 4, 1024, 320, 400, true, true, 32);   // dx 16, dy 40
+    EXPECT_EQ(steer::hybrid_envelope_nodes(128, c.geom), amrex::IntVect(8, 3, 0));
+    EXPECT_EQ(steer::hybrid_envelope_nodes(127.9, c.geom), amrex::IntVect(7, 3, 0));
+    EXPECT_EQ(steer::hybrid_envelope_nodes(0, c.geom), amrex::IntVect(0, 0, 0));
 }
 
 // Without the keys, terrain.flat_height is the first layer's thickness and terrain.hybrid_half_width is
@@ -129,7 +129,7 @@ TEST (HybridTerrain, HalfWidthInNodes)
 TEST (HybridTerrain, DefaultsAreOneFirstLayerAndTwoCells)
 {
     auto make = [] () {
-        gust::Inputs in;
+        steer::Inputs in;
         in.mesh.n_cell = amrex::IntVect(64, 8, 20);
         in.mesh.prob_lo = {-512, 0, 0};
         in.mesh.prob_hi = {512, 320, 1000};   // dx 16, dy 40
@@ -143,7 +143,7 @@ TEST (HybridTerrain, DefaultsAreOneFirstLayerAndTwoCells)
     };
     {
         auto in = make();
-        EXPECT_EQ(gust::apply_hybrid_defaults(in).size(), 2u);
+        EXPECT_EQ(steer::apply_hybrid_defaults(in).size(), 2u);
         EXPECT_NEAR(static_cast<double>(in.terrain.flat_height), 2.0, 1e-12);        // z_1 = dz0
         EXPECT_NEAR(static_cast<double>(in.terrain.hybrid_half_width), 80.0, 1e-12); // 2 dy
     }
@@ -153,7 +153,7 @@ TEST (HybridTerrain, DefaultsAreOneFirstLayerAndTwoCells)
         in.mesh.stretch_ratio = 0;
         in.mesh.stretch_ratio_given = false;
         in.mesh.n_cell = amrex::IntVect(64, 1, 20);   // one cell in y: only dx counts
-        gust::apply_hybrid_defaults(in);
+        steer::apply_hybrid_defaults(in);
         EXPECT_NEAR(static_cast<double>(in.terrain.flat_height), 50.0, 1e-12);
         EXPECT_NEAR(static_cast<double>(in.terrain.hybrid_half_width), 32.0, 1e-12);
     }
@@ -162,7 +162,7 @@ TEST (HybridTerrain, DefaultsAreOneFirstLayerAndTwoCells)
         in.terrain.flat_height = 0;
         in.terrain.hybrid_half_width = 16;   // one node in x, none in y
         in.terrain.given = {"flat_height", "hybrid_half_width"};
-        EXPECT_TRUE(gust::apply_hybrid_defaults(in).empty());
+        EXPECT_TRUE(steer::apply_hybrid_defaults(in).empty());
         EXPECT_EQ(in.terrain.flat_height, 0);
         EXPECT_EQ(in.terrain.hybrid_half_width, 16);
     }
@@ -171,12 +171,12 @@ TEST (HybridTerrain, DefaultsAreOneFirstLayerAndTwoCells)
         auto in = make();
         in.terrain.hybrid_half_width = 15.9;
         in.terrain.given = {"flat_height", "hybrid_half_width"};
-        auto log = gust::apply_hybrid_defaults(in);
+        auto log = steer::apply_hybrid_defaults(in);
         ASSERT_EQ(log.size(), 1u);
         EXPECT_NE(log[0].find("below one cell"), std::string::npos) << log[0];
         in.terrain.type = "flat";
         in.terrain.hybrid_half_width = 0;   // 0 is the documented terrain-following choice: no width warning
-        log = gust::apply_hybrid_defaults(in);
+        log = steer::apply_hybrid_defaults(in);
         ASSERT_EQ(log.size(), 1u);
         EXPECT_NE(log[0].find("flat terrain"), std::string::npos) << log[0];
     }
@@ -184,7 +184,7 @@ TEST (HybridTerrain, DefaultsAreOneFirstLayerAndTwoCells)
         auto in = make();
         in.terrain.representation = "immersed_forcing";
         in.terrain.flat_height = 7;
-        EXPECT_TRUE(gust::apply_hybrid_defaults(in).empty());
+        EXPECT_TRUE(steer::apply_hybrid_defaults(in).empty());
         EXPECT_EQ(in.terrain.flat_height, 7);
         EXPECT_EQ(in.terrain.hybrid_half_width, 0);
     }
@@ -197,7 +197,7 @@ TEST (HybridTerrain, MeshEnvelopeDoesNotDependOnTheBoxes)
     for (const bool per : {true, false}) {
         for (const int mgs : {16, 8}) {
             SCOPED_TRACE(std::string(per ? "periodic" : "cut") + ", boxes of " + std::to_string(mgs));
-            const PCase c = gust::lamtest::flat_case(32, 16, 4, 320, 160, 400, per, per, mgs);
+            const PCase c = steer::lamtest::flat_case(32, 16, 4, 320, 160, 400, per, per, mgs);
             const auto dx = c.geom.CellSizeArray();
             auto hill = [] (double x, double y) { return 60.0 / (1 + ((x - 120) * (x - 120) + (y - 70) * (y - 70)) / 900.0) + 0.02 * x; };
             amrex::MultiFab z(c.z.boxArray(), c.dm, 1, c.z.nGrow());
@@ -213,7 +213,7 @@ TEST (HybridTerrain, MeshEnvelopeDoesNotDependOnTheBoxes)
                     a(i, j, k) = static_cast<amrex::Real>(hill(ii * static_cast<double>(dx[0]), jj * static_cast<double>(dx[1])));
                 });
             }
-            gust::make_hybrid_envelope(z, c.geom, 30.0);   // 3 x 3 nodes
+            steer::make_hybrid_envelope(z, c.geom, 30.0);   // 3 x 3 nodes
             const int nx = per ? 32 : 33, ny = per ? 16 : 17;
             std::vector<double> h(static_cast<std::size_t>(nx) * ny);
             for (int j = 0; j < ny; ++j) {
@@ -221,7 +221,7 @@ TEST (HybridTerrain, MeshEnvelopeDoesNotDependOnTheBoxes)
                     h[static_cast<std::size_t>(j) * nx + i] = static_cast<double>(static_cast<amrex::Real>(hill(i * static_cast<double>(dx[0]), j * static_cast<double>(dx[1]))));
                 }
             }
-            const auto e = gust::lower_envelope(h, nx, ny, 3, 3, per, per);
+            const auto e = steer::lower_envelope(h, nx, ny, 3, 3, per, per);
             double worst = 0;
             for (amrex::MFIter mfi(z, false); mfi.isValid(); ++mfi) {
                 const auto a = z.const_array(mfi);
@@ -245,7 +245,7 @@ TEST (HybridTerrain, MeshEnvelopeDoesNotDependOnTheBoxes)
 // columns over all ranks.
 TEST (HybridTerrain, ImmersedColumnsWhereTheFirstCellIsCut)
 {
-    const PCase c = gust::lamtest::flat_case(32, 16, 4, 320, 160, 400, true, true, 8);
+    const PCase c = steer::lamtest::flat_case(32, 16, 4, 320, 160, 400, true, true, 8);
     amrex::MultiFab beta(c.ba, c.dm, 1, 1);
     for (amrex::MFIter mfi(beta, false); mfi.isValid(); ++mfi) {
         const auto b = beta.array(mfi);
@@ -256,7 +256,7 @@ TEST (HybridTerrain, ImmersedColumnsWhereTheFirstCellIsCut)
         });
     }
     amrex::MultiFab mask;
-    const amrex::Long n = gust::hybrid_immersed_columns(beta, gust::ground_slab(c.ba), c.dm, 1, mask);
+    const amrex::Long n = steer::hybrid_immersed_columns(beta, steer::ground_slab(c.ba), c.dm, 1, mask);
     EXPECT_EQ(n, 32 * 16 / 2);
     EXPECT_EQ(mask.nGrowVect(), amrex::IntVect(1, 1, 0));
     amrex::Long bad = 0;
@@ -286,7 +286,7 @@ TEST (HybridTerrain, SolidPressureMakesTheSlopedGradientExact)
     constexpr double a = 2.5e-3;
     for (const int mgs : {16, 8}) {
         SCOPED_TRACE("boxes of " + std::to_string(mgs));
-        const PCase c = gust::lamtest::flat_case(32, 8, 16, 320, 80, 160, false, true, mgs,
+        const PCase c = steer::lamtest::flat_case(32, 8, 16, 320, 80, 160, false, true, mgs,
                                                  [] (double x, double) { return 0.3 * x; });
         const auto dx = c.geom.CellSizeArray();
         auto ground = [] (int i, int j) { return 1 + ((i + 64) + 2 * (j + 64)) % 3; };   // the cut cell's k
@@ -302,8 +302,8 @@ TEST (HybridTerrain, SolidPressureMakesTheSlopedGradientExact)
                 qk(i, j, k) = k < g ? 0 : q(i, j, k) + static_cast<amrex::Real>(k);
             });
         }
-        gust::hybrid_solid_pressure(beta, p, ps);
-        gust::hybrid_solid_pressure(beta, pk, pks);
+        steer::hybrid_solid_pressure(beta, p, ps);
+        steer::hybrid_solid_pressure(beta, pk, pks);
         ASSERT_EQ(ps.nGrowVect(), p.nGrowVect());
         double worst = 0;
         amrex::Long filled = 0;
@@ -331,7 +331,7 @@ TEST (HybridTerrain, SolidPressureMakesTheSlopedGradientExact)
             for (int d = 0; d < 3; ++d) {
                 G[d].define(amrex::convert(c.ba, amrex::IntVect::TheDimensionVector(d)), c.dm, 1, 0);
             }
-            gust::pressure_gradient(pf, c.z, c.mesh, c.geom, {&G[0], &G[1], &G[2]});
+            steer::pressure_gradient(pf, c.z, c.mesh, c.geom, {&G[0], &G[1], &G[2]});
             double e = 0;
             for (amrex::MFIter mfi(G[0], false); mfi.isValid(); ++mfi) {
                 const auto g = G[0].const_array(mfi);
