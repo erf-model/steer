@@ -1,5 +1,5 @@
-#ifndef GUST_LAMINAR_TEST_HELPERS_H_
-#define GUST_LAMINAR_TEST_HELPERS_H_
+#ifndef STEER_LAMINAR_TEST_HELPERS_H_
+#define STEER_LAMINAR_TEST_HELPERS_H_
 
 // Laminar test cases on a flat mesh: the mesh, a state on it, and fixed
 // uniform diffusivities with the boundary conditions and residual inputs of a
@@ -16,10 +16,10 @@
 #include <functional>
 #include <memory>
 
-namespace gust::lamtest {
+namespace steer::lamtest {
 
-using gust::FaceType;
-using gust::ptest::PCase;
+using steer::FaceType;
+using steer::ptest::PCase;
 
 // A flat mesh with uniform layers: nx x ny x nz cells on Lx x Ly x H; with
 // ground, the layers follow that ground height h(x, y) instead.
@@ -38,11 +38,11 @@ inline PCase flat_case (int nx, int ny, int nz, double Lx, double Ly, double H, 
     }
     c.z.FillBoundary(c.geom.periodicity());
     c.mesh.build_from_ground(c.in, c.geom, c.z);
-    gust::trtest::smooth_vertical_ghost_nodes(c);
+    steer::trtest::smooth_vertical_ghost_nodes(c);
     return c;
 }
 
-inline void define_state (gust::State& q, const PCase& c)
+inline void define_state (steer::State& q, const PCase& c)
 {
     q.define(c.ba, c.dm);
     amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
@@ -53,10 +53,10 @@ inline void define_state (gust::State& q, const PCase& c)
 struct Laminar
 {
     amrex::MultiFab nu, gt, gk;
-    gust::BoundaryInputs bin;
-    std::unique_ptr<gust::BoundaryConditions> bc;
-    gust::ResidualInputs in;
-    gust::PoissonOptions popt;
+    steer::BoundaryInputs bin;
+    std::unique_ptr<steer::BoundaryConditions> bc;
+    steer::ResidualInputs in;
+    steer::PoissonOptions popt;
     void make (const PCase& c, double visc, FaceType ground, FaceType top, FaceType xlo = FaceType::periodic,
                FaceType xhi = FaceType::periodic)
     {
@@ -72,12 +72,12 @@ struct Laminar
         in.buoyancy.gravity = 0;
         bin.face = {xlo, c.in.mesh.is_periodic[1] ? FaceType::periodic : FaceType::slip_wall, ground,
                     xhi, c.in.mesh.is_periodic[1] ? FaceType::periodic : FaceType::slip_wall, top};
-        bc = std::make_unique<gust::BoundaryConditions>(bin, c.geom, c.mesh, in.coriolis);
+        bc = std::make_unique<steer::BoundaryConditions>(bin, c.geom, c.mesh, in.coriolis);
         in.bc = bc.get();
         popt.reltol = amrex::Real(0.1);
     }
 };
 
-} // namespace gust::lamtest
+} // namespace steer::lamtest
 
 #endif

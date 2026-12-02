@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Terrain_Shapes_3D case on 200 m cells: the residual verdict against the probes.
 
-    check_terrain_shapes.py -- LAUNCHER... GUST DECK [FLAGS ...]
+    check_terrain_shapes.py -- LAUNCHER... STEER DECK [FLAGS ...]
 
 DECK is inputs_terrain_shapes. The script writes the round gentle and the round steep butte on 200 m cells with
 make_terrain.py (80 x 64 x 40 cells, 8 m first layers, 2560 probes) and runs, each in its own directory (emptied
@@ -121,12 +121,12 @@ def main(argv):
         logs[name] = out.stdout
         probes[name] = rows_of(os.path.join(name, "plt_steady_probes.csv"))
 
-    m = re.search(r"gust: steady after (\d+) iterations", logs["gentle"])
+    m = re.search(r"steer: steady after (\d+) iterations", logs["gentle"])
     check(m is not None and int(m.group(1)) <= 250,
           "gentle: the steady verdict within 250 iterations (%s)" % (m.group(1) if m else "no verdict"))
     check("the ground steps by up to" not in logs["gentle"], "gentle: no ground-step warning")
     check("the ground steps by up to" in logs["steep"], "steep: the ground-step warning")
-    check("gust: not steady after 200 iterations" in logs["steep"], "steep: no steady verdict at 200 iterations")
+    check("steer: not steady after 200 iterations" in logs["steep"], "steep: no steady verdict at 200 iterations")
 
     rows = probes["steep"]
     check(len(rows) == 201 and len(rows[0][1]) == 2560, "steep: 201 probe rows of 2560 probes (%d of %d)"

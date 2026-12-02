@@ -1,7 +1,7 @@
 # Library_Validation
 
 ## Purpose
-Wind libraries (`tools/make_gust_case.py` sweeps, `tools/make_gust_library.py`, `tools/gust_library/`) for three
+Wind libraries (`tools/make_steer_case.py` sweeps, `tools/make_steer_library.py`, `tools/steer_library/`) for three
 measured sites: Askervein, Bolund and Big Southern Butte. Each library has 36 sectors, 10 degrees wide, centred
 on 5, 15, ..., 355 degrees. Each case also has a direct run at every measured direction, on the same mesh. The
 case checks two things:
@@ -23,9 +23,9 @@ is 4 degrees and 222 (the Butte) 3 degrees from a sector.
 | `library_validation.py` | `prepare` (terrain files and masts), `blend` (blend check), `ensemble` (ensemble check), `cost` (cost record). |
 
 All runs are truly neutral, driven by a log-law inflow turned to each direction (`wind.drive = inflow_only`), in
-the recommended setting of `make_gust_case.py` (`model.lee_setting = recommended`: `turb.realizability = 0.309`,
+the recommended setting of `make_steer_case.py` (`model.lee_setting = recommended`: `turb.realizability = 0.309`,
 `turb.nut_relax = 0.5`, the near-ground upwind blend at 2.5 terrain heights, length cap 100 m). Every run stops at
-GUST's steady verdict.
+STEER's steady verdict.
 
 ## Data and acknowledgements
 Downloaded by the user (not in the repository), as for `Tests/Real_Terrain/WindNinja2019`:
@@ -36,7 +36,7 @@ Downloaded by the user (not in the repository), as for `Tests/Real_Terrain/WindN
 
 In the repository:
 - `extern_erf/askervein.txt`, the Askervein terrain, copied from ERF (<https://github.com/erf-model/ERF>, BSD
-  licence; source and SHA in `extern_erf/EXTRACTED.md`). Heights are stored with y fastest, as ERF and GUST read
+  licence; source and SHA in `extern_erf/EXTRACTED.md`). Heights are stored with y fastest, as ERF and STEER read
   them; `prepare` checks that the summit of the written `askervein.xyz` lies within 100 m of the hill-top mast HT.
 - `Tests/Real_Terrain/WindNinja2019/bsb_obs_1700.csv`: the Big Southern Butte surface wind data of N. Wagenbrenner
   (`bsb.sqlite`, Zenodo, doi:10.5281/zenodo.8226638, CC BY 4.0), 10-min means at 17:00 local on 18 July 2010.
@@ -60,7 +60,7 @@ From any folder, with `WORK` the absolute path of a new folder for the runs:
 python3 <repo>/Tests/Real_Terrain/Library_Validation/library_validation.py prepare <windninja-tools> WORK
 ```
 ```bash
-cd WORK && for y in askervein bolund butte; do python3 <repo>/tools/make_gust_case.py $y.yaml --strict --set run.executable=<build>/gust; done
+cd WORK && for y in askervein bolund butte; do python3 <repo>/tools/make_steer_case.py $y.yaml --strict --set run.executable=<build>/steer; done
 ```
 Then run each case's sweep, one at a time. `run.sh` skips a direction that reached the steady verdict; a sector that
 ended "not steady" runs again (the seven Butte sectors below take about 25 minutes each on 4 ranks).
@@ -69,13 +69,13 @@ ended "not steady" runs again (the seven Butte sectors below take about 25 minut
 ```
 Build each library from the 36 sectors only (not the direct runs), at the masts' height:
 ```bash
-python3 <repo>/tools/make_gust_library.py build askervein_library --heights 10 --directions $(seq 5 10 355)
+python3 <repo>/tools/make_steer_library.py build askervein_library --heights 10 --directions $(seq 5 10 355)
 ```
 ```bash
-python3 <repo>/tools/make_gust_library.py build bolund_library --heights 5 --directions $(seq 5 10 355)
+python3 <repo>/tools/make_steer_library.py build bolund_library --heights 5 --directions $(seq 5 10 355)
 ```
 ```bash
-python3 <repo>/tools/make_gust_library.py build butte_library --heights 3 --directions $(seq 5 10 355)
+python3 <repo>/tools/make_steer_library.py build butte_library --heights 3 --directions $(seq 5 10 355)
 ```
 `blend` and `ensemble` refuse a library that holds other sectors (a direct run in it would make the blend at that
 direction the run itself). Then:
@@ -105,7 +105,7 @@ python3 <repo>/Tests/Real_Terrain/Library_Validation/library_validation.py cost 
   the verdict line's iterations over the run; the cheaper coarse grid-sequencing levels are inside it.
 
 ### Results
-Runs of 28 November 2026, 4 ranks on a laptop, GUST at commit 5ad2244 (no solver change in this case). The
+Runs of 28 November 2026, 4 ranks on a laptop, STEER at commit 5ad2244 (no solver change in this case). The
 Askervein sweep was run again the same day after the terrain order was corrected; each corrected sector b took
 the same iterations as sector 90 − b of the first sweep, which had the hill mirrored about y = x.
 
@@ -218,7 +218,7 @@ slowly over thousands of seconds.
   the stability, not on the direction alone.
 - A geostrophic drive would turn the wind with height (the Ekman spiral). The turning changes weakly with speed,
   and the boundary-layer depth in proportion to it, so a library of that kind holds only at the speed it was run at
-  (`tools/gust_library/query.py`).
+  (`tools/steer_library/query.py`).
 - Bolund uses one z0 (0.01 m) over water and land, not the map of the case description (water 0.0003 m, land
   0.015 m, as in `Tests/Real_Terrain/WindNinja2019`).
 - At Askervein two physical masts appear twice in the data (A0 and B0 at HT, AA0 and B405 at CP), so they count

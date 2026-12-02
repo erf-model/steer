@@ -6,7 +6,7 @@ and Lawson (1994) as Wise et al. (2026, Appendix A) use them to validate ERF's i
 streamwise velocity on the horizontal plane z = 0.02 m (0.1 H) and on the vertical centre plane, upwind of, over,
 beside and behind the cube. The set-up follows Wise et al.: a 3.2 m x 1.2 m x 1.2 m domain (16 H x 6 H x 6 H), the
 cube's upwind face 1.0 m from the inlet and the cube centred across it, inflow and outflow along x, slip walls on
-the sides and the top, and the log law with z0 = 1 mm on the floor. GUST solves the steady RANS equations; the paper
+the sides and the top, and the log law with z0 = 1 mm on the floor. STEER solves the steady RANS equations; the paper
 time-averages LES. This is the cube validation of the building terms (`docs/buildings.rst`, Validation).
 
 The case also compares the closure's lee options (`turb.realizability`, the upwind blend) with and without their
@@ -53,20 +53,20 @@ the digitized values (from a CC BY 4.0 figure, with attribution). Not redistribu
 ## How to run
 From this folder (the z levels and the building map go on the command line):
 ```bash
-mpiexec -n 4 <build>/gust inputs_snyder_cube buildings.file=cube_snyder.txt mesh.zlevels_file=zlevels_5mm.txt
+mpiexec -n 4 <build>/steer inputs_snyder_cube buildings.file=cube_snyder.txt mesh.zlevels_file=zlevels_5mm.txt
 ```
 ```bash
 python3 compare_snyder.py --latest snyder_plt
 ```
 ```bash
-python3 plot_snyder.py profiles.png "snyder_plt:GUST"
+python3 plot_snyder.py profiles.png "snyder_plt:STEER"
 ```
 The lee options with their zone, and without it (the form before it):
 ```bash
-mpiexec -n 4 <build>/gust inputs_snyder_cube_lee buildings.file=cube_snyder.txt mesh.zlevels_file=zlevels_5mm.txt
+mpiexec -n 4 <build>/steer inputs_snyder_cube_lee buildings.file=cube_snyder.txt mesh.zlevels_file=zlevels_5mm.txt
 ```
 ```bash
-mpiexec -n 4 <build>/gust inputs_snyder_cube_lee buildings.file=cube_snyder.txt mesh.zlevels_file=zlevels_5mm.txt buildings.limiter_zone=0
+mpiexec -n 4 <build>/steer inputs_snyder_cube_lee buildings.file=cube_snyder.txt mesh.zlevels_file=zlevels_5mm.txt buildings.limiter_zone=0
 ```
 The 10 mm run: `mesh.n_cell = 320 120 90` and `mesh.max_grid_size = 40 40` in a copy of `inputs_snyder_cube`.
 
@@ -122,7 +122,7 @@ validation against measurements, not pinned to a target beyond the tests.
   against -0.80 m/s). The reattachment point is right at 20 mm (1.34 H against 1.33 to 1.36 H).
 - Part of the bias near the floor upwind is the inflow. The tunnel's approach flow is described both as a log law
   with z0 = 1 mm and as a power law with exponent 0.16; the measured far-lateral values at z = 0.02 m (1.86 to 1.91
-  m/s) lie between the log law's 1.76 and the power law's 2.14, and GUST, on the log law, is 0.06 to 0.15 m/s low
+  m/s) lie between the log law's 1.76 and the power law's 2.14, and STEER, on the log law, is 0.06 to 0.15 m/s low
   there.
 - One measured point disagrees between the two panels of the figures: x = -0.1 m, y = 0, z = 0.02 m reads
   0.34 m/s on the horizontal plane and 0.11 m/s on the vertical one, in both Fig. A3 and Fig. A4 (an 8 px

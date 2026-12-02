@@ -1,5 +1,5 @@
-#ifndef GUST_INFLOWPROFILE_H_
-#define GUST_INFLOWPROFILE_H_
+#ifndef STEER_INFLOWPROFILE_H_
+#define STEER_INFLOWPROFILE_H_
 
 // Inflow profiles by height above the ground: the wind,
 // potential temperature and turbulence that enter through an inflow face,
@@ -39,7 +39,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! A bc.inflow_file table: z u v theta, and k when the file has 5 columns.
 struct InflowTable
@@ -231,6 +231,6 @@ void InflowProfile::View::eval (amrex::Real z, amrex::Real& u, amrex::Real& v, a
     nut = kappa * ustar_l * (z + z0) * c;   // l u*_l (diagnostic: the fill and the first guess take k)
 }
 
-} // namespace gust
+} // namespace steer
 
 #endif

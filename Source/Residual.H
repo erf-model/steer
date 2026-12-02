@@ -1,5 +1,5 @@
-#ifndef GUST_RESIDUAL_H_
-#define GUST_RESIDUAL_H_
+#ifndef STEER_RESIDUAL_H_
+#define STEER_RESIDUAL_H_
 
 // The steady residual and its linearisations:
 //
@@ -57,7 +57,7 @@
 #include <cmath>
 #include <limits>
 
-namespace gust {
+namespace steer {
 
 class BuildingForcing;
 class BuildingTke;
@@ -251,7 +251,7 @@ private:
 //! surface (with a wall model; null: computed here): the wall state of q,
 //! as BoundaryConditions::fill_ghosts returns it when it fills q's ghosts.
 //! The wall model reads no value the fill writes, so that state is the one
-//! residual() would compute; debug builds (GUST_DEBUG_CHECKS) compute it
+//! residual() would compute; debug builds (STEER_DEBUG_CHECKS) compute it
 //! again and abort on any difference. The exception, a state that read the
 //! top w face (SurfaceState::reads_top_face, a z_ref in the top interval),
 //! is not used: residual() computes its own.
@@ -326,6 +326,6 @@ amrex::Real jvp (const State& q, const State& v, const ResidualInputs& in, const
                  const amrex::Geometry& geom, ResidualFields& Jv, const ResidualFields* R0 = nullptr,
                  bool refill = false, ResidualWorkspace* ws = nullptr);
 
-} // namespace gust
+} // namespace steer
 
 #endif

@@ -34,20 +34,20 @@ ctest --test-dir <build> -R "askervein_nest"
 ```
 The study, in a scratch directory (1.6 million cells in the reference):
 ```bash
-python3 askervein_nest.py study -- mpiexec -n 4 <build>/gust
+python3 askervein_nest.py study -- mpiexec -n 4 <build>/steer
 ```
 Single runs:
 ```bash
-python3 askervein_nest.py run par40 150 -- mpiexec -n 4 <build>/gust inputs_askervein_domain
-python3 askervein_nest.py run ref20 300 -- mpiexec -n 4 <build>/gust inputs_askervein_domain
-python3 askervein_nest.py nest nest_d1400 par40 1400 -- mpiexec -n 4 <build>/gust inputs_askervein_patch
+python3 askervein_nest.py run par40 150 -- mpiexec -n 4 <build>/steer inputs_askervein_domain
+python3 askervein_nest.py run ref20 300 -- mpiexec -n 4 <build>/steer inputs_askervein_domain
+python3 askervein_nest.py nest nest_d1400 par40 1400 -- mpiexec -n 4 <build>/steer inputs_askervein_patch
 python3 askervein_nest.py compare nest_d1400 ref20 par40 --ratio 0.5
 ```
 Two-way nesting (`nest.feedback = defect`): the 20 m reference, and the 40 m outer domain with a 20 m nest of
 half-width 1000 m, one way and joint, one after another, with the recommended setting; prints the table of
 `docs/boundary_conditions.rst` (Two-way nests, Results):
 ```bash
-python3 askervein_nest.py two_way -- mpiexec -n 4 <build>/gust inputs_askervein_domain
+python3 askervein_nest.py two_way -- mpiexec -n 4 <build>/steer inputs_askervein_domain
 ```
 `two_way relax inject` adds the joint runs with `nest.feedback = relax` (factor 1, given explicitly: the earlier
 default, now 0.5; `Tests/Canonical_RANS/Nests_Two_Way/README.md`, Choice of the relaxation
@@ -55,7 +55,7 @@ factor, has this case at 0.5) and `nest.feedback = inject` (factor 0.5), `relax_
 `nest.feedback = relax_consistent` (factor 1; `docs/boundary_conditions.rst`,
 Pressure-consistent relaxation), and `keep` skips runs whose plotfiles are already there:
 ```bash
-python3 askervein_nest.py two_way relax inject -- mpiexec -n 4 <build>/gust inputs_askervein_domain
+python3 askervein_nest.py two_way relax inject -- mpiexec -n 4 <build>/steer inputs_askervein_domain
 ```
 
 ## Targets
@@ -94,7 +94,7 @@ run, on 11 % of its cells. One mast (line A, -841 m) is then in the ground blend
 from the reference's by up to 0.05 m; without it the RMS is 0.077 %. In cell-iterations, parent included and the
 coarse sequencing level left out, the three patches cost 0.38, 0.49 and 0.77 of the reference. Wall times are not reported: the runs shared the machine.
 
-The reference here is GUST's own 20 m run. That run against ERF's URANS and its relation to the measured masts are in
+The reference here is STEER's own 20 m run. That run against ERF's URANS and its relation to the measured masts are in
 `Askervein_210` and `docs/results.rst`, "Askervein on ERF's mesh"; a patch within 0.08 % of it does not change them.
 The numbers are therefore the nesting error, not accuracy; the limits listed in `Nest_Validation/README.md` apply
 (neutral flow, 2 2 1, one wind direction, centred square patches). Iteration error: the 20 m run against a run to

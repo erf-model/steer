@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The forested escarpment with the leaves' heat exchange (canopy.heat = fixed).
 
-    check_canopy_heat.py --max-iterations N -- LAUNCHER... GUST [ARGS ...]
+    check_canopy_heat.py --max-iterations N -- LAUNCHER... STEER [ARGS ...]
 
-LAUNCHER... GUST is the application with its launcher (the script replaces
+LAUNCHER... STEER is the application with its launcher (the script replaces
 the number after "-n" or "-np" for the 4-rank run). ARGS are the flags; the
-decks, next to this script, are put right after GUST:
+decks, next to this script, are put right after STEER:
 inputs_forested_escarpment (neutral, 300 K) and inputs_frozen_theta (a stable
 sounding). The script writes the tables with make_case.py in each run
 directory (emptied first) and runs, each to the verdict:
@@ -48,7 +48,7 @@ import erf_plotfile as ep  # noqa: E402
 
 FIELDS = ["u", "v", "w", "p", "theta", "tke", "z", "canopy_lad"]
 LEAF_COOL, LEAF_WARM, AIR = 298.0, 304.0, 300.0
-WARNING = "gust: WARNING: canopy.heat = fixed with simplec.theta = frozen and canopy.heat_frozen = skip"
+WARNING = "steer: WARNING: canopy.heat = fixed with simplec.theta = frozen and canopy.heat_frozen = skip"
 
 
 def with_ranks(cmd, n):
@@ -77,14 +77,14 @@ def run(cmd, where, extra):
 
 def verdict(stdout):
     for ln in stdout.splitlines():
-        if ln.startswith("gust: steady after "):
+        if ln.startswith("steer: steady after "):
             return int(ln.split()[3])
     return None
 
 
 def last_plotfile(stdout, where):
     wrote = [ln.split()[-1] for ln in stdout.splitlines()
-             if ln.startswith("gust: wrote ") and "_plt" in ln and "_level" not in ln]
+             if ln.startswith("steer: wrote ") and "_plt" in ln and "_level" not in ln]
     if not wrote:
         raise SystemExit("check_canopy_heat: no plotfile written in %s/" % where)
     return os.path.join(where, wrote[-1])
@@ -122,7 +122,7 @@ def main(argv):
     out, data = {}, {}
     for name, (c, args) in runs.items():
         where = os.path.join(cwd, name)
-        exe = next(n for n, x in enumerate(c) if os.path.basename(x) in ("gust", "gust.exe"))
+        exe = next(n for n, x in enumerate(c) if os.path.basename(x) in ("steer", "steer.exe"))
         out[name] = run(c[:exe + 1] + args[:1] + c[exe + 1:] + args[1:], where, [])
         # canopy_lad is written with the leaf heat only (not in frozen/).
         fields = FIELDS if name != "frozen" else [f for f in FIELDS if f != "canopy_lad"]
@@ -186,10 +186,10 @@ def main(argv):
 
     # Restart with the leaf heat: 40 iterations, continued from the checkpoint to 80, against 80 straight.
     c2 = with_ranks(cmd, 2)
-    exe = next(n for n, x in enumerate(c2) if os.path.basename(x) in ("gust", "gust.exe"))
+    exe = next(n for n, x in enumerate(c2) if os.path.basename(x) in ("steer", "steer.exe"))
     base = c2[:exe + 1] + neutral + c2[exe + 1:] + cool
     first = run(base, os.path.join(cwd, "first"), ["init.first_guess=profile", "steady.max_iterations=40"])
-    chk = [ln.split()[-1] for ln in first.splitlines() if ln.startswith("gust: wrote ") and "_chk" in ln]
+    chk = [ln.split()[-1] for ln in first.splitlines() if ln.startswith("steer: wrote ") and "_chk" in ln]
     if not chk:
         raise SystemExit("check_canopy_heat: no checkpoint written in first/")
     cont = os.path.join(cwd, "first")

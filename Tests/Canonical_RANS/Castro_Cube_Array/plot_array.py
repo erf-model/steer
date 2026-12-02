@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Plot GUST's profiles in the cube array against the measurements, in the layout of Munoz-Esparza et al. (2020, Fig. 3).
+"""Plot STEER's profiles in the cube array against the measurements, in the layout of Munoz-Esparza et al. (2020, Fig. 3).
 
     plot_array.py MEAS.csv OUT.png LABEL:PLOTFILE:TURBPLOT [LABEL:PLOTFILE:TURBPLOT ...]
 
-(a) u / u_r at P0 and P3, (b) u / u_r at P1 and P2, (c) -<u'w'> / u_r^2 at P1 and P3. Lines are GUST runs (one line
+(a) u / u_r at P0 and P3, (b) u / u_r at P1 and P2, (c) -<u'w'> / u_r^2 at P1 and P3. Lines are STEER runs (one line
 style per run), symbols the measurements. Not a test.
 """
 import os
@@ -38,7 +38,7 @@ def main():
                 v = [f.at("u" if qn == "u" else "uw", x, y, z) for z in zs]
                 v = [w / U_R for w in v] if qn == "u" else [w / U_R ** 2 * 1e3 for w in v]
                 ax.plot(v, [z / H for z in zs], ls, color=COLOUR[st], lw=1.4,
-                        label=f"{st} GUST {label}" if len(fields) > 1 else f"{st} GUST")
+                        label=f"{st} STEER {label}" if len(fields) > 1 else f"{st} STEER")
             pts = [(z, v) for s, q, z, v in m if s == st and q == qn]
             scale = 1e3 if qn == "uw" else 1.0
             mk = MARKER[(tag, st)]

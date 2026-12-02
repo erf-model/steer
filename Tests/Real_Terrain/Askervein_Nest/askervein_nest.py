@@ -4,9 +4,9 @@
     askervein_nest.py run    NAME N          -- COMMAND [ARGS ...]
     askervein_nest.py nest   NAME PARENT D   -- COMMAND [ARGS ...]
     askervein_nest.py compare PATCH REFERENCE [PARENT] [--ratio R] [--rms X] [--below PATCH2 ...]
-    askervein_nest.py study  -- MPIEXEC ... GUST [-- ARGS ...]
+    askervein_nest.py study  -- MPIEXEC ... STEER [-- ARGS ...]
     askervein_nest.py two_way [relax] [inject] [relax_consistent] [keep] -- COMMAND [ARGS ...]
-    askervein_nest.py two_way paper [relax] [inject] [relax_consistent] [keep] -- MPIEXEC ... GUST [ARGS ...]
+    askervein_nest.py two_way paper [relax] [inject] [relax_consistent] [keep] -- MPIEXEC ... STEER [ARGS ...]
 
 run: the whole 6 km domain (inputs_askervein_domain) on N x N x 18 cells (150:
 40 m, the parent; 300: 20 m, the reference) to the steady verdict. The last

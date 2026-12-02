@@ -6,7 +6,7 @@
 
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -15,7 +15,7 @@ void check_layout (const char* op, const char* what, const amrex::MultiFab& lad,
 {
     const amrex::BoxArray cells = face ? amrex::convert(f.boxArray(), amrex::IntVect::TheCellVector()) : f.boxArray();
     if (f.empty() || cells != lad.boxArray() || f.DistributionMap() != lad.DistributionMap()) {
-        amrex::Abort(std::string("gust: ") + op + ": " + what + " is not on the leaf area density's layout");
+        amrex::Abort(std::string("steer: ") + op + ": " + what + " is not on the leaf area density's layout");
     }
 }
 
@@ -38,7 +38,7 @@ struct CellWind
 
 void CanopyHeat::build (const Canopy& canopy)
 {
-    if (!canopy.active() || !canopy.heat().on()) { amrex::Abort("gust: CanopyHeat::build needs a canopy with canopy.heat on"); }
+    if (!canopy.active() || !canopy.heat().on()) { amrex::Abort("steer: CanopyHeat::build needs a canopy with canopy.heat on"); }
     m_lad = &canopy.lad();
     m_leaf_theta = static_cast<amrex::Real>(canopy.heat().leaf_theta);
     m_frozen = canopy.heat().frozen;
@@ -121,4 +121,4 @@ amrex::Real blend_frozen_theta (const CanopyHeat& heat, const amrex::MultiFab& t
     return m;
 }
 
-} // namespace gust
+} // namespace steer

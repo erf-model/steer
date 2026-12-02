@@ -1,9 +1,9 @@
 # JWEIA2026
 
 ## Purpose
-Every run, table and figure of the GUST paper on the realizability sensor (Gopalan, Quon, Zhang, Lattanzi and
+Every run, table and figure of the STEER paper on the realizability sensor (Gopalan, Quon, Zhang, Lattanzi and
 Almgren, submitted to the *Journal of Wind Engineering and Industrial Aerodynamics*, 2026). The paper compares
-GUST - CFD without and with the realizability sensor against wind-tunnel data (the Ishihara–Zhou ridge, the RUSHIL
+STEER - CFD without and with the realizability sensor against wind-tunnel data (the Ishihara–Zhou ridge, the RUSHIL
 hills) and field data (Askervein, Bolund cases 1, 3 and 4, Big Southern Butte). The cases themselves, their decks
 and their prepare / compare / sample scripts are in `Tests/Real_Terrain/IshiharaZhou`, `Tests/Real_Terrain/RUSHIL`
 and `Tests/Real_Terrain/WindNinja2019`. This folder holds the driver that runs all the variants of the paper one
@@ -15,7 +15,7 @@ after another, the empty-domain decks, and the scripts that draw the paper's fig
 | `paper_runs.py` | `prepare` (all terrain, inflow, mast and roughness files from the downloaded data), `run` (every variant, one at a time, each with its own deck copy), `stats` (windward / ridge / lee errors of the field runs). Groups: M main comparison, A limit and blending, H empty domain, S sensitivity, C C_r = 0.245, E grids. |
 | `inputs_hhabl_base`, `inputs_hhabl_consistent` | Empty-domain test (Section 5.1): flat ground with the Askervein vertical grid; log-law inflow with a slip top and damping, and the consistent set-up (uncapped length, lid moving at the inflow's top speed). |
 | `hhabl_drift.py` | Drift of U, k and ν_t between the inflow and the hill position in the empty-domain runs. |
-| `plot_paper.py` | Figures of the comparison: observations, GUST - CFD without and with the sensor (field sites, ridge, hills). |
+| `plot_paper.py` | Figures of the comparison: observations, STEER - CFD without and with the sensor (field sites, ridge, hills). |
 | `plot_hhabl.py` | Figure of the empty-domain profiles. |
 | `plot_sitemaps.py` | Site maps of Askervein, Big Southern Butte and Bolund with the masts and wind directions. |
 | `bolund_masts.py` | Bolund mast by mast (Appendix C): speed and k at 2 m and 5 m at every sonic mast. |
@@ -59,15 +59,15 @@ launcher (`--mpiexec`, default `mpirun -np`; empty for a serial build).
 cmake -S . -B build-rel -DCMAKE_BUILD_TYPE=Release && cmake --build build-rel -j 8
 python3 Tests/Paper/JWEIA2026/paper_runs.py prepare --out paper-runs --wntools ~/windninja-tools \
     --iz-data ~/data/ishihara_zhou --rushil-data ~/data/rushil
-python3 Tests/Paper/JWEIA2026/paper_runs.py run --gust build-rel/gust --out paper-runs --np 8          # all groups
-python3 Tests/Paper/JWEIA2026/paper_runs.py run --gust build-rel/gust --out paper-runs --np 8 M        # main only
+python3 Tests/Paper/JWEIA2026/paper_runs.py run --steer build-rel/steer --out paper-runs --np 8          # all groups
+python3 Tests/Paper/JWEIA2026/paper_runs.py run --steer build-rel/steer --out paper-runs --np 8 M        # main only
 python3 Tests/Paper/JWEIA2026/paper_runs.py stats --out paper-runs --wntools ~/windninja-tools
 python3 Tests/Paper/JWEIA2026/plot_paper.py --runs paper-runs --outdir figures
 python3 Tests/Paper/JWEIA2026/plot_sitemaps.py --runs paper-runs --out figures/sitemaps.png
 python3 Tests/Paper/JWEIA2026/bolund_masts.py --runs paper-runs --wntools ~/windninja-tools
 python3 Tests/Paper/JWEIA2026/plot_hhabl.py extern_erf figures/hhabl.png \
-    "GUST - CFD without sensor=$(ls -d paper-runs/runs/H_consistent/turb[0-9]* | tail -1)" \
-    "GUST - CFD with sensor=$(ls -d paper-runs/runs/H_consistent_sensor/turb[0-9]* | tail -1)"
+    "STEER - CFD without sensor=$(ls -d paper-runs/runs/H_consistent/turb[0-9]* | tail -1)" \
+    "STEER - CFD with sensor=$(ls -d paper-runs/runs/H_consistent_sensor/turb[0-9]* | tail -1)"
 python3 -I Tests/Paper/JWEIA2026/hhabl_drift.py $(ls -d paper-runs/runs/H_consistent_sensor/turb[0-9]* | tail -1) \
     extern_erf --law log_law --ustar 0.6278 --stations 0 2988 --heights 2 10
 ```
@@ -104,7 +104,7 @@ MAPE; wind tunnel: extent of reversed flow on the near-surface line and rms erro
   0.60a-1.42a (the fine limit-only run stops at a fixed state, r 2.6e-2; the sensor run converges). Bolund case 1 with
   the horizontal spacing doubled / halved: lee 46 / 36 / 35 %, all 19 / 14 / 13 %.
 
-Differences from the paper's first runs (made before GUST PR #57, the ghost fill over terrain as a fixed point): the
+Differences from the paper's first runs (made before STEER PR #57, the ghost fill over terrain as a fixed point): the
 smooth ridge without the sensor converges (it stopped at r 1.6e-2 before), the extents of reversed flow change by at
 most 1 m or 0.01a, the RMSE at the field sites by at most 0.01 m/s and the MAPE by at most one percentage point.
 

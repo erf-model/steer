@@ -1,5 +1,5 @@
-#ifndef GUST_HYBRID_TERRAIN_H_
-#define GUST_HYBRID_TERRAIN_H_
+#ifndef STEER_HYBRID_TERRAIN_H_
+#define STEER_HYBRID_TERRAIN_H_
 
 // The hybrid mesh (terrain.representation = hybrid; docs/immersed_terrain.rst, Hybrid mesh). The mesh
 // follows a smoothed lower envelope h_s <= h of the terrain's height h, and the ground, at
@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! The envelope of a node array h (nx * ny values, x fastest): the running minimum over the square of
 //! half-width px by py nodes, then the running mean of that over the same square, each at most h at
@@ -86,6 +86,6 @@ amrex::Long hybrid_immersed_columns (const amrex::MultiFab& beta, const amrex::B
 //! lateral ghost ring is filled: a further ring keeps p as it is.
 void hybrid_solid_pressure (const amrex::MultiFab& beta, const amrex::MultiFab& p, amrex::MultiFab& ps);
 
-}   // namespace gust
+}   // namespace steer
 
 #endif

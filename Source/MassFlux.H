@@ -1,5 +1,5 @@
-#ifndef GUST_MASSFLUX_H_
-#define GUST_MASSFLUX_H_
+#ifndef STEER_MASSFLUX_H_
+#define STEER_MASSFLUX_H_
 
 // Volume fluxes, divergence and pressure gradient on the terrain-following
 // C-grid.
@@ -42,7 +42,7 @@
 #include <AMReX_Geometry.H>
 #include <AMReX_MultiFab.H>
 
-namespace gust {
+namespace steer {
 
 //! Omega on the z-faces, on the valid faces and ngrow ghost faces (0 or 1).
 //! u, v need ngrow + 1 ghost cells filled, w ngrow; omega needs ngrow ghosts.
@@ -80,6 +80,6 @@ void velocity_divergence (const amrex::MultiFab& u, const amrex::MultiFab& v, co
 void pressure_gradient (const amrex::MultiFab& p, const amrex::MultiFab& z_nd, const Mesh& mesh,
                         const amrex::Geometry& geom, const amrex::Array<amrex::MultiFab*, AMREX_SPACEDIM>& Gp);
 
-} // namespace gust
+} // namespace steer
 
 #endif

@@ -1,5 +1,5 @@
-#ifndef GUST_CLOSURE_H_
-#define GUST_CLOSURE_H_
+#ifndef STEER_CLOSURE_H_
+#define STEER_CLOSURE_H_
 
 // The Axell–Liungman (2001) k–L closure: the eddy viscosity
 // and diffusivities from the state, and the sources of k. The point relations
@@ -85,7 +85,7 @@
 #include <utility>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 enum class WallDistanceKind { terrain_height, tucker };
 //! turb.shear_stencil: the vertical gradients of u and v in S2 (central: the closure's central difference;
@@ -206,7 +206,7 @@ public:
     //! Abort unless dist + z0 > 0 at every cell, the ghost cell included
     //! (l_g = kappa (d + z0) divides). Once per level, where the wall
     //! distance is made: evaluate() repeats it in debug builds only
-    //! (GUST_DEBUG_CHECKS, Reductions.H).
+    //! (STEER_DEBUG_CHECKS, Reductions.H).
     void check_wall_distance (const amrex::MultiFab& dist, const Roughness& z0) const;
 
     //! Store f.nut as the relaxation history (nut_relax < 1 blends with it).
@@ -323,6 +323,6 @@ void stratification_and_strain (const State& q, const BuoyancyOptions& buoyancy,
 //! included); ri0 > 0. 0 where N2 = 0 (S2 = 0 included).
 void gate_stratification (amrex::MultiFab& N2, const amrex::MultiFab& S2, amrex::Real ri0);
 
-} // namespace gust
+} // namespace steer
 
 #endif

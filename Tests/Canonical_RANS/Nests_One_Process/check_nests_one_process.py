@@ -164,7 +164,7 @@ def main():
     outer_chk = os.path.basename(last(os.path.join(here, "joint"), "outer_chk"))
     pos = 0
     for n, lo, hi in NESTS:
-        line = f"gust: nest.{n}: "
+        line = f"steer: nest.{n}: "
         i = joint.find(line, pos)
         if i < 0:
             fail(f"the joint log does not name nest.{n} after the outer run (or after the nest before it)")
@@ -176,7 +176,7 @@ def main():
             if not re.search(r"\b" + re.escape(f"{v:g}") + r"\b", text):
                 fail(f"the line for nest.{n} does not give its corner value {v:g}: {text}")
         pos = i + len(line)
-    if joint.find("gust: nest.") < joint.find(outer_chk):
+    if joint.find("steer: nest.") < joint.find(outer_chk):
         fail("a nest is named before the outer run wrote its final checkpoint")
 
     # c. The outer domain is that of the run without nests.
@@ -201,7 +201,7 @@ def main():
         check_u(outer_plt, nest_plt, n, lo)
 
     # a. The steady verdict: the outer run and each nest in the joint log.
-    verdict = re.compile(r"^gust: steady after \d+ iterations", re.M)
+    verdict = re.compile(r"^steer: steady after \d+ iterations", re.M)
     n_outer, n_joint = len(verdict.findall(outer)), len(verdict.findall(joint))
     if n_outer != 1 or n_joint != 1 + len(NESTS):
         fail(f"expected the steady verdict once in the outer log and {1 + len(NESTS)} times in the joint log; "

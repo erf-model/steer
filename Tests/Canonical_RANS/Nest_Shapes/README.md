@@ -58,26 +58,26 @@ z-levels are written by `nest_shapes.py files SHAPE`.
 ## How to run
 In a scratch directory:
 ```bash
-python3 nest_shapes.py study -- mpiexec -n 4 <build>/gust
-python3 nest_shapes.py study --shapes cube --ranks cube -- mpiexec -n 4 <build>/gust
+python3 nest_shapes.py study -- mpiexec -n 4 <build>/steer
+python3 nest_shapes.py study --shapes cube --ranks cube -- mpiexec -n 4 <build>/steer
 ```
 Single runs:
 ```bash
-python3 nest_shapes.py run cube cube_ref 5 -- mpiexec -n 4 <build>/gust inputs_building_domain
-python3 nest_shapes.py run cube cube_par 10 -- mpiexec -n 4 <build>/gust inputs_building_domain
-python3 nest_shapes.py nest cube cube_d70 cube_par 70 -- mpiexec -n 4 <build>/gust inputs_building_nest
+python3 nest_shapes.py run cube cube_ref 5 -- mpiexec -n 4 <build>/steer inputs_building_domain
+python3 nest_shapes.py run cube cube_par 10 -- mpiexec -n 4 <build>/steer inputs_building_domain
+python3 nest_shapes.py nest cube cube_d70 cube_par 70 -- mpiexec -n 4 <build>/steer inputs_building_nest
 python3 nest_shapes.py compare cube cube_d70 cube_ref cube_par
 ```
 A study without `--shapes` runs every shape but the solar farm. There is no time limit on a run: the solver's output
 goes to `NAME.log` as it runs, and `steady.max_iterations` ends a run that does not converge. The solar farm's runs
 of the table below (the parent and middle patch on three ranks, the patches on two, the reference on eight):
 ```bash
-python3 nest_shapes.py run solar solar_par 1 -- mpiexec -n 3 <build>/gust inputs_building_domain
-python3 nest_shapes.py run solar solar_ref 0.25 -- mpiexec -n 8 <build>/gust inputs_building_domain
-python3 nest_shapes.py nest solar solar_mid solar_par 64 -- mpiexec -n 3 <build>/gust inputs_building_nest
-python3 nest_shapes.py nest solar solar_d40 solar_mid 40 -- mpiexec -n 2 <build>/gust inputs_building_nest
-python3 nest_shapes.py nest solar solar_r4_d40 solar_par 40 --nest-ratio 4 -- mpiexec -n 2 <build>/gust inputs_building_nest
-python3 nest_shapes.py nest solar solar_np4 solar_mid 40 -- mpiexec -n 4 <build>/gust inputs_building_nest "mesh.max_grid_size=160 4"
+python3 nest_shapes.py run solar solar_par 1 -- mpiexec -n 3 <build>/steer inputs_building_domain
+python3 nest_shapes.py run solar solar_ref 0.25 -- mpiexec -n 8 <build>/steer inputs_building_domain
+python3 nest_shapes.py nest solar solar_mid solar_par 64 -- mpiexec -n 3 <build>/steer inputs_building_nest
+python3 nest_shapes.py nest solar solar_d40 solar_mid 40 -- mpiexec -n 2 <build>/steer inputs_building_nest
+python3 nest_shapes.py nest solar solar_r4_d40 solar_par 40 --nest-ratio 4 -- mpiexec -n 2 <build>/steer inputs_building_nest
+python3 nest_shapes.py nest solar solar_np4 solar_mid 40 -- mpiexec -n 4 <build>/steer inputs_building_nest "mesh.max_grid_size=160 4"
 python3 nest_shapes.py compare solar solar_d40 solar_ref solar_mid
 ```
 (D = 32 and 48 m likewise; `solar_np1` and `solar_np2` with `-n 1` and `-n 2`.) `study --shapes solar --ranks solar`
@@ -225,10 +225,10 @@ ranks:
 The ratio-4 patch and the chain differ by 1.399 %. The ratio-4 patch on 1, 2 and 4 ranks gives the same field
 (largest difference 0 of U_ref). Commands:
 ```bash
-python3 nest_shapes.py run cube cube_par20 20 -- mpiexec -n 2 <build>/gust inputs_building_domain "mesh.max_grid_size=12 6"
-python3 nest_shapes.py nest cube cube_r4 cube_par20 70,60 --nest-ratio 4 -- mpiexec -n 2 <build>/gust inputs_building_nest "mesh.max_grid_size=14 12"
-python3 nest_shapes.py nest cube cube_c10 cube_par20 90,100 -- mpiexec -n 2 <build>/gust inputs_building_nest "mesh.max_grid_size=9 10"
-python3 nest_shapes.py nest cube cube_chain cube_c10 70,60 -- mpiexec -n 2 <build>/gust inputs_building_nest "mesh.max_grid_size=14 12"
+python3 nest_shapes.py run cube cube_par20 20 -- mpiexec -n 2 <build>/steer inputs_building_domain "mesh.max_grid_size=12 6"
+python3 nest_shapes.py nest cube cube_r4 cube_par20 70,60 --nest-ratio 4 -- mpiexec -n 2 <build>/steer inputs_building_nest "mesh.max_grid_size=14 12"
+python3 nest_shapes.py nest cube cube_c10 cube_par20 90,100 -- mpiexec -n 2 <build>/steer inputs_building_nest "mesh.max_grid_size=9 10"
+python3 nest_shapes.py nest cube cube_chain cube_c10 70,60 -- mpiexec -n 2 <build>/steer inputs_building_nest "mesh.max_grid_size=14 12"
 python3 nest_shapes.py compare cube cube_r4 cube_ref cube_par20
 ```
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The flow around one cube in a GUST plotfile.
+"""The flow around one cube in a STEER plotfile.
 
     check_cube.py PLOTFILE
     check_cube.py --latest PREFIX

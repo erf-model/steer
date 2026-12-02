@@ -90,23 +90,23 @@ add_executable(unit_tests
     Unit_Tests/test_FrozenTheta.cpp
 )
 target_include_directories(unit_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Unit_Tests)
-target_link_libraries(unit_tests PRIVATE gust_core GTest::gtest)
+target_link_libraries(unit_tests PRIVATE steer_core GTest::gtest)
 # Gold files (Tests/Unit_Tests/Gold) are read from the source tree.
-target_compile_definitions(unit_tests PRIVATE GUST_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_compile_definitions(unit_tests PRIVATE STEER_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 # The projection tests project a fixed wind with the Poisson layer: a
 # test-only tool.
 add_executable(poisson_projection Supporting_Files/Tools/poisson_projection.cpp)
-target_link_libraries(poisson_projection PRIVATE gust_core)
+target_link_libraries(poisson_projection PRIVATE steer_core)
 # The Tucker wall distance test (rt_walldist_hill2d): another test-only tool.
 add_executable(wall_distance Supporting_Files/Tools/wall_distance.cpp)
-target_link_libraries(wall_distance PRIVATE gust_core)
+target_link_libraries(wall_distance PRIVATE steer_core)
 add_executable(boundary_fluxes Supporting_Files/Tools/boundary_fluxes.cpp)
-target_link_libraries(boundary_fluxes PRIVATE gust_core)
+target_link_libraries(boundary_fluxes PRIVATE steer_core)
 # The full residual of the equilibrium log-law column with the closure.
 add_executable(closure_column Supporting_Files/Tools/closure_column.cpp)
-target_link_libraries(closure_column PRIVATE gust_core)
-if(GUST_GPU_BACKEND STREQUAL "CUDA")
+target_link_libraries(closure_column PRIVATE steer_core)
+if(STEER_GPU_BACKEND STREQUAL "CUDA")
     setup_target_for_cuda_compilation(unit_tests)
     setup_target_for_cuda_compilation(poisson_projection)
     setup_target_for_cuda_compilation(wall_distance)
@@ -115,29 +115,29 @@ if(GUST_GPU_BACKEND STREQUAL "CUDA")
 endif()
 
 # --- How to launch on N ranks -------------------------------------------------
-if(GUST_MPI)
+if(STEER_MPI)
     find_package(MPI REQUIRED COMPONENTS CXX)
-    separate_arguments(_extra_mpiexec UNIX_COMMAND "${GUST_MPIEXEC_PREFLAGS}")
+    separate_arguments(_extra_mpiexec UNIX_COMMAND "${STEER_MPIEXEC_PREFLAGS}")
 endif()
 
 # Runtime flags of the GPU CI, used on the CPU: no arena preallocation,
 # signalling-NaN fills, and a trap on invalid operations.
 # A misspelt amrex.* flag would otherwise only print a warning at the end, and
 # the check it was meant to switch on would be silently off.
-set(GUST_TEST_AMREX_FLAGS
+set(STEER_TEST_AMREX_FLAGS
     amrex.the_arena_init_size=0 amrex.init_snan=1 amrex.fpe_trap_invalid=1
     amrex.abort_on_unused_inputs=1)
 
-# gust_add_test(NAME <name> NP <n> LABELS <labels...> COMMAND <exe> <args...>
+# steer_add_test(NAME <name> NP <n> LABELS <labels...> COMMAND <exe> <args...>
 #                    [FIXTURES_SETUP f] [FIXTURES_REQUIRED f] [RUN_DIR dir])
 # In a serial build every test runs on one process.
-function(gust_add_test)
+function(steer_add_test)
     cmake_parse_arguments(T "" "NAME;NP;FIXTURES_SETUP;RUN_DIR"
                           "LABELS;COMMAND;PREFIX;FIXTURES_REQUIRED" ${ARGN})
     if(NOT T_NP)
         set(T_NP 1)
     endif()
-    if(NOT GUST_MPI)
+    if(NOT STEER_MPI)
         set(T_NP 1)
     endif()
     if(NOT T_RUN_DIR)
@@ -146,7 +146,7 @@ function(gust_add_test)
     file(MAKE_DIRECTORY ${T_RUN_DIR})
 
     set(launch "")
-    if(GUST_MPI)
+    if(STEER_MPI)
         set(launch ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${T_NP}
                    ${MPIEXEC_PREFLAGS} ${_extra_mpiexec})
     endif()
@@ -215,12 +215,12 @@ endif()
 set(EXPECT_ABORT ${Python3_EXECUTABLE} ${SUPPORT}/expect_abort.py)
 # Checks that read plotfiles or arrays with numpy are registered only when Python has it (the configure says so).
 execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy"
-                RESULT_VARIABLE _gust_numpy OUTPUT_QUIET ERROR_QUIET)
-if(_gust_numpy EQUAL 0)
-    set(GUST_PYTHON_NUMPY ON)
+                RESULT_VARIABLE _steer_numpy OUTPUT_QUIET ERROR_QUIET)
+if(_steer_numpy EQUAL 0)
+    set(STEER_PYTHON_NUMPY ON)
 else()
-    set(GUST_PYTHON_NUMPY OFF)
-    message(STATUS "GUST: numpy not found for ${Python3_EXECUTABLE}; rt_nests_two_way, rt_nests_relax, "
+    set(STEER_PYTHON_NUMPY OFF)
+    message(STATUS "STEER: numpy not found for ${Python3_EXECUTABLE}; rt_nests_two_way, rt_nests_relax, "
                    "rt_nests_feedback_flux, rt_nests_inject, rt_nests_relax_consistent, rt_nests_flat_abl_*, "
                    "rt_immersed_open_faces, rt_immersed_open_faces_*, rt_immersed_roughness_step, "
                    "rt_immersed_canopy_*, rt_immersed_askervein_coarse, rt_bolund_files_converter and "
@@ -228,19 +228,19 @@ else()
 endif()
 
 # --- Unit tests on 1, 2 and 4 ranks -------------------------------------------
-if(GUST_MPI)
+if(STEER_MPI)
     set(_unit_nps 1 2 4)
 else()
     set(_unit_nps 1)
 endif()
 foreach(np IN LISTS _unit_nps)
-    gust_add_test(NAME unit_np${np} NP ${np} LABELS unit
-                  COMMAND $<TARGET_FILE:unit_tests> ${GUST_TEST_AMREX_FLAGS})
+    steer_add_test(NAME unit_np${np} NP ${np} LABELS unit
+                  COMMAND $<TARGET_FILE:unit_tests> ${STEER_TEST_AMREX_FLAGS})
 endforeach()
 
 # The same suite with tiling off (one tile per box, as on a GPU).
-gust_add_test(NAME unit_notiling NP 2 LABELS unit
-              COMMAND $<TARGET_FILE:unit_tests> ${GUST_TEST_AMREX_FLAGS}
+steer_add_test(NAME unit_notiling NP 2 LABELS unit
+              COMMAND $<TARGET_FILE:unit_tests> ${STEER_TEST_AMREX_FLAGS}
                       "fabarray.mfiter_tile_size=1024 1024 1024")
 
 # --- Smoke run, then restart onto another layout and rank count ---------------
@@ -252,21 +252,21 @@ add_test(NAME smoke_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                  ${SMOKE_DIR})
 set_tests_properties(smoke_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP smoke_clean)
-gust_add_test(NAME smoke_run NP 2 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
+steer_add_test(NAME smoke_run NP 2 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED smoke_clean FIXTURES_SETUP smoke
-              COMMAND $<TARGET_FILE:gust> ${SMOKE_CASE}/inputs_smoke
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${SMOKE_CASE}/inputs_smoke
+                      ${STEER_TEST_AMREX_FLAGS})
 # The smoke state is mostly zeros, so the plotfile comparison below cannot
 # tell a restart from a fresh start; the log line can.
-gust_add_test(NAME smoke_restart NP 3 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
+steer_add_test(NAME smoke_restart NP 3 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED smoke FIXTURES_SETUP smoke_restart
               PREFIX ${EXPECT_ABORT} --success
                      "restarted from smoke_chk00000 at step 0" --
-              COMMAND $<TARGET_FILE:gust> ${SMOKE_CASE}/inputs_restart
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${SMOKE_CASE}/inputs_restart
+                      ${STEER_TEST_AMREX_FLAGS})
 # Bitwise: fcompare's default tolerances are zero. The restart used another
 # box layout, hence --allow_diff_grids.
-gust_add_test(NAME smoke_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
+steer_add_test(NAME smoke_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED smoke_restart
               COMMAND ${FCOMPARE} --allow_diff_grids smoke_plt00000 restart_plt00000)
 
@@ -278,166 +278,166 @@ add_test(NAME buildings_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                  ${BUILDINGS_DIR})
 set_tests_properties(buildings_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP buildings_clean)
-gust_add_test(NAME buildings_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
+steer_add_test(NAME buildings_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
               FIXTURES_REQUIRED buildings_clean FIXTURES_SETUP buildings
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      ${STEER_TEST_AMREX_FLAGS})
 # Every column's integral of building_beta is the height map's mean over the column.
-gust_add_test(NAME buildings_column_volume NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
+steer_add_test(NAME buildings_column_volume NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
               FIXTURES_REQUIRED buildings
               COMMAND ${Python3_EXECUTABLE} ${BUILDINGS_CASE}/check_buildings.py buildings_plt00000
                       ${BUILDINGS_CASE}/building_map.txt)
-gust_add_test(NAME buildings_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
+steer_add_test(NAME buildings_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
               FIXTURES_REQUIRED buildings
               COMMAND ${Python3_EXECUTABLE} ${BUILDINGS_CASE}/check_buildings.py buildings_plt00000
                       ${BUILDINGS_CASE}/building_map_changed.txt)
 set_tests_properties(buildings_check_detects_change PROPERTIES WILL_FAIL TRUE)
-gust_add_test(NAME buildings_restart NP 3 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
+steer_add_test(NAME buildings_restart NP 3 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
               FIXTURES_REQUIRED buildings FIXTURES_SETUP buildings_restart
               PREFIX ${EXPECT_ABORT} --success "restarted from buildings_chk00000 at step 0" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_restart buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME buildings_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_restart buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME buildings_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
               FIXTURES_REQUIRED buildings_restart
               COMMAND ${FCOMPARE} --allow_diff_grids buildings_plt00000 buildings_restart_plt00000)
-gust_add_test(NAME abort_buildings_restart_changed NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
+steer_add_test(NAME abort_buildings_restart_changed NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
               FIXTURES_REQUIRED buildings
               PREFIX ${EXPECT_ABORT} "io\\.restart = buildings_chk00000: the buildings inputs differ from the checkpoint's" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_restart buildings.file=${BUILDINGS_CASE}/building_map_changed.txt
-                      io.write_plotfile=0 ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_restart buildings.file=${BUILDINGS_CASE}/building_map_changed.txt
+                      io.write_plotfile=0 ${STEER_TEST_AMREX_FLAGS})
 # A checkpoint written with theta's building terms (the default) does not continue without them.
-gust_add_test(NAME abort_buildings_restart_theta NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
+steer_add_test(NAME abort_buildings_restart_theta NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
               FIXTURES_REQUIRED buildings
               PREFIX ${EXPECT_ABORT} "io\\.restart = buildings_chk00000: the buildings inputs differ from the checkpoint's"
                      "one from before theta had building terms with buildings\\.theta_mode = none" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_restart buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      buildings.theta_mode=none ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_restart_none NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_restart buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      buildings.theta_mode=none ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_restart_none NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDINGS_DIR}
               FIXTURES_REQUIRED buildings
               PREFIX ${EXPECT_ABORT} "the checkpoint was written with buildings; give the run's buildings\\.\\* inputs" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_restart_none ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_inputs NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_restart_none ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_inputs NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "buildings\\.file is required with buildings\\.type = immersed_forcing"
                      "buildings\\.format must be erf or xyz \\(got csv\\)"
                      "buildings\\.small_volfrac must be in .0, 0\\.5\\)"
                      "buildings\\.height.*not an input of namespace 'buildings'" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.format=csv buildings.small_volfrac=0.5
-                      buildings.height=3 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_type NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.format=csv buildings.small_volfrac=0.5
+                      buildings.height=3 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_type NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "buildings\\.type must be none or immersed_forcing \\(got foo\\)"
                      "buildings\\.small_volfrac = abc is not a number"
                      "buildings\\.file is given more than once" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_restart_none buildings.type=foo buildings.small_volfrac=abc
-                      buildings.file=a buildings.file=b ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_wall_inputs NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_restart_none buildings.type=foo buildings.small_volfrac=abc
+                      buildings.file=a buildings.file=b ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_wall_inputs NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "buildings\\.z0 must be finite and > 0"
                      "buildings\\.wall_form must be fraction_stress, roof_stress or drag \\(got foo\\)"
                      "buildings\\.wall_tke must be on or off \\(got maybe\\)"
                      "buildings\\.wall_speed must be open_faces or all_faces \\(got some\\)" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
                       buildings.z0=0 buildings.wall_form=foo buildings.wall_tke=maybe buildings.wall_speed=some
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_wall_k_inputs NP 1 LABELS "regression;smoke"
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_wall_k_inputs NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "buildings\\.wall_k_bound must be none or impinging \\(got upwind\\)"
                      "buildings\\.wall_k_speed must be law or cell_mean \\(got rms\\)" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      buildings.wall_k_bound=upwind buildings.wall_k_speed=rms ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_wall_k_no_tke NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      buildings.wall_k_bound=upwind buildings.wall_k_speed=rms ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_wall_k_no_tke NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "buildings\\.wall_k_bound has no effect without buildings\\.wall_tke = on"
                      "buildings\\.wall_k_speed has no effect without buildings\\.wall_tke = on" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
                       buildings.wall_tke=off buildings.wall_k_bound=impinging buildings.wall_k_speed=cell_mean
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_wall_k_speed_all_faces NP 1 LABELS "regression;smoke"
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_wall_k_speed_all_faces NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.wall_k_speed = cell_mean needs buildings\\.wall_speed = open_faces" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      buildings.wall_speed=all_faces buildings.wall_k_speed=cell_mean ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_theta_inputs NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      buildings.wall_speed=all_faces buildings.wall_k_speed=cell_mean ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_theta_inputs NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.theta_mode must be none, ambient or fixed \\(got warm\\)"
                      "buildings\\.theta_surface = hot is not a number" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      buildings.theta_mode=warm buildings.theta_surface=hot ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_theta_surface NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      buildings.theta_mode=warm buildings.theta_surface=hot ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_theta_surface NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.theta_surface must be finite and > 0" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      buildings.theta_mode=fixed buildings.theta_surface=-3 ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      buildings.theta_mode=fixed buildings.theta_surface=-3 ${STEER_TEST_AMREX_FLAGS})
 # The refusals of steady.stage = unsteady (TimeDriver.H, App.cpp), on the
 # unsteady 2-D hill deck (Canonical_RANS/Unsteady_Hill_2D) and the steady one.
 set(UNSTEADY_DECK ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Unsteady_Hill_2D/inputs_unsteady_hill2d)
-gust_add_test(NAME abort_unsteady_stop_time_missing NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_unsteady_stop_time_missing NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "unsteady\\.stop_time is required with steady\\.stage = unsteady" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} unsteady.dt=60 io.write_checkpoint=0 init.first_guess=profile
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_unsteady_dt_and_cfl NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.dt=60 io.write_checkpoint=0 init.first_guess=profile
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_unsteady_dt_and_cfl NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "unsteady\\.dt and unsteady\\.cfl > 0 are exclusive" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 unsteady.cfl=0.5
-                      io.write_checkpoint=0 init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 unsteady.cfl=0.5
+                      io.write_checkpoint=0 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
 # The outputs' inputs (UnsteadyOutput.H): their ranges, the
 # intervals without their output, the probe file.
-gust_add_test(NAME abort_unsteady_output_ranges NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_unsteady_output_ranges NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "unsteady\\.average_start = 700: must be finite, >= 0 and < unsteady\\.stop_time"
                      "unsteady\\.plot_interval = -1: must be >= 0" "unsteady\\.checkpoint_interval = -2: must be >= 0" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 unsteady.average_start=700
-                      unsteady.plot_interval=-1 unsteady.checkpoint_interval=-2 init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_unsteady_interval_needs_output NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 unsteady.average_start=700
+                      unsteady.plot_interval=-1 unsteady.checkpoint_interval=-2 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_unsteady_interval_needs_output NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "unsteady\\.checkpoint_interval > 0 needs io\\.write_checkpoint = 1"
                      "unsteady\\.plot_interval > 0 needs io\\.write_plotfile = 1" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 unsteady.checkpoint_interval=2
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 unsteady.checkpoint_interval=2
                       unsteady.plot_interval=2 io.write_checkpoint=0 io.write_plotfile=0 init.first_guess=profile
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_unsteady_probes_missing NP 1 LABELS "regression;smoke"
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_unsteady_probes_missing NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "unsteady\\.probes_file = no_such_probes\\.txt: no such file" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
-                      unsteady.probes_file=no_such_probes.txt init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_unsteady_probe_outside NP 2 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
+                      unsteady.probes_file=no_such_probes.txt init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_unsteady_probe_outside NP 2 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "probe 2 \\(3000, 20, 50\\): x is outside the domain \\[-2560, 2560\\]" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
                       unsteady.probes_file=${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Unsteady_Hill_2D/probes_outside_hill2d.txt
-                      init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_unsteady_steady_stop_keys NP 1 LABELS "regression;smoke"
+                      init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_unsteady_steady_stop_keys NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.max_iterations has no effect with steady\\.stage = unsteady"
                      "steady\\.sequencing = 1 is not supported with steady\\.stage = unsteady" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
-                      steady.max_iterations=10 steady.sequencing=1 init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_unsteady_hybrid NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
+                      steady.max_iterations=10 steady.sequencing=1 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_unsteady_hybrid NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "convection\\.hybrid_sigma_max is not supported with steady\\.stage = unsteady" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
-                      convection.hybrid_sigma_max=0.5 convection.hybrid_height=200 turb.realizability=1 init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_unsteady_key_without_stage NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
+                      convection.hybrid_sigma_max=0.5 convection.hybrid_height=200 turb.realizability=1 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_unsteady_key_without_stage NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "unsteady\\.dt has no effect without steady\\.stage = unsteady" --
-              COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Neutral_Hill_2D/inputs_steady_hill2d_restart
-                      unsteady.dt=60 steady.max_iterations=1 init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Neutral_Hill_2D/inputs_steady_hill2d_restart
+                      unsteady.dt=60 steady.max_iterations=1 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
 # steady.probes_file: the unsteady stage has its own key, and a missing file is named.
-gust_add_test(NAME abort_steady_probes_with_unsteady NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_steady_probes_with_unsteady NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.probes_file has no effect with steady\\.stage = unsteady" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
                       steady.probes_file=${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Unsteady_Hill_2D/probes_hill2d.txt
-                      init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_steady_probes_missing NP 2 LABELS "regression;smoke"
+                      init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_steady_probes_missing NP 2 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.probes_file = no_such_probes\\.txt: no such file" --
-              COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Neutral_Hill_2D/inputs_steady_hill2d_restart
-                      steady.probes_file=no_such_probes.txt steady.max_iterations=1 init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_steady_probes_empty NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Neutral_Hill_2D/inputs_steady_hill2d_restart
+                      steady.probes_file=no_such_probes.txt steady.max_iterations=1 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_steady_probes_empty NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.probes_file must name a file" --
-              COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Neutral_Hill_2D/inputs_steady_hill2d_restart
-                      "steady.probes_file=\"\"" steady.max_iterations=1 init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_theta_surface_missing NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Neutral_Hill_2D/inputs_steady_hill2d_restart
+                      "steady.probes_file=\"\"" steady.max_iterations=1 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_theta_surface_missing NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.theta_surface is required with buildings\\.theta_mode = fixed" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      buildings.theta_mode=fixed ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_theta_surface_unused NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      buildings.theta_mode=fixed ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_theta_surface_unused NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.theta_surface has no effect without buildings\\.theta_mode = fixed" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      buildings.theta_surface=305 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_theta_form NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      buildings.theta_surface=305 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_theta_form NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.theta_mode = ambient needs buildings\\.wall_form = fraction_stress" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      buildings.wall_form=roof_stress buildings.theta_mode=ambient ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      buildings.wall_form=roof_stress buildings.theta_mode=ambient ${STEER_TEST_AMREX_FLAGS})
 # The defaults that follow buildings.wall_form, as the log gives them.
 foreach(form fraction_stress roof_stress drag)
     if(form STREQUAL "fraction_stress")
@@ -454,21 +454,21 @@ foreach(form fraction_stress roof_stress drag)
                      ${_dir})
     set_tests_properties(buildings_defaults_${form}_clean PROPERTIES LABELS "regression;smoke"
                          FIXTURES_SETUP buildings_defaults_${form}_clean)
-    gust_add_test(NAME buildings_defaults_${form} NP 1 LABELS "regression;smoke" RUN_DIR ${_dir}
+    steer_add_test(NAME buildings_defaults_${form} NP 1 LABELS "regression;smoke" RUN_DIR ${_dir}
                   FIXTURES_REQUIRED buildings_defaults_${form}_clean
                   PREFIX ${EXPECT_ABORT} --success "${_want}" --
-                  COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                          buildings.wall_form=${form} ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                          buildings.wall_form=${form} ${STEER_TEST_AMREX_FLAGS})
 endforeach()
-gust_add_test(NAME abort_buildings_wall_tke_form NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_buildings_wall_tke_form NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.wall_tke = on needs buildings\\.wall_form = fraction_stress" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      buildings.wall_form=roof_stress buildings.wall_tke=on ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_z0_with_drag NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      buildings.wall_form=roof_stress buildings.wall_tke=on ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_z0_with_drag NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.z0 has no effect with buildings\\.wall_form = drag"
                      "buildings\\.wall_speed has no effect with buildings\\.wall_form = drag" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      buildings.z0=1 buildings.wall_form=drag buildings.wall_speed=all_faces ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      buildings.z0=1 buildings.wall_form=drag buildings.wall_speed=all_faces ${STEER_TEST_AMREX_FLAGS})
 
 # --- Laminar cylinder ------------------------------------------------------------
 # turb.closure = none and buildings.force_file (Closure.H, BuildingLoads.H) on the
@@ -476,30 +476,30 @@ gust_add_test(NAME abort_buildings_z0_with_drag NP 1 LABELS "regression;smoke"
 # steady Re = 40 flow at D/d = 10 against its pinned drag, lift and wake length.
 set(CYLINDER_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Cylinder_Laminar)
 set(CYLINDER_FILES buildings.file=${CYLINDER_CASE}/cylinder_10.txt bc.inflow_file=${CYLINDER_CASE}/inflow_uniform.txt)
-gust_add_test(NAME abort_laminar_nu_zero NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_laminar_nu_zero NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "turb\\.nu_molecular = 0: must be > 0 with turb\\.closure = none" --
-              COMMAND $<TARGET_FILE:gust> ${CYLINDER_CASE}/inputs_cylinder "mesh.n_cell=200 2 120" ${CYLINDER_FILES}
-                      turb.nu_molecular=0 steady.stage=simplec ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_laminar_kl_key NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${CYLINDER_CASE}/inputs_cylinder "mesh.n_cell=200 2 120" ${CYLINDER_FILES}
+                      turb.nu_molecular=0 steady.stage=simplec ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_laminar_kl_key NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "turb\\.Cmu0 has no effect with turb\\.closure = none"
                      "turb\\.face_mean has no effect with turb\\.closure = none" --
-              COMMAND $<TARGET_FILE:gust> ${CYLINDER_CASE}/inputs_cylinder "mesh.n_cell=200 2 120" ${CYLINDER_FILES}
+              COMMAND $<TARGET_FILE:steer> ${CYLINDER_CASE}/inputs_cylinder "mesh.n_cell=200 2 120" ${CYLINDER_FILES}
                       turb.nu_molecular=0.025 turb.Cmu0=0.5 turb.face_mean=arithmetic steady.stage=simplec
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_laminar_cross_checks NP 1 LABELS "regression;smoke"
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_laminar_cross_checks NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "bc\\.zlo = surface_layer needs turb\\.closure = kl"
                      "buildings\\.wall_form = fraction_stress needs turb\\.closure = kl"
                      "buildings\\.wall_tke = on needs turb\\.closure = kl" --
-              COMMAND $<TARGET_FILE:gust> ${CYLINDER_CASE}/inputs_abort_laminar ${CYLINDER_FILES} ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_laminar_other_options NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${CYLINDER_CASE}/inputs_abort_laminar ${CYLINDER_FILES} ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_laminar_other_options NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "canopy\\.type needs turb\\.closure = kl"
                      "init\\.first_guess = column needs turb\\.closure = kl"
                      "steady\\.stage = simplec_newton is not supported with turb\\.closure = none" --
-              COMMAND $<TARGET_FILE:gust> ${CYLINDER_CASE}/inputs_abort_laminar_other ${CYLINDER_FILES} ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_force_file_without_stage NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${CYLINDER_CASE}/inputs_abort_laminar_other ${CYLINDER_FILES} ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_force_file_without_stage NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.force_file has no effect without steady\\.stage" --
-              COMMAND $<TARGET_FILE:gust> ${CYLINDER_CASE}/inputs_cylinder "mesh.n_cell=200 2 120" ${CYLINDER_FILES}
-                      turb.nu_molecular=0.025 ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${CYLINDER_CASE}/inputs_cylinder "mesh.n_cell=200 2 120" ${CYLINDER_FILES}
+                      turb.nu_molecular=0.025 ${STEER_TEST_AMREX_FLAGS})
 # Re = 40, D/d = 10, steady (about 2 minutes on 2 ranks).
 set(CYLINDER_RE40_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_cylinder_re40)
 add_test(NAME rt_cylinder_re40_clean
@@ -507,13 +507,13 @@ add_test(NAME rt_cylinder_re40_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                  ${CYLINDER_RE40_DIR})
 set_tests_properties(rt_cylinder_re40_clean PROPERTIES LABELS "regression" FIXTURES_SETUP cylinder_re40_clean)
-gust_add_test(NAME rt_cylinder_re40_run NP 2 LABELS "regression" RUN_DIR ${CYLINDER_RE40_DIR}
+steer_add_test(NAME rt_cylinder_re40_run NP 2 LABELS "regression" RUN_DIR ${CYLINDER_RE40_DIR}
               FIXTURES_REQUIRED cylinder_re40_clean FIXTURES_SETUP cylinder_re40
-              PREFIX ${EXPECT_ABORT} --success --timeout 900 "gust: steady after" --
-              COMMAND $<TARGET_FILE:gust> ${CYLINDER_CASE}/inputs_cylinder "mesh.n_cell=200 2 120" ${CYLINDER_FILES}
-                      turb.nu_molecular=0.025 steady.stage=simplec steady.max_iterations=3000 ${GUST_TEST_AMREX_FLAGS})
+              PREFIX ${EXPECT_ABORT} --success --timeout 900 "steer: steady after" --
+              COMMAND $<TARGET_FILE:steer> ${CYLINDER_CASE}/inputs_cylinder "mesh.n_cell=200 2 120" ${CYLINDER_FILES}
+                      turb.nu_molecular=0.025 steady.stage=simplec steady.max_iterations=3000 ${STEER_TEST_AMREX_FLAGS})
 set_tests_properties(rt_cylinder_re40_run PROPERTIES TIMEOUT 900)
-gust_add_test(NAME rt_cylinder_re40 NP 1 LABELS "regression" RUN_DIR ${CYLINDER_RE40_DIR}
+steer_add_test(NAME rt_cylinder_re40 NP 1 LABELS "regression" RUN_DIR ${CYLINDER_RE40_DIR}
               FIXTURES_REQUIRED cylinder_re40
               COMMAND ${Python3_EXECUTABLE} ${CYLINDER_CASE}/compare_cylinder.py --run . --re 40 --cells-per-d 10
                       --check-cd 1.68,1.72 --check-cl=-0.01,0.01 --check-lw 1.93,2.00)
@@ -532,41 +532,41 @@ add_test(NAME force_file_cube_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); [os.makedirs(os.path.join(sys.argv[1], d)) for d in ('plain', 'file', 'restart', 'missing', 'header')]"
                  ${FORCE_CUBE_DIR})
 set_tests_properties(force_file_cube_clean PROPERTIES LABELS "regression" FIXTURES_SETUP force_cube_clean)
-gust_add_test(NAME force_file_cube_plain NP 2 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}/plain
+steer_add_test(NAME force_file_cube_plain NP 2 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}/plain
               FIXTURES_REQUIRED force_cube_clean FIXTURES_SETUP force_cube_plain
-              COMMAND $<TARGET_FILE:gust> ${FORCE_CUBE_ARGS} init.first_guess=profile unsteady.stop_time=2
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME force_file_cube_file NP 2 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}/file
+              COMMAND $<TARGET_FILE:steer> ${FORCE_CUBE_ARGS} init.first_guess=profile unsteady.stop_time=2
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME force_file_cube_file NP 2 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}/file
               FIXTURES_REQUIRED force_cube_clean FIXTURES_SETUP force_cube_file
-              COMMAND $<TARGET_FILE:gust> ${FORCE_CUBE_ARGS} init.first_guess=profile unsteady.stop_time=2
-                      buildings.force_file=force.csv ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME force_file_cube_bit_identical NP 1 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}
+              COMMAND $<TARGET_FILE:steer> ${FORCE_CUBE_ARGS} init.first_guess=profile unsteady.stop_time=2
+                      buildings.force_file=force.csv ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME force_file_cube_bit_identical NP 1 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}
               FIXTURES_REQUIRED "force_cube_plain;force_cube_file"
               COMMAND ${Python3_EXECUTABLE} ${FORCE_CUBE_CASE}/check_force_file.py same-plotfile plain/cube_plt00040
                       file/cube_plt00040)
-gust_add_test(NAME force_file_cube_first NP 2 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}/restart
+steer_add_test(NAME force_file_cube_first NP 2 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}/restart
               FIXTURES_REQUIRED force_cube_clean FIXTURES_SETUP force_cube_first
-              COMMAND $<TARGET_FILE:gust> ${FORCE_CUBE_ARGS} init.first_guess=profile unsteady.stop_time=1 buildings.force_file=force.csv
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${FORCE_CUBE_ARGS} init.first_guess=profile unsteady.stop_time=1 buildings.force_file=force.csv
+                      ${STEER_TEST_AMREX_FLAGS})
 # A row past the checkpoint, as a run stopped after its checkpoint leaves: the restart drops it.
 add_test(NAME force_file_cube_stray_row
          COMMAND ${Python3_EXECUTABLE} -c "import sys; open(sys.argv[1], 'a').write('1.5,9,9,9\\n')"
                  ${FORCE_CUBE_DIR}/restart/force.csv)
 set_tests_properties(force_file_cube_stray_row PROPERTIES LABELS "regression"
                      FIXTURES_REQUIRED force_cube_first FIXTURES_SETUP force_cube_stray)
-gust_add_test(NAME force_file_cube_restart NP 2 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}/restart
+steer_add_test(NAME force_file_cube_restart NP 2 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}/restart
               FIXTURES_REQUIRED "force_cube_stray" FIXTURES_SETUP force_cube_restart
-              COMMAND $<TARGET_FILE:gust> ${FORCE_CUBE_ARGS} unsteady.stop_time=2 buildings.force_file=force.csv
-                      io.restart=chk00020 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME force_file_cube_restart_rows NP 1 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}
+              COMMAND $<TARGET_FILE:steer> ${FORCE_CUBE_ARGS} unsteady.stop_time=2 buildings.force_file=force.csv
+                      io.restart=chk00020 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME force_file_cube_restart_rows NP 1 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}
               FIXTURES_REQUIRED "force_cube_restart;force_cube_file"
               COMMAND ${Python3_EXECUTABLE} ${FORCE_CUBE_CASE}/check_force_file.py same-file file/force.csv
                       restart/force.csv)
-gust_add_test(NAME force_file_cube_restart_no_file NP 2 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}/missing
+steer_add_test(NAME force_file_cube_restart_no_file NP 2 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}/missing
               FIXTURES_REQUIRED force_cube_first FIXTURES_SETUP force_cube_missing
-              COMMAND $<TARGET_FILE:gust> ${FORCE_CUBE_ARGS} unsteady.stop_time=2 buildings.force_file=force.csv
-                      io.restart=../restart/chk00020 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME force_file_cube_restart_no_file_rows NP 1 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}
+              COMMAND $<TARGET_FILE:steer> ${FORCE_CUBE_ARGS} unsteady.stop_time=2 buildings.force_file=force.csv
+                      io.restart=../restart/chk00020 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME force_file_cube_restart_no_file_rows NP 1 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}
               FIXTURES_REQUIRED "force_cube_missing;force_cube_file"
               COMMAND ${Python3_EXECUTABLE} ${FORCE_CUBE_CASE}/check_force_file.py tail-file file/force.csv
                       missing/force.csv 1)
@@ -576,11 +576,11 @@ add_test(NAME force_file_cube_other_header
                  ${FORCE_CUBE_DIR}/header/force.csv)
 set_tests_properties(force_file_cube_other_header PROPERTIES LABELS "regression"
                      FIXTURES_REQUIRED force_cube_clean FIXTURES_SETUP force_cube_header)
-gust_add_test(NAME abort_force_file_restart_header NP 2 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}/header
+steer_add_test(NAME abort_force_file_restart_header NP 2 LABELS "regression" RUN_DIR ${FORCE_CUBE_DIR}/header
               FIXTURES_REQUIRED "force_cube_header;force_cube_first"
               PREFIX ${EXPECT_ABORT} "buildings\\.force_file = force\\.csv: the restart's file has another header" --
-              COMMAND $<TARGET_FILE:gust> ${FORCE_CUBE_ARGS} unsteady.stop_time=2 buildings.force_file=force.csv
-                      io.restart=../restart/chk00020 ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${FORCE_CUBE_ARGS} unsteady.stop_time=2 buildings.force_file=force.csv
+                      io.restart=../restart/chk00020 ${STEER_TEST_AMREX_FLAGS})
 
 # --- One block in a log-law wind (BuildingForcing.H) ---------------------------
 set(BUILDING_CUBE_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Building_Cube)
@@ -590,12 +590,12 @@ add_test(NAME building_cube_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                  ${BUILDING_CUBE_DIR})
 set_tests_properties(building_cube_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP building_cube_clean)
-gust_add_test(NAME building_cube_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_DIR}
+steer_add_test(NAME building_cube_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_DIR}
               FIXTURES_REQUIRED building_cube_clean FIXTURES_SETUP building_cube
-              PREFIX ${EXPECT_ABORT} --success --timeout 900 "gust: steady after" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME building_cube_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_DIR}
+              PREFIX ${EXPECT_ABORT} --success --timeout 900 "steer: steady after" --
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME building_cube_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_DIR}
               FIXTURES_REQUIRED building_cube
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_CUBE_CASE}/check_cube.py --latest cube_plt --theta-solid 300
                       --k-windward 0.0079)
@@ -608,12 +608,12 @@ add_test(NAME building_cube_wall_k_impinging_clean
                  ${BUILDING_CUBE_IMP_DIR})
 set_tests_properties(building_cube_wall_k_impinging_clean PROPERTIES LABELS "regression;smoke"
                      FIXTURES_SETUP building_cube_wall_k_impinging_clean)
-gust_add_test(NAME building_cube_wall_k_impinging_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_IMP_DIR}
+steer_add_test(NAME building_cube_wall_k_impinging_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_IMP_DIR}
               FIXTURES_REQUIRED building_cube_wall_k_impinging_clean FIXTURES_SETUP building_cube_wall_k_impinging
-              PREFIX ${EXPECT_ABORT} --success --timeout 900 "buildings\\.wall_k_bound = impinging" "gust: steady after" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      buildings.wall_k_bound=impinging ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME building_cube_wall_k_impinging_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_IMP_DIR}
+              PREFIX ${EXPECT_ABORT} --success --timeout 900 "buildings\\.wall_k_bound = impinging" "steer: steady after" --
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      buildings.wall_k_bound=impinging ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME building_cube_wall_k_impinging_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_IMP_DIR}
               FIXTURES_REQUIRED building_cube_wall_k_impinging
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_CUBE_CASE}/check_cube.py --latest cube_plt --roof 2.804 --side 1.499
                       --k-roof 0.412 --k-ground 0.0132 --k-windward 0.922)
@@ -625,12 +625,12 @@ add_test(NAME building_cube_roof_stress_clean
                  ${BUILDING_CUBE_ROOF_DIR})
 set_tests_properties(building_cube_roof_stress_clean PROPERTIES LABELS "regression;smoke"
                      FIXTURES_SETUP building_cube_roof_stress_clean)
-gust_add_test(NAME building_cube_roof_stress_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_ROOF_DIR}
+steer_add_test(NAME building_cube_roof_stress_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_ROOF_DIR}
               FIXTURES_REQUIRED building_cube_roof_stress_clean FIXTURES_SETUP building_cube_roof_stress
-              PREFIX ${EXPECT_ABORT} --success --timeout 900 "gust: steady after" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      buildings.wall_form=roof_stress ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME building_cube_roof_stress_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_ROOF_DIR}
+              PREFIX ${EXPECT_ABORT} --success --timeout 900 "steer: steady after" --
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      buildings.wall_form=roof_stress ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME building_cube_roof_stress_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_ROOF_DIR}
               FIXTURES_REQUIRED building_cube_roof_stress
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_CUBE_CASE}/check_cube.py --latest cube_plt --roof 3.888 --side 1.505
                       --k-roof 8.589 --k-ground 0.0089 --k-solid 1e9)
@@ -642,12 +642,12 @@ add_test(NAME building_cube_wall_tke_off_clean
                  ${BUILDING_CUBE_NOTKE_DIR})
 set_tests_properties(building_cube_wall_tke_off_clean PROPERTIES LABELS "regression;smoke"
                      FIXTURES_SETUP building_cube_wall_tke_off_clean)
-gust_add_test(NAME building_cube_wall_tke_off_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_NOTKE_DIR}
+steer_add_test(NAME building_cube_wall_tke_off_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_NOTKE_DIR}
               FIXTURES_REQUIRED building_cube_wall_tke_off_clean FIXTURES_SETUP building_cube_wall_tke_off
-              PREFIX ${EXPECT_ABORT} --success --timeout 900 "gust: steady after" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      buildings.wall_tke=off ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME building_cube_wall_tke_off_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_NOTKE_DIR}
+              PREFIX ${EXPECT_ABORT} --success --timeout 900 "steer: steady after" --
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      buildings.wall_tke=off ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME building_cube_wall_tke_off_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_NOTKE_DIR}
               FIXTURES_REQUIRED building_cube_wall_tke_off
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_CUBE_CASE}/check_cube.py --latest cube_plt --roof 3.833 --side 2.387
                       --k-roof 8.618 --k-ground 0.0099 --k-solid 1e9)
@@ -659,12 +659,12 @@ add_test(NAME building_cube_wall_k_source_clean
                  ${BUILDING_CUBE_SOURCE_DIR})
 set_tests_properties(building_cube_wall_k_source_clean PROPERTIES LABELS "regression;smoke"
                      FIXTURES_SETUP building_cube_wall_k_source_clean)
-gust_add_test(NAME building_cube_wall_k_source_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_SOURCE_DIR}
+steer_add_test(NAME building_cube_wall_k_source_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_SOURCE_DIR}
               FIXTURES_REQUIRED building_cube_wall_k_source_clean FIXTURES_SETUP building_cube_wall_k_source
-              PREFIX ${EXPECT_ABORT} --success --timeout 900 "gust: steady after" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      bc.surface_wall_k=source ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME building_cube_wall_k_source_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_SOURCE_DIR}
+              PREFIX ${EXPECT_ABORT} --success --timeout 900 "steer: steady after" --
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      bc.surface_wall_k=source ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME building_cube_wall_k_source_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_SOURCE_DIR}
               FIXTURES_REQUIRED building_cube_wall_k_source
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_CUBE_CASE}/check_cube.py --latest cube_plt --roof 2.843 --side 1.599
                       --k-roof 0.911 --k-ground 0.3124)
@@ -676,12 +676,12 @@ add_test(NAME building_cube_drag_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                  ${BUILDING_CUBE_DRAG_DIR})
 set_tests_properties(building_cube_drag_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP building_cube_drag_clean)
-gust_add_test(NAME building_cube_drag_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_DRAG_DIR}
+steer_add_test(NAME building_cube_drag_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_DRAG_DIR}
               FIXTURES_REQUIRED building_cube_drag_clean FIXTURES_SETUP building_cube_drag
-              PREFIX ${EXPECT_ABORT} --success "buildings\\.wall_form = drag, buildings\\.wall_tke = off" "gust: steady after" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube_drag buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME building_cube_drag_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_DRAG_DIR}
+              PREFIX ${EXPECT_ABORT} --success "buildings\\.wall_form = drag, buildings\\.wall_tke = off" "steer: steady after" --
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube_drag buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME building_cube_drag_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_DRAG_DIR}
               FIXTURES_REQUIRED building_cube_drag
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_CUBE_CASE}/check_cube.py --latest cube_plt --roof 2.136 --side 1.524
                       --k-roof 7.283 --k-ground 0.0086 --k-solid 1e9)
@@ -693,17 +693,17 @@ add_test(NAME building_cube_heated_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                  ${BUILDING_CUBE_HEATED_DIR})
 set_tests_properties(building_cube_heated_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP building_cube_heated_clean)
-gust_add_test(NAME building_cube_heated_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_HEATED_DIR}
+steer_add_test(NAME building_cube_heated_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_HEATED_DIR}
               FIXTURES_REQUIRED building_cube_heated_clean FIXTURES_SETUP building_cube_heated
               PREFIX ${EXPECT_ABORT} --success --log heated.log
-                     "buildings\\.theta_mode = fixed \\(buildings\\.theta_surface 305 K\\)" "gust: steady after" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube_heated buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME building_cube_heated_heat NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_HEATED_DIR}
+                     "buildings\\.theta_mode = fixed \\(buildings\\.theta_surface 305 K\\)" "steer: steady after" --
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube_heated buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME building_cube_heated_heat NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_HEATED_DIR}
               FIXTURES_REQUIRED building_cube_heated
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_CUBE_CASE}/check_cube_heat.py --latest cube_plt --log heated.log
                       --theta-wall 305 --heat 585.5)
-gust_add_test(NAME building_cube_heated_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_HEATED_DIR}
+steer_add_test(NAME building_cube_heated_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_HEATED_DIR}
               FIXTURES_REQUIRED building_cube_heated
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_CUBE_CASE}/check_cube.py --latest cube_plt --roof 2.870 --side 1.556
                       --k-roof 0.432 --k-ground 0.0089 --theta-solid 305)
@@ -717,21 +717,21 @@ add_test(NAME building_cube_heated_roof_clean
                  ${BUILDING_CUBE_HEATED_ROOF_DIR})
 set_tests_properties(building_cube_heated_roof_clean PROPERTIES LABELS "regression;smoke"
                      FIXTURES_SETUP building_cube_heated_roof_clean)
-gust_add_test(NAME building_cube_heated_roof_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_HEATED_ROOF_DIR}
+steer_add_test(NAME building_cube_heated_roof_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_HEATED_ROOF_DIR}
               FIXTURES_REQUIRED building_cube_heated_roof_clean FIXTURES_SETUP building_cube_heated_roof
-              PREFIX ${EXPECT_ABORT} --success --log heated.log "144 solid and 36 partial cells" "gust: steady after" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube_heated
-                      buildings.file=${BUILDING_CUBE_CASE}/cube_24p6.txt ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME building_cube_heated_roof_heat NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_HEATED_ROOF_DIR}
+              PREFIX ${EXPECT_ABORT} --success --log heated.log "144 solid and 36 partial cells" "steer: steady after" --
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube_heated
+                      buildings.file=${BUILDING_CUBE_CASE}/cube_24p6.txt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME building_cube_heated_roof_heat NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_HEATED_ROOF_DIR}
               FIXTURES_REQUIRED building_cube_heated_roof
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_CUBE_CASE}/check_cube_heat.py --latest cube_plt --log heated.log
                       --theta-wall 305 --heat 842.7)
 # theta's terms do not act where theta is data: the key, when given, is refused. (Frozen theta needs
 # mesh.hierarchy_levels > 1 and buildings need 1, so the run stops on both; this pins the message.)
-gust_add_test(NAME abort_buildings_theta_frozen NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_buildings_theta_frozen NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.theta_mode = ambient has no effect with simplec\\.theta = frozen" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      simplec.theta=frozen buildings.theta_mode=ambient ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      simplec.theta=frozen buildings.theta_mode=ambient ${STEER_TEST_AMREX_FLAGS})
 # theta as before its building terms (buildings.theta_mode = none): the deck's values, theta solved inside the block
 # (not held at 300 K, as the deck's default holds it: building_cube_flow), and no line with the walls' heat.
 set(BUILDING_CUBE_NOTHETA_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/building_cube_theta_none)
@@ -741,12 +741,12 @@ add_test(NAME building_cube_theta_none_clean
                  ${BUILDING_CUBE_NOTHETA_DIR})
 set_tests_properties(building_cube_theta_none_clean PROPERTIES LABELS "regression;smoke"
                      FIXTURES_SETUP building_cube_theta_none_clean)
-gust_add_test(NAME building_cube_theta_none_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_NOTHETA_DIR}
+steer_add_test(NAME building_cube_theta_none_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_NOTHETA_DIR}
               FIXTURES_REQUIRED building_cube_theta_none_clean FIXTURES_SETUP building_cube_theta_none
-              PREFIX ${EXPECT_ABORT} --success "buildings\\.theta_mode = none" "gust: steady after" "!the walls take" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      buildings.theta_mode=none ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME building_cube_theta_none_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_NOTHETA_DIR}
+              PREFIX ${EXPECT_ABORT} --success "buildings\\.theta_mode = none" "steer: steady after" "!the walls take" --
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      buildings.theta_mode=none ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME building_cube_theta_none_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_NOTHETA_DIR}
               FIXTURES_REQUIRED building_cube_theta_none
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_CUBE_CASE}/check_cube.py --latest cube_plt --theta-solid-free 300)
 # Walls smoother than the ground (buildings.z0 = 0.01 m, bc.surface_z0 = 0.1 m): the closure's length beside a wall
@@ -758,16 +758,16 @@ add_test(NAME building_cube_smooth_walls_clean
                  ${BUILDING_CUBE_SMOOTH_DIR})
 set_tests_properties(building_cube_smooth_walls_clean PROPERTIES LABELS "regression;smoke"
                      FIXTURES_SETUP building_cube_smooth_walls_clean)
-gust_add_test(NAME building_cube_smooth_walls_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_SMOOTH_DIR}
+steer_add_test(NAME building_cube_smooth_walls_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_SMOOTH_DIR}
               FIXTURES_REQUIRED building_cube_smooth_walls_clean FIXTURES_SETUP building_cube_smooth_walls
-              PREFIX ${EXPECT_ABORT} --success "gust: steady after" "gust: wrote cube_turb" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube_smooth_walls
-                      buildings.file=${BUILDING_CUBE_CASE}/cube.txt ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME building_cube_smooth_walls_length NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_SMOOTH_DIR}
+              PREFIX ${EXPECT_ABORT} --success "steer: steady after" "steer: wrote cube_turb" --
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube_smooth_walls
+                      buildings.file=${BUILDING_CUBE_CASE}/cube.txt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME building_cube_smooth_walls_length NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_SMOOTH_DIR}
               FIXTURES_REQUIRED building_cube_smooth_walls
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_CUBE_CASE}/check_cube_length.py --latest cube_turb --z0-ground 0.1
                       --z0-wall 0.01)
-gust_add_test(NAME building_cube_smooth_walls_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_SMOOTH_DIR}
+steer_add_test(NAME building_cube_smooth_walls_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_CUBE_SMOOTH_DIR}
               FIXTURES_REQUIRED building_cube_smooth_walls
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_CUBE_CASE}/check_cube.py --latest cube_plt --roof 2.855 --side 1.452
                       --k-roof 0.145 --k-ground 0.0152)
@@ -802,13 +802,13 @@ foreach(variant plain lee lee_nozone)
                      "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                      ${_dir})
     set_tests_properties(snyder_cube_${variant}_clean PROPERTIES LABELS "regression" FIXTURES_SETUP snyder_cube_${variant}_clean)
-    gust_add_test(NAME snyder_cube_${variant}_run NP 4 LABELS "regression" RUN_DIR ${_dir}
+    steer_add_test(NAME snyder_cube_${variant}_run NP 4 LABELS "regression" RUN_DIR ${_dir}
                   FIXTURES_REQUIRED snyder_cube_${variant}_clean FIXTURES_SETUP snyder_cube_${variant}
-                  PREFIX ${EXPECT_ABORT} --success --timeout 1800 "gust: steady after" "${_log}" --
-                  COMMAND $<TARGET_FILE:gust> ${SNYDER_CASE}/${_deck} buildings.file=${SNYDER_CASE}/cube_snyder.txt
-                          mesh.zlevels_file=${SNYDER_CASE}/zlevels_5mm.txt ${_extra} ${GUST_TEST_AMREX_FLAGS})
+                  PREFIX ${EXPECT_ABORT} --success --timeout 1800 "steer: steady after" "${_log}" --
+                  COMMAND $<TARGET_FILE:steer> ${SNYDER_CASE}/${_deck} buildings.file=${SNYDER_CASE}/cube_snyder.txt
+                          mesh.zlevels_file=${SNYDER_CASE}/zlevels_5mm.txt ${_extra} ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(snyder_cube_${variant}_run PROPERTIES TIMEOUT 1800)
-    gust_add_test(NAME snyder_cube_${variant}_compare NP 1 LABELS "regression" RUN_DIR ${_dir}
+    steer_add_test(NAME snyder_cube_${variant}_compare NP 1 LABELS "regression" RUN_DIR ${_dir}
                   FIXTURES_REQUIRED snyder_cube_${variant}
                   COMMAND ${Python3_EXECUTABLE} ${SNYDER_CASE}/compare_snyder.py --latest snyder_plt ${_pins})
 endforeach()
@@ -825,30 +825,30 @@ add_test(NAME castro_cube_array_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                  ${_dir})
 set_tests_properties(castro_cube_array_clean PROPERTIES LABELS "regression" FIXTURES_SETUP castro_cube_array_clean)
-gust_add_test(NAME castro_cube_array_run NP 4 LABELS "regression" RUN_DIR ${_dir}
+steer_add_test(NAME castro_cube_array_run NP 4 LABELS "regression" RUN_DIR ${_dir}
               FIXTURES_REQUIRED castro_cube_array_clean FIXTURES_SETUP castro_cube_array
-              PREFIX ${EXPECT_ABORT} --success --timeout 2400 "gust: not steady after 3000 iterations"
-                     "gust: wrote turb03000" --
-              COMMAND $<TARGET_FILE:gust> ${CASTRO_CASE}/inputs_cube_array buildings.file=${CASTRO_CASE}/array_tile.xyz
-                      mesh.zlevels_file=${CASTRO_CASE}/zlevels_1mm.txt io.turb_plot_file=turb ${GUST_TEST_AMREX_FLAGS})
+              PREFIX ${EXPECT_ABORT} --success --timeout 2400 "steer: not steady after 3000 iterations"
+                     "steer: wrote turb03000" --
+              COMMAND $<TARGET_FILE:steer> ${CASTRO_CASE}/inputs_cube_array buildings.file=${CASTRO_CASE}/array_tile.xyz
+                      mesh.zlevels_file=${CASTRO_CASE}/zlevels_1mm.txt io.turb_plot_file=turb ${STEER_TEST_AMREX_FLAGS})
 set_tests_properties(castro_cube_array_run PROPERTIES TIMEOUT 2400)
-gust_add_test(NAME castro_cube_array_compare NP 1 LABELS "regression" RUN_DIR ${_dir}
+steer_add_test(NAME castro_cube_array_compare NP 1 LABELS "regression" RUN_DIR ${_dir}
               FIXTURES_REQUIRED castro_cube_array
               COMMAND ${Python3_EXECUTABLE} ${CASTRO_CASE}/compare_array.py --latest array_plt turb
                       ${CASTRO_CASE}/castro2006_fig3.csv --pin rms_u=0.042 --pin q_u=0.724 --pin rms_uw=1.707
                       --pin peak_uw_P1=10.45 --pin peak_uw_P3=5.97)
-gust_add_test(NAME abort_buildings_limiter_zone NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_buildings_limiter_zone NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.limiter_zone must be 0 \\(off\\) or in \\[0\\.5, 20\\] building heights" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      buildings.limiter_zone=0.2 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_limiter_zone_wall_tke NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      buildings.limiter_zone=0.2 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_limiter_zone_wall_tke NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.limiter_zone needs buildings\\.wall_tke = on" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
-                      buildings.wall_tke=off buildings.limiter_zone=3 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_limiter_zone_no_cap NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
+                      buildings.wall_tke=off buildings.limiter_zone=3 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_limiter_zone_no_cap NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.limiter_zone has no effect without turb\\.realizability > 0" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      buildings.limiter_zone=2 ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      buildings.limiter_zone=2 ${STEER_TEST_AMREX_FLAGS})
 # --- A courtyard: corner and edge cells of the wall law (buildings.wall_speed) ---
 set(BUILDING_COURT_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Building_Courtyard)
 foreach(form open_faces all_faces cell_mean)
@@ -872,13 +872,13 @@ foreach(form open_faces all_faces cell_mean)
                      "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                      ${_dir})
     set_tests_properties(${_name}_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP ${_name}_clean)
-    gust_add_test(NAME ${_name}_run NP 2 LABELS "regression;smoke" RUN_DIR ${_dir}
+    steer_add_test(NAME ${_name}_run NP 2 LABELS "regression;smoke" RUN_DIR ${_dir}
                   FIXTURES_REQUIRED ${_name}_clean FIXTURES_SETUP ${_name}
-                  PREFIX ${EXPECT_ABORT} --success --timeout 900 "gust: steady after" --
-                  COMMAND $<TARGET_FILE:gust> ${BUILDING_COURT_CASE}/inputs_courtyard
+                  PREFIX ${EXPECT_ABORT} --success --timeout 900 "steer: steady after" --
+                  COMMAND $<TARGET_FILE:steer> ${BUILDING_COURT_CASE}/inputs_courtyard
                           buildings.file=${BUILDING_COURT_CASE}/courtyard.txt ${_keys}
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME ${_name}_flow NP 1 LABELS "regression;smoke" RUN_DIR ${_dir}
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME ${_name}_flow NP 1 LABELS "regression;smoke" RUN_DIR ${_dir}
                   FIXTURES_REQUIRED ${_name}
                   COMMAND ${Python3_EXECUTABLE} ${BUILDING_COURT_CASE}/check_courtyard.py courtyard_plt ${_pins})
 endforeach()
@@ -890,32 +890,32 @@ add_test(NAME building_hill_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                  ${BUILDING_HILL_DIR})
 set_tests_properties(building_hill_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP building_hill_clean)
-gust_add_test(NAME building_hill_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_HILL_DIR}
+steer_add_test(NAME building_hill_run NP 2 LABELS "regression;smoke" RUN_DIR ${BUILDING_HILL_DIR}
               FIXTURES_REQUIRED building_hill_clean FIXTURES_SETUP building_hill
-              PREFIX ${EXPECT_ABORT} --success --timeout 3600 "gust: steady after" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_HILL_CASE}/inputs_block_hill buildings.file=${BUILDING_HILL_CASE}/block.txt
-                      ${GUST_TEST_AMREX_FLAGS})
+              PREFIX ${EXPECT_ABORT} --success --timeout 3600 "steer: steady after" --
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_HILL_CASE}/inputs_block_hill buildings.file=${BUILDING_HILL_CASE}/block.txt
+                      ${STEER_TEST_AMREX_FLAGS})
 # About 30 s in Release; the gcc Debug job needs several minutes more than the default 300 s.
 set_tests_properties(building_hill_run PROPERTIES TIMEOUT 3600)
-gust_add_test(NAME building_hill_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_HILL_DIR}
+steer_add_test(NAME building_hill_flow NP 1 LABELS "regression;smoke" RUN_DIR ${BUILDING_HILL_DIR}
               FIXTURES_REQUIRED building_hill
               COMMAND ${Python3_EXECUTABLE} ${BUILDING_HILL_CASE}/check_block_hill.py block_hill_plt)
-gust_add_test(NAME abort_buildings_newton NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_buildings_newton NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.type = immersed_forcing is not supported with steady\\.stage = simplec_newton" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_abort_newton buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_lusgs NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_abort_newton buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_lusgs NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.type = immersed_forcing needs z-line sweeps" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_abort_lusgs buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_levels NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_abort_lusgs buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_levels NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "buildings\\.type = immersed_forcing needs mesh\\.hierarchy_levels = 1" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      mesh.hierarchy_levels=2 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_buildings_mlmg NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      mesh.hierarchy_levels=2 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_buildings_mlmg NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "solver\\.poisson_backend = mlmg cannot solve with buildings" --
-              COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                      solver.poisson_backend=mlmg ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                      solver.poisson_backend=mlmg ${STEER_TEST_AMREX_FLAGS})
 
 # --- The immersed ground (ImmersedTerrain.H): plotfile, restart, refusals ----
 set(IMMERSED_GROUND_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Immersed_Column)
@@ -925,27 +925,27 @@ add_test(NAME immersed_ground_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                  ${IMMERSED_GROUND_DIR})
 set_tests_properties(immersed_ground_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP immersed_ground_clean)
-gust_add_test(NAME immersed_ground_run NP 2 LABELS "regression;smoke" RUN_DIR ${IMMERSED_GROUND_DIR}
+steer_add_test(NAME immersed_ground_run NP 2 LABELS "regression;smoke" RUN_DIR ${IMMERSED_GROUND_DIR}
               FIXTURES_REQUIRED immersed_ground_clean FIXTURES_SETUP immersed_ground
-              PREFIX ${EXPECT_ABORT} --success "gust: immersed terrain \\(terrain\\.representation = immersed_forcing" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_GROUND_CASE}/inputs_immersed_ground terrain.flat_height=42.1875
-                      ${GUST_TEST_AMREX_FLAGS})
+              PREFIX ${EXPECT_ABORT} --success "steer: immersed terrain \\(terrain\\.representation = immersed_forcing" --
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_GROUND_CASE}/inputs_immersed_ground terrain.flat_height=42.1875
+                      ${STEER_TEST_AMREX_FLAGS})
 # The same ground on another layout and three ranks: accepted.
-gust_add_test(NAME immersed_ground_restart NP 3 LABELS "regression;smoke" RUN_DIR ${IMMERSED_GROUND_DIR}
+steer_add_test(NAME immersed_ground_restart NP 3 LABELS "regression;smoke" RUN_DIR ${IMMERSED_GROUND_DIR}
               FIXTURES_REQUIRED immersed_ground
               PREFIX ${EXPECT_ABORT} --success "restarted from immersed_ground_chk00001 at step 1" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_GROUND_CASE}/inputs_immersed_restart terrain.flat_height=42.1875
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_GROUND_CASE}/inputs_immersed_restart terrain.flat_height=42.1875
+                      ${STEER_TEST_AMREX_FLAGS})
 # A changed ground, and the other representation, are refused.
-gust_add_test(NAME abort_immersed_restart_changed NP 1 LABELS "regression;smoke" RUN_DIR ${IMMERSED_GROUND_DIR}
+steer_add_test(NAME abort_immersed_restart_changed NP 1 LABELS "regression;smoke" RUN_DIR ${IMMERSED_GROUND_DIR}
               FIXTURES_REQUIRED immersed_ground
               PREFIX ${EXPECT_ABORT} "io\\.restart = immersed_ground_chk00001: the immersed ground.s inputs .* differ" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_GROUND_CASE}/inputs_immersed_restart terrain.flat_height=43.
-                      io.write_plotfile=0 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_immersed_restart_body_fitted NP 1 LABELS "regression;smoke" RUN_DIR ${IMMERSED_GROUND_DIR}
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_GROUND_CASE}/inputs_immersed_restart terrain.flat_height=43.
+                      io.write_plotfile=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_immersed_restart_body_fitted NP 1 LABELS "regression;smoke" RUN_DIR ${IMMERSED_GROUND_DIR}
               FIXTURES_REQUIRED immersed_ground
               PREFIX ${EXPECT_ABORT} "io\\.restart = immersed_ground_chk00001: the checkpoint's ground is immersed" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_GROUND_CASE}/inputs_restart_body_fitted ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_GROUND_CASE}/inputs_restart_body_fitted ${STEER_TEST_AMREX_FLAGS})
 # The hybrid mesh (terrain.representation = hybrid) on the 2-D ridge, without terrain.flat_height and
 # terrain.hybrid_half_width: the run logs both defaults and writes a checkpoint; a restart on another
 # layout and three ranks with the defaults again is accepted (the restart hash takes their values);
@@ -956,19 +956,19 @@ add_test(NAME hybrid_ground_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                  ${HYBRID_GROUND_DIR})
 set_tests_properties(hybrid_ground_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP hybrid_ground_clean)
-gust_add_test(NAME hybrid_ground_run NP 2 LABELS "regression;smoke" RUN_DIR ${HYBRID_GROUND_DIR}
+steer_add_test(NAME hybrid_ground_run NP 2 LABELS "regression;smoke" RUN_DIR ${HYBRID_GROUND_DIR}
               FIXTURES_REQUIRED hybrid_ground_clean FIXTURES_SETUP hybrid_ground
-              PREFIX ${EXPECT_ABORT} --success "gust: terrain\\.hybrid_half_width = 80 m \\(default: 2 cells\\)" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_RIDGE_CASE}/inputs_hybrid_ground ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME hybrid_ground_restart NP 3 LABELS "regression;smoke" RUN_DIR ${HYBRID_GROUND_DIR}
+              PREFIX ${EXPECT_ABORT} --success "steer: terrain\\.hybrid_half_width = 80 m \\(default: 2 cells\\)" --
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_RIDGE_CASE}/inputs_hybrid_ground ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME hybrid_ground_restart NP 3 LABELS "regression;smoke" RUN_DIR ${HYBRID_GROUND_DIR}
               FIXTURES_REQUIRED hybrid_ground
               PREFIX ${EXPECT_ABORT} --success "restarted from hybrid_ground_chk00002 at step 2" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_RIDGE_CASE}/inputs_hybrid_restart ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_hybrid_restart_width NP 1 LABELS "regression;smoke" RUN_DIR ${HYBRID_GROUND_DIR}
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_RIDGE_CASE}/inputs_hybrid_restart ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_hybrid_restart_width NP 1 LABELS "regression;smoke" RUN_DIR ${HYBRID_GROUND_DIR}
               FIXTURES_REQUIRED hybrid_ground
               PREFIX ${EXPECT_ABORT} "io\\.restart = hybrid_ground_chk00002: the immersed ground.s inputs .* differ" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_RIDGE_CASE}/inputs_hybrid_restart terrain.hybrid_half_width=100
-                      io.write_plotfile=0 ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_RIDGE_CASE}/inputs_hybrid_restart terrain.hybrid_half_width=100
+                      io.write_plotfile=0 ${STEER_TEST_AMREX_FLAGS})
 # terrain.representation = immersed_forcing over a ridge: a fresh start prints the warning that recommends
 # hybrid; a restart from its checkpoint keeps the checkpoint's representation and does not print it.
 set(IMMERSED_ADVICE_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/immersed_advice)
@@ -977,17 +977,17 @@ add_test(NAME immersed_advice_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                  ${IMMERSED_ADVICE_DIR})
 set_tests_properties(immersed_advice_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP immersed_advice_clean)
-gust_add_test(NAME immersed_advice_run NP 2 LABELS "regression;smoke" RUN_DIR ${IMMERSED_ADVICE_DIR}
+steer_add_test(NAME immersed_advice_run NP 2 LABELS "regression;smoke" RUN_DIR ${IMMERSED_ADVICE_DIR}
               FIXTURES_REQUIRED immersed_advice_clean FIXTURES_SETUP immersed_advice
               PREFIX ${EXPECT_ABORT} --success
-                     "gust: warning: terrain\\.representation = immersed_forcing over terrain\\.type = agnesi.*hybrid is recommended"
-                     "gust: wrote immersed_advice_chk00002" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_RIDGE_CASE}/inputs_immersed_advice ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME immersed_advice_restart NP 3 LABELS "regression;smoke" RUN_DIR ${IMMERSED_ADVICE_DIR}
+                     "steer: warning: terrain\\.representation = immersed_forcing over terrain\\.type = agnesi.*hybrid is recommended"
+                     "steer: wrote immersed_advice_chk00002" --
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_RIDGE_CASE}/inputs_immersed_advice ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME immersed_advice_restart NP 3 LABELS "regression;smoke" RUN_DIR ${IMMERSED_ADVICE_DIR}
               FIXTURES_REQUIRED immersed_advice
               PREFIX ${EXPECT_ABORT} --success "restarted from immersed_advice_chk00002 at step 2"
-                     "!gust: warning: terrain\\.representation" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_RIDGE_CASE}/inputs_immersed_advice_restart ${GUST_TEST_AMREX_FLAGS})
+                     "!steer: warning: terrain\\.representation" --
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_RIDGE_CASE}/inputs_immersed_advice_restart ${STEER_TEST_AMREX_FLAGS})
 # A roughness map (bc.surface_z0_file) under an immersed ground and under a hybrid mesh's ground
 # (Canonical_RANS/Immersed_Roughness_Step): two iterations write a checkpoint whose record of the ground
 # holds the map file's SHA-256 and the interpolation's settings. A restart on another layout and three
@@ -1007,16 +1007,16 @@ foreach(_rep IN ITEMS "immersed|immersed_forcing|39.0625" "hybrid|hybrid|7.8125"
                      "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                      ${_dir})
     set_tests_properties(${_tag}_z0_map_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP ${_tag}_z0_map_clean)
-    gust_add_test(NAME ${_tag}_z0_map_run NP 2 LABELS "regression;smoke" RUN_DIR ${_dir}
+    steer_add_test(NAME ${_tag}_z0_map_run NP 2 LABELS "regression;smoke" RUN_DIR ${_dir}
                   FIXTURES_REQUIRED ${_tag}_z0_map_clean FIXTURES_SETUP ${_tag}_z0_map
                   PREFIX ${EXPECT_ABORT} --success "each column's z0 from bc\\.surface_z0_file" --
-                  COMMAND $<TARGET_FILE:gust> ${ROUGHNESS_STEP_CASE}/inputs_map_checkpoint ${_ground} ${_map}
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME ${_tag}_z0_map_restart NP 3 LABELS "regression;smoke" RUN_DIR ${_dir}
+                  COMMAND $<TARGET_FILE:steer> ${ROUGHNESS_STEP_CASE}/inputs_map_checkpoint ${_ground} ${_map}
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME ${_tag}_z0_map_restart NP 3 LABELS "regression;smoke" RUN_DIR ${_dir}
                   FIXTURES_REQUIRED ${_tag}_z0_map
                   PREFIX ${EXPECT_ABORT} --success "restarted from step_map_chk00002 at step 2" --
-                  COMMAND $<TARGET_FILE:gust> ${ROUGHNESS_STEP_CASE}/inputs_map_restart ${_ground} ${_map}
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${ROUGHNESS_STEP_CASE}/inputs_map_restart ${_ground} ${_map}
+                          ${STEER_TEST_AMREX_FLAGS})
     set(_changed
         "other_map|bc.surface_z0_file=${ROUGHNESS_STEP_CASE}/z0_step_other.xyz|terrain.idw_neighbors=1"
         "uniform|bc.surface_z0=0.03"
@@ -1024,38 +1024,38 @@ foreach(_rep IN ITEMS "immersed|immersed_forcing|39.0625" "hybrid|hybrid|7.8125"
     foreach(_change IN LISTS _changed)
         string(REPLACE "|" ";" _keys "${_change}")
         list(POP_FRONT _keys _name)
-        gust_add_test(NAME abort_${_tag}_z0_map_restart_${_name} NP 1 LABELS "regression;smoke" RUN_DIR ${_dir}
+        steer_add_test(NAME abort_${_tag}_z0_map_restart_${_name} NP 1 LABELS "regression;smoke" RUN_DIR ${_dir}
                       FIXTURES_REQUIRED ${_tag}_z0_map
                       PREFIX ${EXPECT_ABORT} "io\\.restart = step_map_chk00002: the immersed ground.s inputs .* differ" --
-                      COMMAND $<TARGET_FILE:gust> ${ROUGHNESS_STEP_CASE}/inputs_map_restart ${_ground} ${_keys}
-                              io.write_plotfile=0 ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${ROUGHNESS_STEP_CASE}/inputs_map_restart ${_ground} ${_keys}
+                              io.write_plotfile=0 ${STEER_TEST_AMREX_FLAGS})
     endforeach()
     # A map that cannot be read stops the run before it starts (two ranks: each one stops).
-    gust_add_test(NAME abort_${_tag}_z0_map_missing NP 2 LABELS "regression;smoke"
+    steer_add_test(NAME abort_${_tag}_z0_map_missing NP 2 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "bc\\.surface_z0_file = no_such_map\\.xyz:? cannot be read" --
-                  COMMAND $<TARGET_FILE:gust> ${ROUGHNESS_STEP_CASE}/inputs_map_checkpoint ${_ground}
+                  COMMAND $<TARGET_FILE:steer> ${ROUGHNESS_STEP_CASE}/inputs_map_checkpoint ${_ground}
                           bc.surface_z0_file=no_such_map.xyz terrain.idw_neighbors=1 io.write_plotfile=0
-                          ${GUST_TEST_AMREX_FLAGS})
+                          ${STEER_TEST_AMREX_FLAGS})
 endforeach()
 # The ground inside the mesh's first layer, a combination the ground does not support (with no stage
 # too), and a surface key with no effect are refused.
-gust_add_test(NAME abort_immersed_first_layer NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_immersed_first_layer NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "terrain\\.flat_height must lie between the top of the mesh's first layer" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_GROUND_CASE}/inputs_immersed_ground terrain.flat_height=7.8125
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_immersed_buildings NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_GROUND_CASE}/inputs_immersed_ground terrain.flat_height=7.8125
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_immersed_buildings NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "terrain\\.representation = immersed_forcing cannot be combined with buildings\\.type" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_GROUND_CASE}/inputs_immersed_ground terrain.flat_height=42.1875
-                      buildings.type=immersed_forcing buildings.file=${BUILDING_CUBE_CASE}/cube.txt ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_immersed_canopy_heat NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_GROUND_CASE}/inputs_immersed_ground terrain.flat_height=42.1875
+                      buildings.type=immersed_forcing buildings.file=${BUILDING_CUBE_CASE}/cube.txt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_immersed_canopy_heat NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "terrain\\.representation = immersed_forcing cannot be combined with canopy\\.heat = fixed" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_GROUND_CASE}/inputs_immersed_ground terrain.flat_height=42.1875
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_GROUND_CASE}/inputs_immersed_ground terrain.flat_height=42.1875
                       canopy.type=patches canopy.file=${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Canopy_Drag/canopy_patches.txt
-                      canopy.heat=fixed canopy.leaf_theta=300. ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_immersed_surface_zref NP 1 LABELS "regression;smoke"
+                      canopy.heat=fixed canopy.leaf_theta=300. ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_immersed_surface_zref NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "bc\\.surface_zref has no effect with terrain\\.representation = immersed_forcing" --
-              COMMAND $<TARGET_FILE:gust> ${IMMERSED_GROUND_CASE}/inputs_immersed_column terrain.flat_height=42.1875
-                      bc.surface_zref=20. ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${IMMERSED_GROUND_CASE}/inputs_immersed_column terrain.flat_height=42.1875
+                      bc.surface_zref=20. ${STEER_TEST_AMREX_FLAGS})
 
 # --- The canopy's drag field (Canopy.H): plotfile, restart, refusals ---------
 set(CANOPY_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/canopy)
@@ -1064,39 +1064,39 @@ add_test(NAME canopy_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                  ${CANOPY_DIR})
 set_tests_properties(canopy_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP canopy_clean)
-gust_add_test(NAME canopy_run NP 2 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
+steer_add_test(NAME canopy_run NP 2 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
               FIXTURES_REQUIRED canopy_clean FIXTURES_SETUP canopy
-              COMMAND $<TARGET_FILE:gust> ${CANOPY_CASE}/inputs_canopy canopy.file=${CANOPY_CASE}/canopy_patches.txt
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${CANOPY_CASE}/inputs_canopy canopy.file=${CANOPY_CASE}/canopy_patches.txt
+                      ${STEER_TEST_AMREX_FLAGS})
 # Every column's integral of canopy_drag is cd LAI of the patches over it.
-gust_add_test(NAME canopy_column_integrals NP 1 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
+steer_add_test(NAME canopy_column_integrals NP 1 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
               FIXTURES_REQUIRED canopy
               COMMAND ${Python3_EXECUTABLE} ${CANOPY_CASE}/check_canopy.py canopy_plt00000
                       ${CANOPY_CASE}/canopy_patches.txt)
 # The check is not vacuous: against the patch file with one LAI changed it fails.
-gust_add_test(NAME canopy_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
+steer_add_test(NAME canopy_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
               FIXTURES_REQUIRED canopy
               COMMAND ${Python3_EXECUTABLE} ${CANOPY_CASE}/check_canopy.py canopy_plt00000
                       ${CANOPY_CASE}/canopy_patches_changed.txt)
 set_tests_properties(canopy_check_detects_change PROPERTIES WILL_FAIL TRUE)
-gust_add_test(NAME canopy_restart NP 3 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
+steer_add_test(NAME canopy_restart NP 3 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
               FIXTURES_REQUIRED canopy FIXTURES_SETUP canopy_restart
               PREFIX ${EXPECT_ABORT} --success "restarted from canopy_chk00000 at step 0" --
-              COMMAND $<TARGET_FILE:gust> ${CANOPY_CASE}/inputs_restart canopy.file=${CANOPY_CASE}/canopy_patches.txt
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME canopy_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
+              COMMAND $<TARGET_FILE:steer> ${CANOPY_CASE}/inputs_restart canopy.file=${CANOPY_CASE}/canopy_patches.txt
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME canopy_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
               FIXTURES_REQUIRED canopy_restart
               COMMAND ${FCOMPARE} --allow_diff_grids canopy_plt00000 canopy_restart_plt00000)
-gust_add_test(NAME abort_canopy_restart_changed NP 1 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
+steer_add_test(NAME abort_canopy_restart_changed NP 1 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
               FIXTURES_REQUIRED canopy
               PREFIX ${EXPECT_ABORT} "io\\.restart = canopy_chk00000: the canopy inputs differ from the checkpoint's" --
-              COMMAND $<TARGET_FILE:gust> ${CANOPY_CASE}/inputs_restart canopy.file=${CANOPY_CASE}/canopy_patches_changed.txt
-                      io.write_plotfile=0 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_canopy_restart_none NP 1 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
+              COMMAND $<TARGET_FILE:steer> ${CANOPY_CASE}/inputs_restart canopy.file=${CANOPY_CASE}/canopy_patches_changed.txt
+                      io.write_plotfile=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_canopy_restart_none NP 1 LABELS "regression;smoke" RUN_DIR ${CANOPY_DIR}
               FIXTURES_REQUIRED canopy
               PREFIX ${EXPECT_ABORT} "the checkpoint was written with a canopy; give the run's canopy\\.\\* inputs" --
-              COMMAND $<TARGET_FILE:gust> ${CANOPY_CASE}/inputs_abort_restart_no_canopy ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_canopy_inputs NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${CANOPY_CASE}/inputs_abort_restart_no_canopy ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_canopy_inputs NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "canopy\\.file has no effect with canopy\\.type = map"
                      "canopy\\.height_file = no_such_canopy_height\\.xyz: cannot be read"
@@ -1106,107 +1106,107 @@ gust_add_test(NAME abort_canopy_inputs NP 1 LABELS "regression;smoke"
                      "canopy\\.drag_diagonal must be derivative, picard or none \\(got explicit\\)"
                      "canopy\\.beta_p must be in \\[0, 1\\]"
                      "canopy\\.leaf_area.*not an input of namespace 'canopy'" --
-              COMMAND $<TARGET_FILE:gust> ${CANOPY_CASE}/inputs_abort_canopy ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${CANOPY_CASE}/inputs_abort_canopy ${STEER_TEST_AMREX_FLAGS})
 # The leaf heat's inputs (CanopyHeat.H): a missing leaf temperature, a bad canopy.heat_frozen and
 # canopy.heat_frozen without simplec.theta = frozen.
-gust_add_test(NAME abort_canopy_heat_inputs NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_canopy_heat_inputs NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "canopy\\.heat = fixed needs canopy\\.leaf_theta"
                      "canopy\\.heat_frozen must be skip or blend \\(got relax\\)" --
-              COMMAND $<TARGET_FILE:gust> ${CANOPY_CASE}/inputs_canopy canopy.file=${CANOPY_CASE}/canopy_patches.txt
-                      canopy.heat=fixed canopy.heat_frozen=relax ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_canopy_heat_celsius NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${CANOPY_CASE}/inputs_canopy canopy.file=${CANOPY_CASE}/canopy_patches.txt
+                      canopy.heat=fixed canopy.heat_frozen=relax ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_canopy_heat_celsius NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "canopy\\.leaf_theta must be in \\[150, 400\\] K, a potential temperature in kelvin \\(got 25" --
-              COMMAND $<TARGET_FILE:gust> ${CANOPY_CASE}/inputs_canopy canopy.file=${CANOPY_CASE}/canopy_patches.txt
-                      canopy.heat=fixed canopy.leaf_theta=25 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_canopy_heat_frozen_unused NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${CANOPY_CASE}/inputs_canopy canopy.file=${CANOPY_CASE}/canopy_patches.txt
+                      canopy.heat=fixed canopy.leaf_theta=25 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_canopy_heat_frozen_unused NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "canopy\\.heat_frozen has no effect without simplec\\.theta = frozen" --
-              COMMAND $<TARGET_FILE:gust> ${ESCARPMENT_CASE}/inputs_forested_escarpment init.first_guess=profile
-                      canopy.heat=fixed canopy.leaf_theta=302 canopy.heat_frozen=blend ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${ESCARPMENT_CASE}/inputs_forested_escarpment init.first_guess=profile
+                      canopy.heat=fixed canopy.leaf_theta=302 canopy.heat_frozen=blend ${STEER_TEST_AMREX_FLAGS})
 # A nest with frozen theta and the leaves' blend: the nest would blend the outer domain's blended theta again.
-gust_add_test(NAME abort_nests_canopy_heat_blend NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_nests_canopy_heat_blend NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "nest\\.names is not supported with simplec\\.theta = frozen and canopy\\.heat_frozen = blend" --
-              COMMAND $<TARGET_FILE:gust> ${ESCARPMENT_CASE}/inputs_frozen_theta simplec.theta=frozen
+              COMMAND $<TARGET_FILE:steer> ${ESCARPMENT_CASE}/inputs_frozen_theta simplec.theta=frozen
                       init.first_guess=profile canopy.heat=fixed canopy.leaf_theta=302 canopy.heat_frozen=blend
-                      nest.names=a "nest.a.lo=2000 0" "nest.a.hi=3000 200" ${GUST_TEST_AMREX_FLAGS})
+                      nest.names=a "nest.a.lo=2000 0" "nest.a.hi=3000 200" ${STEER_TEST_AMREX_FLAGS})
 
 # --- The named set-ups abl.drive and abl.theta (AblSetup.H) --------------------
 # A name adds no physics: the named run equals the deck with the keys written
 # out, at zero tolerance.
 set(ABL_SETUP_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/abl_setup)
-gust_add_test(NAME rt_abl_explicit NP 2 LABELS "regression;smoke" RUN_DIR ${ABL_SETUP_DIR}/explicit
+steer_add_test(NAME rt_abl_explicit NP 2 LABELS "regression;smoke" RUN_DIR ${ABL_SETUP_DIR}/explicit
               FIXTURES_SETUP abl_explicit
-              COMMAND $<TARGET_FILE:gust> ${ABL_SETUP_CASE}/inputs_abl_column
-                      forcing.coriolis=1 forcing.geostrophic=1 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_abl_named NP 2 LABELS "regression;smoke" RUN_DIR ${ABL_SETUP_DIR}/named
+              COMMAND $<TARGET_FILE:steer> ${ABL_SETUP_CASE}/inputs_abl_column
+                      forcing.coriolis=1 forcing.geostrophic=1 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_abl_named NP 2 LABELS "regression;smoke" RUN_DIR ${ABL_SETUP_DIR}/named
               FIXTURES_SETUP abl_named
               PREFIX ${EXPECT_ABORT} --success
                      "set-up: abl\\.drive = geostrophic_column, abl\\.theta = neutral" --
-              COMMAND $<TARGET_FILE:gust> ${ABL_SETUP_CASE}/inputs_abl_column
-                      abl.drive=geostrophic_column abl.theta=neutral ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_abl_named_matches NP 1 LABELS "regression;smoke" RUN_DIR ${ABL_SETUP_DIR}
+              COMMAND $<TARGET_FILE:steer> ${ABL_SETUP_CASE}/inputs_abl_column
+                      abl.drive=geostrophic_column abl.theta=neutral ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_abl_named_matches NP 1 LABELS "regression;smoke" RUN_DIR ${ABL_SETUP_DIR}
               FIXTURES_REQUIRED "abl_explicit;abl_named"
               COMMAND ${FCOMPARE} explicit/abl_column_plt00020 named/abl_column_plt00020)
-gust_add_test(NAME abort_abl_names NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_abl_names NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "abl\\.drive = ekman: must be inflow_only"
                      "abl\\.theta = warm: must be neutral" --
-              COMMAND $<TARGET_FILE:gust> ${ABL_SETUP_CASE}/inputs_abl_column forcing.coriolis=1 forcing.geostrophic=1
-                      abl.drive=ekman abl.theta=warm ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_abl_contradiction NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${ABL_SETUP_CASE}/inputs_abl_column forcing.coriolis=1 forcing.geostrophic=1
+                      abl.drive=ekman abl.theta=warm ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_abl_contradiction NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "abl\\.drive = pressure_driven refuses forcing\\.coriolis = 1"
                      "abl\\.drive = pressure_driven needs a non-zero horizontal forcing\\.pressure_gradient" --
-              COMMAND $<TARGET_FILE:gust> ${ABL_SETUP_CASE}/inputs_abl_column
-                      abl.drive=pressure_driven forcing.coriolis=1 forcing.geostrophic=1 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_abl_deck_value NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${ABL_SETUP_CASE}/inputs_abl_column
+                      abl.drive=pressure_driven forcing.coriolis=1 forcing.geostrophic=1 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_abl_deck_value NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "abl\\.drive = geostrophic_column refuses forcing\\.coriolis = 0"
                      "!has no effect" --
-              COMMAND $<TARGET_FILE:gust> ${ABL_SETUP_CASE}/inputs_abl_column
-                      abl.drive=geostrophic_column forcing.coriolis=0 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_abl_no_inflow NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${ABL_SETUP_CASE}/inputs_abl_column
+                      abl.drive=geostrophic_column forcing.coriolis=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_abl_no_inflow NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "abl\\.drive = inflow_only needs an inflow face"
                      "abl\\.drive = inflow_only refuses a non-zero forcing\\.pressure_gradient" --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column abl.drive=inflow_only ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_abl_couette_stratified NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column abl.drive=inflow_only ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_abl_couette_stratified NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "abl\\.drive = couette needs abl\\.theta = neutral" --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column abl.drive=couette abl.theta=capped
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_abl_capped_no_sink NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column abl.drive=couette abl.theta=capped
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_abl_capped_no_sink NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "abl\\.theta = capped needs a Rayleigh layer on w and theta" --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column abl.theta=capped bc.zhi_theta_grad=0.003
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_abl_no_stage NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column abl.theta=capped bc.zhi_theta_grad=0.003
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_abl_no_stage NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "abl\\.drive has no effect without steady\\.stage = simplec" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_abort_no_stage abl.drive=inflow_only
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_abort_no_stage abl.drive=inflow_only
+                      ${STEER_TEST_AMREX_FLAGS})
 
 # --- Decks that must abort, with the input named ------------------------------
-gust_add_test(NAME abort_unknown_key NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_unknown_key NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "mesh\\.max_grid_sise.*not an input of namespace 'mesh'"
                      "turb\\.Cmu0 has no effect without steady\\.stage = simplec"
                      "mehs\\.n_cell.*unknown namespace 'mehs'"
                      "steady\\.residual_tol has no effect without steady\\.stage = simplec"
                      "solver\\.poisson_reltol.*not an input of namespace 'solver'" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_abort_unknown_key
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_range NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_abort_unknown_key
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_range NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "mesh\\.n_cell must be three integers >= 1"
                      "mesh\\.is_periodic: z cannot be periodic"
                      "mesh\\.prob_lo and mesh\\.prob_hi must be finite" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_abort_range
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_no_stage NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_abort_range
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_no_stage NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "forcing\\.gravity has no effect without steady\\.stage = simplec"
                      "convection\\.limiter has no effect without steady\\.stage = simplec"
@@ -1214,326 +1214,326 @@ gust_add_test(NAME abort_no_stage NP 1 LABELS "regression;smoke"
                      "turb\\.Cmu0 has no effect without steady\\.stage = simplec"
                      "steady\\.cfl0 has no effect without steady\\.stage = simplec"
                      "io\\.turb_plot_file has no effect without steady\\.stage = simplec" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_abort_no_stage
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_stage_no_guess NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_abort_no_stage
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_stage_no_guess NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "steady\\.stage = simplec needs a first guess" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_abort_stage_no_guess
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_abort_stage_no_guess
+                      ${STEER_TEST_AMREX_FLAGS})
 # Grid sequencing (Sequencing.H): the range checks, a key without
 # steady.sequencing = 1, a value other than 0 or 1 (or cfl0 or previous), and
 # the keys without the stage.
-gust_add_test(NAME abort_sequencing_range NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_sequencing_range NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "steady\\.sequencing_drop_orders = 9\\.000e\\+00: must be > 0 and <= steady\\.residual_drop_orders = 8\\.000e\\+00"
                      "steady\\.sequencing_monitor_tol = 1\\.000e\\+00: must be 0 \\(off\\) or > 0 and < 1"
                      "steady\\.sequencing = 1 needs mesh\\.hierarchy_levels >= 2 \\(it is 1\\)"
                      "steady\\.sequencing_cfl_start = previous needs steady\\.sequencing_hold = 0" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral steady.sequencing=1
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral steady.sequencing=1
                       steady.sequencing_drop_orders=9 steady.sequencing_monitor_tol=1 steady.sequencing_hold=1
-                      steady.sequencing_cfl_start=previous ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_sequencing_coarsest NP 1 LABELS "regression;smoke"
+                      steady.sequencing_cfl_start=previous ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_sequencing_coarsest NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "steady\\.sequencing = 1 needs at least 2 cells in x and in y on the coarsest level: mesh\\.n_cell x and y / mesh\\.hierarchy_ratio\\^\\(mesh\\.hierarchy_levels - 1\\) = 4 1" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral steady.sequencing=1
-                      mesh.hierarchy_levels=5 "mesh.n_cell=64 16 16" ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_sequencing_unused NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral steady.sequencing=1
+                      mesh.hierarchy_levels=5 "mesh.n_cell=64 16 16" ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_sequencing_unused NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "steady\\.sequencing_drop_orders has no effect unless steady\\.sequencing = 1"
                      "steady\\.sequencing_hold has no effect unless steady\\.sequencing = 1"
                      "steady\\.sequencing_cfl_start has no effect unless steady\\.sequencing = 1" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
                       steady.sequencing_drop_orders=1 steady.sequencing_hold=0 steady.sequencing_cfl_start=cfl0
-                      ${GUST_TEST_AMREX_FLAGS})
+                      ${STEER_TEST_AMREX_FLAGS})
 # bc.inflow_tke_length takes closure or unbounded only.
-gust_add_test(NAME abort_inflow_tke_length_value NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_inflow_tke_length_value NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "bc\\.inflow_tke_length = capped: must be closure or unbounded" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      bc.inflow_tke_length=capped ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_sequencing_value NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      bc.inflow_tke_length=capped ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_sequencing_value NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.sequencing = 2: must be 0 or 1" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      steady.sequencing=2 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_sequencing_hold_value NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      steady.sequencing=2 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_sequencing_hold_value NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.sequencing_hold = 2: must be 0 or 1" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      steady.sequencing=1 mesh.hierarchy_levels=2 steady.sequencing_hold=2 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_sequencing_cfl_start_value NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      steady.sequencing=1 mesh.hierarchy_levels=2 steady.sequencing_hold=2 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_sequencing_cfl_start_value NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.sequencing_cfl_start = last: must be cfl0 or previous" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      steady.sequencing=1 mesh.hierarchy_levels=2 steady.sequencing_cfl_start=last ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_sequencing_no_stage NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      steady.sequencing=1 mesh.hierarchy_levels=2 steady.sequencing_cfl_start=last ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_sequencing_no_stage NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.sequencing has no effect without steady\\.stage = simplec" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_abort_no_stage steady.sequencing=1
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_abort_no_stage steady.sequencing=1
+                      ${STEER_TEST_AMREX_FLAGS})
 # steady.newton_preconditioner: a bad value aborts naming the
 # key; a good one aborts without the Newton stage (steady.stage = simplec).
-gust_add_test(NAME abort_newton_preconditioner_value NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_newton_preconditioner_value NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.newton_preconditioner = hypre: must be identity or simplec" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      steady.newton_preconditioner=hypre ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_newton_preconditioner_no_newton NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      steady.newton_preconditioner=hypre ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_newton_preconditioner_no_newton NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.newton_preconditioner has no effect without steady\\.stage = simplec_newton" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      steady.newton_preconditioner=identity ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_newton_preconditioner_no_stage NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      steady.newton_preconditioner=identity ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_newton_preconditioner_no_stage NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.newton_preconditioner has no effect without steady\\.stage = simplec" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_abort_no_stage steady.newton_preconditioner=simplec
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_abort_no_stage steady.newton_preconditioner=simplec
+                      ${STEER_TEST_AMREX_FLAGS})
 # turb.frozen_switch: a bad value aborts naming the key; a good
 # one aborts without the Newton stage. turb.ri_gate out of range aborts naming
 # the key.
-gust_add_test(NAME abort_frozen_switch_value NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_frozen_switch_value NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "turb\\.frozen_switch must be 0 or 1" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      turb.frozen_switch=2 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_frozen_switch_no_newton NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      turb.frozen_switch=2 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_frozen_switch_no_newton NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "turb\\.frozen_switch has no effect without steady\\.stage = simplec_newton" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      turb.frozen_switch=1 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_ri_gate_range NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      turb.frozen_switch=1 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_ri_gate_range NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "turb\\.ri_gate = 2\\.0+: must be 0 \\(off\\) or finite, >= 1e-6 and <= 1" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      turb.ri_gate=2 ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      turb.ri_gate=2 ${STEER_TEST_AMREX_FLAGS})
 # simplec.theta: a bad value aborts naming the key; frozen aborts with the
 # Newton stage, with a restart and without grid sequencing or a parent run.
 # Frozen with a stratified column first guess and with nests runs in
 # rt_nests_flat_abl_*; in a patch of a parent run, in rt_nest_faces_frozen.
-gust_add_test(NAME abort_simplec_theta_value NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_simplec_theta_value NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "simplec\\.theta = fixed: must be solve or frozen" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      simplec.theta=fixed ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_simplec_theta_newton NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      simplec.theta=fixed ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_simplec_theta_newton NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "simplec\\.theta = frozen is not supported with steady\\.stage = simplec_newton" --
-              COMMAND $<TARGET_FILE:gust> ${HILL2D_CASE}/inputs_steady_hill2d_newton simplec.theta=frozen
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_simplec_theta_restart NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_newton simplec.theta=frozen
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_simplec_theta_restart NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "simplec\\.theta = frozen is not supported with io\\.restart" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart simplec.theta=frozen
-                      io.restart=seq_chk00003 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_simplec_theta_no_sequencing NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart simplec.theta=frozen
+                      io.restart=seq_chk00003 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_simplec_theta_no_sequencing NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "simplec\\.theta = frozen needs grid sequencing" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral simplec.theta=frozen
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral simplec.theta=frozen
+                      ${STEER_TEST_AMREX_FLAGS})
 # The Newton stage's keys and the switch rules have no effect
 # with steady.stage = simplec (one stage), so they abort there.
-gust_add_test(NAME abort_newton_keys_no_newton_stage NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_newton_keys_no_newton_stage NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.newton_gmres_restart has no effect without steady\\.stage = simplec_newton"
                      "steady\\.switch_residual has no effect without steady\\.stage = simplec_newton" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      steady.newton_gmres_restart=50 steady.switch_residual=1e-3 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_newton_keys_no_stage NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      steady.newton_gmres_restart=50 steady.switch_residual=1e-3 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_newton_keys_no_stage NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.newton_gmres_restart has no effect without steady\\.stage = simplec_newton" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_abort_no_stage steady.newton_gmres_restart=50
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_abort_no_stage steady.newton_gmres_restart=50
+                      ${STEER_TEST_AMREX_FLAGS})
 # The truly neutral 2-D hill (32 x 1 x 16, no Coriolis, van
 # Albada) with steady.stage = simplec_newton switches to Newton once (at
 # r <= 1e-3, iteration 1812), finishes in the Newton stage without a fallback
 # and ends steady within 1800-2199 iterations (1868 measured on 1, 2 and 4
 # ranks; SIMPLEC alone takes 2906). About 10 s on two ranks.
 set(HILL2D_NEWTON_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_steady_hill2d_newton)
-gust_add_test(NAME rt_steady_hill2d_newton NP 2 LABELS "regression;smoke" RUN_DIR ${HILL2D_NEWTON_DIR}
+steer_add_test(NAME rt_steady_hill2d_newton NP 2 LABELS "regression;smoke" RUN_DIR ${HILL2D_NEWTON_DIR}
               PREFIX ${EXPECT_ABORT} --success
                      "switching from stage simplec to newton: relative residual"
-                     "gust: steady after (1[89][0-9][0-9]|2[01][0-9][0-9]) iterations"
+                     "steer: steady after (1[89][0-9][0-9]|2[01][0-9][0-9]) iterations"
                      "(?m)^ +[0-9]+ +\\S+  newton "
                      "!switching from stage newton to simplec" --
-              COMMAND $<TARGET_FILE:gust> ${HILL2D_CASE}/inputs_steady_hill2d_newton ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_newton ${STEER_TEST_AMREX_FLAGS})
 # The LU-SGS overlap against the coarse levels' boxes: overlap 3 fits level 0's
 # 16-wide boxes but not level 3's, 2 wide.
-gust_add_test(NAME abort_sequencing_overlap NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_sequencing_overlap NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "\\(on grid hierarchy level 3, steady\\.sequencing = 1\\)" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_abort_sequencing_overlap
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_abort_sequencing_overlap
+                      ${STEER_TEST_AMREX_FLAGS})
 # A restart with steady.sequencing = 1 continues level 0 and says so: three
 # sequenced iterations of the truly neutral hill, then three more from the
 # checkpoint (seconds).
 set(SEQ_RESTART_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_sequencing_restart)
-gust_add_test(NAME rt_sequencing_restart_first NP 2 LABELS "regression;smoke" RUN_DIR ${SEQ_RESTART_DIR}
+steer_add_test(NAME rt_sequencing_restart_first NP 2 LABELS "regression;smoke" RUN_DIR ${SEQ_RESTART_DIR}
               FIXTURES_SETUP sequencing_restart
-              PREFIX ${EXPECT_ABORT} --success "gust: not steady after 3 iterations" "grid sequencing summary"
+              PREFIX ${EXPECT_ABORT} --success "steer: not steady after 3 iterations" "grid sequencing summary"
                      "WARNING: level 1: stopped at steady\\.max_iterations = 3 before the loose stop" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=3
-                      init.first_guess=profile io.chk_file=seq_chk ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_sequencing_restart NP 2 LABELS "regression;smoke" RUN_DIR ${SEQ_RESTART_DIR}
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=3
+                      init.first_guess=profile io.chk_file=seq_chk ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_sequencing_restart NP 2 LABELS "regression;smoke" RUN_DIR ${SEQ_RESTART_DIR}
               FIXTURES_REQUIRED sequencing_restart
-              PREFIX ${EXPECT_ABORT} --success "gust: restarted from seq_chk00003"
+              PREFIX ${EXPECT_ABORT} --success "steer: restarted from seq_chk00003"
                      "grid sequencing: the restart continues on level 0; the coarse levels are not run"
-                     "gust: not steady after 3 iterations \\(6 over the run\\)"
+                     "steer: not steady after 3 iterations \\(6 over the run\\)"
                      "driver history restored: 3 iterations, cfl .*, reference hold 0 iterations \\(released" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=6
-                      io.restart=seq_chk00003 io.chk_file=seq_chk_b ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=6
+                      io.restart=seq_chk00003 io.chk_file=seq_chk_b ${STEER_TEST_AMREX_FLAGS})
 # The roughness map on the two-level deck: each level's logged summary against the Python values
 # (README.md): level 1 is the geometric mean of level 0's 2 x 2 blocks, not a fresh IDW of the file.
-gust_add_test(NAME rt_sequencing_z0map NP 2 LABELS "regression;smoke"
+steer_add_test(NAME rt_sequencing_z0map NP 2 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} --success
-                     "gust: surface z0 map \\(bc\\.surface_z0_file\\): min 0\\.000302[0-9]*, max 0\\.0148[0-9]*, geometric mean 0\\.00212[0-9]* m"
-                     "gust: level 1: surface z0 map \\(geometric mean of level 0\\): min 0\\.000313[0-9]*, max 0\\.0143[0-9]*, geometric mean 0\\.00212[0-9]* m"
-                     "gust: not steady after 3 iterations" "gust: wrote z0map_turb" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_z0map steady.max_iterations=3
+                     "steer: surface z0 map \\(bc\\.surface_z0_file\\): min 0\\.000302[0-9]*, max 0\\.0148[0-9]*, geometric mean 0\\.00212[0-9]* m"
+                     "steer: level 1: surface z0 map \\(geometric mean of level 0\\): min 0\\.000313[0-9]*, max 0\\.0143[0-9]*, geometric mean 0\\.00212[0-9]* m"
+                     "steer: not steady after 3 iterations" "steer: wrote z0map_turb" --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_z0map steady.max_iterations=3
                       init.first_guess=profile bc.surface_z0_file=${HILL3D_NEUTRAL_CASE}/z0_two_points.xyz
-                      ${GUST_TEST_AMREX_FLAGS})
+                      ${STEER_TEST_AMREX_FLAGS})
 # Old against new steady.sequencing_hold on the same two-level deck (only
 # level 0 is seeded; seconds): with the hold (1, the default before) level 0 runs
 # its first iterations at steady.cfl0 with r = 1; without it (0, the
 # default) r is below 1 from the first iteration and the CFL leaves cfl0 at
 # the second; with steady.sequencing_cfl_start = previous level 0 starts at
 # the CFL level 1 ended with (steady.cfl_max = 4 after its 150 iterations).
-gust_add_test(NAME rt_sequencing_hold_kept NP 2 LABELS "regression;smoke"
+steer_add_test(NAME rt_sequencing_hold_kept NP 2 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} --success "every level holds steady\\.cfl0 for the reference iterations"
                      "  Iter        CFL  Line solver      u-res      v-res      w-res    tke-res  theta-res      p-res          r"
                      "(?m)^ +1  1\\.000e\\+00  [a-z]+ +([0-9.e+-]+ +){6}1\\.000e\\+00"
-                     "(?m)^ +3  1\\.000e\\+00  [a-z]+ +([0-9.e+-]+ +){6}1\\.000e\\+00" "!gust: it " --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=3
-                      init.first_guess=profile steady.sequencing_hold=1 ${GUST_TEST_AMREX_FLAGS})
+                     "(?m)^ +3  1\\.000e\\+00  [a-z]+ +([0-9.e+-]+ +){6}1\\.000e\\+00" "!steer: it " --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=3
+                      init.first_guess=profile steady.sequencing_hold=1 ${STEER_TEST_AMREX_FLAGS})
 # The same run with io.iteration_log = full: the one-line log of before the
-# table (every diagnostic on a "gust: it" line), and no table header.
-gust_add_test(NAME rt_iteration_log_full NP 2 LABELS "regression;smoke"
+# table (every diagnostic on a "steer: it" line), and no table header.
+steer_add_test(NAME rt_iteration_log_full NP 2 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} --success "every level holds steady\\.cfl0 for the reference iterations"
-                     "gust: it 1 cfl 1\\.000e\\+00 r 1\\.000e\\+00 res " "gust: it 3 cfl 1\\.000e\\+00 r 1\\.000e\\+00 res "
-                     "gust: level 1: it 1 cfl " " poisson [0-9]+ div " "!Line solver" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=3
-                      init.first_guess=profile steady.sequencing_hold=1 io.iteration_log=full ${GUST_TEST_AMREX_FLAGS})
+                     "steer: it 1 cfl 1\\.000e\\+00 r 1\\.000e\\+00 res " "steer: it 3 cfl 1\\.000e\\+00 r 1\\.000e\\+00 res "
+                     "steer: level 1: it 1 cfl " " poisson [0-9]+ div " "!Line solver" --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=3
+                      init.first_guess=profile steady.sequencing_hold=1 io.iteration_log=full ${STEER_TEST_AMREX_FLAGS})
 # With steady.confidence a table row adds the confidence share and height after r.
-gust_add_test(NAME rt_iteration_table_confidence NP 2 LABELS "regression;smoke"
+steer_add_test(NAME rt_iteration_table_confidence NP 2 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} --success
                      "(?m)^ +15  [0-9.e+-]+  zjacobi .*  confidence [0-9]\\.[0-9]{3}e[+-][0-9]{2} zmax [0-9]\\.[0-9]{3}e[+-][0-9]{2}" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=15
-                      init.first_guess=profile steady.confidence=0.95 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_iteration_log_value NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=15
+                      init.first_guess=profile steady.confidence=0.95 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_iteration_log_value NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "io\\.iteration_log must be table or full \\(got 'pretty'\\)" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      io.iteration_log=pretty ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_sequencing_hold_released NP 2 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      io.iteration_log=pretty ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_sequencing_hold_released NP 2 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} --success "the seeded levels without the reference hold"
                      "(?m)^ +1  1\\.000e\\+00  [a-z]+ +([0-9.e+-]+ +){6}[1-9]\\.[0-9]+e-0[1-9]" "!(?m)^ +2  1\\.000e\\+00 "
                      "(?m)^ +2  [1-9]\\.[0-9]+e\\+00  [a-z]+ +([0-9.e+-]+ +){6}[1-9]\\.[0-9]+e-0[1-9]" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=3
-                      init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_sequencing_cfl_previous NP 2 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=3
+                      init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_sequencing_cfl_previous NP 2 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} --success "starting at the previous level's CFL"
                      "(?m)^level 1: +150  4\\.000e\\+00 "
                      "(?m)^ +1  4\\.000e\\+00  [a-z]+ +([0-9.e+-]+ +){6}[1-9]\\.[0-9]+e-0[1-9]" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=150
-                      init.first_guess=profile steady.sequencing_cfl_start=previous ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_sequencing_restart steady.max_iterations=150
+                      init.first_guess=profile steady.sequencing_cfl_start=previous ${STEER_TEST_AMREX_FLAGS})
 # simplec.w_vnn_cap over terrain above the tested aspect ratio: without the
 # slope margin (simplec.w_vnn_cap_slope_margin = 0, #32's cap) the run goes on
 # with a warning; with the default margin there is none. Below its floor of 16
 # the cap is refused, and so is a margin below 1 or given without the cap.
-gust_add_test(NAME warn_w_vnn_cap_terrain NP 1 LABELS "regression;smoke"
+steer_add_test(NAME warn_w_vnn_cap_terrain NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} --success
                      "WARNING: simplec\\.w_vnn_cap = 16 over terrain with max aspect ratio .* above the tested 50\\.78"
                      "simplec\\.w_vnn_cap_slope_margin = 0" "without the cap \\(simplec\\.w_vnn_cap = 0\\) w converges"
-                     "gust: not steady after 1 iterations" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_w_vnn_cap_terrain simplec.w_vnn_cap=16
-                      simplec.w_vnn_cap_slope_margin=0 mesh.dz0=0.7 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME warn_w_vnn_cap_terrain_margin NP 1 LABELS "regression;smoke"
+                     "steer: not steady after 1 iterations" --
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_w_vnn_cap_terrain simplec.w_vnn_cap=16
+                      simplec.w_vnn_cap_slope_margin=0 mesh.dz0=0.7 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME warn_w_vnn_cap_terrain_margin NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} --success
                      "max aspect ratio max\\(dx,dy\\) / thickness += [1-9]\\.[0-9]+e\\+02"
-                     "!WARNING: simplec\\.w_vnn_cap" "w_vnn_cap 16 \\(slope margin 4\\)" "gust: not steady after 1 iterations" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_w_vnn_cap_terrain simplec.w_vnn_cap=16
-                      mesh.dz0=0.7 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_w_vnn_cap_slope_margin NP 1 LABELS "regression;smoke"
+                     "!WARNING: simplec\\.w_vnn_cap" "w_vnn_cap 16 \\(slope margin 4\\)" "steer: not steady after 1 iterations" --
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_w_vnn_cap_terrain simplec.w_vnn_cap=16
+                      mesh.dz0=0.7 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_w_vnn_cap_slope_margin NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "simplec\\.w_vnn_cap_slope_margin = 0\\.50+: must be 0 \\(off\\), or finite and >= 1" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_w_vnn_cap_terrain simplec.w_vnn_cap=16
-                      simplec.w_vnn_cap_slope_margin=0.5 mesh.dz0=0.7 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_w_vnn_cap_slope_margin_alone NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_w_vnn_cap_terrain simplec.w_vnn_cap=16
+                      simplec.w_vnn_cap_slope_margin=0.5 mesh.dz0=0.7 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_w_vnn_cap_slope_margin_alone NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "simplec\\.w_vnn_cap_slope_margin has no effect unless simplec\\.w_vnn_cap > 0" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_w_vnn_cap_terrain
-                      simplec.w_vnn_cap_slope_margin=2 mesh.dz0=0.7 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME warn_w_vnn_cap_terrain_below NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_w_vnn_cap_terrain
+                      simplec.w_vnn_cap_slope_margin=2 mesh.dz0=0.7 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME warn_w_vnn_cap_terrain_below NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} --success
                      "max aspect ratio max\\(dx,dy\\) / thickness += [1-4]\\.[0-9]+e\\+01"
                      "!WARNING: simplec\\.w_vnn_cap"
-                     "gust: not steady after 1 iterations" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_w_vnn_cap_terrain simplec.w_vnn_cap=16
-                      mesh.dz0=4. ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_w_vnn_cap_floor NP 1 LABELS "regression;smoke"
+                     "steer: not steady after 1 iterations" --
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_w_vnn_cap_terrain simplec.w_vnn_cap=16
+                      mesh.dz0=4. ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_w_vnn_cap_floor NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "simplec\\.w_vnn_cap = 4\\.0+: must be 0 \\(off\\), or finite and >= 16" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_w_vnn_cap_terrain simplec.w_vnn_cap=4 mesh.dz0=0.7
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_repeated_key NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_w_vnn_cap_terrain simplec.w_vnn_cap=4 mesh.dz0=0.7
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_repeated_key NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "mesh\\.n_cell is given more than once"
                      "io\\.write_plotfile takes exactly one value"
                      "io\\.restart takes exactly one value" --
-              COMMAND $<TARGET_FILE:gust> ${VALIDATION_CASE}/inputs_abort_repeated_key
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${VALIDATION_CASE}/inputs_abort_repeated_key
+                      ${STEER_TEST_AMREX_FLAGS})
 # The turb.* and bc.surface_* readers stop at their first error, so one
 # test each: the deck sets the key and the command line repeats it.
-gust_add_test(NAME abort_repeated_turb_key NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_repeated_turb_key NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "turb\\.max_geom_lscale is given more than once" --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column turb.max_geom_lscale=5
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_repeated_surface_key NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column turb.max_geom_lscale=5
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_repeated_surface_key NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "bc\\.surface_z0 is given more than once" --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column bc.surface_z0=0.2
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_restart_mesh NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column bc.surface_z0=0.2
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_restart_mesh NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED smoke
               PREFIX ${EXPECT_ABORT}
                      "io\\.restart = smoke_chk00000: checkpoint mesh\\.n_cell" --
-              COMMAND $<TARGET_FILE:gust> ${SMOKE_CASE}/inputs_abort_restart_mesh
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_restart_overwrite NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
+              COMMAND $<TARGET_FILE:steer> ${SMOKE_CASE}/inputs_abort_restart_mesh
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_restart_overwrite NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED smoke
               PREFIX ${EXPECT_ABORT}
                      "io\\.chk_file = smoke_chk would overwrite io\\.restart = smoke_chk00000" --
-              COMMAND $<TARGET_FILE:gust> ${SMOKE_CASE}/inputs_abort_restart_overwrite
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_restart_overwrite_spelled NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
+              COMMAND $<TARGET_FILE:steer> ${SMOKE_CASE}/inputs_abort_restart_overwrite
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_restart_overwrite_spelled NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED smoke
               PREFIX ${EXPECT_ABORT}
                      "io\\.chk_file = smoke_chk would overwrite io\\.restart = \\./smoke_chk00000/" --
-              COMMAND $<TARGET_FILE:gust> ${SMOKE_CASE}/inputs_abort_restart_overwrite_spelled
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${SMOKE_CASE}/inputs_abort_restart_overwrite_spelled
+                      ${STEER_TEST_AMREX_FLAGS})
 
 # --- Mesh ---------------------------------------------------------------------
 set(CHECK_MESH ${Python3_EXECUTABLE} ${SUPPORT}/check_mesh.py)
 # The mesh golds are double-precision values: a single-precision build
 # compares the plotfile at a single-precision tolerance and skips the
 # statistics checks, whose golds and tolerances are double-precision ones.
-if(GUST_PRECISION STREQUAL "SINGLE")
+if(STEER_PRECISION STREQUAL "SINGLE")
     set(FCOMPARE_RTOL 1e-5)
 else()
     set(FCOMPARE_RTOL 1e-12)
     # ERF's Askervein mesh, coarsened; field statistics of z and detJ and
     # the quality report against
     # Gold/askervein_mesh.json.
-    gust_add_test(NAME rt_askervein_mesh NP 2 LABELS "regression;smoke"
+    steer_add_test(NAME rt_askervein_mesh NP 2 LABELS "regression;smoke"
                   PREFIX ${CHECK_MESH} ${MESH_CASE}/Gold/askervein_mesh.json --
-                  COMMAND $<TARGET_FILE:gust> ${MESH_CASE}/inputs_mesh_askervein
+                  COMMAND $<TARGET_FILE:steer> ${MESH_CASE}/inputs_mesh_askervein
                           terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
-                          ${GUST_TEST_AMREX_FLAGS})
+                          ${STEER_TEST_AMREX_FLAGS})
     # The quality report of a steep ridge, with the STF warning.
-    gust_add_test(NAME rt_steep_ridge_quality NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME rt_steep_ridge_quality NP 1 LABELS "regression;smoke"
                   PREFIX ${CHECK_MESH} ${MESH_CASE}/Gold/steep_ridge_mesh.json --
-                  COMMAND $<TARGET_FILE:gust> ${MESH_CASE}/inputs_mesh_steep_ridge
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${MESH_CASE}/inputs_mesh_steep_ridge
+                          ${STEER_TEST_AMREX_FLAGS})
 endif()
 # The Askervein mesh with STF and a three-level x/y grid hierarchy (60, 30, 15 cells a side; the same 18 layers).
 # In double precision, level 0's statistics and every level's quality report
 # against Gold/askervein_hierarchy_mesh.json; in both precisions, the z and
 # detJ of levels 1 and 2 against their gold plotfiles (fcompare).
 set(ASKH_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_askervein_hierarchy)
-if(GUST_PRECISION STREQUAL "DOUBLE")
+if(STEER_PRECISION STREQUAL "DOUBLE")
     set(_askh_prefix ${CHECK_MESH} ${HIERARCHY_CASE}/Gold/askervein_hierarchy_mesh.json --)
 else()
     set(_askh_prefix "")
 endif()
-gust_add_test(NAME rt_askervein_hierarchy NP 2 LABELS "regression;smoke" RUN_DIR ${ASKH_DIR}
+steer_add_test(NAME rt_askervein_hierarchy NP 2 LABELS "regression;smoke" RUN_DIR ${ASKH_DIR}
               FIXTURES_SETUP askervein_hierarchy PREFIX ${_askh_prefix}
-              COMMAND $<TARGET_FILE:gust> ${HIERARCHY_CASE}/inputs_mesh_askervein_hierarchy
+              COMMAND $<TARGET_FILE:steer> ${HIERARCHY_CASE}/inputs_mesh_askervein_hierarchy
                       terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
-                      ${GUST_TEST_AMREX_FLAGS})
+                      ${STEER_TEST_AMREX_FLAGS})
 foreach(lev 1 2)
-    gust_add_test(NAME rt_askervein_hierarchy_level${lev}_matches NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME rt_askervein_hierarchy_level${lev}_matches NP 1 LABELS "regression;smoke"
                   RUN_DIR ${ASKH_DIR} FIXTURES_REQUIRED askervein_hierarchy
                   COMMAND ${FCOMPARE} --rel_tol ${FCOMPARE_RTOL} askervein_hier_plt_level${lev}_00000
                           ${HIERARCHY_CASE}/Gold/askervein_hierarchy_level${lev}_plt00000)
@@ -1542,88 +1542,88 @@ endforeach()
 # continued with three levels on another layout (4 boxes from 2 ranks to 3),
 # gives the coarse levels of the fresh run's golds.
 set(HRS_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_hierarchy_restart)
-gust_add_test(NAME rt_hierarchy_restart_first NP 2 LABELS "regression;smoke" RUN_DIR ${HRS_DIR}
+steer_add_test(NAME rt_hierarchy_restart_first NP 2 LABELS "regression;smoke" RUN_DIR ${HRS_DIR}
               FIXTURES_SETUP hierarchy_restart_first
-              COMMAND $<TARGET_FILE:gust> ${HIERARCHY_CASE}/inputs_hierarchy_restart_first
-                      terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_hierarchy_restart NP 3 LABELS "regression;smoke" RUN_DIR ${HRS_DIR}
+              COMMAND $<TARGET_FILE:steer> ${HIERARCHY_CASE}/inputs_hierarchy_restart_first
+                      terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_hierarchy_restart NP 3 LABELS "regression;smoke" RUN_DIR ${HRS_DIR}
               FIXTURES_REQUIRED hierarchy_restart_first FIXTURES_SETUP hierarchy_restart
-              COMMAND $<TARGET_FILE:gust> ${HIERARCHY_CASE}/inputs_hierarchy_restart
-                      terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${HIERARCHY_CASE}/inputs_hierarchy_restart
+                      terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt ${STEER_TEST_AMREX_FLAGS})
 foreach(lev 1 2)
-    gust_add_test(NAME rt_hierarchy_restart_level${lev}_matches NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME rt_hierarchy_restart_level${lev}_matches NP 1 LABELS "regression;smoke"
                   RUN_DIR ${HRS_DIR} FIXTURES_REQUIRED hierarchy_restart
                   COMMAND ${FCOMPARE} --rel_tol ${FCOMPARE_RTOL} hier_restart_plt_level${lev}_00000
                           ${HIERARCHY_CASE}/Gold/askervein_hierarchy_level${lev}_plt00000)
 endforeach()
 # The same checkpoint restarted with two levels at mesh.hierarchy_ratio = 4:
 # level 1 is level 2 of the ratio-2 hierarchy (same cells, same passes).
-gust_add_test(NAME rt_hierarchy_restart_ratio4 NP 3 LABELS "regression;smoke" RUN_DIR ${HRS_DIR}
+steer_add_test(NAME rt_hierarchy_restart_ratio4 NP 3 LABELS "regression;smoke" RUN_DIR ${HRS_DIR}
               FIXTURES_REQUIRED hierarchy_restart_first FIXTURES_SETUP hierarchy_restart_ratio4
-              COMMAND $<TARGET_FILE:gust> ${HIERARCHY_CASE}/inputs_hierarchy_restart_ratio4
-                      terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_hierarchy_restart_ratio4_matches NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HIERARCHY_CASE}/inputs_hierarchy_restart_ratio4
+                      terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_hierarchy_restart_ratio4_matches NP 1 LABELS "regression;smoke"
               RUN_DIR ${HRS_DIR} FIXTURES_REQUIRED hierarchy_restart_ratio4
               COMMAND ${FCOMPARE} --rel_tol ${FCOMPARE_RTOL} hier_restart_q4_plt_level1_00000
                       ${HIERARCHY_CASE}/Gold/askervein_hierarchy_level2_plt00000)
-if(GUST_PRECISION STREQUAL "DOUBLE")
+if(STEER_PRECISION STREQUAL "DOUBLE")
     # The same mesh with unsmoothed coarse grounds: the coarse
     # levels cap STF more than level 0 and the report gives the hint.
-    gust_add_test(NAME rt_askervein_hierarchy_hint NP 2 LABELS "regression;smoke"
+    steer_add_test(NAME rt_askervein_hierarchy_hint NP 2 LABELS "regression;smoke"
                   PREFIX ${CHECK_MESH} ${HIERARCHY_CASE}/Gold/askervein_hierarchy_p0_mesh.json --
-                  COMMAND $<TARGET_FILE:gust> ${HIERARCHY_CASE}/inputs_mesh_askervein_hierarchy_p0
+                  COMMAND $<TARGET_FILE:steer> ${HIERARCHY_CASE}/inputs_mesh_askervein_hierarchy_p0
                           terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
-                          ${GUST_TEST_AMREX_FLAGS})
+                          ${STEER_TEST_AMREX_FLAGS})
     # The steep ridge with a three-level hierarchy: the report of
     # every level, with the STF warnings and the coarse-level hint.
-    gust_add_test(NAME rt_steep_ridge_hierarchy_quality NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME rt_steep_ridge_hierarchy_quality NP 1 LABELS "regression;smoke"
                   PREFIX ${CHECK_MESH} ${HIERARCHY_CASE}/Gold/steep_ridge_hierarchy_mesh.json --
-                  COMMAND $<TARGET_FILE:gust> ${HIERARCHY_CASE}/inputs_mesh_steep_ridge_hierarchy
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${HIERARCHY_CASE}/inputs_mesh_steep_ridge_hierarchy
+                          ${STEER_TEST_AMREX_FLAGS})
 endif()
 # The unit tests' hierarchy input checks at the application: a hierarchy that
 # does not divide the mesh, a box size below the coarsening and passes out of
 # range abort, naming the keys.
-gust_add_test(NAME abort_hierarchy NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_hierarchy NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "mesh\\.hierarchy_levels = 3 needs mesh\\.n_cell x and y divisible by 2\\^2 = 4 \\(got 30 32\\)"
                      "mesh\\.max_grid_size must be a multiple of mesh\\.hierarchy_ratio\\^\\(mesh\\.hierarchy_levels - 1\\) = 2\\^2 = 4"
                      "terrain\\.hierarchy_passes must be an integer from 0 to 64 \\(got -1\\)" --
-              COMMAND $<TARGET_FILE:gust> ${HIERARCHY_CASE}/inputs_abort_hierarchy
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_hierarchy_passes_unused NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HIERARCHY_CASE}/inputs_abort_hierarchy
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_hierarchy_passes_unused NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "terrain\\.hierarchy_passes has no effect unless mesh\\.hierarchy_levels > 1" --
-              COMMAND $<TARGET_FILE:gust> ${HIERARCHY_CASE}/inputs_abort_hierarchy_unused
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${HIERARCHY_CASE}/inputs_abort_hierarchy_unused
+                      ${STEER_TEST_AMREX_FLAGS})
 # mesh.hierarchy_ratio: 2 or 4 only, divisibility by 4^(L-1), and no effect with one level.
-gust_add_test(NAME abort_hierarchy_ratio NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_hierarchy_ratio NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "mesh\\.hierarchy_ratio must be 2 or 4 \\(got 3\\)" --
-              COMMAND $<TARGET_FILE:gust> ${HIERARCHY_CASE}/inputs_abort_hierarchy_ratio
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_hierarchy_ratio4 NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HIERARCHY_CASE}/inputs_abort_hierarchy_ratio
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_hierarchy_ratio4 NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "mesh\\.hierarchy_levels = 2 needs mesh\\.n_cell x and y divisible by 4\\^1 = 4 \\(got 32 30\\)"
                      "mesh\\.max_grid_size must be a multiple of mesh\\.hierarchy_ratio\\^\\(mesh\\.hierarchy_levels - 1\\) = 4\\^1 = 4" --
-              COMMAND $<TARGET_FILE:gust> ${HIERARCHY_CASE}/inputs_abort_hierarchy_ratio4
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_hierarchy_ratio_unused NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer> ${HIERARCHY_CASE}/inputs_abort_hierarchy_ratio4
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_hierarchy_ratio_unused NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "mesh\\.hierarchy_ratio has no effect unless mesh\\.hierarchy_levels > 1" --
-              COMMAND $<TARGET_FILE:gust> ${HIERARCHY_CASE}/inputs_abort_hierarchy_ratio_unused
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${HIERARCHY_CASE}/inputs_abort_hierarchy_ratio_unused
+                      ${STEER_TEST_AMREX_FLAGS})
 # A test-only tool works on level 0 alone and refuses a hierarchy.
-gust_add_test(NAME abort_hierarchy_tool NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_hierarchy_tool NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "mesh\\.hierarchy_levels has no effect in wall_distance" --
               COMMAND $<TARGET_FILE:wall_distance> ${HIERARCHY_CASE}/inputs_abort_hierarchy_tool
-                      ${GUST_TEST_AMREX_FLAGS})
+                      ${STEER_TEST_AMREX_FLAGS})
 # A run without a solve writes the mapped-grid plotfile of the 2-D
 # hill; it matches Gold/hill2d_plt00000 (relative tolerance 1e-12: compilers
 # that fuse multiply-adds differ from those that do not in the last bit).
 set(HILL2D_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_hill2d)
-gust_add_test(NAME rt_hill2d_run NP 2 LABELS "regression;smoke" RUN_DIR ${HILL2D_DIR}
+steer_add_test(NAME rt_hill2d_run NP 2 LABELS "regression;smoke" RUN_DIR ${HILL2D_DIR}
               FIXTURES_SETUP hill2d
-              COMMAND $<TARGET_FILE:gust> ${MESH_CASE}/inputs_mesh_hill2d ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_hill2d_matches NP 1 LABELS "regression;smoke" RUN_DIR ${HILL2D_DIR}
+              COMMAND $<TARGET_FILE:steer> ${MESH_CASE}/inputs_mesh_hill2d ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_hill2d_matches NP 1 LABELS "regression;smoke" RUN_DIR ${HILL2D_DIR}
               FIXTURES_REQUIRED hill2d
               COMMAND ${FCOMPARE} --rel_tol ${FCOMPARE_RTOL} hill2d_plt00000 ${MESH_CASE}/Gold/hill2d_plt00000)
 
@@ -1634,39 +1634,39 @@ gust_add_test(NAME rt_hill2d_matches NP 1 LABELS "regression;smoke" RUN_DIR ${HI
 # single-precision build skips both (its unit tests cover the layer).
 # The reader of solver.poisson_* stops on a repeated key and on a value out
 # of range (the deck sets poisson_reltol; the command line repeats it).
-gust_add_test(NAME abort_poisson_options NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_poisson_options NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "solver\\.poisson_reltol is given more than once"
                      "solver\\.poisson_reltol must be >=" --
               COMMAND $<TARGET_FILE:poisson_projection> ${POISSON_CASE}/inputs_poisson_askervein
                       terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
-                      solver.poisson_reltol=0 ${GUST_TEST_AMREX_FLAGS})
-if(GUST_PRECISION STREQUAL "DOUBLE")
+                      solver.poisson_reltol=0 ${STEER_TEST_AMREX_FLAGS})
+if(STEER_PRECISION STREQUAL "DOUBLE")
     set(POISSON_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_poisson_askervein)
-    gust_add_test(NAME rt_poisson_askervein NP 2 LABELS "regression;smoke" RUN_DIR ${POISSON_DIR}
+    steer_add_test(NAME rt_poisson_askervein NP 2 LABELS "regression;smoke" RUN_DIR ${POISSON_DIR}
                   FIXTURES_SETUP poisson_askervein
                   PREFIX ${Python3_EXECUTABLE} ${POISSON_CASE}/check_poisson.py
                          ${POISSON_CASE}/Gold/poisson_askervein.json --
                   COMMAND $<TARGET_FILE:poisson_projection> ${POISSON_CASE}/inputs_poisson_askervein
                           terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
-                          ${GUST_TEST_AMREX_FLAGS})
+                          ${STEER_TEST_AMREX_FLAGS})
     # The potential converges to solver.poisson_reltol = 1e-10; 1e-8 allows
     # for compilers that round differently (fused multiply-adds).
-    gust_add_test(NAME rt_poisson_askervein_matches NP 1 LABELS "regression;smoke" RUN_DIR ${POISSON_DIR}
+    steer_add_test(NAME rt_poisson_askervein_matches NP 1 LABELS "regression;smoke" RUN_DIR ${POISSON_DIR}
                   FIXTURES_REQUIRED poisson_askervein
                   COMMAND ${FCOMPARE} --rel_tol 1e-8 poisson_askervein_plt00000
                           ${POISSON_CASE}/Gold/poisson_askervein_plt00000)
     # The same projection with back end B (MLMG). It solves the same
     # discrete operator, so its potential matches back end A's gold.
     set(POISSON_B_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_poisson_askervein_mlmg)
-    gust_add_test(NAME rt_poisson_askervein_mlmg NP 2 LABELS "regression;smoke" RUN_DIR ${POISSON_B_DIR}
+    steer_add_test(NAME rt_poisson_askervein_mlmg NP 2 LABELS "regression;smoke" RUN_DIR ${POISSON_B_DIR}
                   FIXTURES_SETUP poisson_askervein_mlmg
                   PREFIX ${Python3_EXECUTABLE} ${POISSON_CASE}/check_poisson.py
                          ${POISSON_CASE}/Gold/poisson_askervein_mlmg.json --
                   COMMAND $<TARGET_FILE:poisson_projection> ${POISSON_CASE}/inputs_poisson_askervein_mlmg
                           terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_poisson_askervein_mlmg_matches NP 1 LABELS "regression;smoke"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_poisson_askervein_mlmg_matches NP 1 LABELS "regression;smoke"
                   RUN_DIR ${POISSON_B_DIR} FIXTURES_REQUIRED poisson_askervein_mlmg
                   COMMAND ${FCOMPARE} --rel_tol 1e-8 poisson_askervein_mlmg_plt00000
                           ${POISSON_CASE}/Gold/poisson_askervein_plt00000)
@@ -1676,14 +1676,14 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # Gold/init_askervein_plt00000 (1e-8 as the Poisson golds). The gold is a
     # double-precision run, so a single-precision build skips it.
     set(INIT_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_init_askervein)
-    gust_add_test(NAME rt_init_askervein NP 2 LABELS "regression;smoke" RUN_DIR ${INIT_DIR}
+    steer_add_test(NAME rt_init_askervein NP 2 LABELS "regression;smoke" RUN_DIR ${INIT_DIR}
                   FIXTURES_SETUP init_askervein
                   PREFIX ${Python3_EXECUTABLE} ${SUPPORT}/check_init.py askervein
                          ${INIT_CASE}/Gold/init_askervein.json --
-                  COMMAND $<TARGET_FILE:gust> ${INIT_CASE}/inputs_init_askervein
+                  COMMAND $<TARGET_FILE:steer> ${INIT_CASE}/inputs_init_askervein
                           terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_init_askervein_matches NP 1 LABELS "regression;smoke" RUN_DIR ${INIT_DIR}
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_init_askervein_matches NP 1 LABELS "regression;smoke" RUN_DIR ${INIT_DIR}
                   FIXTURES_REQUIRED init_askervein
                   COMMAND ${FCOMPARE} --rel_tol 1e-8 init_askervein_plt00000
                           ${INIT_CASE}/Gold/init_askervein_plt00000)
@@ -1693,11 +1693,11 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # The hilltop speed-up over FastWindTerrain's bump for alpha_v =
     # 1, 0.7, 0.5, 0.3, 0.1 (five runs) against FastWindTerrain's own on the
     # same hill and profile (Gold/init_bump_trend.json: ranking, sign, spread).
-    gust_add_test(NAME rt_init_bump_trend NP 2 LABELS "regression;smoke"
+    steer_add_test(NAME rt_init_bump_trend NP 2 LABELS "regression;smoke"
                   PREFIX ${Python3_EXECUTABLE} ${SUPPORT}/check_init.py trend
                          ${BUMP_CASE}/Gold/init_bump_trend.json --
-                  COMMAND $<TARGET_FILE:gust> ${BUMP_CASE}/inputs_init_bump
-                          terrain.file=${BUMP_CASE}/terrain_bump_fwt.txt ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${BUMP_CASE}/inputs_init_bump
+                          terrain.file=${BUMP_CASE}/terrain_bump_fwt.txt ${STEER_TEST_AMREX_FLAGS})
     # The nested patch (NestParent.H): the parent's
     # initial field over a round hill and its checkpoint (2 ranks), then the
     # patch over parent cells 8 to 23 x 6 to 17 at 2 2 1 on 3 ranks (other
@@ -1711,39 +1711,39 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
                      "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
                      ${NEST_DIR})
     set_tests_properties(rt_nest_patch_hill_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP nest_clean)
-    gust_add_test(NAME rt_nest_patch_hill_parent NP 2 LABELS "regression;smoke" RUN_DIR ${NEST_DIR}
+    steer_add_test(NAME rt_nest_patch_hill_parent NP 2 LABELS "regression;smoke" RUN_DIR ${NEST_DIR}
                   FIXTURES_REQUIRED nest_clean FIXTURES_SETUP nest_parent
-                  COMMAND $<TARGET_FILE:gust> ${NEST_CASE}/inputs_parent ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_patch_hill NP 3 LABELS "regression;smoke" RUN_DIR ${NEST_DIR}
+                  COMMAND $<TARGET_FILE:steer> ${NEST_CASE}/inputs_parent ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_patch_hill NP 3 LABELS "regression;smoke" RUN_DIR ${NEST_DIR}
                   FIXTURES_REQUIRED nest_parent
                   PREFIX ${Python3_EXECUTABLE} ${NEST_CASE}/check_nest.py nest_parent_plt00000 8 6 1e-10 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_CASE}/inputs_patch ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_placement NP 1 LABELS "regression;smoke" RUN_DIR ${NEST_DIR}
+                  COMMAND $<TARGET_FILE:steer> ${NEST_CASE}/inputs_patch ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_placement NP 1 LABELS "regression;smoke" RUN_DIR ${NEST_DIR}
                   FIXTURES_REQUIRED nest_parent
                   PREFIX ${EXPECT_ABORT}
                          "bc\\.nest_parent: mesh\\.prob_lo and mesh\\.prob_hi x must lie on the parent's cell faces"
                          "bc\\.nest_parent: mesh\\.n_cell y = 20: the patch spans 12 parent cells, so it needs 24" --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_CASE}/inputs_patch_misplaced ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_inputs NP 1 LABELS "regression;smoke" RUN_DIR ${NEST_DIR}
+                  COMMAND $<TARGET_FILE:steer> ${NEST_CASE}/inputs_patch_misplaced ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_inputs NP 1 LABELS "regression;smoke" RUN_DIR ${NEST_DIR}
                   FIXTURES_REQUIRED nest_parent
                   PREFIX ${EXPECT_ABORT}
                          "init\\.first_guess = nest is not supported with steady\\.sequencing = 1" --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_CASE}/inputs_patch steady.stage=simplec steady.sequencing=1
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_init_keys NP 1 LABELS "regression;smoke" RUN_DIR ${NEST_DIR}
+                  COMMAND $<TARGET_FILE:steer> ${NEST_CASE}/inputs_patch steady.stage=simplec steady.sequencing=1
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_init_keys NP 1 LABELS "regression;smoke" RUN_DIR ${NEST_DIR}
                   FIXTURES_REQUIRED nest_parent
                   PREFIX ${EXPECT_ABORT} "init\\.z_agl_min has no effect with init\\.first_guess = nest" --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_CASE}/inputs_patch init.z_agl_min=2 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_parent_missing NP 1 LABELS "regression;smoke"
+                  COMMAND $<TARGET_FILE:steer> ${NEST_CASE}/inputs_patch init.z_agl_min=2 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_parent_missing NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "init\\.first_guess = nest needs bc\\.nest_parent" --
-                  COMMAND $<TARGET_FILE:gust> ${SMOKE_CASE}/inputs_smoke init.first_guess=nest ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_parent_unused NP 1 LABELS "regression;smoke"
+                  COMMAND $<TARGET_FILE:steer> ${SMOKE_CASE}/inputs_smoke init.first_guess=nest ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_parent_unused NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "bc\\.nest_parent has no effect without init\\.first_guess = nest" --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_CASE}/inputs_parent bc.nest_parent=x ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_parent_not_a_checkpoint NP 1 LABELS "regression;smoke"
+                  COMMAND $<TARGET_FILE:steer> ${NEST_CASE}/inputs_parent bc.nest_parent=x ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_parent_not_a_checkpoint NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "bc\\.nest_parent = no_such_chk: no checkpoint Header there" --
-                  COMMAND $<TARGET_FILE:gust> ${SMOKE_CASE}/inputs_smoke init.first_guess=nest bc.nest_parent=no_such_chk
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${SMOKE_CASE}/inputs_smoke init.first_guess=nest bc.nest_parent=no_such_chk
+                          ${STEER_TEST_AMREX_FLAGS})
     # The nest faces of a nested patch (NestFaces.H):
     # a parent to steady, then the patch over parent cells 8 to 23 x 6
     # to 17 at 2 2 1 with its four lateral faces taken from the parent, to
@@ -1767,41 +1767,41 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
                      ${NESTF_DIR})
     set_tests_properties(rt_nest_faces_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP nest_faces_clean)
     foreach(ground flat hill)
-        gust_add_test(NAME rt_nest_faces_${ground}_parent NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+        steer_add_test(NAME rt_nest_faces_${ground}_parent NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                       FIXTURES_REQUIRED nest_faces_clean FIXTURES_SETUP nest_faces_${ground}_parent
                       PREFIX ${NESTF_CHECK} parent ${ground}_parent --
-                      COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_${ground}_parent ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_${ground}_parent ${STEER_TEST_AMREX_FLAGS})
     endforeach()
-    gust_add_test(NAME rt_nest_faces_flat NP 3 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME rt_nest_faces_flat NP 3 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_flat_parent
                   PREFIX ${NESTF_CHECK} patch flat_parent_plt_final flat_patch 8 6 1e-3 2e-3 0 1e-10 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_flat_patch ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_faces_flat_zone NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_flat_patch ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_faces_flat_zone NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_flat_parent
                   PREFIX ${NESTF_CHECK} patch flat_parent_plt_final flat_zone 8 6 1e-3 2e-3 0 1e-10 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_flat_patch bc.nest_relax_width=4
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_flat_patch bc.nest_relax_width=4
+                          ${STEER_TEST_AMREX_FLAGS})
     # One nest face, an outflow face and periodic y (the patch spans the parent's width): nothing is removed.
-    gust_add_test(NAME rt_nest_faces_flat_open NP 3 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME rt_nest_faces_flat_open NP 3 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_flat_parent
                   PREFIX ${NESTF_CHECK} open flat_parent_plt_final flat_open 8 0 5e-3 2e-3 0.999 1.001 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_flat_patch_open ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_flat_patch_open ${STEER_TEST_AMREX_FLAGS})
     foreach(np 1 2 4)
-        gust_add_test(NAME rt_nest_faces_hill_np${np} NP ${np} LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+        steer_add_test(NAME rt_nest_faces_hill_np${np} NP ${np} LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                       FIXTURES_REQUIRED nest_faces_hill_parent FIXTURES_SETUP nest_faces_hill_np${np}
                       PREFIX ${NESTF_CHECK} patch hill_parent_plt_final hill_np${np} 8 6 0.15 0.06 1e-8 1e-3 --
-                      COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_patch ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch ${STEER_TEST_AMREX_FLAGS})
     endforeach()
     foreach(np 2 4)
-        gust_add_test(NAME rt_nest_faces_hill_np${np}_matches NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+        steer_add_test(NAME rt_nest_faces_hill_np${np}_matches NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                       FIXTURES_REQUIRED "nest_faces_hill_np1;nest_faces_hill_np${np}"
                       COMMAND ${FCOMPARE} --rel_tol 1e-6 --abs_tol 1e-6 hill_np1_plt_final hill_np${np}_plt_final)
     endforeach()
-    gust_add_test(NAME rt_nest_faces_hill_zone NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME rt_nest_faces_hill_zone NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_hill_parent
                   PREFIX ${NESTF_CHECK} patch hill_parent_plt_final hill_zone 8 6 0.15 0.06 1e-8 1e-3 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_patch bc.nest_relax_width=4
-                          terrain.nest_blend_width=150 ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch bc.nest_relax_width=4
+                          terrain.nest_blend_width=150 ${STEER_TEST_AMREX_FLAGS})
     # simplec.theta = frozen in a patch (it holds the parent run's theta): a stably stratified hill parent with
     # theta solved (300 K at the ground to 304 K at 800 m at the inflow; the hill bends the surfaces), then the
     # patch for one iteration and to steady. check_nest_faces.py frozen lists the checks.
@@ -1809,72 +1809,72 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # read and not used, and check 4 (theta against the parent's) says so.
     set(NESTF_STABLE "bc.theta_profile_z=0. 800." "bc.theta_profile=300. 304.")
     set(NESTF_OTHER "bc.theta_profile_z=0. 800." "bc.theta_profile=310. 330.")
-    gust_add_test(NAME rt_nest_faces_frozen_parent NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME rt_nest_faces_frozen_parent NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_clean FIXTURES_SETUP nest_faces_frozen_parent
                   PREFIX ${NESTF_CHECK} parent frozen_parent --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_parent ${NESTF_STABLE}
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_faces_frozen NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_parent ${NESTF_STABLE}
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_faces_frozen NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_frozen_parent FIXTURES_SETUP nest_faces_frozen_patch
                   PREFIX ${NESTF_CHECK} frozen frozen_parent_plt_final frozen_patch 8 6 1e-10 0.01 0.15 0.06 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
                           bc.nest_parent=frozen_parent_chk_final init.first_guess=nest ${NESTF_OTHER}
-                          ${GUST_TEST_AMREX_FLAGS})
+                          ${STEER_TEST_AMREX_FLAGS})
     # The leaves' blend in a patch with frozen theta: the parent run's theta would be blended again.
-    gust_add_test(NAME abort_nest_faces_frozen_canopy_blend NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME abort_nest_faces_frozen_canopy_blend NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_frozen_parent
                   PREFIX ${EXPECT_ABORT}
                          "init\\.first_guess = nest is not supported with simplec\\.theta = frozen and canopy\\.heat_frozen = blend" --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
                           bc.nest_parent=frozen_parent_chk_final init.first_guess=nest ${NESTF_STABLE}
                           steady.max_iterations=5 simplec.theta=frozen canopy.type=patches
                           canopy.file=${NEST_FACES_CASE}/canopy_inside.txt canopy.heat=fixed canopy.leaf_theta=302
                           canopy.heat_frozen=blend
-                          ${GUST_TEST_AMREX_FLAGS})
+                          ${STEER_TEST_AMREX_FLAGS})
     # A building in a patch with frozen theta (the two could not meet before: frozen theta needed grid sequencing,
     # which buildings do not have): the run goes on, theta after 5 iterations is the one-iteration frozen patch's
     # bit for bit, and buildings.theta_mode other than none is refused.
-    gust_add_test(NAME rt_nest_faces_frozen_building NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME rt_nest_faces_frozen_building NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_frozen_parent FIXTURES_SETUP nest_faces_frozen_building
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
                           bc.nest_parent=frozen_parent_chk_final init.first_guess=nest ${NESTF_STABLE}
                           steady.max_iterations=5 steady.sweep=zjacobi simplec.theta=frozen
                           buildings.type=immersed_forcing buildings.format=xyz
                           buildings.file=${NEST_FACES_CASE}/building_inside.txt io.plot_file=frozen_building_plt
-                          io.chk_file=frozen_building_chk ${GUST_TEST_AMREX_FLAGS})
+                          io.chk_file=frozen_building_chk ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_nest_faces_frozen_building PROPERTIES
-                         PASS_REGULAR_EXPRESSION "[1-9][0-9]* solid and [0-9]+ partial cells.*gust: wrote frozen_building_chk00005")
-    gust_add_test(NAME rt_nest_faces_frozen_building_theta NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                         PASS_REGULAR_EXPRESSION "[1-9][0-9]* solid and [0-9]+ partial cells.*steer: wrote frozen_building_chk00005")
+    steer_add_test(NAME rt_nest_faces_frozen_building_theta NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED "nest_faces_frozen_patch;nest_faces_frozen_building"
                   COMMAND ${NESTF_CHECK} same theta frozen_building_plt00005 frozen_patch_one_plt_final)
-    gust_add_test(NAME abort_nest_faces_frozen_building_theta NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME abort_nest_faces_frozen_building_theta NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_frozen_parent
                   PREFIX ${EXPECT_ABORT} "buildings\\.theta_mode = ambient has no effect with simplec\\.theta = frozen" --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
                           bc.nest_parent=frozen_parent_chk_final init.first_guess=nest ${NESTF_STABLE}
                           steady.max_iterations=5 steady.sweep=zjacobi simplec.theta=frozen
                           buildings.type=immersed_forcing buildings.format=xyz
                           buildings.file=${NEST_FACES_CASE}/building_inside.txt buildings.theta_mode=ambient
-                          ${GUST_TEST_AMREX_FLAGS})
+                          ${STEER_TEST_AMREX_FLAGS})
     # An inflow face on xlo and an outflow face on xhi (nest faces on ylo and yhi): the interior still holds the
     # parent's theta (only the inflow face's ghost cells take bc.theta_profile's).
-    gust_add_test(NAME rt_nest_faces_frozen_inflow NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME rt_nest_faces_frozen_inflow NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_frozen_parent FIXTURES_SETUP nest_faces_frozen_inflow
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_patch_inflow "mesh.max_grid_size=13 9"
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch_inflow "mesh.max_grid_size=13 9"
                           bc.nest_parent=frozen_parent_chk_final init.first_guess=nest ${NESTF_STABLE}
                           steady.max_iterations=20 simplec.theta=frozen io.plot_file=frozen_inflow_plt
-                          io.chk_file=frozen_inflow_chk ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_faces_frozen_inflow_theta NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                          io.chk_file=frozen_inflow_chk ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_faces_frozen_inflow_theta NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED "nest_faces_frozen_patch;nest_faces_frozen_inflow"
                   COMMAND ${NESTF_CHECK} same theta frozen_inflow_plt00020 frozen_patch_one_plt_final)
     # steady.stage = unsteady with frozen theta in a patch is refused (not tested).
-    gust_add_test(NAME abort_nest_faces_frozen_unsteady NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME abort_nest_faces_frozen_unsteady NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   PREFIX ${EXPECT_ABORT}
                          "simplec\\.theta = frozen is not supported with steady\\.stage = unsteady and init\\.first_guess = nest" --
-                  COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} unsteady.dt=60 unsteady.stop_time=600
+                  COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.dt=60 unsteady.stop_time=600
                           io.write_checkpoint=0 init.first_guess=nest bc.nest_parent=frozen_parent_chk_final
-                          simplec.theta=frozen ${GUST_TEST_AMREX_FLAGS})
-    set(NESTF_RESTART $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
+                          simplec.theta=frozen ${STEER_TEST_AMREX_FLAGS})
+    set(NESTF_RESTART $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
                       io.plot_file=hill_restart_plt io.chk_file=hill_restart_chk)
     foreach(pair a b)
         if(pair STREQUAL "a")
@@ -1882,354 +1882,354 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
         else()
             set(NESTF_USTAR 0.6)
         endif()
-        gust_add_test(NAME rt_nest_faces_pair_${pair} NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+        steer_add_test(NAME rt_nest_faces_pair_${pair} NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                       FIXTURES_REQUIRED nest_faces_clean FIXTURES_SETUP nest_faces_pair_${pair}
-                      COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_parent_pair bc.inflow_ustar=${NESTF_USTAR}
+                      COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_parent_pair bc.inflow_ustar=${NESTF_USTAR}
                               steady.max_iterations=30 io.plot_file=pair_${pair}_plt io.chk_file=pair_${pair}_chk
-                              ${GUST_TEST_AMREX_FLAGS})
+                              ${STEER_TEST_AMREX_FLAGS})
     endforeach()
     # The chain's nest settings: a zone and a ground blend.
     set(NESTF_CHAIN bc.nest_relax_width=2 terrain.nest_blend_width=100)
-    gust_add_test(NAME rt_nest_faces_restart_first NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME rt_nest_faces_restart_first NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_pair_a FIXTURES_SETUP nest_faces_restart_first
                   COMMAND ${NESTF_RESTART} ${NESTF_CHAIN} bc.nest_parent=pair_a_chk00030 init.first_guess=nest
-                          steady.max_iterations=10 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_faces_restart_continued NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                          steady.max_iterations=10 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_faces_restart_continued NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_restart_first FIXTURES_SETUP nest_faces_restart_continued
                   PREFIX ${EXPECT_ABORT} --success "restarted from hill_restart_chk00010 at step 10"
                          "nest faces: xlo xhi ylo yhi take the parent's"
                          "nest faces: relaxation zone of 2 cells"
                          "terrain\\.nest_blend_width = 100 m: the ground is the parent's on the nest faces; it moved by up to [1-9]" --
                   COMMAND ${NESTF_RESTART} ${NESTF_CHAIN} bc.nest_parent=pair_a_chk00030 io.restart=hill_restart_chk00010
-                          steady.max_iterations=20 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_faces_restart_straight NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}/straight
+                          steady.max_iterations=20 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_faces_restart_straight NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}/straight
                   FIXTURES_REQUIRED nest_faces_pair_a FIXTURES_SETUP nest_faces_restart_straight
                   COMMAND ${NESTF_RESTART} ${NESTF_CHAIN} bc.nest_parent=../pair_a_chk00030 init.first_guess=nest
-                          steady.max_iterations=20 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_faces_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                          steady.max_iterations=20 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_faces_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED "nest_faces_restart_continued;nest_faces_restart_straight"
                   COMMAND ${FCOMPARE} hill_restart_plt00020 straight/hill_restart_plt00020)
     set(NESTF_CHANGED "io\\.restart = hill_restart_chk00010: the checkpoint was written with other nest settings")
-    gust_add_test(NAME abort_nest_faces_restart_zone NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME abort_nest_faces_restart_zone NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_restart_first
                   PREFIX ${EXPECT_ABORT} "${NESTF_CHANGED}" --
                   COMMAND ${NESTF_RESTART} bc.nest_relax_width=3 terrain.nest_blend_width=100 bc.nest_parent=pair_a_chk00030
-                          io.restart=hill_restart_chk00010 steady.max_iterations=20 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_faces_restart_blend NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                          io.restart=hill_restart_chk00010 steady.max_iterations=20 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_faces_restart_blend NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_restart_first
                   PREFIX ${EXPECT_ABORT} "${NESTF_CHANGED}" --
                   COMMAND ${NESTF_RESTART} bc.nest_relax_width=2 terrain.nest_blend_width=150 bc.nest_parent=pair_a_chk00030
-                          io.restart=hill_restart_chk00010 steady.max_iterations=20 ${GUST_TEST_AMREX_FLAGS})
+                          io.restart=hill_restart_chk00010 steady.max_iterations=20 ${STEER_TEST_AMREX_FLAGS})
     # The other parent: the same step, cells, ground and place, another flow.
-    gust_add_test(NAME abort_nest_faces_restart_parent NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME abort_nest_faces_restart_parent NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED "nest_faces_restart_first;nest_faces_pair_b"
                   PREFIX ${EXPECT_ABORT} "${NESTF_CHANGED}" --
                   COMMAND ${NESTF_RESTART} ${NESTF_CHAIN} bc.nest_parent=pair_b_chk00030 io.restart=hill_restart_chk00010
-                          steady.max_iterations=20 ${GUST_TEST_AMREX_FLAGS})
+                          steady.max_iterations=20 ${STEER_TEST_AMREX_FLAGS})
     # Buildings in a patch (NestBuildings.H): a block one cell inside a nest face is refused, naming the tile and
     # the face; one on the hill's crest runs (z-line sweeps, as buildings need).
-    gust_add_test(NAME abort_nest_faces_buildings NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME abort_nest_faces_buildings NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_hill_parent
                   PREFIX ${EXPECT_ABORT} "the building tile x in \\[425, 450\\] m, y in \\[600, 625\\] m \\(top 20 m\\) lies within 50 m of the nest face bc\\.xlo" --
                   COMMAND ${NESTF_RESTART} bc.nest_parent=hill_parent_chk_final init.first_guess=nest
                           steady.max_iterations=5 steady.sweep=zjacobi buildings.type=immersed_forcing buildings.format=xyz
-                          buildings.file=${NEST_FACES_CASE}/building_near_face.txt ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_faces_building_inside NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                          buildings.file=${NEST_FACES_CASE}/building_near_face.txt ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_faces_building_inside NP 2 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_hill_parent
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
                           bc.nest_parent=hill_parent_chk_final init.first_guess=nest
                           steady.max_iterations=5 steady.sweep=zjacobi buildings.type=immersed_forcing buildings.format=xyz
                           buildings.file=${NEST_FACES_CASE}/building_inside.txt io.plot_file=building_inside_plt
-                          io.chk_file=building_inside_chk ${GUST_TEST_AMREX_FLAGS})
+                          io.chk_file=building_inside_chk ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_nest_faces_building_inside PROPERTIES
-                         PASS_REGULAR_EXPRESSION "[1-9][0-9]* solid and [0-9]+ partial cells.*gust: wrote building_inside_chk00005")
+                         PASS_REGULAR_EXPRESSION "[1-9][0-9]* solid and [0-9]+ partial cells.*steer: wrote building_inside_chk00005")
     # What a patch with nest faces does not take: a damping layer towards the inflow profile.
-    gust_add_test(NAME abort_nest_faces_damping NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME abort_nest_faces_damping NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_hill_parent
                   PREFIX ${EXPECT_ABORT} "bc\\.rayleigh_fields: with a nest face and no inflow face the Rayleigh layer may damp w and theta only" --
                   COMMAND ${NESTF_RESTART} bc.nest_parent=hill_parent_chk_final init.first_guess=nest
-                          steady.max_iterations=5 bc.rayleigh_zdamp=600 bc.rayleigh_dampcoef=0.1 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_faces_no_parent NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                          steady.max_iterations=5 bc.rayleigh_zdamp=600 bc.rayleigh_dampcoef=0.1 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_faces_no_parent NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_clean
                   PREFIX ${EXPECT_ABORT} "bc\\.xlo = nest needs bc\\.nest_parent" --
-                  COMMAND ${NESTF_RESTART} init.first_guess=nest steady.max_iterations=5 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_faces_no_guess NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                  COMMAND ${NESTF_RESTART} init.first_guess=nest steady.max_iterations=5 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_faces_no_guess NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_hill_parent
                   PREFIX ${EXPECT_ABORT} "bc\\.xlo = nest needs init\\.first_guess = nest" --
                   COMMAND ${NESTF_RESTART} bc.nest_parent=hill_parent_chk_final init.first_guess=profile
-                          steady.max_iterations=5 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_faces_sequencing NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                          steady.max_iterations=5 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_faces_sequencing NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_hill_parent
                   PREFIX ${EXPECT_ABORT} "bc\\.xlo = nest is not supported with steady\\.sequencing = 1" --
                   COMMAND ${NESTF_RESTART} bc.nest_parent=hill_parent_chk_final init.first_guess=nest
-                          steady.max_iterations=5 steady.sequencing=1 ${GUST_TEST_AMREX_FLAGS})
+                          steady.max_iterations=5 steady.sequencing=1 ${STEER_TEST_AMREX_FLAGS})
     # The terrain.* fault is reported with the run's inputs, the bc.* faults
     # with the boundary conditions (two lists), so two runs each.
-    gust_add_test(NAME abort_nest_faces_widths NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+    steer_add_test(NAME abort_nest_faces_widths NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_hill_parent
                   PREFIX ${EXPECT_ABORT}
                          "bc\\.nest_relax_width = 12: must be below half the patch's cells in y \\(24 cells\\)"
                          "bc\\.nest_relax_factor = 0\\.0+: must be finite and > 0" --
                   COMMAND ${NESTF_RESTART} bc.nest_parent=hill_parent_chk_final init.first_guess=nest
-                          steady.max_iterations=5 bc.nest_relax_width=12 bc.nest_relax_factor=0 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_faces_blend_width NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                          steady.max_iterations=5 bc.nest_relax_width=12 bc.nest_relax_factor=0 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_faces_blend_width NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
                   FIXTURES_REQUIRED nest_faces_hill_parent
                   PREFIX ${EXPECT_ABORT}
                          "terrain\\.nest_blend_width = 300: must be below half the patch's width in y \\(300 m\\)" --
                   COMMAND ${NESTF_RESTART} bc.nest_parent=hill_parent_chk_final init.first_guess=nest
-                          steady.max_iterations=5 terrain.nest_blend_width=300 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_faces_keys_unused NP 1 LABELS "regression;smoke"
+                          steady.max_iterations=5 terrain.nest_blend_width=300 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_faces_keys_unused NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "bc\\.nest_relax_width has no effect without a nest face"
                          "bc\\.nest_relax_factor has no effect without bc\\.nest_relax_width > 0" --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_parent bc.nest_relax_width=0
-                          bc.nest_relax_factor=2 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nest_faces_blend_unused NP 1 LABELS "regression;smoke"
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_parent bc.nest_relax_width=0
+                          bc.nest_relax_factor=2 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nest_faces_blend_unused NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "terrain\\.nest_blend_width has no effect without a nest face" --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_FACES_CASE}/inputs_hill_parent terrain.nest_blend_width=50
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_parent terrain.nest_blend_width=50
+                          ${STEER_TEST_AMREX_FLAGS})
     # Nests in one process (Nests_One_Process): the hill parent of
     # Nest_Faces with two touching nests given as nest.names and corners only.
     # The outer domain must be bit for bit that of the run without nests, and
     # each nest bit for bit that of its own deck with the derived settings
     # (inputs_nest) started from the outer run's final checkpoint.
     set(NESTS_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Nests_One_Process)
-    set(NESTS_OUTER $<TARGET_FILE:gust> ${NESTS_CASE}/inputs_outer)
-    gust_add_test(NAME rt_nests_one_process NP 2 LABELS "regression;smoke"
+    set(NESTS_OUTER $<TARGET_FILE:steer> ${NESTS_CASE}/inputs_outer)
+    steer_add_test(NAME rt_nests_one_process NP 2 LABELS "regression;smoke"
                   PREFIX ${Python3_EXECUTABLE} ${NESTS_CASE}/check_nests_one_process.py ${FCOMPARE} --
-                  COMMAND ${NESTS_OUTER} ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND ${NESTS_OUTER} ${STEER_TEST_AMREX_FLAGS})
     # The nest inputs' faults stop the run before the outer domain starts, naming the key.
     set(NESTS_A nest.names=a "nest.a.lo=400 300" "nest.a.hi=1200 900")
-    gust_add_test(NAME abort_nests_misaligned NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME abort_nests_misaligned NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.a\\.lo and nest\\.a\\.hi x must lie on the outer cell faces" --
-                  COMMAND ${NESTS_OUTER} nest.names=a "nest.a.lo=410 300" "nest.a.hi=1200 900" ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_margin NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} nest.names=a "nest.a.lo=410 300" "nest.a.hi=1200 900" ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_margin NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.a must lie at least 2 outer cells inside the outer x faces" --
-                  COMMAND ${NESTS_OUTER} nest.names=a "nest.a.lo=50 300" "nest.a.hi=1200 900" ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_overlap NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} nest.names=a "nest.a.lo=50 300" "nest.a.hi=1200 900" ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_overlap NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.b overlaps nest\\.a" --
                   COMMAND ${NESTS_OUTER} "nest.names=a b" "nest.a.lo=400 300" "nest.a.hi=1200 900"
-                          "nest.b.lo=1100 300" "nest.b.hi=1400 600" ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_missing_corner NP 1 LABELS "regression;smoke"
+                          "nest.b.lo=1100 300" "nest.b.hi=1400 600" ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_missing_corner NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.a\\.hi is missing" --
-                  COMMAND ${NESTS_OUTER} nest.names=a "nest.a.lo=400 300" ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_unknown_key NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} nest.names=a "nest.a.lo=400 300" ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_unknown_key NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "unknown input 'nest\\.a\\.ratio'" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.a.ratio=3 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_no_checkpoint NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.a.ratio=3 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_no_checkpoint NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.names needs io\\.write_checkpoint = 1" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} io.write_checkpoint=0 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_stage NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_stage NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.names needs steady\\.stage = simplec or simplec_newton" --
-                  COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_SOURCE_DIR}/Discretization/Boundary_Fluxes/inputs_bc_neutral_flat
-                          nest.names=a "nest.a.lo=640 640" "nest.a.hi=1280 1280" ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Discretization/Boundary_Fluxes/inputs_bc_neutral_flat
+                          nest.names=a "nest.a.lo=640 640" "nest.a.hi=1280 1280" ${STEER_TEST_AMREX_FLAGS})
     # STF (terrain.smoothing = 1, the default) over a hill: a nest's heights above the ground would differ from the
     # outer domain's at its faces.
-    gust_add_test(NAME abort_nests_stf NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME abort_nests_stf NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.names is not supported with terrain\\.smoothing = 1" --
-                  COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Steep_Ridge_Thin_Cell/inputs_steep_ridge_thin_cell
-                          nest.names=a "nest.a.lo=312.5 0" "nest.a.hi=1187.5 187.5" ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Steep_Ridge_Thin_Cell/inputs_steep_ridge_thin_cell
+                          nest.names=a "nest.a.lo=312.5 0" "nest.a.hi=1187.5 187.5" ${STEER_TEST_AMREX_FLAGS})
     # A nest's layout fault (2 nest cells across, under steady.line_overlap = 4) stops the run before the outer
     # domain starts: had the outer domain run, its one iteration would end in the not-steady stop instead.
-    gust_add_test(NAME abort_nests_layout_before_outer NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME abort_nests_layout_before_outer NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "steady\\.line_overlap = 4: must be <= the narrowest box's width in x and y \\(2 cells" --
                   COMMAND ${NESTS_OUTER} nest.names=a "nest.a.lo=400 300" "nest.a.hi=450 900" steady.sweep=lusgs
-                          steady.line_overlap=4 steady.line_ghosts=zero steady.max_iterations=1 ${GUST_TEST_AMREX_FLAGS})
+                          steady.line_overlap=4 steady.line_ghosts=zero steady.max_iterations=1 ${STEER_TEST_AMREX_FLAGS})
     # The outer domain stops at steady.max_iterations: no nest runs from a field that is not steady.
-    gust_add_test(NAME abort_nests_outer_not_steady NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME abort_nests_outer_not_steady NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.names: the outer domain did not reach steady" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} steady.max_iterations=3 ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} steady.max_iterations=3 ${STEER_TEST_AMREX_FLAGS})
     # Every nest runs, then the run stops if one did not reach steady: at 90 iterations the outer domain (84) and
     # the edge nest (73) are steady, the hill nest (96) is not.
-    gust_add_test(NAME abort_nests_nest_not_steady NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME abort_nests_nest_not_steady NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.hill \\(last checkpoint outer_chk_hill00090\\)"
-                         "gust: nest\\.edge: 1200 300 to 1500 600" "!nest\\.edge \\(last checkpoint" --
+                         "steer: nest\\.edge: 1200 300 to 1500 600" "!nest\\.edge \\(last checkpoint" --
                   COMMAND ${NESTS_OUTER} "nest.names=hill edge" "nest.hill.lo=400 300" "nest.hill.hi=1200 900"
-                          "nest.edge.lo=1200 300" "nest.edge.hi=1500 600" steady.max_iterations=90 ${GUST_TEST_AMREX_FLAGS})
+                          "nest.edge.lo=1200 300" "nest.edge.hi=1500 600" steady.max_iterations=90 ${STEER_TEST_AMREX_FLAGS})
     # The outer deck's init.* keys set up the outer first guess only: a nest runs with init.z_agl_min given.
-    gust_add_test(NAME rt_nests_outer_init_keys NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME rt_nests_outer_init_keys NP 1 LABELS "regression;smoke"
                   COMMAND ${NESTS_OUTER} ${NESTS_A} init.z_agl_min=5
-                          ${GUST_TEST_AMREX_FLAGS})
+                          ${STEER_TEST_AMREX_FLAGS})
     # Two-way nesting: the outer domain and the nest of a steeper hill run one way, then jointly with the
     # defect source (nest.feedback = defect); against the uniform 25 m run, the joint nest's u error must be at most
     # half the one-way nest's, and the outer error outside the footprint at most 0.6 of the one-way one's
     # (README.md has the measured ratios).
     set(NESTS2_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Nests_Two_Way)
-    set(NESTS2_OUTER $<TARGET_FILE:gust> ${NESTS2_CASE}/inputs_outer)
-    if(GUST_PYTHON_NUMPY)
-        gust_add_test(NAME rt_nests_two_way NP 2 LABELS "regression;smoke"
+    set(NESTS2_OUTER $<TARGET_FILE:steer> ${NESTS2_CASE}/inputs_outer)
+    if(STEER_PYTHON_NUMPY)
+        steer_add_test(NAME rt_nests_two_way NP 2 LABELS "regression;smoke"
                       PREFIX ${Python3_EXECUTABLE} ${NESTS2_CASE}/check_nests_two_way.py --
-                      COMMAND ${NESTS2_OUTER} ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND ${NESTS2_OUTER} ${STEER_TEST_AMREX_FLAGS})
         # Feedback by relaxation (nest.feedback = relax) on the same hill: the joint runs at
         # nest.feedback_factor = 1, 4 and 16 beside the defect run; the parent - restricted nest difference under the
         # nest must fall with the factor (at 16 at most 0.35 of its value at 1), and at factor 1 the nest and outer
         # errors against the 25 m run at most 0.5 and 0.6 of the one-way ones (README.md has the measured values).
         # Old against new default: a run without the factor uses 0.5; its nest and outer errors at
         # most 0.8 and 1.05 of the factor-1 run's.
-        gust_add_test(NAME rt_nests_relax NP 2 LABELS "regression"
+        steer_add_test(NAME rt_nests_relax NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${NESTS2_CASE}/check_nests_two_way.py --relax --
-                      COMMAND ${NESTS2_OUTER} ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND ${NESTS2_OUTER} ${STEER_TEST_AMREX_FLAGS})
         # Conservative nest faces, old against new: the nest crest alone with its downstream
         # face on the lee slope (x = 900 m), nest.feedback_flux = outer and nest. With outer the joint nest error is
         # at least 2 times the one-way one; with nest at most 1.6 times (outer domain 1.25) and at most 0.6 of the
         # errors with outer; the hill with nest keeps the bounds of rt_nests_two_way (README.md has the values).
-        gust_add_test(NAME rt_nests_feedback_flux NP 2 LABELS "regression"
+        steer_add_test(NAME rt_nests_feedback_flux NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${NESTS2_CASE}/check_nests_two_way.py --feedback-flux --
-                      COMMAND ${NESTS2_OUTER} ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND ${NESTS2_OUTER} ${STEER_TEST_AMREX_FLAGS})
         # Feedback by injection (nest.feedback = inject) on the same hill at the default
         # nest.feedback_factor (0.5): steady, and the nest and outer errors against the 25 m run pinned against the
         # one-way ones (README.md has the measured values).
-        gust_add_test(NAME rt_nests_inject NP 2 LABELS "regression"
+        steer_add_test(NAME rt_nests_inject NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${NESTS2_CASE}/check_nests_two_way.py --inject --
-                      COMMAND ${NESTS2_OUTER} ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND ${NESTS2_OUTER} ${STEER_TEST_AMREX_FLAGS})
         # Pressure-consistent relaxation (nest.feedback = relax_consistent) on the same hill,
         # old against new: relax at factor 1 and relax_consistent at 1 and 4. At factor 1 the parent - restricted
         # nest difference under the nest is pinned against relax's and falls from 1 to 4; the nest and outer errors
         # against the 25 m run are pinned against the one-way ones (README.md has the measured values).
-        gust_add_test(NAME rt_nests_relax_consistent NP 2 LABELS "regression"
+        steer_add_test(NAME rt_nests_relax_consistent NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${NESTS2_CASE}/check_nests_two_way.py --relax-consistent --
-                      COMMAND ${NESTS2_OUTER} ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND ${NESTS2_OUTER} ${STEER_TEST_AMREX_FLAGS})
     endif()
     # A joint run stopped after 150 exchanges (steady.max_iterations) and restarted from the joint record its
     # message names: the restart is steady after the straight run's exchanges, and the last
     # plotfiles and checkpoints are byte for byte the straight run's. The two nests on 3 ranks with the defect
     # source; the nest hill on 2 ranks with the relaxation (relax and relax_consistent) and with the injection.
-    gust_add_test(NAME rt_nests_joint_restart NP 3 LABELS "regression;smoke"
+    steer_add_test(NAME rt_nests_joint_restart NP 3 LABELS "regression;smoke"
                   PREFIX ${Python3_EXECUTABLE} ${NESTS2_CASE}/check_joint_restart.py --stop 150 --
-                  COMMAND ${NESTS2_OUTER} ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nests_joint_restart_relax NP 2 LABELS "regression"
+                  COMMAND ${NESTS2_OUTER} ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nests_joint_restart_relax NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${NESTS2_CASE}/check_joint_restart.py --relax --stop 140 --
-                  COMMAND ${NESTS2_OUTER} ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nests_joint_restart_relax_consistent NP 2 LABELS "regression"
+                  COMMAND ${NESTS2_OUTER} ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nests_joint_restart_relax_consistent NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${NESTS2_CASE}/check_joint_restart.py --relax-consistent --stop 140 --
-                  COMMAND ${NESTS2_OUTER} ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nests_joint_restart_inject NP 2 LABELS "regression"
+                  COMMAND ${NESTS2_OUTER} ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nests_joint_restart_inject NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${NESTS2_CASE}/check_joint_restart.py --inject --stop 150 --
-                  COMMAND ${NESTS2_OUTER} ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND ${NESTS2_OUTER} ${STEER_TEST_AMREX_FLAGS})
     # Nests on a flat, horizontally uniform ABL (Nests_Flat_ABL): the doubly periodic outer domain starts from the
     # steady column, and the nest, one way and joint (nest.feedback = defect), must return the outer domain's level
     # means. Neutral (Churchfield S) and buoyant (Churchfield B) freeze theta at the column's and damp u, v, w and
     # theta towards the column's table in the outer domain and the nest (nest.damping = outer). Stable (GABLS1)
     # solves theta and damps w and theta only; its joint run takes about 7 minutes (nightly). README.md has the
     # measured values.
-    if(GUST_PYTHON_NUMPY)
+    if(STEER_PYTHON_NUMPY)
         set(NFA_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Nests_Flat_ABL)
         set(NFA_CHECK ${Python3_EXECUTABLE} ${NFA_CASE}/check_nests_flat_abl.py)
-        gust_add_test(NAME rt_nests_flat_abl_neutral NP 2 LABELS "regression"
+        steer_add_test(NAME rt_nests_flat_abl_neutral NP 2 LABELS "regression"
                       PREFIX ${NFA_CHECK} --
-                      COMMAND $<TARGET_FILE:gust> ${NFA_CASE}/inputs_neutral_s ${GUST_TEST_AMREX_FLAGS})
-        gust_add_test(NAME rt_nests_flat_abl_buoyant NP 2 LABELS "regression"
+                      COMMAND $<TARGET_FILE:steer> ${NFA_CASE}/inputs_neutral_s ${STEER_TEST_AMREX_FLAGS})
+        steer_add_test(NAME rt_nests_flat_abl_buoyant NP 2 LABELS "regression"
                       PREFIX ${NFA_CHECK} --
-                      COMMAND $<TARGET_FILE:gust> ${NFA_CASE}/inputs_buoyant_b ${GUST_TEST_AMREX_FLAGS})
-        gust_add_test(NAME rt_nests_flat_abl_stable NP 2 LABELS "regression"
+                      COMMAND $<TARGET_FILE:steer> ${NFA_CASE}/inputs_buoyant_b ${STEER_TEST_AMREX_FLAGS})
+        steer_add_test(NAME rt_nests_flat_abl_stable NP 2 LABELS "regression"
                       PREFIX ${NFA_CHECK} --one-way --
-                      COMMAND $<TARGET_FILE:gust> ${NFA_CASE}/inputs_stable_gabls1 ${GUST_TEST_AMREX_FLAGS})
-        gust_add_test(NAME rt_nests_flat_abl_stable_joint NP 2 LABELS "nightly"
+                      COMMAND $<TARGET_FILE:steer> ${NFA_CASE}/inputs_stable_gabls1 ${STEER_TEST_AMREX_FLAGS})
+        steer_add_test(NAME rt_nests_flat_abl_stable_joint NP 2 LABELS "nightly"
                       PREFIX ${NFA_CHECK} --
-                      COMMAND $<TARGET_FILE:gust> ${NFA_CASE}/inputs_stable_gabls1 ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${NFA_CASE}/inputs_stable_gabls1 ${STEER_TEST_AMREX_FLAGS})
     endif()
     # nest.damping: one of w_theta or outer, once, with nest.names; outer needs a layer on u, v or tke.
-    gust_add_test(NAME abort_nests_damping_value NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME abort_nests_damping_value NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.damping = 'all' is not w_theta or outer" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.damping=all ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_damping_two_values NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.damping=all ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_damping_two_values NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.damping takes one value: w_theta or outer" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} "nest.damping=outer w_theta" ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_damping_twice NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} "nest.damping=outer w_theta" ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_damping_twice NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.damping is given more than once" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.damping=outer nest.damping=outer ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_damping_no_names NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.damping=outer nest.damping=outer ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_damping_no_names NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.damping needs nest\\.names" --
-                  COMMAND ${NESTS_OUTER} nest.damping=outer ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_damping_no_effect NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} nest.damping=outer ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_damping_no_effect NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.damping = outer has no effect without a Rayleigh layer on u, v or tke" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} bc.rayleigh_fields=w nest.damping=outer ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_feedback_value NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} bc.rayleigh_fields=w nest.damping=outer ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_feedback_value NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback = 'average' is not none, defect, relax, relax_consistent or inject" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=average ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_feedback_factor NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=average ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_feedback_factor NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback_factor = 0: must be finite and > 0" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=relax nest.feedback_factor=0 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_feedback_factor_nan NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=relax nest.feedback_factor=0 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_feedback_factor_nan NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback_factor = nan: must be finite and > 0" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=relax nest.feedback_factor=nan ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_feedback_factor_unused NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=relax nest.feedback_factor=nan ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_feedback_factor_unused NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback_factor has no effect without nest\\.feedback = relax, relax_consistent or inject" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=defect nest.feedback_factor=2 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_feedback_flux_value NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=defect nest.feedback_factor=2 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_feedback_flux_value NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback_flux = 'fine' is not outer or nest" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=defect nest.feedback_flux=fine ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_feedback_flux_unused NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=defect nest.feedback_flux=fine ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_feedback_flux_unused NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback_flux has no effect without nest\\.feedback = defect" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback_flux=nest ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_relax_consistent_feedback_flux NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback_flux=nest ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_relax_consistent_feedback_flux NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback_flux has no effect without nest\\.feedback = defect"
                          "!is not none, defect, relax" --
                   COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=relax_consistent nest.feedback_flux=nest
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_relax_consistent_factor NP 1 LABELS "regression;smoke"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_relax_consistent_factor NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback_factor = -1: must be finite and > 0"
                          "!is not none, defect, relax" --
                   COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=relax_consistent nest.feedback_factor=-1
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_inject_factor NP 1 LABELS "regression;smoke"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_inject_factor NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback_factor = 2 with nest\\.feedback = inject: must be finite, > 0 and <= 1" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=inject nest.feedback_factor=2 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_inject_mlmg NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=inject nest.feedback_factor=2 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_inject_mlmg NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback = inject needs solver\\.poisson_backend = gmres_mlmg or gmres_fft" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=inject solver.poisson_backend=mlmg ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_inject_periodic NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=inject solver.poisson_backend=mlmg ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_inject_periodic NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback = inject: nest\\.a spans the periodic outer direction y" --
                   COMMAND ${NESTS_OUTER} nest.names=a "nest.a.lo=400 0" "nest.a.hi=1200 1200" nest.feedback=inject
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_inject_feedback_flux NP 1 LABELS "regression;smoke"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_inject_feedback_flux NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback_flux has no effect without nest\\.feedback = defect" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=inject nest.feedback_flux=nest ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_feedback_relax_damping NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=inject nest.feedback_flux=nest ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_feedback_relax_damping NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback = relax needs bc\\.rayleigh_fields without u, v and tke" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=relax ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_feedback_no_nests NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=relax ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_feedback_no_nests NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback = defect needs nest\\.names" --
-                  COMMAND ${NESTS_OUTER} nest.feedback=defect ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND ${NESTS_OUTER} nest.feedback=defect ${STEER_TEST_AMREX_FLAGS})
     # inputs_abort: inputs_outer without mesh.max_grid_size and steady.stage, which these tests set.
-    set(NESTS2_ABORT $<TARGET_FILE:gust> ${NESTS2_CASE}/inputs_abort)
-    gust_add_test(NAME abort_nests_feedback_newton NP 1 LABELS "regression;smoke"
+    set(NESTS2_ABORT $<TARGET_FILE:steer> ${NESTS2_CASE}/inputs_abort)
+    steer_add_test(NAME abort_nests_feedback_newton NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback = defect needs steady\\.stage = simplec \\(not simplec_newton\\)" --
-                  COMMAND ${NESTS2_ABORT} ${NESTS_A} nest.feedback=defect steady.stage=simplec_newton ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND ${NESTS2_ABORT} ${NESTS_A} nest.feedback=defect steady.stage=simplec_newton ${STEER_TEST_AMREX_FLAGS})
     # A joint restart reads the joint record (Joint) in io.restart before anything runs:
     # records written here stand in for a joint run's checkpoint.
     set(JOINT_RECORDS ${CMAKE_CURRENT_BINARY_DIR}/joint_records)
-    file(WRITE ${JOINT_RECORDS}/names/Joint "GUST_JOINT 1\nfeedback defect\nexchanges 5\nouter 0x1p+3\nnest other 0x1p+3 chk_other00010\n")
-    file(WRITE ${JOINT_RECORDS}/iterations/Joint "GUST_JOINT 1\nfeedback defect\nexchanges 5\nouter 0x1p+3\nnest a 0x1p+3 chk_a00010\n")
-    file(WRITE ${JOINT_RECORDS}/version/Joint "GUST_JOINT 4\n")
-    file(WRITE ${JOINT_RECORDS}/missing/Joint "GUST_JOINT 1\nfeedback defect\nexchanges 5\nouter 0x1p+3\nnest a 0x1p+3 chk_a_missing00010\n")
-    gust_add_test(NAME abort_nests_joint_restart_names NP 1 LABELS "regression;smoke"
+    file(WRITE ${JOINT_RECORDS}/names/Joint "STEER_JOINT 1\nfeedback defect\nexchanges 5\nouter 0x1p+3\nnest other 0x1p+3 chk_other00010\n")
+    file(WRITE ${JOINT_RECORDS}/iterations/Joint "STEER_JOINT 1\nfeedback defect\nexchanges 5\nouter 0x1p+3\nnest a 0x1p+3 chk_a00010\n")
+    file(WRITE ${JOINT_RECORDS}/version/Joint "STEER_JOINT 4\n")
+    file(WRITE ${JOINT_RECORDS}/missing/Joint "STEER_JOINT 1\nfeedback defect\nexchanges 5\nouter 0x1p+3\nnest a 0x1p+3 chk_a_missing00010\n")
+    steer_add_test(NAME abort_nests_joint_restart_names NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "its joint record has the nests other, nest\\.names has a; a joint restart keeps the nests and their order" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=defect io.restart=${JOINT_RECORDS}/names ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_joint_restart_iterations NP 1 LABELS "regression;smoke"
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=defect io.restart=${JOINT_RECORDS}/names ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_joint_restart_iterations NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "the joint run took 5 exchanges; steady\\.max_iterations = 5 leaves none" --
                   COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=defect io.restart=${JOINT_RECORDS}/iterations
-                          steady.max_iterations=5 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_joint_restart_version NP 1 LABELS "regression;smoke"
-                  PREFIX ${EXPECT_ABORT} "its Joint file cannot be read \\(expected GUST_JOINT 1 to 3\\)" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=relax io.restart=${JOINT_RECORDS}/version ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_nests_joint_restart_missing NP 1 LABELS "regression;smoke"
+                          steady.max_iterations=5 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_joint_restart_version NP 1 LABELS "regression;smoke"
+                  PREFIX ${EXPECT_ABORT} "its Joint file cannot be read \\(expected STEER_JOINT 1 to 3\\)" --
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=relax io.restart=${JOINT_RECORDS}/version ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_nests_joint_restart_missing NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "its joint record names nest checkpoints that are not here: chk_a_missing00010" --
                   COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=defect io.restart=${JOINT_RECORDS}/missing
-                          steady.max_iterations=100 ${GUST_TEST_AMREX_FLAGS})
+                          steady.max_iterations=100 ${STEER_TEST_AMREX_FLAGS})
     # Nests_One_Process damps every field (the default bc.rayleigh_fields).
-    gust_add_test(NAME abort_nests_feedback_damping NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME abort_nests_feedback_damping NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback = defect needs bc\\.rayleigh_fields without u, v and tke" --
-                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=defect ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=defect ${STEER_TEST_AMREX_FLAGS})
     # 32 nest cells in x at an odd mesh.max_grid_size of 15: boxes of 11, 11 and 10 (an even size keeps them even).
-    gust_add_test(NAME abort_nests_feedback_odd_boxes NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME abort_nests_feedback_odd_boxes NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback = defect: nest\\.a splits into boxes with an odd number of cells" --
                   COMMAND ${NESTS2_ABORT} ${NESTS_A} nest.feedback=defect steady.stage=simplec "mesh.max_grid_size=15 12"
-                          ${GUST_TEST_AMREX_FLAGS})
+                          ${STEER_TEST_AMREX_FLAGS})
     # 4 outer cells in x: the source would keep no cell 2 cells from both faces; stops before the one-way runs.
-    gust_add_test(NAME abort_nests_feedback_narrow NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME abort_nests_feedback_narrow NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback = defect: nest\\.a spans 4 outer cells in x; it needs at least 5" --
-                  COMMAND $<TARGET_FILE:gust> ${NESTS2_CASE}/inputs_outer nest.names=a "nest.a.lo=400 300" "nest.a.hi=600 900"
-                          nest.feedback=defect ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${NESTS2_CASE}/inputs_outer nest.names=a "nest.a.lo=400 300" "nest.a.hi=600 900"
+                          nest.feedback=defect ${STEER_TEST_AMREX_FLAGS})
     # One-way nesting against a uniform fine run (Nest_Validation):
     # a 150 m hill in 3200 m x 2400 m. The smoke set
     # runs the whole domain on 100 m cells (the parent) and on 50 m cells (the
@@ -2256,35 +2256,35 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
                      ${NESTV_DIR}_study)
     set_tests_properties(rt_nest_validation_study_clean PROPERTIES LABELS "nightly"
                          FIXTURES_SETUP nest_validation_study_clean)
-    gust_add_test(NAME rt_nest_validation_parent NP 2 LABELS "regression;smoke" RUN_DIR ${NESTV_DIR}
+    steer_add_test(NAME rt_nest_validation_parent NP 2 LABELS "regression;smoke" RUN_DIR ${NESTV_DIR}
                   FIXTURES_REQUIRED nest_validation_clean FIXTURES_SETUP nest_validation_parent
                   PREFIX ${NESTV} run par100 100 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_VALID_CASE}/inputs_hill_domain "mesh.max_grid_size=16 12"
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_validation_reference NP 2 LABELS "regression;smoke" RUN_DIR ${NESTV_DIR}
+                  COMMAND $<TARGET_FILE:steer> ${NEST_VALID_CASE}/inputs_hill_domain "mesh.max_grid_size=16 12"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_validation_reference NP 2 LABELS "regression;smoke" RUN_DIR ${NESTV_DIR}
                   FIXTURES_REQUIRED nest_validation_clean FIXTURES_SETUP nest_validation_reference
                   PREFIX ${NESTV} run ref50 50 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_VALID_CASE}/inputs_hill_domain "mesh.max_grid_size=32 24"
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_validation_d400 NP 2 LABELS "regression;smoke" RUN_DIR ${NESTV_DIR}
+                  COMMAND $<TARGET_FILE:steer> ${NEST_VALID_CASE}/inputs_hill_domain "mesh.max_grid_size=32 24"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_validation_d400 NP 2 LABELS "regression;smoke" RUN_DIR ${NESTV_DIR}
                   FIXTURES_REQUIRED nest_validation_parent FIXTURES_SETUP nest_validation_d400
                   PREFIX ${NESTV} nest d400 par100 400 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_VALID_CASE}/inputs_hill_nest "mesh.max_grid_size=8"
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_validation_d600 NP 3 LABELS "regression;smoke" RUN_DIR ${NESTV_DIR}
+                  COMMAND $<TARGET_FILE:steer> ${NEST_VALID_CASE}/inputs_hill_nest "mesh.max_grid_size=8"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_validation_d600 NP 3 LABELS "regression;smoke" RUN_DIR ${NESTV_DIR}
                   FIXTURES_REQUIRED nest_validation_parent FIXTURES_SETUP nest_validation_d600
                   PREFIX ${NESTV} nest d600 par100 600 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_VALID_CASE}/inputs_hill_nest "mesh.max_grid_size=13 9"
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${NEST_VALID_CASE}/inputs_hill_nest "mesh.max_grid_size=13 9"
+                          ${STEER_TEST_AMREX_FLAGS})
     add_test(NAME rt_nest_validation_hill
              COMMAND ${NESTV} compare d600 ref50 par100 --rms-hill 2e-3 --ratio 0.25 --below d400
              WORKING_DIRECTORY ${NESTV_DIR})
     set_tests_properties(rt_nest_validation_hill PROPERTIES LABELS "regression;smoke"
                          FIXTURES_REQUIRED "nest_validation_reference;nest_validation_d400;nest_validation_d600")
-    gust_add_test(NAME rt_nest_validation_study NP 4 LABELS "nightly" RUN_DIR ${NESTV_DIR}_study
+    steer_add_test(NAME rt_nest_validation_study NP 4 LABELS "nightly" RUN_DIR ${NESTV_DIR}_study
                   FIXTURES_REQUIRED nest_validation_study_clean
                   PREFIX ${NESTV} study --
-                  COMMAND $<TARGET_FILE:gust> -- ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> -- ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_nest_validation_study PROPERTIES TIMEOUT 7200)
     # One-way patches around canonical shapes (Nest_Shapes):
     # the smoke set runs the cube of Building_Cube in a
@@ -2311,21 +2311,21 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
                      ${NESTS_DIR}_study)
     set_tests_properties(rt_nest_shapes_study_clean PROPERTIES LABELS "nightly"
                          FIXTURES_SETUP nest_shapes_study_clean)
-    gust_add_test(NAME rt_nest_shapes_cube_parent NP 2 LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
+    steer_add_test(NAME rt_nest_shapes_cube_parent NP 2 LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
                   FIXTURES_REQUIRED nest_shapes_clean FIXTURES_SETUP nest_shapes_cube_parent
                   PREFIX ${NESTS} run cube cube_par 10 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_SHAPES_CASE}/inputs_building_domain "mesh.max_grid_size=24 12"
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_shapes_cube_reference NP 2 LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
+                  COMMAND $<TARGET_FILE:steer> ${NEST_SHAPES_CASE}/inputs_building_domain "mesh.max_grid_size=24 12"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_shapes_cube_reference NP 2 LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
                   FIXTURES_REQUIRED nest_shapes_clean FIXTURES_SETUP nest_shapes_cube_reference
                   PREFIX ${NESTS} run cube cube_ref 5 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_SHAPES_CASE}/inputs_building_domain "mesh.max_grid_size=48 24"
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_shapes_cube_d70 NP 2 LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
+                  COMMAND $<TARGET_FILE:steer> ${NEST_SHAPES_CASE}/inputs_building_domain "mesh.max_grid_size=48 24"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_shapes_cube_d70 NP 2 LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
                   FIXTURES_REQUIRED nest_shapes_cube_parent FIXTURES_SETUP nest_shapes_cube_d70
                   PREFIX ${NESTS} nest cube cube_d70 cube_par 70 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_SHAPES_CASE}/inputs_building_nest "mesh.max_grid_size=14"
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${NEST_SHAPES_CASE}/inputs_building_nest "mesh.max_grid_size=14"
+                          ${STEER_TEST_AMREX_FLAGS})
     add_test(NAME rt_nest_shapes_cube
              COMMAND ${NESTS} compare cube cube_d70 cube_ref cube_par --rms-roi 2e-2 --ratio 0.25
              WORKING_DIRECTORY ${NESTS_DIR})
@@ -2338,33 +2338,33 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # ratio 4 3.969 %, chain 2.598 %, parent 42.03 %; ratio 4 vs chain
     # 1.399 %. The ratio-4 patch on 1 and 4 ranks must match its 2-rank run
     # to 1e-8 of U_ref (the study's rank limit). Each run has four boxes.
-    gust_add_test(NAME rt_nest_shapes_cube_parent20 NP 2 LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
+    steer_add_test(NAME rt_nest_shapes_cube_parent20 NP 2 LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
                   FIXTURES_REQUIRED nest_shapes_clean FIXTURES_SETUP nest_shapes_cube_parent20
                   PREFIX ${NESTS} run cube cube_par20 20 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_SHAPES_CASE}/inputs_building_domain "mesh.max_grid_size=12 6"
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${NEST_SHAPES_CASE}/inputs_building_domain "mesh.max_grid_size=12 6"
+                          ${STEER_TEST_AMREX_FLAGS})
     foreach(np 1 2 4)
         if(np EQUAL 2)
             set(_r4 cube_r4)
         else()
             set(_r4 cube_r4_np${np})
         endif()
-        gust_add_test(NAME rt_nest_shapes_${_r4} NP ${np} LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
+        steer_add_test(NAME rt_nest_shapes_${_r4} NP ${np} LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
                       FIXTURES_REQUIRED nest_shapes_cube_parent20 FIXTURES_SETUP nest_shapes_${_r4}
                       PREFIX ${NESTS} nest cube ${_r4} cube_par20 70,60 --nest-ratio 4 --
-                      COMMAND $<TARGET_FILE:gust> ${NEST_SHAPES_CASE}/inputs_building_nest "mesh.max_grid_size=14 12"
-                              ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${NEST_SHAPES_CASE}/inputs_building_nest "mesh.max_grid_size=14 12"
+                              ${STEER_TEST_AMREX_FLAGS})
     endforeach()
-    gust_add_test(NAME rt_nest_shapes_cube_c10 NP 2 LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
+    steer_add_test(NAME rt_nest_shapes_cube_c10 NP 2 LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
                   FIXTURES_REQUIRED nest_shapes_cube_parent20 FIXTURES_SETUP nest_shapes_cube_c10
                   PREFIX ${NESTS} nest cube cube_c10 cube_par20 90,100 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_SHAPES_CASE}/inputs_building_nest "mesh.max_grid_size=9 10"
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_nest_shapes_cube_chain NP 2 LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
+                  COMMAND $<TARGET_FILE:steer> ${NEST_SHAPES_CASE}/inputs_building_nest "mesh.max_grid_size=9 10"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_nest_shapes_cube_chain NP 2 LABELS "regression;smoke" RUN_DIR ${NESTS_DIR}
                   FIXTURES_REQUIRED nest_shapes_cube_c10 FIXTURES_SETUP nest_shapes_cube_chain
                   PREFIX ${NESTS} nest cube cube_chain cube_c10 70,60 --
-                  COMMAND $<TARGET_FILE:gust> ${NEST_SHAPES_CASE}/inputs_building_nest "mesh.max_grid_size=14 12"
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${NEST_SHAPES_CASE}/inputs_building_nest "mesh.max_grid_size=14 12"
+                          ${STEER_TEST_AMREX_FLAGS})
     add_test(NAME rt_nest_shapes_cube_ratio4
              COMMAND ${NESTS} compare cube cube_r4 cube_ref cube_par20 --rms-roi 5e-2 --ratio 0.15
              WORKING_DIRECTORY ${NESTS_DIR})
@@ -2387,23 +2387,23 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
         set_tests_properties(rt_nest_shapes_cube_ratio4_ranks${np} PROPERTIES LABELS "regression;smoke"
                              FIXTURES_REQUIRED "nest_shapes_cube_r4;nest_shapes_cube_r4_np${np}")
     endforeach()
-    gust_add_test(NAME rt_nest_shapes_study NP 4 LABELS "nightly" RUN_DIR ${NESTS_DIR}_study
+    steer_add_test(NAME rt_nest_shapes_study NP 4 LABELS "nightly" RUN_DIR ${NESTS_DIR}_study
                   FIXTURES_REQUIRED nest_shapes_study_clean
                   PREFIX ${NESTS} study --shapes hill,escarpment,cube,plate --ranks hill,cube --
-                  COMMAND $<TARGET_FILE:gust> -- ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> -- ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_nest_shapes_study PROPERTIES TIMEOUT 14400)
     # The Tucker wall distance on ERF's Neutral_Hill_2D mesh: ERF's
     # wall-distance checks (Tests/Discretization/Wall_Distance/check_walldist.py), and the field against
     # Gold/walldist_hill2d_plt00000, at double-precision tolerances (double
     # builds only).
     set(WALLDIST_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_walldist_hill2d)
-    gust_add_test(NAME rt_walldist_hill2d NP 2 LABELS "regression;smoke" RUN_DIR ${WALLDIST_DIR}
+    steer_add_test(NAME rt_walldist_hill2d NP 2 LABELS "regression;smoke" RUN_DIR ${WALLDIST_DIR}
                   FIXTURES_SETUP walldist_hill2d
                   PREFIX ${Python3_EXECUTABLE} ${WALLDIST_CASE}/check_walldist.py
                          --hmax 100 --half-width 500 --
                   COMMAND $<TARGET_FILE:wall_distance> ${WALLDIST_CASE}/inputs_walldist_hill2d
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_walldist_hill2d_matches NP 1 LABELS "regression;smoke"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_walldist_hill2d_matches NP 1 LABELS "regression;smoke"
                   RUN_DIR ${WALLDIST_DIR} FIXTURES_REQUIRED walldist_hill2d
                   COMMAND ${FCOMPARE} --rel_tol 1e-8 walldist_hill2d_plt00000
                           ${WALLDIST_CASE}/Gold/walldist_hill2d_plt00000)
@@ -2411,15 +2411,15 @@ endif()
 
 # --- Boundary fluxes of a fixed log-law state ---------------------------------
 # Double precision only (the gold is double).
-if(GUST_PRECISION STREQUAL "DOUBLE")
+if(STEER_PRECISION STREQUAL "DOUBLE")
     set(BC_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_bc_neutral_flat)
-    gust_add_test(NAME rt_bc_neutral_flat NP 2 LABELS "regression;smoke" RUN_DIR ${BC_DIR}
+    steer_add_test(NAME rt_bc_neutral_flat NP 2 LABELS "regression;smoke" RUN_DIR ${BC_DIR}
                   FIXTURES_SETUP bc_neutral_flat
                   PREFIX ${Python3_EXECUTABLE} ${BC_CASE}/check_bc.py
                          --ustar 0.35 --z0 0.1 --direction 15 --dz 15.625 --
                   COMMAND $<TARGET_FILE:boundary_fluxes> ${BC_CASE}/inputs_bc_neutral_flat
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_bc_neutral_flat_matches NP 1 LABELS "regression;smoke"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_bc_neutral_flat_matches NP 1 LABELS "regression;smoke"
                   RUN_DIR ${BC_DIR} FIXTURES_REQUIRED bc_neutral_flat
                   COMMAND ${FCOMPARE} --rel_tol 1e-10 bc_neutral_flat_plt00000
                           ${BC_CASE}/Gold/bc_neutral_flat_plt00000)
@@ -2427,15 +2427,15 @@ endif()
 
 # --- The neutral log-law column with the k-L closure --------------------------
 # Double precision only (the gold is double).
-if(GUST_PRECISION STREQUAL "DOUBLE")
+if(STEER_PRECISION STREQUAL "DOUBLE")
     set(CL_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_closure_column)
-    gust_add_test(NAME rt_closure_column NP 2 LABELS "regression;smoke" RUN_DIR ${CL_DIR}
+    steer_add_test(NAME rt_closure_column NP 2 LABELS "regression;smoke" RUN_DIR ${CL_DIR}
                   FIXTURES_SETUP closure_column
                   PREFIX ${Python3_EXECUTABLE} ${CLOSURE_CASE}/check_closure.py
                          --ustar 0.35 --z0 0.1 --direction 15 --dz 15.625 --
                   COMMAND $<TARGET_FILE:closure_column> ${CLOSURE_CASE}/inputs_closure_column
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_closure_column_matches NP 1 LABELS "regression;smoke"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_closure_column_matches NP 1 LABELS "regression;smoke"
                   RUN_DIR ${CL_DIR} FIXTURES_REQUIRED closure_column
                   COMMAND ${FCOMPARE} --rel_tol 1e-10 closure_column_plt00000
                           ${CLOSURE_CASE}/Gold/closure_column_plt00000)
@@ -2448,34 +2448,34 @@ endif()
 # drop of six orders (the Driver history) and identical columns. Double
 # precision only (six orders and 1e-8 are below single's floor); the restart
 # chain below runs in both.
-if(GUST_PRECISION STREQUAL "DOUBLE")
+if(STEER_PRECISION STREQUAL "DOUBLE")
     # The closed form through the name: abl.drive = pressure_driven only checks this deck.
-    gust_add_test(NAME rt_abl_pressure_driven NP 2 LABELS "regression;smoke"
+    steer_add_test(NAME rt_abl_pressure_driven NP 2 LABELS "regression;smoke"
                   PREFIX ${Python3_EXECUTABLE} ${COLUMN_CASE}/check_steady_column.py
                          --ustar 0.35 --z0 0.1 --force 1.225e-4 --height 1000 --dz 15.625 --orders 6 --
-                  COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column abl.drive=pressure_driven
-                          abl.theta=neutral ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_steady_column NP 2 LABELS "regression;smoke"
+                  COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column abl.drive=pressure_driven
+                          abl.theta=neutral ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_steady_column NP 2 LABELS "regression;smoke"
                   PREFIX ${Python3_EXECUTABLE} ${COLUMN_CASE}/check_steady_column.py
                          --ustar 0.35 --z0 0.1 --force 1.225e-4 --height 1000 --dz 15.625 --orders 6 --
-                  COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column ${STEER_TEST_AMREX_FLAGS})
     # The column with the ground immersed (terrain.representation = immersed_forcing) in layer
     # k = 2 with solid fraction f: the exact wall stress u*^2 = F D (1e-5), the solid layers at
     # rest, the cells above within 1 % / 2.5 % of the log law, the cut cell at most a measured
     # margin above the log law at its centroid (README.md). f = 0 also runs the body-fitted column
     # of the fluid's height and matches it to 1e-6 (the old-vs-new check). About 30 s each on two
     # ranks. f = 0.99 does not reach the steady verdict (README.md, Not covered).
-    gust_add_test(NAME rt_immersed_column_f0 NP 2 LABELS "regression"
+    steer_add_test(NAME rt_immersed_column_f0 NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${IMMERSED_COLUMN_CASE}/check_immersed_column.py --f 0 --cut-max 0.1
                          --body-fitted ${IMMERSED_COLUMN_CASE}/inputs_body_fitted_column --
-                  COMMAND $<TARGET_FILE:gust> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column ${STEER_TEST_AMREX_FLAGS})
     foreach(_case "0.3;1" "0.7;2.5" "0.9;6.5")
         list(GET _case 0 _f)
         list(GET _case 1 _cut)
         string(REPLACE "." "" _tag ${_f})
-        gust_add_test(NAME rt_immersed_column_f${_tag} NP 2 LABELS "regression"
+        steer_add_test(NAME rt_immersed_column_f${_tag} NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${IMMERSED_COLUMN_CASE}/check_immersed_column.py --f ${_f} --cut-max ${_cut} --
-                      COMMAND $<TARGET_FILE:gust> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column ${STEER_TEST_AMREX_FLAGS})
     endforeach()
     # The same columns with turb.shear_stencil = log_law (LogShear.H): the wall stress to 1e-5 as
     # above, the cut cell within 0.2 % of the log law on either side, the three cells above it
@@ -2483,38 +2483,38 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # u*^2 (1 - d/D) / Cmu0^2 (the central difference: +13 to +22 % in the first, the reason for the
     # option). f = 0 also runs the body-fitted column with the option and matches it to 1e-6: the
     # body-fitted and the immersed kernel of LogShear agree. About 30 s each on two ranks.
-    gust_add_test(NAME rt_log_shear_column_f0 NP 2 LABELS "regression"
+    steer_add_test(NAME rt_log_shear_column_f0 NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${IMMERSED_COLUMN_CASE}/check_immersed_column.py --f 0 --cut-max 0.2 --log-shear
                          --body-fitted ${IMMERSED_COLUMN_CASE}/inputs_body_fitted_column --
-                  COMMAND $<TARGET_FILE:gust> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column turb.shear_stencil=log_law
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column turb.shear_stencil=log_law
+                          ${STEER_TEST_AMREX_FLAGS})
     # f = 0.9 solves the pressure to simplec.pressure_reltol = 1e-6: with the default 1e-3 each solve leaves a
     # uniform w near 1e-10 and the u and w residuals level off near 2e-8, above steady.residual_tol (README.md).
     foreach(_case "0.3;" "0.7;" "0.9;simplec.pressure_reltol=1e-6")
         list(GET _case 0 _f)
         list(SUBLIST _case 1 -1 _key)
         string(REPLACE "." "" _tag ${_f})
-        gust_add_test(NAME rt_log_shear_column_f${_tag} NP 2 LABELS "regression"
+        steer_add_test(NAME rt_log_shear_column_f${_tag} NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${IMMERSED_COLUMN_CASE}/check_immersed_column.py --f ${_f} --cut-max 0.2 --log-shear --
-                      COMMAND $<TARGET_FILE:gust> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column turb.shear_stencil=log_law
-                              ${_key} ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column turb.shear_stencil=log_law
+                              ${_key} ${STEER_TEST_AMREX_FLAGS})
     endforeach()
     # The refusals of turb.shear_stencil.
-    gust_add_test(NAME abort_shear_stencil_value NP 1 LABELS "regression;smoke"
+    steer_add_test(NAME abort_shear_stencil_value NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "turb\\.shear_stencil = foo: must be central or log_law" --
-                  COMMAND $<TARGET_FILE:gust> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column terrain.flat_height=42.1875
-                          turb.shear_stencil=foo ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_shear_stencil_buildings NP 1 LABELS "regression;smoke"
+                  COMMAND $<TARGET_FILE:steer> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column terrain.flat_height=42.1875
+                          turb.shear_stencil=foo ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_shear_stencil_buildings NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "turb\\.shear_stencil = log_law does not support buildings" --
-                  COMMAND $<TARGET_FILE:gust> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
-                          turb.shear_stencil=log_law ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_shear_stencil_tucker NP 1 LABELS "regression;smoke"
+                  COMMAND $<TARGET_FILE:steer> ${BUILDING_CUBE_CASE}/inputs_cube buildings.file=${BUILDING_CUBE_CASE}/cube.txt
+                          turb.shear_stencil=log_law ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_shear_stencil_tucker NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "turb\\.shear_stencil = log_law needs turb\\.wall_distance = terrain_height" --
-                  COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column turb.shear_stencil=log_law
-                          turb.wall_distance=tucker ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME abort_shear_stencil_no_surface_layer NP 1 LABELS "regression;smoke"
+                  COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column turb.shear_stencil=log_law
+                          turb.wall_distance=tucker ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_shear_stencil_no_surface_layer NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "turb\\.shear_stencil = log_law needs bc\\.zlo = surface_layer" --
-                  COMMAND $<TARGET_FILE:gust> ${IMMERSED_COLUMN_CASE}/inputs_abort_log_shear_wall ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${IMMERSED_COLUMN_CASE}/inputs_abort_log_shear_wall ${STEER_TEST_AMREX_FLAGS})
     # A sloping immersed ground against the body-fitted mesh (Immersed_Ridge_2D/README.md), on
     # four ranks. The wind at 20, 40, 80 and 160 m above the ground, from the fluid cells only.
     # Wind along a ridge (slopes up to 18 degrees across the wind, no flow over the ridge): every
@@ -2527,34 +2527,34 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
         list(GET _pair 1 _wind)
         list(GET _pair 2 _label)
         list(SUBLIST _pair 3 -1 _limits)
-        gust_add_test(NAME rt_immersed_${_tag}_vertical NP 4 LABELS "${_label}"
+        steer_add_test(NAME rt_immersed_${_tag}_vertical NP 4 LABELS "${_label}"
                       RUN_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_${_tag}
                       PREFIX ${Python3_EXECUTABLE} ${IMMERSED_RIDGE_CASE}/check_immersed_ridge.py --wind ${_wind}
                              ${_limits} --body-fitted ${IMMERSED_RIDGE_CASE}/inputs_body_fitted_${_tag} --
-                      COMMAND $<TARGET_FILE:gust> ${IMMERSED_RIDGE_CASE}/inputs_immersed_${_tag} ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${IMMERSED_RIDGE_CASE}/inputs_immersed_${_tag} ${STEER_TEST_AMREX_FLAGS})
     endforeach()
     # The ridge across the wind with LU-SGS (steady.sweep = lusgs) in place of z-line Jacobi, every other key the
     # same: the same limits against the same body-fitted run, and u, w and k within --sweep percent of the z-line
     # Jacobi immersed run, whose log must name another sweep (both run again in this test's folder: three runs,
     # about 2.5 min on 4 ranks). The largest measured difference is 1.9e-5 %.
-    gust_add_test(NAME rt_immersed_ridge_lusgs NP 4 LABELS "regression"
+    steer_add_test(NAME rt_immersed_ridge_lusgs NP 4 LABELS "regression"
                   RUN_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_ridge_lusgs
                   PREFIX ${Python3_EXECUTABLE} ${IMMERSED_RIDGE_CASE}/check_immersed_ridge.py --wind across --variant lusgs
                          --crest 4 --lee 16 --rms 8 --body-fitted ${IMMERSED_RIDGE_CASE}/inputs_body_fitted_ridge
                          --reference-immersed ${IMMERSED_RIDGE_CASE}/inputs_immersed_ridge --sweep 2e-4 --
-                  COMMAND $<TARGET_FILE:gust> ${IMMERSED_RIDGE_CASE}/inputs_immersed_ridge_lusgs ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${IMMERSED_RIDGE_CASE}/inputs_immersed_ridge_lusgs ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_immersed_ridge_lusgs PROPERTIES TIMEOUT 1800)
     # The ridge across the wind with the lee turn (terrain.lee_turn = 0.25), every other key the same, against the
     # same body-fitted run, with tighter limits than rt_immersed_ridge_vertical in the lee: measured at 20 m, crest
     # -1.07 %, lee minimum -9.65 %, rms 5.03 % (without the lee turn -1.52 %, -13.02 % and 6.36 %, which fail the
     # lee and rms limits here). Two runs, about 8 min on 4 ranks.
-    gust_add_test(NAME rt_immersed_ridge_lee NP 4 LABELS "regression"
+    steer_add_test(NAME rt_immersed_ridge_lee NP 4 LABELS "regression"
                   RUN_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_ridge_lee
                   PREFIX ${Python3_EXECUTABLE} ${IMMERSED_RIDGE_CASE}/check_immersed_ridge.py --wind across --variant lee
                          --crest 2 --lee 11 --rms 5.5 --body-fitted ${IMMERSED_RIDGE_CASE}/inputs_body_fitted_ridge --
-                  COMMAND $<TARGET_FILE:gust> ${IMMERSED_RIDGE_CASE}/inputs_immersed_ridge_lee ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${IMMERSED_RIDGE_CASE}/inputs_immersed_ridge_lee ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_immersed_ridge_lee PROPERTIES TIMEOUT 1800)
-    if(GUST_PYTHON_NUMPY)
+    if(STEER_PYTHON_NUMPY)
         # An immersed flat ground between an inflow and an outflow face against the body-fitted
         # run (Immersed_Open_Faces/README.md), one rank per run: the ground on a layer's face
         # (solid fraction 0 and 1), in mid-layer (0.5), and in a layer that
@@ -2563,8 +2563,8 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
         # and u and tke in the outflow column are within 1.5 % and 8 % of the body-fitted column.
         add_test(NAME rt_immersed_open_faces
                  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Immersed_Open_Faces/sweep_flat.py
-                         $<TARGET_FILE:gust> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_open_faces --fresh --limits 1.5 8
-                         turb.shear_stencil=log_law terrain.small_volfrac=0.1 ${GUST_TEST_AMREX_FLAGS} 0 0.5 0.95 1)
+                         $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_open_faces --fresh --limits 1.5 8
+                         turb.shear_stencil=log_law terrain.small_volfrac=0.1 ${STEER_TEST_AMREX_FLAGS} 0 0.5 0.95 1)
         set_tests_properties(rt_immersed_open_faces PROPERTIES LABELS "regression")
         # The same channel with the face options the case above does not set, at F = 0.5 (a cut cell) and
         # 0.95 (merged into the ground, solid inflow faces): a lateral sponge, a power-law inflow, no-slip
@@ -2581,9 +2581,9 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
             list(POP_FRONT parts name du dk)
             add_test(NAME rt_immersed_open_faces_${name}
                      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Immersed_Open_Faces/sweep_flat.py
-                             $<TARGET_FILE:gust> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_open_faces_${name} --fresh
+                             $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_open_faces_${name} --fresh
                              --limits ${du} ${dk} turb.shear_stencil=log_law terrain.small_volfrac=0.1 steady.max_iterations=1000
-                             ${parts} ${GUST_TEST_AMREX_FLAGS} 0.5 0.95)
+                             ${parts} ${STEER_TEST_AMREX_FLAGS} 0.5 0.95)
             set_tests_properties(rt_immersed_open_faces_${name} PROPERTIES LABELS "regression")
         endforeach()
         # A step of the roughness length (bc.surface_z0_file: 0.03 m, then 0.3 m from x = 1120 m, inside a
@@ -2593,7 +2593,7 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
         # the same map, the runs on 1, 2 and 4 ranks in turn. Each run reaches the steady verdict; u is
         # within 4 % in every column (measured 2.8 %), tke within 18 % away from the step (14.0 %) and
         # within 13 % in the wall cells (10.2 %); the map changes u of the body-fitted run by 24 %.
-        if(GUST_MPI)
+        if(STEER_MPI)
             string(JOIN " " _step_launch ${MPIEXEC_EXECUTABLE} ${MPIEXEC_PREFLAGS} ${_extra_mpiexec} ${MPIEXEC_NUMPROC_FLAG})
             set(_step_mpi --mpi "${_step_launch}")
         else()
@@ -2601,12 +2601,12 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
         endif()
         add_test(NAME rt_immersed_roughness_step
                  COMMAND ${Python3_EXECUTABLE} ${ROUGHNESS_STEP_CASE}/check_roughness_step.py
-                         $<TARGET_FILE:gust> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_roughness_step --fresh
+                         $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_roughness_step --fresh
                          --limits 4 18 13 ${_step_mpi} turb.shear_stencil=log_law terrain.small_volfrac=0.1
-                         ${GUST_TEST_AMREX_FLAGS})
+                         ${STEER_TEST_AMREX_FLAGS})
         set_tests_properties(rt_immersed_roughness_step PROPERTIES LABELS "regression" TIMEOUT 900
                              ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-        if(GUST_MPI)
+        if(STEER_MPI)
             set_tests_properties(rt_immersed_roughness_step PROPERTIES PROCESSORS 4)
         endif()
         # The forest canopy cases over an immersed ground and on a hybrid mesh (Immersed_Canopy/README.md):
@@ -2622,13 +2622,13 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
             list(POP_FRONT parts name label du dk dktop timeout)
             add_test(NAME rt_immersed_canopy_${name}
                      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Immersed_Canopy/check_immersed_canopy.py
-                             $<TARGET_FILE:gust> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_canopy_${name} --fresh
+                             $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_canopy_${name} --fresh
                              --cases ${name} --limits ${du} ${dk} ${dktop} ${_step_mpi} turb.realizability=0.309 turb.nut_relax=0.5
                              turb.shear_stencil=log_law terrain.small_volfrac=0.1 steady.max_iterations=30000
-                             ${GUST_TEST_AMREX_FLAGS})
+                             ${STEER_TEST_AMREX_FLAGS})
             set_tests_properties(rt_immersed_canopy_${name} PROPERTIES LABELS "${label}" TIMEOUT ${timeout}
                                  ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-            if(GUST_MPI)
+            if(STEER_MPI)
                 set_tests_properties(rt_immersed_canopy_${name} PROPERTIES PROCESSORS 4)
             endif()
         endforeach()
@@ -2637,14 +2637,14 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
         # folder on 32 x 32 columns, four ranks. Both runs reach the steady verdict; the speed at
         # 10 m above the ground differs by a measured margin (the limits detect a change).
         set(IMMERSED_CASES ${CMAKE_CURRENT_SOURCE_DIR}/Real_Terrain/Immersed_Terrain_Cases)
-        gust_add_test(NAME rt_immersed_askervein_coarse NP 4 LABELS "nightly"
+        steer_add_test(NAME rt_immersed_askervein_coarse NP 4 LABELS "nightly"
                       PREFIX ${Python3_EXECUTABLE} ${IMMERSED_CASES}/check_coarse_pair.py
                              --body-fitted ${IMMERSED_CASES}/inputs_askervein_210_body_fitted --n-cell "32 32"
                              --agl 10 --z0 0.03 --border 1000 --rms 22 --top 52
                              --key terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
                              --key mesh.zlevels_file=${IMMERSED_CASES}/zlevels_askervein.txt --
-                      COMMAND $<TARGET_FILE:gust> ${IMMERSED_CASES}/inputs_askervein_210_immersed mesh.max_grid_size=16
-                              ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${IMMERSED_CASES}/inputs_askervein_210_immersed mesh.max_grid_size=16
+                              ${STEER_TEST_AMREX_FLAGS})
         # 4.5 minutes on an idle laptop, up to 50 on a loaded one (the immersed run takes 401 iterations).
         set_tests_properties(rt_immersed_askervein_coarse PROPERTIES TIMEOUT 3600)
     endif()
@@ -2658,12 +2658,12 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # iteration). Only the early rows are pinned: the iteration count of the
     # verdict may move with the compiler's multiply-adds. About 15 s on two
     # ranks.
-    gust_add_test(NAME rt_iteration_table_columns NP 2 LABELS "regression"
-                  PREFIX ${EXPECT_ABORT} --success "gust: steady after [0-9]+ iterations"
+    steer_add_test(NAME rt_iteration_table_columns NP 2 LABELS "regression"
+                  PREFIX ${EXPECT_ABORT} --success "steer: steady after [0-9]+ iterations"
                          "(?m)^     1  1\\.000e\\+00  zjacobi      2\\.630e-03  3\\.099e-03  0\\.000e\\+00  4\\.308e\\+00  2\\.688e-03  0\\.000e\\+00  1\\.000e\\+00"
                          "(?m)^     2  1\\.000e\\+00  zjacobi      2\\.562e-03  3\\.072e-03  1\\.382e-03  2\\.536e\\+00  1\\.206e-03  7\\.6[0-9][0-9]e-06  1\\.000e\\+00" --
-                  COMMAND $<TARGET_FILE:gust> ${FLAT_CASE}/inputs_steady_neutral_flat io.write_plotfile=0 io.write_checkpoint=0
-                          steady.dtau_floor=0 ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${FLAT_CASE}/inputs_steady_neutral_flat io.write_plotfile=0 io.write_checkpoint=0
+                          steady.dtau_floor=0 ${STEER_TEST_AMREX_FLAGS})
     # The column with turb.kappa and turb.Cmu0 off their defaults: the wall
     # model and the inflow profile take the closure's constants, so the first
     # cell is on the wall law with kappa = 0.40 and the wall k is u*^2/0.55^2.
@@ -2671,45 +2671,45 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # chosen inside the swept range kappa 0.38-0.42, Cmu0 0.53-0.58, where the
     # discretization checks (log law over k < 8 within 2 %, nu_t within 6 %)
     # keep their margin; the wall law and wall k hold to round-off there.
-    gust_add_test(NAME rt_steady_column_constants NP 2 LABELS "regression;smoke"
+    steer_add_test(NAME rt_steady_column_constants NP 2 LABELS "regression;smoke"
                   PREFIX ${Python3_EXECUTABLE} ${COLUMN_CASE}/check_steady_column.py
                          --ustar 0.35 --z0 0.1 --force 1.225e-4 --height 1000 --dz 15.625 --orders 6
                          --kappa 0.40 --cmu0 0.55 --
-                  COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column turb.kappa=0.40
-                          turb.Cmu0=0.55 ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column turb.kappa=0.40
+                          turb.Cmu0=0.55 ${STEER_TEST_AMREX_FLAGS})
     # The rough column (z0 = 0.5 m, 1 m layers, the first
     # centre below (e - 1) z0). The default floor follows the log law in the
     # first cell, and the profile of the shallow column's stress u*^2 (1 - z/H)
     # above it; the floor one (the earlier form, m = 1) gives 1/ln 2 = 1.44 times
     # the log law's speed in the first cell.
-    gust_add_test(NAME rt_steady_column_rough NP 2 LABELS "regression;smoke"
+    steer_add_test(NAME rt_steady_column_rough NP 2 LABELS "regression;smoke"
                   PREFIX ${Python3_EXECUTABLE} ${COLUMN_CASE}/check_steady_column.py
                          --ustar 0.3535533905932738 --z0 0.5 --force 1.953125e-3 --height 64 --dz 1 --orders 6
                          --stress-profile --
-                  COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column_rough ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_steady_column_rough_floor_one NP 2 LABELS "regression;smoke"
+                  COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column_rough ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_steady_column_rough_floor_one NP 2 LABELS "regression;smoke"
                   PREFIX ${Python3_EXECUTABLE} ${COLUMN_CASE}/check_steady_column.py
                          --ustar 0.3535533905932738 --z0 0.5 --force 1.953125e-3 --height 64 --dz 1 --orders 6
                          --floor one --
-                  COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column_rough
-                          bc.surface_denominator_floor=one ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column_rough
+                          bc.surface_denominator_floor=one ${STEER_TEST_AMREX_FLAGS})
 endif()
 # A restart continues the stage bit for bit: 40 iterations, continued to 80
 # from the checkpoint (the driver and closure histories), against 80 straight.
 set(SCR_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_steady_column_restart)
-gust_add_test(NAME rt_steady_column_restart_first NP 2 LABELS "regression;smoke" RUN_DIR ${SCR_DIR}
+steer_add_test(NAME rt_steady_column_restart_first NP 2 LABELS "regression;smoke" RUN_DIR ${SCR_DIR}
               FIXTURES_SETUP steady_column_first
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column_restart steady.max_iterations=40
-                      init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_steady_column_restart_continued NP 2 LABELS "regression;smoke" RUN_DIR ${SCR_DIR}
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column_restart steady.max_iterations=40
+                      init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_steady_column_restart_continued NP 2 LABELS "regression;smoke" RUN_DIR ${SCR_DIR}
               FIXTURES_REQUIRED steady_column_first FIXTURES_SETUP steady_column_continued
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column_restart steady.max_iterations=80
-                      io.restart=steady_column_restart_chk00040 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_steady_column_restart_straight NP 2 LABELS "regression;smoke" RUN_DIR ${SCR_DIR}/straight
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column_restart steady.max_iterations=80
+                      io.restart=steady_column_restart_chk00040 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_steady_column_restart_straight NP 2 LABELS "regression;smoke" RUN_DIR ${SCR_DIR}/straight
               FIXTURES_SETUP steady_column_straight
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_CASE}/inputs_steady_column_restart steady.max_iterations=80
-                      init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_steady_column_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${SCR_DIR}
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_CASE}/inputs_steady_column_restart steady.max_iterations=80
+                      init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_steady_column_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${SCR_DIR}
               FIXTURES_REQUIRED steady_column_continued steady_column_straight
               COMMAND ${FCOMPARE} --rel_tol 1e-14 --abs_tol 1e-300 steady_column_restart_plt00080
                       straight/steady_column_restart_plt00080)
@@ -2722,50 +2722,50 @@ gust_add_test(NAME rt_steady_column_restart_matches NP 1 LABELS "regression;smok
 # fill that is not a fixed point (the wall model read the ground w face the
 # fill then rewrites), by 1.5e-12.
 set(SHR_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_steady_hill2d_restart)
-gust_add_test(NAME rt_steady_hill2d_restart_first NP 2 LABELS "regression;smoke" RUN_DIR ${SHR_DIR}
+steer_add_test(NAME rt_steady_hill2d_restart_first NP 2 LABELS "regression;smoke" RUN_DIR ${SHR_DIR}
               FIXTURES_SETUP steady_hill2d_first
-              COMMAND $<TARGET_FILE:gust> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.max_iterations=5
-                      init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_steady_hill2d_restart_continued NP 2 LABELS "regression;smoke" RUN_DIR ${SHR_DIR}
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.max_iterations=5
+                      init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_steady_hill2d_restart_continued NP 2 LABELS "regression;smoke" RUN_DIR ${SHR_DIR}
               FIXTURES_REQUIRED steady_hill2d_first FIXTURES_SETUP steady_hill2d_continued
-              COMMAND $<TARGET_FILE:gust> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.max_iterations=10
-                      io.restart=steady_hill2d_restart_chk00005 ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.max_iterations=10
+                      io.restart=steady_hill2d_restart_chk00005 ${STEER_TEST_AMREX_FLAGS})
 # steady.probes_file, a row per iteration, and its restart (check_steady_probes.py).
 # Double precision: the check wants theta off its first guess of 300 K after one iteration.
-if(GUST_PRECISION STREQUAL "DOUBLE")
-    gust_add_test(NAME rt_steady_hill2d_probes NP 2 LABELS "regression;smoke"
+if(STEER_PRECISION STREQUAL "DOUBLE")
+    steer_add_test(NAME rt_steady_hill2d_probes NP 2 LABELS "regression;smoke"
                   PREFIX ${Python3_EXECUTABLE} ${HILL2D_CASE}/check_steady_probes.py --
-                  COMMAND $<TARGET_FILE:gust> ${HILL2D_CASE}/inputs_steady_hill2d_restart ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_steady_hill2d_probes PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
 endif()
 # An unsteady checkpoint (two steps of 60 s) and the refusals of a restart from
 # it: another averaging start, and a stop time not after the checkpoint's.
 set(UNSTEADY_CHK_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_unsteady_hill2d_chk)
 set(UNSTEADY_PROBES_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Unsteady_Hill_2D)
-gust_add_test(NAME rt_unsteady_hill2d_chk NP 2 LABELS "regression;smoke" RUN_DIR ${UNSTEADY_CHK_DIR}
+steer_add_test(NAME rt_unsteady_hill2d_chk NP 2 LABELS "regression;smoke" RUN_DIR ${UNSTEADY_CHK_DIR}
               FIXTURES_SETUP unsteady_hill2d_chk
-              PREFIX ${EXPECT_ABORT} --success "gust: wrote chk00096" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} unsteady.stop_time=120 unsteady.dt=60 init.first_guess=profile
-                      unsteady.probes_file=${UNSTEADY_PROBES_DIR}/probes_hill2d.txt ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_unsteady_restart_average_start NP 2 LABELS "regression;smoke" RUN_DIR ${UNSTEADY_CHK_DIR}/avg
+              PREFIX ${EXPECT_ABORT} --success "steer: wrote chk00096" --
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=120 unsteady.dt=60 init.first_guess=profile
+                      unsteady.probes_file=${UNSTEADY_PROBES_DIR}/probes_hill2d.txt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_unsteady_restart_average_start NP 2 LABELS "regression;smoke" RUN_DIR ${UNSTEADY_CHK_DIR}/avg
               FIXTURES_REQUIRED unsteady_hill2d_chk
               PREFIX ${EXPECT_ABORT} "unsteady\\.average_start = 30 s differs from the checkpoint's 0 s" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} io.restart=../chk00096 unsteady.stop_time=600 unsteady.dt=60
-                      unsteady.average_start=30 io.write_checkpoint=0 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_unsteady_restart_past_stop NP 2 LABELS "regression;smoke" RUN_DIR ${UNSTEADY_CHK_DIR}/stop
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} io.restart=../chk00096 unsteady.stop_time=600 unsteady.dt=60
+                      unsteady.average_start=30 io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_unsteady_restart_past_stop NP 2 LABELS "regression;smoke" RUN_DIR ${UNSTEADY_CHK_DIR}/stop
               FIXTURES_REQUIRED unsteady_hill2d_chk
               PREFIX ${EXPECT_ABORT} "the checkpoint is at t = 120 s, not before unsteady\\.stop_time = 120 s" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} io.restart=../chk00096 unsteady.stop_time=120 unsteady.dt=60
-                      io.write_checkpoint=0 ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} io.restart=../chk00096 unsteady.stop_time=120 unsteady.dt=60
+                      io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
 # A restart with other probes than the checkpoint's run: its probe file (found
 # through io.plot_file, so it runs in the fixture's directory) has another
 # header. The refusal comes before any write, so the fixture's files stay.
-gust_add_test(NAME abort_unsteady_restart_probes NP 2 LABELS "regression;smoke" RUN_DIR ${UNSTEADY_CHK_DIR}
+steer_add_test(NAME abort_unsteady_restart_probes NP 2 LABELS "regression;smoke" RUN_DIR ${UNSTEADY_CHK_DIR}
               FIXTURES_REQUIRED unsteady_hill2d_chk
               PREFIX ${EXPECT_ABORT} "was written for other probes \\(its header differs\\)" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} io.restart=chk00096 unsteady.stop_time=600 unsteady.dt=60
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} io.restart=chk00096 unsteady.stop_time=600 unsteady.dt=60
                       unsteady.probes_file=${UNSTEADY_PROBES_DIR}/probes_restart_hill2d.txt
-                      io.write_checkpoint=0 ${GUST_TEST_AMREX_FLAGS})
+                      io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
 # The time-mean option of the plotfile column reader (askervein_lines.py
 # sample --mean, rushil.py compare --mean):
 # five steps of 60 s with a plotfile each and the averages from t = 0, so the
@@ -2773,16 +2773,16 @@ gust_add_test(NAME abort_unsteady_restart_probes NP 2 LABELS "regression;smoke" 
 # directory is emptied first: a plotfile of an earlier run would enter the mean.
 # The clean step also writes the deck with two cells in y (inputs_two_in_y): the
 # mast sampler interpolates between four columns.
-if(GUST_PRECISION STREQUAL "DOUBLE")
+if(STEER_PRECISION STREQUAL "DOUBLE")
     set(URANS_MEAN_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_urans_mean_option)
     add_test(NAME rt_urans_mean_option_clean
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Real_Terrain/URANS_Averages/check_mean_option.py
                 --prepare ${URANS_MEAN_DIR} ${UNSTEADY_DECK})
     set_tests_properties(rt_urans_mean_option_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP urans_mean_clean)
-    gust_add_test(NAME rt_urans_mean_option_run NP 2 LABELS "regression;smoke" RUN_DIR ${URANS_MEAN_DIR}
+    steer_add_test(NAME rt_urans_mean_option_run NP 2 LABELS "regression;smoke" RUN_DIR ${URANS_MEAN_DIR}
                   FIXTURES_REQUIRED urans_mean_clean FIXTURES_SETUP urans_mean_run
-                  COMMAND $<TARGET_FILE:gust> inputs_two_in_y unsteady.stop_time=300 unsteady.dt=60 unsteady.average_start=0
-                          unsteady.plot_interval=1 init.first_guess=profile io.write_checkpoint=0 ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> inputs_two_in_y unsteady.stop_time=300 unsteady.dt=60 unsteady.average_start=0
+                          unsteady.plot_interval=1 init.first_guess=profile io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
     add_test(NAME rt_urans_mean_option
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Real_Terrain/URANS_Averages/check_mean_option.py
                 ${URANS_MEAN_DIR} unsteady_hill2d_plt)
@@ -2790,17 +2790,17 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
 endif()
 # An unsteady run restarted from the steady run's checkpoint: two steps of 60 s
 # from its state, the driver history continued (TimeDriver.H).
-gust_add_test(NAME rt_unsteady_hill2d_from_steady NP 2 LABELS "regression;smoke" RUN_DIR ${SHR_DIR}/unsteady
+steer_add_test(NAME rt_unsteady_hill2d_from_steady NP 2 LABELS "regression;smoke" RUN_DIR ${SHR_DIR}/unsteady
               FIXTURES_REQUIRED steady_hill2d_first
               PREFIX ${EXPECT_ABORT} --success "restarted from \\.\\./steady_hill2d_restart_chk00005"
-                     "gust: unsteady: 2 physical steps to t = 120 s" --
-              COMMAND $<TARGET_FILE:gust> ${UNSTEADY_DECK} io.restart=../steady_hill2d_restart_chk00005
-                      unsteady.stop_time=120 unsteady.dt=60 io.write_checkpoint=0 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_steady_hill2d_restart_straight NP 2 LABELS "regression;smoke" RUN_DIR ${SHR_DIR}/straight
+                     "steer: unsteady: 2 physical steps to t = 120 s" --
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} io.restart=../steady_hill2d_restart_chk00005
+                      unsteady.stop_time=120 unsteady.dt=60 io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_steady_hill2d_restart_straight NP 2 LABELS "regression;smoke" RUN_DIR ${SHR_DIR}/straight
               FIXTURES_SETUP steady_hill2d_straight
-              COMMAND $<TARGET_FILE:gust> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.max_iterations=10
-                      init.first_guess=profile ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_steady_hill2d_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${SHR_DIR}
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.max_iterations=10
+                      init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_steady_hill2d_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${SHR_DIR}
               FIXTURES_REQUIRED steady_hill2d_continued steady_hill2d_straight
               COMMAND ${FCOMPARE} --rel_tol 1e-14 --abs_tol 1e-300 steady_hill2d_restart_plt00010
                       straight/steady_hill2d_restart_plt00010)
@@ -2821,14 +2821,14 @@ add_test(NAME rt_coriolis_repeat_clean
                  ${CRP_DIR})
 set_tests_properties(rt_coriolis_repeat_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP coriolis_repeat_clean)
 foreach(run first second)
-    gust_add_test(NAME rt_coriolis_repeat_${run} NP 2 LABELS "regression;smoke" RUN_DIR ${CRP_DIR}/${run}
+    steer_add_test(NAME rt_coriolis_repeat_${run} NP 2 LABELS "regression;smoke" RUN_DIR ${CRP_DIR}/${run}
                   FIXTURES_REQUIRED coriolis_repeat_clean FIXTURES_SETUP coriolis_repeat_${run}
-                  COMMAND $<TARGET_FILE:gust> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.max_iterations=40
+                  COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.max_iterations=40
                           init.first_guess=profile io.turb_plot_file=steady_hill2d_restart_turb
-                          ${GUST_TEST_AMREX_FLAGS})
+                          ${STEER_TEST_AMREX_FLAGS})
 endforeach()
 foreach(kind plt turb)
-    gust_add_test(NAME rt_coriolis_repeat_${kind}_matches NP 1 LABELS "regression;smoke" RUN_DIR ${CRP_DIR}
+    steer_add_test(NAME rt_coriolis_repeat_${kind}_matches NP 1 LABELS "regression;smoke" RUN_DIR ${CRP_DIR}
                   FIXTURES_REQUIRED coriolis_repeat_first coriolis_repeat_second
                   COMMAND ${FCOMPARE} --rel_tol 0 --abs_tol 0 first/steady_hill2d_restart_${kind}00040
                           second/steady_hill2d_restart_${kind}00040)
@@ -2838,15 +2838,15 @@ endforeach()
 # 10 m is the target to 0.5 % and, stable, the 3-D surface's L is 1000 m to 2 %.
 # Tests/Canonical_RANS/Column_Target/check_column_target.py.
 set(COLUMN_TARGET_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Column_Target)
-gust_add_test(NAME rt_column_target NP 1 LABELS "regression"
+steer_add_test(NAME rt_column_target NP 1 LABELS "regression"
               PREFIX ${Python3_EXECUTABLE} ${COLUMN_TARGET_CASE}/check_column_target.py --target 8 --height 10 --z0 0.1 --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_TARGET_CASE}/inputs_column_target ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_column_target_mol NP 1 LABELS "regression"
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_TARGET_CASE}/inputs_column_target ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_column_target_mol NP 1 LABELS "regression"
               PREFIX ${Python3_EXECUTABLE} ${COLUMN_TARGET_CASE}/check_column_target.py --target 8 --height 10 --z0 0.1
                      --mol 1000 --table column_target_mol_table.dat --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_TARGET_CASE}/inputs_column_target init.column_mol=1000
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_TARGET_CASE}/inputs_column_target init.column_mol=1000
                       bc.surface_stability=heat_flux io.column_guess_file=column_target_mol_table.dat
-                      ${GUST_TEST_AMREX_FLAGS})
+                      ${STEER_TEST_AMREX_FLAGS})
 # bc.inflow_profile = column (Tests/Canonical_RANS/Column_Inflow): the single run solves its own column with the
 # target wind and takes it as the inflow faces' profile, with the adjusted geostrophic wind. Its column is the
 # periodic column run's to the last bit (the two tables, written in %.17g) with the same wind (the logs, %.9g); its
@@ -2859,17 +2859,17 @@ add_test(NAME rt_column_inflow_clean
                  "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); [os.makedirs(os.path.join(sys.argv[1], d)) for d in ('two', 'one', 'restart')]"
                  ${COLUMN_INFLOW_DIR})
 set_tests_properties(rt_column_inflow_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP column_inflow_clean)
-gust_add_test(NAME rt_column_inflow_two_run NP 2 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/two
+steer_add_test(NAME rt_column_inflow_two_run NP 2 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/two
               FIXTURES_REQUIRED column_inflow_clean FIXTURES_SETUP column_inflow_two
-              PREFIX ${EXPECT_ABORT} --success --log ${COLUMN_INFLOW_DIR}/two/run.log "gust: not steady after 1 iterations" --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_INFLOW_CASE}/inputs_column ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_column_inflow_one_run NP 2 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/one
+              PREFIX ${EXPECT_ABORT} --success --log ${COLUMN_INFLOW_DIR}/two/run.log "steer: not steady after 1 iterations" --
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_INFLOW_CASE}/inputs_column ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_column_inflow_one_run NP 2 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/one
               FIXTURES_REQUIRED column_inflow_clean FIXTURES_SETUP column_inflow_one
               PREFIX ${EXPECT_ABORT} --success --log ${COLUMN_INFLOW_DIR}/one/run.log
-                     "gust: inflow faces: the converged column \\(bc\\.inflow_profile = column\\), 33 rows, z0 0\\.05 m, with the target wind's forcing"
-                     "gust: not steady after 4 iterations" --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_INFLOW_CASE}/inputs_inflow_column steady.max_iterations=4
-                      ${GUST_TEST_AMREX_FLAGS})
+                     "steer: inflow faces: the converged column \\(bc\\.inflow_profile = column\\), 33 rows, z0 0\\.05 m, with the target wind's forcing"
+                     "steer: not steady after 4 iterations" --
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_INFLOW_CASE}/inputs_inflow_column steady.max_iterations=4
+                      ${STEER_TEST_AMREX_FLAGS})
 add_test(NAME rt_column_inflow_same_column
          COMMAND ${Python3_EXECUTABLE} ${COLUMN_INFLOW_CASE}/check_inflow_column.py same-column
                  two/two_run_inflow.txt two/run.log one/one_run_inflow.txt one/run.log
@@ -2880,18 +2880,18 @@ add_test(NAME rt_column_inflow_record
          WORKING_DIRECTORY ${COLUMN_INFLOW_DIR})
 set_tests_properties(rt_column_inflow_same_column rt_column_inflow_record PROPERTIES LABELS "regression;smoke"
                      FIXTURES_REQUIRED "column_inflow_two;column_inflow_one" ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-gust_add_test(NAME rt_column_inflow_first NP 2 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/restart
+steer_add_test(NAME rt_column_inflow_first NP 2 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/restart
               FIXTURES_REQUIRED column_inflow_clean FIXTURES_SETUP column_inflow_first
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_INFLOW_CASE}/inputs_inflow_column steady.max_iterations=2
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_column_inflow_restart NP 2 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/restart
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_INFLOW_CASE}/inputs_inflow_column steady.max_iterations=2
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_column_inflow_restart NP 2 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/restart
               FIXTURES_REQUIRED column_inflow_first FIXTURES_SETUP column_inflow_restart
               PREFIX ${EXPECT_ABORT} --success
-                     "gust: inflow faces: the column of the checkpoint \\(bc\\.inflow_profile = column\\), 33 rows, z0 0\\.05 m; the forcing of its target wind replaces"
-                     "gust: not steady after 2 iterations \\(4 over the run\\)" --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_INFLOW_CASE}/inputs_inflow_column_restart steady.max_iterations=4
-                      io.restart=chk00002 ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME rt_column_inflow_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}
+                     "steer: inflow faces: the column of the checkpoint \\(bc\\.inflow_profile = column\\), 33 rows, z0 0\\.05 m; the forcing of its target wind replaces"
+                     "steer: not steady after 2 iterations \\(4 over the run\\)" --
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_INFLOW_CASE}/inputs_inflow_column_restart steady.max_iterations=4
+                      io.restart=chk00002 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_column_inflow_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}
               FIXTURES_REQUIRED "column_inflow_restart;column_inflow_one"
               COMMAND ${FCOMPARE} --rel_tol 0 --abs_tol 0 one/plt00004 restart/restart_plt00004)
 add_test(NAME rt_column_inflow_drop_record
@@ -2899,23 +2899,23 @@ add_test(NAME rt_column_inflow_drop_record
          WORKING_DIRECTORY ${COLUMN_INFLOW_DIR}/restart)
 set_tests_properties(rt_column_inflow_drop_record PROPERTIES LABELS "regression;smoke" FIXTURES_REQUIRED column_inflow_first
                      FIXTURES_SETUP column_inflow_no_record ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-gust_add_test(NAME abort_column_inflow_no_record NP 1 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/restart
+steer_add_test(NAME abort_column_inflow_no_record NP 1 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/restart
               FIXTURES_REQUIRED column_inflow_no_record
               PREFIX ${EXPECT_ABORT} "io\\.restart = chk_no_record: the checkpoint was written without bc\\.inflow_profile = column" --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_INFLOW_CASE}/inputs_inflow_column_restart steady.max_iterations=3
-                      io.restart=chk_no_record ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_INFLOW_CASE}/inputs_inflow_column_restart steady.max_iterations=3
+                      io.restart=chk_no_record ${STEER_TEST_AMREX_FLAGS})
 # A restart deck at another latitude or roughness than the checkpoint's column is refused, naming each key.
-gust_add_test(NAME abort_column_inflow_restart_changed NP 1 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/restart
+steer_add_test(NAME abort_column_inflow_restart_changed NP 1 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/restart
               FIXTURES_REQUIRED column_inflow_first
               PREFIX ${EXPECT_ABORT} "io\\.restart = chk00002: the checkpoint's column ran at forcing\\.latitude = 45"
                      "io\\.restart = chk00002: the checkpoint's column ran on bc\\.surface_z0 = 0\\.05" --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_INFLOW_CASE}/inputs_inflow_column_restart_changed steady.max_iterations=3
-                      io.restart=chk00002 ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_INFLOW_CASE}/inputs_inflow_column_restart_changed steady.max_iterations=3
+                      io.restart=chk00002 ${STEER_TEST_AMREX_FLAGS})
 # A restart with no stage reads no bc.* keys; its checkpoint carries the record of the one it read.
-gust_add_test(NAME rt_column_inflow_nostage NP 2 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/one
+steer_add_test(NAME rt_column_inflow_nostage NP 2 LABELS "regression;smoke" RUN_DIR ${COLUMN_INFLOW_DIR}/one
               FIXTURES_REQUIRED column_inflow_one FIXTURES_SETUP column_inflow_nostage
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_INFLOW_CASE}/inputs_inflow_column_nostage io.restart=chk00004
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_INFLOW_CASE}/inputs_inflow_column_nostage io.restart=chk00004
+                      ${STEER_TEST_AMREX_FLAGS})
 add_test(NAME rt_column_inflow_nostage_record
          COMMAND ${Python3_EXECUTABLE} ${COLUMN_INFLOW_CASE}/check_inflow_column.py record
                  one/nostage_chk00004 one/one_run_inflow.txt one/run.log 0.05
@@ -2923,55 +2923,55 @@ add_test(NAME rt_column_inflow_nostage_record
 set_tests_properties(rt_column_inflow_nostage_record PROPERTIES LABELS "regression;smoke"
                      FIXTURES_REQUIRED column_inflow_nostage ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
 # bc.inflow_profile = column on the periodic column deck: no inflow face, refused with the key named.
-gust_add_test(NAME abort_column_inflow_no_face NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_column_inflow_no_face NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "bc\\.inflow_profile = column needs an inflow face" --
-              COMMAND $<TARGET_FILE:gust> ${COLUMN_INFLOW_CASE}/inputs_column bc.inflow_profile=column ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_INFLOW_CASE}/inputs_column bc.inflow_profile=column ${STEER_TEST_AMREX_FLAGS})
 # io.column_guess_file without the column guess has no effect: refused, the key named.
-gust_add_test(NAME abort_column_guess_file_no_column NP 1 LABELS "regression;smoke"
+steer_add_test(NAME abort_column_guess_file_no_column NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "io\\.column_guess_file has no effect without init\\.first_guess = column" --
-              COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                      io.column_guess_file=x.dat ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      io.column_guess_file=x.dat ${STEER_TEST_AMREX_FLAGS})
 # ERF's Neutral_ABL_Flat to steady (about 13 s on two ranks); ERF's own
 # check_neutral.py --physics on the turbulence plotfile (extern_erf/
 # check_neutral.py). Regression label, not smoke (the run time).
-if(GUST_PRECISION STREQUAL "DOUBLE")
-    gust_add_test(NAME rt_steady_neutral_flat NP 2 LABELS "regression"
+if(STEER_PRECISION STREQUAL "DOUBLE")
+    steer_add_test(NAME rt_steady_neutral_flat NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${FLAT_CASE}/check_steady_neutral.py --
-                  COMMAND $<TARGET_FILE:gust> ${FLAT_CASE}/inputs_steady_neutral_flat ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${FLAT_CASE}/inputs_steady_neutral_flat ${STEER_TEST_AMREX_FLAGS})
     # The default of turb.max_geom_lscale through the application (check_default_cap.py, three runs of 40
     # iterations on the deck without its cap line): no key and 100 m are identical in every field, and 30 m
     # (the default before November 2026) differs in tke by more than 1 % of the largest tke.
-    gust_add_test(NAME rt_default_geom_lscale NP 2 LABELS "regression"
+    steer_add_test(NAME rt_default_geom_lscale NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${FLAT_CASE}/check_default_cap.py --
-                  COMMAND $<TARGET_FILE:gust> ${FLAT_CASE}/inputs_steady_neutral_flat ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${FLAT_CASE}/inputs_steady_neutral_flat ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_default_geom_lscale PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # The w rows' VNN cap (simplec.w_vnn_cap = 16) on a flat
     # strip with a 0.7 m first cell (about 50 s on two ranks): the verdict
     # with and without the cap, at least 5 times fewer iterations with it,
     # u, v, w of the two steady states within 2e-4 m/s, and a restart of the
     # capped run bit for bit (check_w_vnn_cap.py runs all five).
-    gust_add_test(NAME rt_thin_cell_w_vnn_cap NP 2 LABELS "regression"
+    steer_add_test(NAME rt_thin_cell_w_vnn_cap NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${THIN_CELL_CASE}/check_w_vnn_cap.py
                          --cap 16 --min-ratio 5 --tol 2e-4 --
-                  COMMAND $<TARGET_FILE:gust> ${THIN_CELL_CASE}/inputs_thin_cell_flat ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${THIN_CELL_CASE}/inputs_thin_cell_flat ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_thin_cell_w_vnn_cap PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 300)
     # The canopy's drag on the momentum equations, alone (canopy.tke = off; the
     # k terms are rt_canopy_tke's) (Canonical_RANS/Canopy_Drag, about 4 min on two ranks): the derivative and picard diagonals and grid
     # sequencing reach the same fixed point, the drag slows the wind in the
     # dense patch, the explicit drag departs within 20 iterations, a restart is
     # bit for bit and one with another diagonal is accepted.
-    gust_add_test(NAME rt_canopy_drag NP 2 LABELS "regression"
+    steer_add_test(NAME rt_canopy_drag NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${CANOPY_DRAG_CASE}/check_canopy_drag.py --tol 1e-6 --max-ratio 0.6 --
-                  COMMAND $<TARGET_FILE:gust> ${CANOPY_DRAG_CASE}/inputs_canopy_drag
-                          canopy.file=${CANOPY_DRAG_CASE}/canopy_patches.txt canopy.tke=off ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${CANOPY_DRAG_CASE}/inputs_canopy_drag
+                          canopy.file=${CANOPY_DRAG_CASE}/canopy_patches.txt canopy.tke=off ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_canopy_drag PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 600)
     # The canopy terms of the k-L closure (Canonical_RANS/Canopy_Drag, about
     # 3 min on two ranks): with canopy.tke on and off to the verdict; L <= alpha / f
     # in the canopy and the crown's eddy viscosity cut by the k terms.
-    gust_add_test(NAME rt_canopy_tke NP 2 LABELS "regression"
+    steer_add_test(NAME rt_canopy_tke NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${CANOPY_DRAG_CASE}/check_canopy_tke.py --nut-ratio 0.1 --
-                  COMMAND $<TARGET_FILE:gust> ${CANOPY_DRAG_CASE}/inputs_canopy_drag
-                          canopy.file=${CANOPY_DRAG_CASE}/canopy_patches.txt ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${CANOPY_DRAG_CASE}/inputs_canopy_drag
+                          canopy.file=${CANOPY_DRAG_CASE}/canopy_patches.txt ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_canopy_tke PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 600)
     # The column first guess with a uniform canopy (Canonical_RANS/
     # Canopy_Drag, about 3 min on two ranks): the column's first residuals are
@@ -2979,31 +2979,31 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # within 2e-3 of the table (1.3e-3), the column run needs at most 0.7 of the
     # profile run's iterations (1082 against 2046), and a canopy that differs
     # between columns is refused.
-    gust_add_test(NAME rt_canopy_column NP 2 LABELS "regression"
+    steer_add_test(NAME rt_canopy_column NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${CANOPY_DRAG_CASE}/check_canopy_column.py --tol 2e-3 --max-ratio 0.7 --
-                  COMMAND $<TARGET_FILE:gust> ${CANOPY_DRAG_CASE}/inputs_canopy_column ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${CANOPY_DRAG_CASE}/inputs_canopy_column ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_canopy_column PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 900)
     # A uniform canopy under a pressure gradient against the canopy-flow relations
     # (Canonical_RANS/Homogeneous_Canopy): momentum budget, U = sqrt(F/f) deep in
     # the canopy, the exponential upper canopy, beta, and LAI 10 on 1, 2, 4 ranks.
-    if(GUST_MPI)
-        gust_add_test(NAME rt_homogeneous_canopy NP 2 LABELS "regression"
+    if(STEER_MPI)
+        steer_add_test(NAME rt_homogeneous_canopy NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Homogeneous_Canopy/check_homogeneous_canopy.py --
-                      COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Homogeneous_Canopy/inputs_homogeneous_canopy ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Homogeneous_Canopy/inputs_homogeneous_canopy ${STEER_TEST_AMREX_FLAGS})
         set_tests_properties(rt_homogeneous_canopy PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 1800)
         # A forest-clearing-forest pattern (Canonical_RANS/Forest_Edge, about 12 min):
         # budget, volume flux, the adjustment length against Dupont and Brunet (2008).
-        gust_add_test(NAME rt_forest_edge NP 2 LABELS "regression"
+        steer_add_test(NAME rt_forest_edge NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Forest_Edge/check_forest_edge.py --
-                      COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Forest_Edge/inputs_forest_edge steady.max_iterations=8000 ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Forest_Edge/inputs_forest_edge steady.max_iterations=8000 ${STEER_TEST_AMREX_FLAGS})
         set_tests_properties(rt_forest_edge PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 3600)
         # A canopy on cosine hills (Canonical_RANS/Forested_Hill, about 3 min): the
         # lower-canopy balance, lee reversal, 1, 2 and 4 ranks at the verdict.
-        gust_add_test(NAME rt_forested_hill NP 2 LABELS "regression"
+        steer_add_test(NAME rt_forested_hill NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Forested_Hill/check_forested_hill.py
                              --flume ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Forested_Hill/inputs_flume_hill
                              --deep ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Forested_Hill/inputs_deep_hill --
-                      COMMAND $<TARGET_FILE:gust> steady.max_iterations=20000 ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> steady.max_iterations=20000 ${STEER_TEST_AMREX_FLAGS})
         set_tests_properties(rt_forested_hill PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 1800)
     endif()
     # A dense canopy on steep terrain with an inflow face (Canonical_RANS/
@@ -3012,77 +3012,77 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # ranks, the canopy slows the wind, a restart bit for bit, and the
     # inflow-face warning with the forest at the inflow.
     # MPI builds only: the script runs 1, 2 and 4 ranks through the launcher's -n.
-    if(GUST_MPI)
-        gust_add_test(NAME rt_forested_escarpment NP 2 LABELS "regression"
+    if(STEER_MPI)
+        steer_add_test(NAME rt_forested_escarpment NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${ESCARPMENT_CASE}/check_forested_escarpment.py --max-iterations 300 --
-                      COMMAND $<TARGET_FILE:gust> ${ESCARPMENT_CASE}/inputs_forested_escarpment ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${ESCARPMENT_CASE}/inputs_forested_escarpment ${STEER_TEST_AMREX_FLAGS})
         set_tests_properties(rt_forested_escarpment PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 900)
         # simplec.theta = frozen on the same escarpment with a stable sounding
         # (inputs_frozen_theta, about 40 s): steady within 400 iterations, theta
         # the sounding at each cell's height above the ground on every
         # sequenced level (1e-9 K), its residual 0, the same answer on 2 and
         # 4 ranks, and theta moving when it is solved.
-        gust_add_test(NAME rt_frozen_theta NP 2 LABELS "regression"
+        steer_add_test(NAME rt_frozen_theta NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${ESCARPMENT_CASE}/check_frozen_theta.py --max-iterations 400 --
-                      COMMAND $<TARGET_FILE:gust> ${ESCARPMENT_CASE}/inputs_frozen_theta ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${ESCARPMENT_CASE}/inputs_frozen_theta ${STEER_TEST_AMREX_FLAGS})
         set_tests_properties(rt_frozen_theta PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 900)
         # The leaves' heat exchange on the same escarpment (check_canopy_heat.py, about 2 min): theta solved
         # with leaves cooler than the air stays between the two and has the same answer on 2 and 4 ranks; with
         # theta frozen, canopy.heat_frozen = skip gives the frozen run bit for bit and blend changes theta in
         # the canopy only, between the frozen theta and the leaves'.
-        gust_add_test(NAME rt_canopy_heat NP 2 LABELS "regression"
+        steer_add_test(NAME rt_canopy_heat NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${ESCARPMENT_CASE}/check_canopy_heat.py --max-iterations 400 --
-                      COMMAND $<TARGET_FILE:gust> ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${STEER_TEST_AMREX_FLAGS})
         set_tests_properties(rt_canopy_heat PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 900)
     endif()
     # The slope margin of the cap on a steep ridge with a 0.4 m
     # first cell (Canonical_RANS/Steep_Ridge_Thin_Cell). With the default margin
     # the run is steady within 3500 iterations; with the margin off (#32's cap)
     # the pressure correction stalls and it is not.
-    gust_add_test(NAME rt_steep_ridge_w_vnn_cap NP 2 LABELS "regression"
+    steer_add_test(NAME rt_steep_ridge_w_vnn_cap NP 2 LABELS "regression"
                   PREFIX ${EXPECT_ABORT} --success "w_vnn_cap 16 \\(slope margin 4\\)"
-                         "gust: steady after [0-9]+ iterations" --
-                  COMMAND $<TARGET_FILE:gust> ${STEEP_RIDGE_CASE}/inputs_steep_ridge_thin_cell simplec.w_vnn_cap=16
-                          steady.max_iterations=3500 ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_steep_ridge_w_vnn_cap_margin_off NP 2 LABELS "regression"
+                         "steer: steady after [0-9]+ iterations" --
+                  COMMAND $<TARGET_FILE:steer> ${STEEP_RIDGE_CASE}/inputs_steep_ridge_thin_cell simplec.w_vnn_cap=16
+                          steady.max_iterations=3500 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_steep_ridge_w_vnn_cap_margin_off NP 2 LABELS "regression"
                   PREFIX ${EXPECT_ABORT} --success "w_vnn_cap 16 \\(slope margin off\\)"
-                         "gust: not steady after 3500 iterations" --
-                  COMMAND $<TARGET_FILE:gust> ${STEEP_RIDGE_CASE}/inputs_steep_ridge_thin_cell simplec.w_vnn_cap=16
-                          simplec.w_vnn_cap_slope_margin=0 steady.max_iterations=3500 ${GUST_TEST_AMREX_FLAGS})
+                         "steer: not steady after 3500 iterations" --
+                  COMMAND $<TARGET_FILE:steer> ${STEEP_RIDGE_CASE}/inputs_steep_ridge_thin_cell simplec.w_vnn_cap=16
+                          simplec.w_vnn_cap_slope_margin=0 steady.max_iterations=3500 ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_steep_ridge_w_vnn_cap rt_steep_ridge_w_vnn_cap_margin_off PROPERTIES TIMEOUT 600)
     # The ground step of the mesh report on a 2-D rampart (Canonical_RANS/Rampart_2D, check_rampart.py):
     # the closed-form numbers, the warning above the tested 64, and the iterations of a gentle and a steep
     # cliff at the same ground step.
-    gust_add_test(NAME rt_rampart_ground_step NP 2 LABELS "regression"
+    steer_add_test(NAME rt_rampart_ground_step NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Rampart_2D/check_rampart.py --
-                  COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Rampart_2D/inputs_rampart
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Rampart_2D/inputs_rampart
+                          ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_rampart_ground_step PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 600)
     # Analytic 3-D terrain shapes (Canonical_RANS/Terrain_Shapes_3D, check_terrain_shapes.py) on 200 m cells:
     # a gentle butte reaches the steady verdict; a steep one has none at 200 iterations while its 2560 probes
     # have stopped moving (within 0.25 m/s). The matrix on 100 m cells is run by hand (README).
-    gust_add_test(NAME rt_terrain_shapes_settle NP 2 LABELS "regression"
+    steer_add_test(NAME rt_terrain_shapes_settle NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Terrain_Shapes_3D/check_terrain_shapes.py --
-                  COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Terrain_Shapes_3D/inputs_terrain_shapes
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Terrain_Shapes_3D/inputs_terrain_shapes
+                          ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_terrain_shapes_settle PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 900)
     # Thin first cells on a 2-D hill (Canonical_RANS/Aspect_Ratio_Hill_2D): with the realizability
     # sensor, dx/dz1 = 10, 100 and 200 reach a relative residual of 1e-4 within 400 iterations
     # (173, 161 and 284 measured). The full sweep up to 5000 is run by hand (README).
     set(AR_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_aspect_ratio_hill)
-    set(AR_GUST_ARGS "")
-    foreach(flag ${GUST_TEST_AMREX_FLAGS})
-        list(APPEND AR_GUST_ARGS "--gust-arg=${flag}")
+    set(AR_STEER_ARGS "")
+    foreach(flag ${STEER_TEST_AMREX_FLAGS})
+        list(APPEND AR_STEER_ARGS "--steer-arg=${flag}")
     endforeach()
     file(MAKE_DIRECTORY ${AR_DIR})
-    if(GUST_MPI)
+    if(STEER_MPI)
         string(JOIN " " AR_MPIEXEC ${MPIEXEC_EXECUTABLE} ${MPIEXEC_PREFLAGS} ${_extra_mpiexec} ${MPIEXEC_NUMPROC_FLAG})
     else()
         set(AR_MPIEXEC "")
     endif()
     add_test(NAME rt_aspect_ratio_hill
-             COMMAND ${Python3_EXECUTABLE} ${AR_CASE}/aspect_ratio_sweep.py --gust $<TARGET_FILE:gust> --out ${AR_DIR}
-                     --np 2 --ratios 10 100 200 --max-iterations 400 --check "--mpiexec=${AR_MPIEXEC}" ${AR_GUST_ARGS}
+             COMMAND ${Python3_EXECUTABLE} ${AR_CASE}/aspect_ratio_sweep.py --steer $<TARGET_FILE:steer> --out ${AR_DIR}
+                     --np 2 --ratios 10 100 200 --max-iterations 400 --check "--mpiexec=${AR_MPIEXEC}" ${AR_STEER_ARGS}
              WORKING_DIRECTORY ${AR_DIR})
     set_tests_properties(rt_aspect_ratio_hill PROPERTIES LABELS "regression" PROCESSORS 2 TIMEOUT 900
                          ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
@@ -3096,57 +3096,57 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
              COMMAND ${Python3_EXECUTABLE} ${OUTFLOW_CASE}/make_terrain.py ${OUTFLOW_TERRAIN})
     set_tests_properties(outflow_steep_terrain_prepare PROPERTIES LABELS "regression"
                          FIXTURES_SETUP outflow_terrain ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-    gust_add_test(NAME rt_outflow_steep_terrain_flat NP 2 LABELS "regression" FIXTURES_REQUIRED outflow_terrain
-                  PREFIX ${EXPECT_ABORT} --success --timeout 600 "gust: steady after [0-9]+ iterations" --
-                  COMMAND $<TARGET_FILE:gust> ${OUTFLOW_CASE}/inputs_outflow_slope
+    steer_add_test(NAME rt_outflow_steep_terrain_flat NP 2 LABELS "regression" FIXTURES_REQUIRED outflow_terrain
+                  PREFIX ${EXPECT_ABORT} --success --timeout 600 "steer: steady after [0-9]+ iterations" --
+                  COMMAND $<TARGET_FILE:steer> ${OUTFLOW_CASE}/inputs_outflow_slope
                           terrain.file=${OUTFLOW_TERRAIN}/outflow_slope_flat.xyz steady.max_iterations=400
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_outflow_steep_terrain_cut NP 2 LABELS "regression" FIXTURES_REQUIRED outflow_terrain
-                  PREFIX ${EXPECT_ABORT} --success --timeout 600 "gust: steady after [0-9]+ iterations" --
-                  COMMAND $<TARGET_FILE:gust> ${OUTFLOW_CASE}/inputs_outflow_slope
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_outflow_steep_terrain_cut NP 2 LABELS "regression" FIXTURES_REQUIRED outflow_terrain
+                  PREFIX ${EXPECT_ABORT} --success --timeout 600 "steer: steady after [0-9]+ iterations" --
+                  COMMAND $<TARGET_FILE:steer> ${OUTFLOW_CASE}/inputs_outflow_slope
                           terrain.file=${OUTFLOW_TERRAIN}/outflow_slope.xyz steady.max_iterations=400
-                          ${GUST_TEST_AMREX_FLAGS})
-    gust_add_test(NAME rt_outflow_steep_terrain_from_velocity NP 2 LABELS "regression" FIXTURES_REQUIRED outflow_terrain
-                  PREFIX ${EXPECT_ABORT} --success --timeout 600 "gust: not steady after 400 iterations"
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME rt_outflow_steep_terrain_from_velocity NP 2 LABELS "regression" FIXTURES_REQUIRED outflow_terrain
+                  PREFIX ${EXPECT_ABORT} --success --timeout 600 "steer: not steady after 400 iterations"
                          "(?m)^ +400  \\S+  [a-z]+ +([0-9.e+-]+ +){6}[1-9]\\.[0-9]+e-01" --
-                  COMMAND $<TARGET_FILE:gust> ${OUTFLOW_CASE}/inputs_outflow_slope
+                  COMMAND $<TARGET_FILE:steer> ${OUTFLOW_CASE}/inputs_outflow_slope
                           terrain.file=${OUTFLOW_TERRAIN}/outflow_slope.xyz bc.outflow_transport=from_velocity
-                          steady.max_iterations=400 ${GUST_TEST_AMREX_FLAGS})
+                          steady.max_iterations=400 ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_outflow_steep_terrain_flat rt_outflow_steep_terrain_cut rt_outflow_steep_terrain_from_velocity
                          PROPERTIES TIMEOUT 600)
     # ERF's Neutral_Hill_2D to steady (about 80 s on two ranks);
     # the verdict, a two-order drop of the u residual and ERF's own
     # check_hill.py --physics (extern_erf/) on the turbulence plotfile.
-    gust_add_test(NAME rt_steady_hill2d NP 2 LABELS "regression"
+    steer_add_test(NAME rt_steady_hill2d NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${SUPPORT}/check_steady_hill.py
                          --erf-check check_hill.py --orders 2 --
-                  COMMAND $<TARGET_FILE:gust> ${HILL2D_CASE}/inputs_steady_hill2d ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d ${STEER_TEST_AMREX_FLAGS})
     # The same hill as
     # unsteady RANS (Canonical_RANS/Unsteady_Hill_2D), ten steps of 60 s on 1,
     # 2 and 4 ranks: the step log, the same inner counts and the same answer
     # (1e-9). MPI builds only: the script sets the rank count through -n.
-    if(GUST_MPI)
-        gust_add_test(NAME rt_unsteady_hill2d NP 2 LABELS "regression"
+    if(STEER_MPI)
+        steer_add_test(NAME rt_unsteady_hill2d NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Unsteady_Hill_2D/check_unsteady_hill2d.py --
-                      COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Unsteady_Hill_2D/inputs_unsteady_hill2d ${GUST_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Unsteady_Hill_2D/inputs_unsteady_hill2d ${STEER_TEST_AMREX_FLAGS})
         set_tests_properties(rt_unsteady_hill2d PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 1200)
     endif()
     # The same case with the line LU-SGS sweeps (two symmetric
     # sweeps, CFL cap 16): the verdict, the residual drop and ERF's checks.
     set(HILL_COL_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_steady_hill2d_column)
-    gust_add_test(NAME rt_steady_hill2d_lusgs NP 2 LABELS "regression" RUN_DIR ${HILL_COL_DIR}
+    steer_add_test(NAME rt_steady_hill2d_lusgs NP 2 LABELS "regression" RUN_DIR ${HILL_COL_DIR}
                   FIXTURES_SETUP hill2d_lusgs
                   PREFIX ${Python3_EXECUTABLE} ${SUPPORT}/check_steady_hill.py
                          --erf-check check_hill.py --orders 2 --
-                  COMMAND $<TARGET_FILE:gust> ${HILL2D_CASE}/inputs_steady_hill2d_lusgs ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_lusgs ${STEER_TEST_AMREX_FLAGS})
     # The same case from the converged column (init.first_guess =
     # column): the verdict, the drop and ERF's checks; then the spin-up check
     # against the profile run's history (both checkpoints in HILL_COL_DIR).
-    gust_add_test(NAME rt_steady_hill2d_column NP 2 LABELS "regression" RUN_DIR ${HILL_COL_DIR}
+    steer_add_test(NAME rt_steady_hill2d_column NP 2 LABELS "regression" RUN_DIR ${HILL_COL_DIR}
                   FIXTURES_SETUP hill2d_column
                   PREFIX ${Python3_EXECUTABLE} ${SUPPORT}/check_steady_hill.py
                          --erf-check check_hill.py --orders 2 --
-                  COMMAND $<TARGET_FILE:gust> ${HILL2D_CASE}/inputs_steady_hill2d_column ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_column ${STEER_TEST_AMREX_FLAGS})
     add_test(NAME rt_column_guess_spinup
              COMMAND ${Python3_EXECUTABLE} ${HILL2D_CASE}/check_column_guess.py
                 steady_hill2d_lusgs_chk steady_hill2d_column_chk
@@ -3156,18 +3156,18 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # ERF's Neutral_Hill_3D (64 x 64 x 20) to steady with
     # check_hill3d.py; minutes on four ranks, so label nightly (not in
     # ctest -L regression).
-    gust_add_test(NAME rt_steady_hill3d NP 4 LABELS "nightly"
+    steer_add_test(NAME rt_steady_hill3d NP 4 LABELS "nightly"
                   PREFIX ${Python3_EXECUTABLE} ${SUPPORT}/check_steady_hill.py
                          --erf-check check_hill3d.py --orders 2 --
-                  COMMAND $<TARGET_FILE:gust> ${HILL3D_CASE}/inputs_steady_hill3d ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${HILL3D_CASE}/inputs_steady_hill3d ${STEER_TEST_AMREX_FLAGS})
     # The same deck with grid sequencing over three
     # levels (16 x 16, 32 x 32, then 64 x 64); the same checks and the same
     # two-order drop, measured from the coarsest level's reference.
-    gust_add_test(NAME rt_steady_hill3d_sequencing NP 4 LABELS "nightly"
+    steer_add_test(NAME rt_steady_hill3d_sequencing NP 4 LABELS "nightly"
                   PREFIX ${Python3_EXECUTABLE} ${SUPPORT}/check_steady_hill.py
                          --erf-check check_hill3d.py --orders 2 --
-                  COMMAND $<TARGET_FILE:gust> ${HILL3D_CASE}/inputs_steady_hill3d mesh.hierarchy_levels=3
-                          steady.sequencing=1 ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${HILL3D_CASE}/inputs_steady_hill3d mesh.hierarchy_levels=3
+                          steady.sequencing=1 ${STEER_TEST_AMREX_FLAGS})
     # A truly neutral Hill_3D (inputs_steady_hill3d_neutral) to
     # round-off with the z-line Jacobi sweeps and with the box-local line
     # LU-SGS sweeps (zero ghosts, overlap 2, diagonal ordering); then
@@ -3182,19 +3182,19 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
                 "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); [os.makedirs(os.path.join(sys.argv[1], d)) for d in ('zjacobi', 'lusgs', 'lusgs_fft', 'sequencing')]"
                 ${RT221_DIR})
     set_tests_properties(rt_steady_hill3d_neutral_clean PROPERTIES LABELS "nightly" FIXTURES_SETUP hill3d_neutral_clean)
-    gust_add_test(NAME rt_steady_hill3d_neutral_zjacobi NP 4 LABELS "nightly" RUN_DIR ${RT221_DIR}/zjacobi
+    steer_add_test(NAME rt_steady_hill3d_neutral_zjacobi NP 4 LABELS "nightly" RUN_DIR ${RT221_DIR}/zjacobi
                   FIXTURES_REQUIRED hill3d_neutral_clean FIXTURES_SETUP hill3d_neutral_zjacobi
-                  PREFIX ${EXPECT_ABORT} --success --timeout 900 "gust: steady after" --
-                  COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                          ${GUST_TEST_AMREX_FLAGS})
+                  PREFIX ${EXPECT_ABORT} --success --timeout 900 "steer: steady after" --
+                  COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                          ${STEER_TEST_AMREX_FLAGS})
     # The default back end, gmres_mlmg, for the pressure correction and for the
     # alpha_v = alpha_h projection (both checked in the log).
-    gust_add_test(NAME rt_steady_hill3d_neutral_lusgs NP 4 LABELS "nightly" RUN_DIR ${RT221_DIR}/lusgs
+    steer_add_test(NAME rt_steady_hill3d_neutral_lusgs NP 4 LABELS "nightly" RUN_DIR ${RT221_DIR}/lusgs
                   FIXTURES_REQUIRED hill3d_neutral_clean FIXTURES_SETUP hill3d_neutral_lusgs
-                  PREFIX ${EXPECT_ABORT} --success "gust: steady after" "pressure gmres_mlmg reltol"
+                  PREFIX ${EXPECT_ABORT} --success "steer: steady after" "pressure gmres_mlmg reltol"
                          "Poisson iterations \\(gmres_mlmg," --
-                  COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral_lusgs
-                          ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral_lusgs
+                          ${STEER_TEST_AMREX_FLAGS})
     add_test(NAME rt_steady_hill3d_neutral_matches
              COMMAND ${Python3_EXECUTABLE} ${HILL3D_NEUTRAL_CASE}/check_line_match.py zjacobi lusgs
                 steady_hill3d_neutral_plt --rel_tol 1e-8
@@ -3205,11 +3205,11 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # Old against new default of solver.poisson_backend: the same deck with
     # gmres_fft (the default before) reaches the gmres_mlmg run's steady state
     # to 1e-8 of each field's maximum (both run to round-off).
-    gust_add_test(NAME rt_poisson_default_gmres_fft NP 4 LABELS "nightly" RUN_DIR ${RT221_DIR}/lusgs_fft
+    steer_add_test(NAME rt_poisson_default_gmres_fft NP 4 LABELS "nightly" RUN_DIR ${RT221_DIR}/lusgs_fft
                   FIXTURES_REQUIRED hill3d_neutral_clean FIXTURES_SETUP hill3d_neutral_lusgs_fft
-                  PREFIX ${EXPECT_ABORT} --success "gust: steady after" "pressure gmres_fft reltol" --
-                  COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral_lusgs
-                          solver.poisson_backend=gmres_fft ${GUST_TEST_AMREX_FLAGS})
+                  PREFIX ${EXPECT_ABORT} --success "steer: steady after" "pressure gmres_fft reltol" --
+                  COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral_lusgs
+                          solver.poisson_backend=gmres_fft ${STEER_TEST_AMREX_FLAGS})
     add_test(NAME rt_poisson_default_matches
              COMMAND ${Python3_EXECUTABLE} ${HILL3D_NEUTRAL_CASE}/check_line_match.py lusgs lusgs_fft
                 steady_hill3d_neutral_plt --rel_tol 1e-8
@@ -3226,15 +3226,15 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # rt_steady_hill3d_neutral_zjacobi's to 1e-8;
     # p after subtracting each run's mean (no face fixes its level: the
     # prolonged start carries another constant, -1.8e-3 here).
-    gust_add_test(NAME rt_steady_hill3d_neutral_sequencing NP 4 LABELS "nightly" RUN_DIR ${RT221_DIR}/sequencing
+    steer_add_test(NAME rt_steady_hill3d_neutral_sequencing NP 4 LABELS "nightly" RUN_DIR ${RT221_DIR}/sequencing
                   FIXTURES_REQUIRED hill3d_neutral_clean FIXTURES_SETUP hill3d_neutral_sequencing
                   PREFIX ${EXPECT_ABORT} --success
-                         "gust: steady after ([0-9]{1,3}|[12][0-9]{3}) iterations"
-                         "gust: level 2: loose stop after [0-9]+ iterations \\(every residual 2\\.000e\\+00 orders below its reference\\)"
-                         "gust: level 1: loose stop after [0-9]+ iterations \\(every residual 2\\.000e\\+00 orders below its reference\\)"
+                         "steer: steady after ([0-9]{1,3}|[12][0-9]{3}) iterations"
+                         "steer: level 2: loose stop after [0-9]+ iterations \\(every residual 2\\.000e\\+00 orders below its reference\\)"
+                         "steer: level 1: loose stop after [0-9]+ iterations \\(every residual 2\\.000e\\+00 orders below its reference\\)"
                          "grid sequencing summary" --
-                  COMMAND $<TARGET_FILE:gust> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
-                          mesh.hierarchy_levels=3 steady.sequencing=1 ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                          mesh.hierarchy_levels=3 steady.sequencing=1 ${STEER_TEST_AMREX_FLAGS})
     add_test(NAME rt_steady_hill3d_neutral_sequencing_matches
              COMMAND ${Python3_EXECUTABLE} ${HILL3D_NEUTRAL_CASE}/check_line_match.py zjacobi sequencing
                 steady_hill3d_neutral_plt --rel_tol 1e-8 --mean_free p
@@ -3248,13 +3248,13 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # rt_askervein_210_erf_lines (Askervein_210, below).
     # alpha_v != alpha_h: the projection falls back to gmres_fft (logged), the
     # stage keeps the default gmres_mlmg.
-    gust_add_test(NAME rt_steady_askervein NP 2 LABELS "regression;smoke"
-                  PREFIX ${EXPECT_ABORT} --success "gust: steady after"
+    steer_add_test(NAME rt_steady_askervein NP 2 LABELS "regression;smoke"
+                  PREFIX ${EXPECT_ABORT} --success "steer: steady after"
                          "Poisson iterations \\(gmres_fft," "the projection used gmres_fft, the SIMPLEC stage keeps gmres_mlmg"
                          "pressure gmres_mlmg reltol" --
-                  COMMAND $<TARGET_FILE:gust> ${ASKERVEIN_CASE}/inputs_steady_askervein
+                  COMMAND $<TARGET_FILE:steer> ${ASKERVEIN_CASE}/inputs_steady_askervein
                           terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
-                          ${GUST_TEST_AMREX_FLAGS})
+                          ${STEER_TEST_AMREX_FLAGS})
     # Askervein in a conventionally neutral boundary layer.
     # The precursor column runs to steady; a companion run of the same deck
     # stops at the table's step, and tools/make_inflow_table.py checks its
@@ -3262,11 +3262,11 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # inflow table matches it (1e-3, the same step). The 3-D case runs on that
     # table to the steady verdict.
     set(CNBL_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_precursor_askervein_cnbl)
-    gust_add_test(NAME rt_precursor_askervein_cnbl NP 2 LABELS "regression" RUN_DIR ${CNBL_DIR}
+    steer_add_test(NAME rt_precursor_askervein_cnbl NP 2 LABELS "regression" RUN_DIR ${CNBL_DIR}
                   FIXTURES_SETUP precursor_askervein_cnbl
-                  PREFIX ${EXPECT_ABORT} --success --timeout 900 "gust: steady after" --
-                  COMMAND $<TARGET_FILE:gust> ${CNBL_CASE}/inputs_precursor_askervein_cnbl
-                          ${GUST_TEST_AMREX_FLAGS})
+                  PREFIX ${EXPECT_ABORT} --success --timeout 900 "steer: steady after" --
+                  COMMAND $<TARGET_FILE:steer> ${CNBL_CASE}/inputs_precursor_askervein_cnbl
+                          ${STEER_TEST_AMREX_FLAGS})
     # The table check reads a companion run stopped at the table's own step
     # (read from the table's header, so a regenerated table carries its step
     # here), not the run above. Under the capping inversion theta has no
@@ -3300,11 +3300,11 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
                  ${CNBL_CASE}/inputs_precursor_askervein_cnbl ${CNBL_CASE}/askervein_cnbl_inflow.txt)
     set(CNBL_FIXED_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_precursor_askervein_cnbl_fixed)
-    gust_add_test(NAME rt_precursor_askervein_cnbl_fixed NP 2 LABELS "regression" RUN_DIR ${CNBL_FIXED_DIR}
+    steer_add_test(NAME rt_precursor_askervein_cnbl_fixed NP 2 LABELS "regression" RUN_DIR ${CNBL_FIXED_DIR}
                   FIXTURES_SETUP precursor_askervein_cnbl_fixed
-                  PREFIX ${EXPECT_ABORT} --success "gust: not steady after ${CNBL_TABLE_STEP} iterations" --
-                  COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_BINARY_DIR}/inputs_precursor_askervein_cnbl_fixed
-                          ${GUST_TEST_AMREX_FLAGS})
+                  PREFIX ${EXPECT_ABORT} --success "steer: not steady after ${CNBL_TABLE_STEP} iterations" --
+                  COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/inputs_precursor_askervein_cnbl_fixed
+                          ${STEER_TEST_AMREX_FLAGS})
     add_test(NAME rt_precursor_askervein_cnbl_table
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/make_inflow_table.py
                 precursor_askervein_cnbl_plt precursor_askervein_cnbl_turb
@@ -3312,12 +3312,12 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
              WORKING_DIRECTORY ${CNBL_FIXED_DIR})
     set_tests_properties(rt_precursor_askervein_cnbl_table PROPERTIES LABELS "regression"
                     FIXTURES_REQUIRED precursor_askervein_cnbl_fixed)
-    gust_add_test(NAME rt_steady_askervein_cnbl NP 2 LABELS "regression"
-                  PREFIX ${EXPECT_ABORT} --success --timeout 900 "gust: steady after" --
-                  COMMAND $<TARGET_FILE:gust> ${CNBL_CASE}/inputs_steady_askervein_cnbl
+    steer_add_test(NAME rt_steady_askervein_cnbl NP 2 LABELS "regression"
+                  PREFIX ${EXPECT_ABORT} --success --timeout 900 "steer: steady after" --
+                  COMMAND $<TARGET_FILE:steer> ${CNBL_CASE}/inputs_steady_askervein_cnbl
                           terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
                           bc.inflow_file=${CNBL_CASE}/askervein_cnbl_inflow.txt
-                          ${GUST_TEST_AMREX_FLAGS})
+                          ${STEER_TEST_AMREX_FLAGS})
     # Four real terrains at 128 m cells (Tests/Real_Terrain/Sites_128m), one inflow option each, to the steady
     # verdict with grid sequencing on three levels. The terrain, the roughness map, the levels and the inflow
     # tables are given on the command line. The column runs of the Flatirons and Perdigao cases write their tables
@@ -3335,13 +3335,13 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
         if(_table)
             set(_extra bc.inflow_file=${SITES_128M_CASE}/${_dir}/${_table})
         endif()
-        gust_add_test(NAME rt_sites128_${_name} NP 4 LABELS "nightly"
-                      PREFIX ${EXPECT_ABORT} --success --timeout 3600 "gust: steady after" --
-                      COMMAND $<TARGET_FILE:gust> ${SITES_128M_CASE}/${_dir}/${_deck}
+        steer_add_test(NAME rt_sites128_${_name} NP 4 LABELS "nightly"
+                      PREFIX ${EXPECT_ABORT} --success --timeout 3600 "steer: steady after" --
+                      COMMAND $<TARGET_FILE:steer> ${SITES_128M_CASE}/${_dir}/${_deck}
                               terrain.file=${SITES_128M_CASE}/${_dir}/terrain.xyz
                               bc.surface_z0_file=${SITES_128M_CASE}/${_dir}/roughness.xyz
                               mesh.zlevels_file=${SITES_128M_CASE}/zlevels_128m.txt ${_extra}
-                              ${GUST_TEST_AMREX_FLAGS})
+                              ${STEER_TEST_AMREX_FLAGS})
         set_tests_properties(rt_sites128_${_name} PROPERTIES TIMEOUT 3600)
     endforeach()
     # The same four sites on the hybrid mesh (terrain.representation = hybrid): one level, LU-SGS, to the steady
@@ -3361,13 +3361,13 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
         if(_table)
             set(_extra bc.inflow_file=${SITES_128M_CASE}/${_dir}/${_table})
         endif()
-        gust_add_test(NAME rt_sites128_${_name}_hybrid NP 4 LABELS "nightly"
-                      PREFIX ${EXPECT_ABORT} --success --timeout 3600 "gust: steady after" --
-                      COMMAND $<TARGET_FILE:gust> ${SITES_128M_CASE}/${_dir}/${_deck}_hybrid
+        steer_add_test(NAME rt_sites128_${_name}_hybrid NP 4 LABELS "nightly"
+                      PREFIX ${EXPECT_ABORT} --success --timeout 3600 "steer: steady after" --
+                      COMMAND $<TARGET_FILE:steer> ${SITES_128M_CASE}/${_dir}/${_deck}_hybrid
                               terrain.file=${SITES_128M_CASE}/${_dir}/terrain.xyz
                               bc.surface_z0_file=${SITES_128M_CASE}/${_dir}/roughness.xyz
                               mesh.zlevels_file=${SITES_128M_CASE}/${_levels} ${_extra}
-                              ${GUST_TEST_AMREX_FLAGS})
+                              ${STEER_TEST_AMREX_FLAGS})
         set_tests_properties(rt_sites128_${_name}_hybrid PROPERTIES TIMEOUT 3600)
     endforeach()
     foreach(_site "Flatirons_InflowFile|flatirons" "Perdigao_TargetWind|perdigao")
@@ -3379,11 +3379,11 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
         add_test(NAME rt_sites128_${_name}_clean COMMAND ${CMAKE_COMMAND} -E rm -f ${_run}/${_name}_inflow.txt)
         set_tests_properties(rt_sites128_${_name}_clean PROPERTIES LABELS "regression;smoke"
                              FIXTURES_SETUP sites128_${_name}_clean)
-        gust_add_test(NAME rt_sites128_${_name}_column NP 1 LABELS "regression;smoke" RUN_DIR ${_run}
+        steer_add_test(NAME rt_sites128_${_name}_column NP 1 LABELS "regression;smoke" RUN_DIR ${_run}
                       FIXTURES_REQUIRED sites128_${_name}_clean FIXTURES_SETUP sites128_${_name}_column
-                      PREFIX ${EXPECT_ABORT} --success "gust: not steady after 1 iterations" --
-                      COMMAND $<TARGET_FILE:gust> ${SITES_128M_CASE}/${_dir}/inputs_${_name}_column
-                              mesh.zlevels_file=${SITES_128M_CASE}/zlevels_128m.txt ${GUST_TEST_AMREX_FLAGS})
+                      PREFIX ${EXPECT_ABORT} --success "steer: not steady after 1 iterations" --
+                      COMMAND $<TARGET_FILE:steer> ${SITES_128M_CASE}/${_dir}/inputs_${_name}_column
+                              mesh.zlevels_file=${SITES_128M_CASE}/zlevels_128m.txt ${STEER_TEST_AMREX_FLAGS})
         add_test(NAME rt_sites128_${_name}_table
                  COMMAND ${Python3_EXECUTABLE} ${SITES_128M_CASE}/check_column_table.py ${_name}_inflow.txt
                          --committed ${SITES_128M_CASE}/${_dir}/${_name}_inflow.txt
@@ -3406,23 +3406,23 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_pcol})
     set(_zrun ${CMAKE_CURRENT_BINARY_DIR}/run/rt_sites128_perdigao_column_z0)
     set(_zargs mesh.zlevels_file=${SITES_128M_CASE}/zlevels_128m.txt
-               bc.surface_z0_file=${SITES_128M_CASE}/Perdigao_TargetWind/roughness.xyz ${GUST_TEST_AMREX_FLAGS})
+               bc.surface_z0_file=${SITES_128M_CASE}/Perdigao_TargetWind/roughness.xyz ${STEER_TEST_AMREX_FLAGS})
     add_test(NAME rt_sites128_perdigao_column_z0_clean COMMAND ${CMAKE_COMMAND} -E rm -f ${_zrun}/perdigao_inflow.txt)
     set_tests_properties(rt_sites128_perdigao_column_z0_clean PROPERTIES LABELS "regression;smoke"
                          FIXTURES_SETUP sites128_perdigao_column_z0_clean)
-    gust_add_test(NAME rt_sites128_perdigao_column_z0 NP 1 LABELS "regression;smoke" RUN_DIR ${_zrun}
+    steer_add_test(NAME rt_sites128_perdigao_column_z0 NP 1 LABELS "regression;smoke" RUN_DIR ${_zrun}
                   FIXTURES_REQUIRED sites128_perdigao_column_z0_clean FIXTURES_SETUP sites128_perdigao_column_z0
                   PREFIX ${EXPECT_ABORT} --success "column guess: z0 0.398 m" --
-                  COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_BINARY_DIR}/inputs_perdigao_column_z0 ${_zargs})
+                  COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/inputs_perdigao_column_z0 ${_zargs})
     add_test(NAME rt_sites128_perdigao_column_z0_table
              COMMAND ${Python3_EXECUTABLE} ${SITES_128M_CASE}/check_column_table.py perdigao_inflow.txt
                      --committed ${SITES_128M_CASE}/Perdigao_TargetWind/perdigao_inflow.txt
              WORKING_DIRECTORY ${_zrun})
     set_tests_properties(rt_sites128_perdigao_column_z0_table PROPERTIES LABELS "regression;smoke"
                          FIXTURES_REQUIRED sites128_perdigao_column_z0 ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-    gust_add_test(NAME rt_sites128_column_z0_needed LABELS "regression;smoke"
+    steer_add_test(NAME rt_sites128_column_z0_needed LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "init.first_guess = column with bc.surface_z0_file needs init.column_z0" --
-                  COMMAND $<TARGET_FILE:gust> ${CMAKE_CURRENT_BINARY_DIR}/inputs_perdigao_column_map ${_zargs})
+                  COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/inputs_perdigao_column_map ${_zargs})
     # Askervein against ERF: Askervein with ERF's own setup (wind from 210 degrees, ERF's 300 x 300 x 18 grid,
     # Tests/Real_Terrain/Askervein_210). The inflow table must be the one
     # tools/erf_inflow_table.py makes from ERF's profile (extern_erf/).
@@ -3443,17 +3443,17 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
              COMMAND ${Python3_EXECUTABLE} -c "import os, shutil, sys; [ (shutil.rmtree(d, ignore_errors=True), os.makedirs(d)) for d in sys.argv[1:] ]"
                 ${ASK210_DIR}/lusgs ${ASK210_DIR}/zjacobi ${ASK210_DIR}/unbounded)
     set_tests_properties(rt_askervein_210_clean PROPERTIES LABELS "nightly" FIXTURES_SETUP askervein_210_clean)
-    gust_add_test(NAME rt_steady_askervein_210 NP 4 LABELS "nightly" RUN_DIR ${ASK210_DIR}/lusgs
+    steer_add_test(NAME rt_steady_askervein_210 NP 4 LABELS "nightly" RUN_DIR ${ASK210_DIR}/lusgs
                   FIXTURES_SETUP askervein_210_lusgs FIXTURES_REQUIRED askervein_210_clean
                   PREFIX ${EXPECT_ABORT} --success --log ${ASK210_DIR}/lusgs/run.log --timeout 3600
-                         "gust: steady after" "grid sequencing summary" --
-                  COMMAND $<TARGET_FILE:gust> ${ASKERVEIN_210_CASE}/inputs_steady_askervein_210
+                         "steer: steady after" "grid sequencing summary" --
+                  COMMAND $<TARGET_FILE:steer> ${ASKERVEIN_210_CASE}/inputs_steady_askervein_210
                           terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
                           bc.inflow_file=${ASKERVEIN_210_CASE}/askervein_210_inflow.txt
-                          steady.sweep=lusgs steady.sequencing=1 mesh.hierarchy_levels=2 ${GUST_TEST_AMREX_FLAGS})
+                          steady.sweep=lusgs steady.sequencing=1 mesh.hierarchy_levels=2 ${STEER_TEST_AMREX_FLAGS})
     # 10 m wind speeds on lines A and AA within 5 % of ERF's URANS
     # average (2400-4800 s, Gold/erf_urans_lines_10m.csv), 10 % at the lee
-    # masts more than 300 m past the hilltop (gust's second-order
+    # masts more than 300 m past the hilltop (steer's second-order
     # advection against ERF's fifth order sets the wake there).
     add_test(NAME rt_askervein_210_erf_lines
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/askervein_lines.py check
@@ -3482,15 +3482,15 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
     # Old vs new: the z-line Jacobi configuration of rt_steady_askervein
     # (zjacobi, four sweeps, CFL cap 2, a 100-iteration reference, one level;
     # about 540 iterations) reaches the same lines as the default to 0.1 %.
-    gust_add_test(NAME rt_steady_askervein_210_zjacobi NP 4 LABELS "nightly" RUN_DIR ${ASK210_DIR}/zjacobi
+    steer_add_test(NAME rt_steady_askervein_210_zjacobi NP 4 LABELS "nightly" RUN_DIR ${ASK210_DIR}/zjacobi
                   FIXTURES_SETUP askervein_210_zjacobi FIXTURES_REQUIRED askervein_210_clean
-                  PREFIX ${EXPECT_ABORT} --success --timeout 3600 "gust: steady after"
+                  PREFIX ${EXPECT_ABORT} --success --timeout 3600 "steer: steady after"
                          "4 zjacobi sweeps" --
-                  COMMAND $<TARGET_FILE:gust> ${ASKERVEIN_210_CASE}/inputs_steady_askervein_210
+                  COMMAND $<TARGET_FILE:steer> ${ASKERVEIN_210_CASE}/inputs_steady_askervein_210
                           terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
                           bc.inflow_file=${ASKERVEIN_210_CASE}/askervein_210_inflow.txt
                           steady.sweep=zjacobi steady.zline_sweeps=4 steady.cfl_max=2
-                          steady.residual_ref_iterations=100 ${GUST_TEST_AMREX_FLAGS})
+                          steady.residual_ref_iterations=100 ${STEER_TEST_AMREX_FLAGS})
     add_test(NAME rt_askervein_210_zjacobi_matches
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/askervein_lines.py check
                 steady_askervein_210_plt ${ASK210_DIR}/lusgs/lines.csv
@@ -3509,22 +3509,22 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
              COMMAND ${Python3_EXECUTABLE} -c "import os, shutil, sys; [ (shutil.rmtree(d, ignore_errors=True), os.makedirs(d)) for d in sys.argv[1:] ]"
                 ${ASKNEST_DIR})
     set_tests_properties(rt_askervein_nest_clean PROPERTIES LABELS "nightly" FIXTURES_SETUP askervein_nest_clean)
-    gust_add_test(NAME rt_askervein_nest_study NP 4 LABELS "nightly" RUN_DIR ${ASKNEST_DIR}
+    steer_add_test(NAME rt_askervein_nest_study NP 4 LABELS "nightly" RUN_DIR ${ASKNEST_DIR}
                   FIXTURES_REQUIRED askervein_nest_clean
                   PREFIX ${Python3_EXECUTABLE} ${ASKERVEIN_NEST_CASE}/askervein_nest.py study --
-                  COMMAND $<TARGET_FILE:gust> -- ${GUST_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> -- ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_askervein_nest_study PROPERTIES TIMEOUT 7200 ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # Old against new for bc.inflow_tke_length: the line LU-SGS run with the
     # inflow k of before (unbounded length) reaches the lines of that run
     # (Gold/askervein_210_lines_unbounded.csv, #43) to 1e-4.
-    gust_add_test(NAME rt_steady_askervein_210_unbounded NP 4 LABELS "nightly" RUN_DIR ${ASK210_DIR}/unbounded
+    steer_add_test(NAME rt_steady_askervein_210_unbounded NP 4 LABELS "nightly" RUN_DIR ${ASK210_DIR}/unbounded
                   FIXTURES_SETUP askervein_210_unbounded FIXTURES_REQUIRED askervein_210_clean
-                  PREFIX ${EXPECT_ABORT} --success --timeout 3600 "gust: steady after" --
-                  COMMAND $<TARGET_FILE:gust> ${ASKERVEIN_210_CASE}/inputs_steady_askervein_210
+                  PREFIX ${EXPECT_ABORT} --success --timeout 3600 "steer: steady after" --
+                  COMMAND $<TARGET_FILE:steer> ${ASKERVEIN_210_CASE}/inputs_steady_askervein_210
                           terrain.file=${PROJECT_SOURCE_DIR}/extern_erf/askervein.txt
                           bc.inflow_file=${ASKERVEIN_210_CASE}/askervein_210_inflow.txt
                           bc.inflow_tke_length=unbounded
-                          steady.sweep=lusgs steady.sequencing=1 mesh.hierarchy_levels=2 ${GUST_TEST_AMREX_FLAGS})
+                          steady.sweep=lusgs steady.sequencing=1 mesh.hierarchy_levels=2 ${STEER_TEST_AMREX_FLAGS})
     add_test(NAME rt_askervein_210_unbounded_matches
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/askervein_lines.py check
                 steady_askervein_210_plt ${ASKERVEIN_210_CASE}/Gold/askervein_210_lines_unbounded.csv
@@ -3535,7 +3535,7 @@ if(GUST_PRECISION STREQUAL "DOUBLE")
                     FIXTURES_REQUIRED askervein_210_unbounded ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
 endif()
 
-# --- Reference archives: gust_refavg end to end -------------------------------
+# --- Reference archives: steer_refavg end to end -------------------------------
 # Three copies of the smoke plotfile at t = 0, 5 and 10 s: their trapezoid
 # average (weights 1/4, 1/2, 1/4, fma) reproduces the plotfile bit for bit.
 # This checks the archive round trip; the weights themselves are tested in
@@ -3549,21 +3549,21 @@ add_test(NAME refavg_snapshots
 set_tests_properties(refavg_snapshots PROPERTIES LABELS "regression;smoke"
                 FIXTURES_REQUIRED smoke FIXTURES_SETUP refavg_snapshots
                 ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-gust_add_test(NAME refavg_build NP 2 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
+steer_add_test(NAME refavg_build NP 2 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED refavg_snapshots FIXTURES_SETUP refavg_archive
-              COMMAND $<TARGET_FILE:gust_refavg> "refavg.plotfiles=refsnap_a refsnap_b refsnap_c/"
+              COMMAND $<TARGET_FILE:steer_refavg> "refavg.plotfiles=refsnap_a refsnap_b refsnap_c/"
                       refavg.output=ref_archive
                       "refavg.inputs_files=${SMOKE_CASE}/inputs_smoke ${SMOKE_CASE}/inputs_restart"
-                      ${REFAVG_META} ${GUST_TEST_AMREX_FLAGS})
+                      ${REFAVG_META} ${STEER_TEST_AMREX_FLAGS})
 # 2 nodes x 0.5 h x 10 AU = 10 AU
-gust_add_test(NAME refavg_verify NP 3 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
+steer_add_test(NAME refavg_verify NP 3 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED refavg_archive
               PREFIX ${EXPECT_ABORT} --success
                      "ref_archive verifies: case Smoke, ERF 92410d578, 3 snapshots, kestrel-cpu, 2 node\\(s\\), 8 rank\\(s\\), 10.000 AU"
                      "theta +half-window change 0.000e\\+00" --
-              COMMAND $<TARGET_FILE:gust_refavg> refavg.verify=ref_archive
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME refavg_matches NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
+              COMMAND $<TARGET_FILE:steer_refavg> refavg.verify=ref_archive
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME refavg_matches NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED refavg_archive
               COMMAND ${FCOMPARE} --allow_diff_grids smoke_plt00000 ref_archive/average)
 add_test(NAME refavg_damage
@@ -3572,30 +3572,30 @@ add_test(NAME refavg_damage
 set_tests_properties(refavg_damage PROPERTIES LABELS "regression;smoke"
                 FIXTURES_REQUIRED refavg_archive FIXTURES_SETUP refavg_damaged
                 ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-gust_add_test(NAME abort_refavg_damaged NP 2 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
+steer_add_test(NAME abort_refavg_damaged NP 2 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED refavg_damaged
               PREFIX ${EXPECT_ABORT}
                      "reference ref_archive_damaged does not verify"
                      "average/Level_0/Cell_D_00000: SHA-256 differs from MANIFEST" --
-              COMMAND $<TARGET_FILE:gust_refavg> refavg.verify=ref_archive_damaged
-                      ${GUST_TEST_AMREX_FLAGS})
-gust_add_test(NAME abort_refavg_inputs NP 1 LABELS "regression;smoke"
+              COMMAND $<TARGET_FILE:steer_refavg> refavg.verify=ref_archive_damaged
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_refavg_inputs NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "refavg\\.machine must be kestrel-cpu, kestrel-gpu or local \\(got kestrel\\)"
                      "refavg\\.nodes must be >= 1"
                      "refavg\\.erf_sha must be a full 40-character"
                      "refavg\\.plotfiles needs at least 3 plotfiles"
                      "'refavg\\.typo': not an input of namespace 'refavg'" --
-              COMMAND $<TARGET_FILE:gust_refavg> refavg.plotfiles=only_one refavg.output=x
+              COMMAND $<TARGET_FILE:steer_refavg> refavg.plotfiles=only_one refavg.output=x
                       refavg.case=C refavg.erf_sha=92410d5 refavg.machine=kestrel refavg.nodes=0
-                      refavg.typo=1 ${GUST_TEST_AMREX_FLAGS})
+                      refavg.typo=1 ${STEER_TEST_AMREX_FLAGS})
 
-gust_add_test(NAME abort_refavg_verify_keys NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
+steer_add_test(NAME abort_refavg_verify_keys NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED refavg_archive
               PREFIX ${EXPECT_ABORT}
                      "refavg\\.output has no effect with refavg\\.verify; remove it" --
-              COMMAND $<TARGET_FILE:gust_refavg> refavg.verify=ref_archive refavg.output=x
-                      ${GUST_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer_refavg> refavg.verify=ref_archive refavg.output=x
+                      ${STEER_TEST_AMREX_FLAGS})
 
 # --- external/VERSIONS and the Kestrel scripts --------------------------------
 add_test(NAME versions_check
@@ -3617,7 +3617,7 @@ if(NOT WIN32)
     # ... and a dry run with stub module/sbatch/srun exercises submit and archive.
     add_test(NAME kestrel_dryrun
              COMMAND bash ${KESTREL_CASE}/kestrel_dryrun.sh ${PROJECT_SOURCE_DIR}
-                $<TARGET_FILE:gust_refavg> ${SMOKE_DIR}/smoke_plt00000
+                $<TARGET_FILE:steer_refavg> ${SMOKE_DIR}/smoke_plt00000
                 ${CMAKE_CURRENT_BINARY_DIR}/run/kestrel_dryrun)
     set_tests_properties(kestrel_dryrun PROPERTIES LABELS "regression;smoke" FIXTURES_REQUIRED smoke)
     # The nightly GPU job (tools/kestrel/nightly_gpu.sh) with stub git, module, sbatch, srun, cmake and ctest.
@@ -3626,16 +3626,16 @@ if(NOT WIN32)
                 ${CMAKE_CURRENT_BINARY_DIR}/run/kestrel_nightly_dryrun)
     set_tests_properties(kestrel_nightly_dryrun PROPERTIES LABELS unit)
     # The WindNinja2019 drivers' timing helper (Tests/Real_Terrain/WindNinja2019/timed_run.sh) and sweep.sh
-    # with stub mpirun, gust and python3, on a path with a space (bash scripts: not on Windows).
+    # with stub mpirun, steer and python3, on a path with a space (bash scripts: not on Windows).
     add_test(NAME wn2019_timed_run
              COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/Real_Terrain/WindNinja2019/test_timed_run.sh)
     set_tests_properties(wn2019_timed_run PROPERTIES LABELS unit)
 endif()
 # The terrain and roughness converter of Tests/Real_Terrain/Bolund_Terrain_Files on small made-up grids
 # (the script imports numpy).
-if(GUST_PYTHON_NUMPY)
+if(STEER_PYTHON_NUMPY)
     add_test(NAME rt_bolund_files_converter
-             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Real_Terrain/Bolund_Terrain_Files/to_gust_xyz.py selftest)
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Real_Terrain/Bolund_Terrain_Files/to_steer_xyz.py selftest)
     set_tests_properties(rt_bolund_files_converter PROPERTIES LABELS unit)
 endif()
 
@@ -3647,7 +3647,7 @@ add_test(NAME erf_plotfile_selftest
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
 set_tests_properties(erf_plotfile_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
 
-if(GUST_PYTHON_NUMPY)
+if(STEER_PYTHON_NUMPY)
     add_test(NAME speed_difference_selftest
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_speed_difference
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
@@ -3657,26 +3657,26 @@ endif()
 # The nest-placement check (tools/nest_placement.py) on analytic terrains; it needs numpy and scipy, and
 # without them the test is not registered (the configure says so).
 execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy, scipy"
-                RESULT_VARIABLE _gust_scipy OUTPUT_QUIET ERROR_QUIET)
-if(_gust_scipy EQUAL 0)
+                RESULT_VARIABLE _steer_scipy OUTPUT_QUIET ERROR_QUIET)
+if(_steer_scipy EQUAL 0)
     add_test(NAME nest_placement_selftest
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_nest_placement
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(nest_placement_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
 else()
-    message(STATUS "GUST: numpy or scipy not found for ${Python3_EXECUTABLE}; nest_placement_selftest is not registered")
+    message(STATUS "STEER: numpy or scipy not found for ${Python3_EXECUTABLE}; nest_placement_selftest is not registered")
 endif()
 
 # The hybrid half-width recommender (tools/hybrid_width.py) on analytic ridges; it needs numpy.
 execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy"
-                RESULT_VARIABLE _gust_numpy_hw OUTPUT_QUIET ERROR_QUIET)
-if(_gust_numpy_hw EQUAL 0)
+                RESULT_VARIABLE _steer_numpy_hw OUTPUT_QUIET ERROR_QUIET)
+if(_steer_numpy_hw EQUAL 0)
     add_test(NAME hybrid_width_selftest
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_hybrid_width
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(hybrid_width_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
 else()
-    message(STATUS "GUST: numpy not found for ${Python3_EXECUTABLE}; hybrid_width_selftest is not registered")
+    message(STATUS "STEER: numpy not found for ${Python3_EXECUTABLE}; hybrid_width_selftest is not registered")
 endif()
 
 # --- The extern_erf drift check's own tests -----------------------------------
@@ -3694,15 +3694,15 @@ add_test(NAME input_reference_current
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 set_tests_properties(input_reference_current PROPERTIES LABELS unit
                      ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-# GUST_OMP was removed (GUST runs MPI, not OpenMP): a configure
-# with -DGUST_OMP=ON stops at the top-level check, before AMReX is configured.
+# STEER_OMP was removed (STEER runs MPI, not OpenMP): a configure
+# with -DSTEER_OMP=ON stops at the top-level check, before AMReX is configured.
 # The parent's generator and compilers, so the child reaches the check.
-add_test(NAME cmake_gust_omp_refused
-         COMMAND ${CMAKE_COMMAND} -S ${PROJECT_SOURCE_DIR} -B ${CMAKE_CURRENT_BINARY_DIR}/run/cmake_gust_omp_refused
+add_test(NAME cmake_steer_omp_refused
+         COMMAND ${CMAKE_COMMAND} -S ${PROJECT_SOURCE_DIR} -B ${CMAKE_CURRENT_BINARY_DIR}/run/cmake_steer_omp_refused
                  -G "${CMAKE_GENERATOR}" "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
-                 "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}" -DGUST_OMP=ON)
-set_tests_properties(cmake_gust_omp_refused PROPERTIES LABELS unit
-                     PASS_REGULAR_EXPRESSION "GUST_OMP was removed")
+                 "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}" -DSTEER_OMP=ON)
+set_tests_properties(cmake_steer_omp_refused PROPERTIES LABELS unit
+                     PASS_REGULAR_EXPRESSION "STEER_OMP was removed")
 # The check's own tests, on a throw-away docs/ and Source/.
 add_test(NAME input_reference_selftest
          COMMAND ${Python3_EXECUTABLE} -m unittest -v test_input_reference
@@ -3710,78 +3710,78 @@ add_test(NAME input_reference_selftest
 set_tests_properties(input_reference_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
 
 # --- The case set-up tool and the deck checker ----------------------------------
-# The deck checker (tools/check_gust_inputs.py) needs only the standard library.
-add_test(NAME gust_input_checker_selftest
-         COMMAND ${Python3_EXECUTABLE} -m unittest -v test_gust_input_checker
+# The deck checker (tools/check_steer_inputs.py) needs only the standard library.
+add_test(NAME steer_input_checker_selftest
+         COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_input_checker
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
-set_tests_properties(gust_input_checker_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-# The case set-up tool (tools/make_gust_case.py) reads YAML and terrain grids
+set_tests_properties(steer_input_checker_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+# The case set-up tool (tools/make_steer_case.py) reads YAML and terrain grids
 # with PyYAML and numpy; without them its tests are not registered (the
 # configure says so).
 execute_process(COMMAND ${Python3_EXECUTABLE} -c "import yaml, numpy"
-                RESULT_VARIABLE _gust_case_python OUTPUT_QUIET ERROR_QUIET)
-if(_gust_case_python EQUAL 0)
-    add_test(NAME gust_case_selftest
-             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_gust_case
+                RESULT_VARIABLE _steer_case_python OUTPUT_QUIET ERROR_QUIET)
+if(_steer_case_python EQUAL 0)
+    add_test(NAME steer_case_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_case
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
-    set_tests_properties(gust_case_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-    # The wind library (tools/make_gust_library.py, tools/gust_library/) on plotfiles written in the test.
-    add_test(NAME gust_library_selftest
-             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_gust_library
+    set_tests_properties(steer_case_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # The wind library (tools/make_steer_library.py, tools/steer_library/) on plotfiles written in the test.
+    add_test(NAME steer_library_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_library
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
-    set_tests_properties(gust_library_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-    # Ensemble statistics and WindNinja-format output of a wind library (tools/gust_library/ensemble.py, grids.py)
+    set_tests_properties(steer_library_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Ensemble statistics and WindNinja-format output of a wind library (tools/steer_library/ensemble.py, grids.py)
     # on libraries written in the test.
-    add_test(NAME gust_ensemble_selftest
-             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_gust_ensemble
+    add_test(NAME steer_ensemble_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_ensemble
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
-    set_tests_properties(gust_ensemble_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-    # Resumable sweeps: run.sh and the window skip a finished direction (tools/gust_case/resume.py), with a fake
-    # gust; the run.sh tests skip on Windows.
-    add_test(NAME gust_resume_selftest
-             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_gust_resume
+    set_tests_properties(steer_ensemble_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Resumable sweeps: run.sh and the window skip a finished direction (tools/steer_case/resume.py), with a fake
+    # steer; the run.sh tests skip on Windows.
+    add_test(NAME steer_resume_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_resume
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
-    set_tests_properties(gust_resume_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-    # Upstream roughness per wind direction from a regional map (tools/gust_case/fetch.py,
+    set_tests_properties(steer_resume_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Upstream roughness per wind direction from a regional map (tools/steer_case/fetch.py,
     # wind.upstream_roughness = auto) on maps made in the test.
-    add_test(NAME gust_fetch_selftest
-             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_gust_fetch
+    add_test(NAME steer_fetch_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_fetch
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
-    set_tests_properties(gust_fetch_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    set_tests_properties(steer_fetch_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # The terrain download (tools/fetch_terrain.py) on tiles made in the test: no network.
-    add_test(NAME gust_dem_selftest
-             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_gust_dem
+    add_test(NAME steer_dem_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_dem
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
-    set_tests_properties(gust_dem_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-    # The case set-up window (tools/gust_gui.py): its tests of the window itself skip without PySide6 and
+    set_tests_properties(steer_dem_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # The case set-up window (tools/steer_gui.py): its tests of the window itself skip without PySide6 and
     # pyqtgraph (the rest runs); offscreen, so no display is needed.
-    add_test(NAME gust_window_selftest
-             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_gust_window
+    add_test(NAME steer_window_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_window
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
-    set_tests_properties(gust_window_selftest PROPERTIES LABELS unit
+    set_tests_properties(steer_window_selftest PROPERTIES LABELS unit
                          ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1;QT_QPA_PLATFORM=offscreen")
     execute_process(COMMAND ${Python3_EXECUTABLE} -c "import PySide6, pyqtgraph"
-                    RESULT_VARIABLE _gust_window_python OUTPUT_QUIET ERROR_QUIET)
-    if(NOT _gust_window_python EQUAL 0)
-        message(STATUS "GUST: PySide6 or pyqtgraph not found for ${Python3_EXECUTABLE}; gust_window_selftest "
+                    RESULT_VARIABLE _steer_window_python OUTPUT_QUIET ERROR_QUIET)
+    if(NOT _steer_window_python EQUAL 0)
+        message(STATUS "STEER: PySide6 or pyqtgraph not found for ${Python3_EXECUTABLE}; steer_window_selftest "
                        "runs without its window tests (pip install PySide6 pyqtgraph)")
     endif()
     # Cases written from YAML files and run through their run.sh (a bash
     # script: not on Windows); Tests/Infrastructure/Case_Setup/README.md.
     if(NOT WIN32)
         set(_case_launch "")
-        if(GUST_MPI)
+        if(STEER_MPI)
             # one string for run.sh's MPI=: the preflags are CMake lists (GPU CI: --gpus-per-task=1;--gpu-bind=none)
             string(JOIN " " _case_launch ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
-                   ${GUST_MPIEXEC_PREFLAGS})
+                   ${STEER_MPIEXEC_PREFLAGS})
         endif()
         foreach(case IN ITEMS flat_sweep flat_nest column_target column_axis hill upstream)
             set(_case_dir ${CMAKE_CURRENT_BINARY_DIR}/run/rt_case_setup_${case})
             file(MAKE_DIRECTORY ${_case_dir})
             add_test(NAME rt_case_setup_${case}
                      COMMAND ${Python3_EXECUTABLE} ${CASE_SETUP_CASE}/check_case_setup.py ${case}
-                             --gust $<TARGET_FILE:gust> --mpi "${_case_launch}" --precision ${GUST_PRECISION}
-                             -- ${GUST_TEST_AMREX_FLAGS}
+                             --steer $<TARGET_FILE:steer> --mpi "${_case_launch}" --precision ${STEER_PRECISION}
+                             -- ${STEER_TEST_AMREX_FLAGS}
                      WORKING_DIRECTORY ${_case_dir})
             set_tests_properties(rt_case_setup_${case} PROPERTIES LABELS "regression;smoke" PROCESSORS 2
                                  ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
@@ -3792,29 +3792,29 @@ if(_gust_case_python EQUAL 0)
         file(MAKE_DIRECTORY ${_case_dir})
         add_test(NAME rt_library_hill
                  COMMAND ${Python3_EXECUTABLE} ${LIBRARY_HILL_CASE}/check_library_hill.py
-                         --gust $<TARGET_FILE:gust> --mpi "${_case_launch}" -- ${GUST_TEST_AMREX_FLAGS}
+                         --steer $<TARGET_FILE:steer> --mpi "${_case_launch}" -- ${STEER_TEST_AMREX_FLAGS}
                  WORKING_DIRECTORY ${_case_dir})
         set_tests_properties(rt_library_hill PROPERTIES LABELS regression PROCESSORS 2
                              ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
         # Ensemble statistics and WindNinja-format grids from a georeferenced hill sweep on 4 ranks;
         # Tests/Infrastructure/Library_Ensemble/README.md.
         set(_ensemble_launch "")
-        if(GUST_MPI)
+        if(STEER_MPI)
             string(JOIN " " _ensemble_launch ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 4 ${MPIEXEC_PREFLAGS}
-                   ${GUST_MPIEXEC_PREFLAGS})
+                   ${STEER_MPIEXEC_PREFLAGS})
         endif()
         set(_case_dir ${CMAKE_CURRENT_BINARY_DIR}/run/rt_library_ensemble)
         file(MAKE_DIRECTORY ${_case_dir})
         add_test(NAME rt_library_ensemble
                  COMMAND ${Python3_EXECUTABLE} ${LIBRARY_ENSEMBLE_CASE}/check_library_ensemble.py
-                         --gust $<TARGET_FILE:gust> --mpi "${_ensemble_launch}" -- ${GUST_TEST_AMREX_FLAGS}
+                         --steer $<TARGET_FILE:steer> --mpi "${_ensemble_launch}" -- ${STEER_TEST_AMREX_FLAGS}
                  WORKING_DIRECTORY ${_case_dir})
         set_tests_properties(rt_library_ensemble PROPERTIES LABELS regression PROCESSORS 4
                              ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     endif()
 else()
-    message(STATUS "GUST: PyYAML or numpy not found for ${Python3_EXECUTABLE}; "
-                   "gust_case_selftest, gust_library_selftest, gust_ensemble_selftest, gust_resume_selftest, gust_fetch_selftest, "
-                   "gust_dem_selftest, gust_window_selftest, rt_case_setup_*, rt_library_ensemble and "
+    message(STATUS "STEER: PyYAML or numpy not found for ${Python3_EXECUTABLE}; "
+                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_resume_selftest, steer_fetch_selftest, "
+                   "steer_dem_selftest, steer_window_selftest, rt_case_setup_*, rt_library_ensemble and "
                    "rt_library_hill are not registered")
 endif()

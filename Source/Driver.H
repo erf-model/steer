@@ -1,5 +1,5 @@
-#ifndef GUST_DRIVER_H_
-#define GUST_DRIVER_H_
+#ifndef STEER_DRIVER_H_
+#define STEER_DRIVER_H_
 
 // The steady driver framework: stages, switch rules with
 // hysteresis, residual and monitor histories, wall-time and AU accounting,
@@ -47,7 +47,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! The solver stage the application runs (steady.stage): none writes the
 //! state and stops; simplec runs the SIMPLEC stage (Simplec.H) under the
@@ -338,6 +338,6 @@ private:
     amrex::Real m_cfl_floor{0};   //!< floor_cfl_at_current; 0: none
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

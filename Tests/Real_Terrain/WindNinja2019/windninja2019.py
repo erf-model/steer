@@ -20,7 +20,7 @@ Speed-up follows the paper: (S - U_ref) / U_ref with U_ref the input wind of
 the case (Askervein 8.9 m/s at 10 m; Bolund 10.9, 8.7 and 7.6 m/s at 5 m;
 Big Southern Butte 8.3 m/s at 3 m), for the observations and the model alike.
 The ground under each column is the terrain file's (the same inverse-distance
-weighting as GUST's terrain.type = xyz: 6 neighbours, power 2; or ERF's
+weighting as STEER's terrain.type = xyz: 6 neighbours, power 2; or ERF's
 grid, bilinear); the vertical interpolation is that of askervein_lines.py.
 """
 import argparse
@@ -226,7 +226,7 @@ def asc_to_xyz(src, out):
 
 # ---------------------------------------------------------------------------
 class Idw:
-    """GUST's terrain.type = xyz interpolation: inverse distance, k neighbours, power p."""
+    """STEER's terrain.type = xyz interpolation: inverse distance, k neighbours, power p."""
 
     def __init__(self, path, k=6, p=2.0):
         import numpy as np
@@ -264,7 +264,7 @@ def sample(a):
 
         def ground(x, y):
             # The mesh's ground under the column (x, y is its centre): the mean of the four corner nodes'
-            # heights, as GUST places them (IDW at the nodes). IDW at the centre itself differs by
+            # heights, as STEER places them (IDW at the nodes). IDW at the centre itself differs by
             # more than half a 1 m first layer on steep 30 m terrain.
             return 0.25 * sum(idw(x + sx * hx, y + sy * hy) for sx in (-1, 1) for sy in (-1, 1))
     else:
@@ -321,22 +321,22 @@ def sample(a):
 
 
 def legend_label(path):
-    """GUST - Fast (the mass-consistent run) or GUST - CFD (the RANS run), from the sample's file name
+    """STEER - Fast (the mass-consistent run) or STEER - CFD (the RANS run), from the sample's file name
     <case>[_stable][_100k]_<mc|mc_stable|rans_<limiter>>.csv, with the variant in brackets."""
     name = os.path.splitext(os.path.basename(path))[0]
     extra = []
-    if "_rans__" in name:  # a sweep variant (sweep.sh): GUST - CFD with one change
-        return f"GUST - CFD ({name.split('_rans__')[1]})"
+    if "_rans__" in name:  # a sweep variant (sweep.sh): STEER - CFD with one change
+        return f"STEER - CFD ({name.split('_rans__')[1]})"
     if "_mc" in name:
-        label = "GUST - Fast"
+        label = "STEER - Fast"
         if name.endswith("_mc_stable"):
             extra.append("slightly stable")
     elif "_rans_" in name:
-        label = "GUST - CFD"
+        label = "STEER - CFD"
         if "_stable_" in name:
             extra.append("slightly stable")
         lim = name.split("_rans_")[1]
-        if lim not in ("van_leer", "recommended"):   # recommended: the recommended GUST - CFD setting
+        if lim not in ("van_leer", "recommended"):   # recommended: the recommended STEER - CFD setting
             extra.append(lim)
     else:
         return name

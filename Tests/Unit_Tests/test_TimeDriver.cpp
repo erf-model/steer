@@ -24,18 +24,18 @@
 
 namespace {
 
-using gust::FaceType;
-using gust::lamtest::define_state;
-using gust::lamtest::flat_case;
-using gust::lamtest::Laminar;
-using gust::ptest::PCase;
-using gust::trtest::tol;
+using steer::FaceType;
+using steer::lamtest::define_state;
+using steer::lamtest::flat_case;
+using steer::lamtest::Laminar;
+using steer::ptest::PCase;
+using steer::trtest::tol;
 
 constexpr double kNu = 0.01;
 constexpr double kLid = 1.0;
 
 // The plane average of u at each cell layer k (u is uniform in x and y here).
-std::vector<double> u_profile (const gust::State& q, int nz)
+std::vector<double> u_profile (const steer::State& q, int nz)
 {
     std::vector<double> sum(nz, 0), cnt(nz, 0);
     for (amrex::MFIter mfi(q.u, false); mfi.isValid(); ++mfi) {
@@ -63,7 +63,7 @@ double max_diff (const std::vector<double>& a, const std::vector<double>& b)
 
 // u on the Couette profile U (k + 1/2) / nz. A free function: nvcc does not
 // take an extended device lambda inside a constructor.
-void set_couette (gust::State& q, int nz)
+void set_couette (steer::State& q, int nz)
 {
     for (amrex::MFIter mfi(q.u, false); mfi.isValid(); ++mfi) {
         const auto u = q.u.array(mfi);
@@ -81,15 +81,15 @@ struct Channel
     static constexpr int nz = 64;
     PCase c;
     Laminar lam;
-    gust::State q;
-    std::unique_ptr<gust::TimeTerm> term;
-    std::unique_ptr<gust::Driver> driver;
-    std::unique_ptr<gust::TimeDriver> td;
+    steer::State q;
+    std::unique_ptr<steer::TimeTerm> term;
+    std::unique_ptr<steer::Driver> driver;
+    std::unique_ptr<steer::TimeDriver> td;
 
     // bump: a periodic ground h = 0.05 sin(2 pi x) m under the layers instead of flat ground.
     // tweak: changes to the driver's options after the defaults here.
-    explicit Channel (gust::UnsteadyOptions uo, double residual_tol, bool couette = false, bool bump = false,
-                      const std::function<void (gust::SteadyOptions&)>& tweak = {})
+    explicit Channel (steer::UnsteadyOptions uo, double residual_tol, bool couette = false, bool bump = false,
+                      const std::function<void (steer::SteadyOptions&)>& tweak = {})
     {
         c = bump ? flat_case(4, 4, nz, 1.0, 1.0, 1.0, true, true, 2,
                              [] (double x, double) { return 0.05 * std::sin(2 * amrex::Math::pi<double>() * x); })
@@ -102,26 +102,26 @@ struct Channel
         q.theta.setVal(300.0);
         q.tke.setVal(1.0);
         if (couette) { set_couette(q, nz); }
-        term = std::make_unique<gust::TimeTerm>(gust::TimeTermOptions{uo.cfl > 0 ? amrex::Real(1) : uo.dt}, c.ba, c.dm);
+        term = std::make_unique<steer::TimeTerm>(steer::TimeTermOptions{uo.cfl > 0 ? amrex::Real(1) : uo.dt}, c.ba, c.dm);
         lam.in.time = term.get();
-        gust::SteadyOptions so;
-        so.stage = gust::StageKind::unsteady;
+        steer::SteadyOptions so;
+        so.stage = steer::StageKind::unsteady;
         so.cfl0 = 1;
         so.cfl_max = 1000;
         so.zline_sweeps = 4;
         so.criterion.residual_tol = static_cast<amrex::Real>(residual_tol);
         if (tweak) { tweak(so); }
-        gust::SimplecOptions opt;
-        auto stage = std::make_unique<gust::SimplecStage>(opt, so.zline_sweeps, lam.in, nullptr, lam.popt, c.mesh, c.geom,
+        steer::SimplecOptions opt;
+        auto stage = std::make_unique<steer::SimplecStage>(opt, so.zline_sweeps, lam.in, nullptr, lam.popt, c.mesh, c.geom,
                                                               c.z, 0, c.ba, c.dm);
-        const gust::SimplecStage& simplec = *stage;
-        std::vector<std::unique_ptr<gust::Stage>> stages;
+        const steer::SimplecStage& simplec = *stage;
+        std::vector<std::unique_ptr<steer::Stage>> stages;
         stages.push_back(std::move(stage));
-        driver = std::make_unique<gust::Driver>(so, std::move(stages), c.mesh, c.geom, &simplec.nu());
-        gust::BoundaryConditions* bc = lam.bc.get();
-        td = std::make_unique<gust::TimeDriver>(uo, *term, *driver, c.mesh, c.geom, amrex::Real(residual_tol),
-                                                [bc] (gust::State& s) {
-                                                    gust::BuoyancyOptions buoy;
+        driver = std::make_unique<steer::Driver>(so, std::move(stages), c.mesh, c.geom, &simplec.nu());
+        steer::BoundaryConditions* bc = lam.bc.get();
+        td = std::make_unique<steer::TimeDriver>(uo, *term, *driver, c.mesh, c.geom, amrex::Real(residual_tol),
+                                                [bc] (steer::State& s) {
+                                                    steer::BuoyancyOptions buoy;
                                                     buoy.gravity = 0;
                                                     bc->fill_ghosts(s, nullptr, buoy);
                                                 });
@@ -133,9 +133,9 @@ struct Channel
     }
 };
 
-gust::UnsteadyOptions fixed_dt (double stop, double dt, double drop, int max_inner)
+steer::UnsteadyOptions fixed_dt (double stop, double dt, double drop, int max_inner)
 {
-    gust::UnsteadyOptions uo;
+    steer::UnsteadyOptions uo;
     uo.stop_time = amrex::Real(stop);
     uo.dt = amrex::Real(dt);
     uo.inner_drop_orders = amrex::Real(drop);
@@ -244,7 +244,7 @@ TEST(TimeDriver, LastStepEndsAtStopTime)
 // Couette profile (w = 0) that is |u| / dx in the top layer: dt = cfl dx / u_top.
 TEST(TimeDriver, StepFromTargetCfl)
 {
-    gust::UnsteadyOptions uo;
+    steer::UnsteadyOptions uo;
     uo.stop_time = 1000;
     uo.cfl = amrex::Real(0.5);
     uo.given = {"stop_time", "cfl"};
@@ -254,7 +254,7 @@ TEST(TimeDriver, StepFromTargetCfl)
     // advance fills the ghost cells itself before it takes dt (the state's ghosts are not filled here)
     const auto& s = ch.td->advance(ch.q);
     EXPECT_NEAR(s.dt, 0.5 * dx / u_top, tol(1e-12, 1e-6));
-    const double dt = static_cast<double>(gust::convective_dt(ch.q, ch.c.mesh, ch.c.geom, uo.cfl));
+    const double dt = static_cast<double>(steer::convective_dt(ch.q, ch.c.mesh, ch.c.geom, uo.cfl));
     EXPECT_NEAR(dt, 0.5 * dx / u_top, tol(1e-12, 1e-6));
     EXPECT_EQ(ch.term->dt(), s.dt);
     EXPECT_EQ(ch.term->inverse_dt(), amrex::Real(1) / s.dt);
@@ -266,24 +266,24 @@ TEST(TimeDriver, StepFromTargetCfl)
 // would otherwise set the step.
 TEST(TimeDriver, StepFromTargetCflFillsTheGhostsFirst)
 {
-    gust::UnsteadyOptions uo;
+    steer::UnsteadyOptions uo;
     uo.stop_time = 1000;
     uo.cfl = amrex::Real(0.5);
     uo.given = {"stop_time", "cfl"};
     Channel ch(uo, tol(1e-10, 1e-5), true, true);
-    gust::State filled;
+    steer::State filled;
     define_state(filled, ch.c);
     for (auto* mf : {&filled.u, &filled.v, &filled.w, &filled.theta, &filled.tke}) { mf->setVal(0); }
     amrex::MultiFab::Copy(filled.u, ch.q.u, 0, 0, 1, 0);
     filled.theta.setVal(300.0);
     filled.tke.setVal(1.0);
-    gust::BuoyancyOptions buoy;
+    steer::BuoyancyOptions buoy;
     buoy.gravity = 0;
     ch.lam.bc->fill_ghosts(filled, nullptr, buoy);
-    const amrex::Real want = gust::convective_dt(filled, ch.c.mesh, ch.c.geom, uo.cfl);
+    const amrex::Real want = steer::convective_dt(filled, ch.c.mesh, ch.c.geom, uo.cfl);
     ch.q.u.setBndry(10);
     ch.q.v.setBndry(10);
-    const amrex::Real stale = gust::convective_dt(ch.q, ch.c.mesh, ch.c.geom, uo.cfl);
+    const amrex::Real stale = steer::convective_dt(ch.q, ch.c.mesh, ch.c.geom, uo.cfl);
     EXPECT_LT(stale, amrex::Real(0.9) * want);   // the planted ghosts do set the step when they are not refilled
     const auto& s = ch.td->advance(ch.q);
     EXPECT_NEAR(s.dt, want, tol(1e-12, 1e-6) * want);
@@ -319,22 +319,22 @@ TEST(TimeDriver, MaxInnerIsReported)
     for (const auto& s : ch.td->records()) {
         EXPECT_EQ(s.inner, 2);
         EXPECT_FALSE(s.converged);
-        EXPECT_NE(gust::format_step(s).find("unsteady.max_inner reached"), std::string::npos);
+        EXPECT_NE(steer::format_step(s).find("unsteady.max_inner reached"), std::string::npos);
     }
     EXPECT_EQ(ch.td->inner_iterations(), 4);
 }
 
 TEST(TimeDriver, OptionsNameTheInput)
 {
-    const auto expect_one = [] (const gust::UnsteadyOptions& o, const std::string& what) {
-        const auto err = gust::check_unsteady_options(o);
+    const auto expect_one = [] (const steer::UnsteadyOptions& o, const std::string& what) {
+        const auto err = steer::check_unsteady_options(o);
         ASSERT_FALSE(err.empty()) << what;
         bool found = false;
         for (const auto& e : err) { found = found || e.find(what) != std::string::npos; }
         EXPECT_TRUE(found) << what << ": " << err.front();
     };
-    const gust::UnsteadyOptions good = fixed_dt(1, 0.1, 2, 50);
-    EXPECT_TRUE(gust::check_unsteady_options(good).empty());
+    const steer::UnsteadyOptions good = fixed_dt(1, 0.1, 2, 50);
+    EXPECT_TRUE(steer::check_unsteady_options(good).empty());
     {
         auto o = good;
         o.given = {"dt"};
@@ -377,11 +377,11 @@ TEST(TimeDriver, OptionsNameTheInput)
         expect_one(o, "unsteady.max_inner");
     }
     {
-        gust::UnsteadyOptions o;
+        steer::UnsteadyOptions o;
         o.stop_time = 1;
         o.cfl = amrex::Real(0.5);
         o.given = {"stop_time", "cfl"};
-        EXPECT_TRUE(gust::check_unsteady_options(o).empty());
+        EXPECT_TRUE(steer::check_unsteady_options(o).empty());
     }
 }
 
@@ -400,8 +400,8 @@ TEST(TimeDriver, TimeIsStepCountTimesDtAndNoSliver)
     }
     EXPECT_NEAR(r.back().dt, 0.10005, tol(1e-12, 1e-6));
     EXPECT_EQ(ch.td->time(), amrex::Real(1.00005));
-    EXPECT_TRUE(gust::is_last_step(0.1001, 0.1));
-    EXPECT_FALSE(gust::is_last_step(0.10011, 0.1));
+    EXPECT_TRUE(steer::is_last_step(0.1001, 0.1));
+    EXPECT_FALSE(steer::is_last_step(0.10011, 0.1));
 }
 
 // A step that is not finite, and a target CFL over a field at rest (the
@@ -409,22 +409,22 @@ TEST(TimeDriver, TimeIsStepCountTimesDtAndNoSliver)
 // instead of running the whole time in one step.
 TEST(TimeDriver, StepDtChecks)
 {
-    EXPECT_TRUE(gust::check_step_dt(amrex::Real(0.1), 0).empty());
-    EXPECT_TRUE(gust::check_step_dt(amrex::Real(0.1), amrex::Real(0.5)).empty());
+    EXPECT_TRUE(steer::check_step_dt(amrex::Real(0.1), 0).empty());
+    EXPECT_TRUE(steer::check_step_dt(amrex::Real(0.1), amrex::Real(0.5)).empty());
     for (const double d : {0.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
-        EXPECT_NE(gust::check_step_dt(amrex::Real(d), 0).find("unsteady.dt"), std::string::npos) << d;
-        EXPECT_NE(gust::check_step_dt(amrex::Real(d), amrex::Real(0.5)).find("unsteady.cfl"), std::string::npos) << d;
+        EXPECT_NE(steer::check_step_dt(amrex::Real(d), 0).find("unsteady.dt"), std::string::npos) << d;
+        EXPECT_NE(steer::check_step_dt(amrex::Real(d), amrex::Real(0.5)).find("unsteady.cfl"), std::string::npos) << d;
     }
-    gust::UnsteadyOptions uo;
+    steer::UnsteadyOptions uo;
     uo.stop_time = 1;
     uo.cfl = amrex::Real(0.5);
     uo.given = {"stop_time", "cfl"};
     Channel ch(uo, tol(1e-10, 1e-5));   // at rest
-    gust::BuoyancyOptions buoy;
+    steer::BuoyancyOptions buoy;
     buoy.gravity = 0;
     ch.lam.bc->fill_ghosts(ch.q, nullptr, buoy);
-    const amrex::Real dt = gust::convective_dt(ch.q, ch.c.mesh, ch.c.geom, uo.cfl);
-    EXPECT_NE(gust::check_step_dt(dt, uo.cfl).find("at rest"), std::string::npos) << dt;
+    const amrex::Real dt = steer::convective_dt(ch.q, ch.c.mesh, ch.c.geom, uo.cfl);
+    EXPECT_NE(steer::check_step_dt(dt, uo.cfl).find("at rest"), std::string::npos) << dt;
 }
 
 // With steady.stage = unsteady the driver ramps the pseudo-time CFL whatever
@@ -434,7 +434,7 @@ TEST(TimeDriver, StepDtChecks)
 // NotSteady verdict the CFL stays at cfl0 = 1 after the hold.
 TEST(TimeDriver, CflRampsOnWhenTheVerdictIsSteady)
 {
-    Channel ch(fixed_dt(1, 0.1, 6, 400), tol(1e-10, 1e-5), false, false, [] (gust::SteadyOptions& so) {
+    Channel ch(fixed_dt(1, 0.1, 6, 400), tol(1e-10, 1e-5), false, false, [] (steer::SteadyOptions& so) {
         so.criterion.residual_tol = amrex::Real(1.0e30);
         so.criterion.residual_drop_orders = 0;
         so.criterion.monitor_rel_tol = amrex::Real(1.0e30);
@@ -443,6 +443,6 @@ TEST(TimeDriver, CflRampsOnWhenTheVerdictIsSteady)
     });
     ch.run();
     ASSERT_FALSE(ch.td->diverged());
-    EXPECT_EQ(ch.driver->verdict().status, gust::SteadyStatus::Steady);
+    EXPECT_EQ(ch.driver->verdict().status, steer::SteadyStatus::Steady);
     EXPECT_GT(ch.driver->cfl(), amrex::Real(2)) << ch.td->inner_iterations() << " inner iterations";
 }

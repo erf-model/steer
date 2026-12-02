@@ -25,14 +25,14 @@ rc=$?
 [ ! -f "$bad/done" ] || fail "done written after a failure"
 grep -q "exit status 3" "$tmp/msg" || fail "the failure was not reported"
 
-# sweep.sh end to end with stubs on PATH (mpirun runs its command, gust records its arguments, python3 does
-# nothing), on a run directory whose path holds a space: the terrain argument reaches gust whole, the run is
+# sweep.sh end to end with stubs on PATH (mpirun runs its command, steer records its arguments, python3 does
+# nothing), on a run directory whose path holds a space: the terrain argument reaches steer whole, the run is
 # timed, and the summary line carries the wall time.
 stub="$tmp/stub bin"; mkdir -p "$stub" "$tmp/build"
 printf '#!/bin/sh\nshift 2\nexec "$@"\n' > "$stub/mpirun"
-printf '#!/bin/sh\nprintf "%%s\\n" "$@" > args.txt\necho "gust: steady after 5 iterations"\n' > "$tmp/build/gust"
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" > args.txt\necho "steer: steady after 5 iterations"\n' > "$tmp/build/steer"
 printf '#!/bin/sh\nexit 0\n' > "$stub/python3"
-chmod +x "$stub/mpirun" "$stub/python3" "$tmp/build/gust"
+chmod +x "$stub/mpirun" "$stub/python3" "$tmp/build/steer"
 run="$tmp/run dir"; mkdir -p "$run"; run=$(cd "$run" && pwd)
 echo "v1 steady.max_iterations=5" > "$tmp/variants.txt"
 out=$(PATH="$stub:$PATH" bash "$D/sweep.sh" "$tmp/build" "$run" bolund_270 "$tmp/variants.txt" 2 2>&1) \
@@ -40,7 +40,7 @@ out=$(PATH="$stub:$PATH" bash "$D/sweep.sh" "$tmp/build" "$run" bolund_270 "$tmp
 v="$run/bolund_270_rans__v1"
 grep -qx "terrain.file=$run/bolund.xyz" "$v/args.txt" || fail "the terrain argument was split: $(cat "$v/args.txt")"
 [ -f "$v/done" ] || fail "sweep.sh: done missing"
-echo "$out" | grep -qE "^v1: gust: steady after 5 iterations [0-9]+\.[0-9]+ s$" || fail "sweep.sh summary: $out"
+echo "$out" | grep -qE "^v1: steer: steady after 5 iterations [0-9]+\.[0-9]+ s$" || fail "sweep.sh summary: $out"
 
 # run_all.sh end to end with the same stubs: an mc run (no extra argument: the empty array under set -u, which
 # bash 3.2 calls unbound unless spelled ${extra[@]+...}), a rans run (convection.limiter added) and an unknown

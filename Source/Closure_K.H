@@ -1,5 +1,5 @@
-#ifndef GUST_CLOSURE_K_H_
-#define GUST_CLOSURE_K_H_
+#ifndef STEER_CLOSURE_K_H_
+#define STEER_CLOSURE_K_H_
 
 // Point kernels of the Axell–Liungman (2001) k–L closure, the relations of
 // ERF's ERF_RANSClosure.H (extern_erf/, the reference of
@@ -46,7 +46,7 @@
 #include <cmath>
 #include <limits>
 
-namespace gust {
+namespace steer {
 
 //! The closure's constants, in the form the kernels use.
 struct ClosureConstants
@@ -205,6 +205,6 @@ amrex::Real patankar_diagonal (const Point<amrex::Real>& p) noexcept
 }
 
 } // namespace closure
-} // namespace gust
+} // namespace steer
 
 #endif

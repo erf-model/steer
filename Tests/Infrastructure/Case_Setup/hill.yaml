@@ -1,7 +1,7 @@
 # A Gaussian hill from an ESRI ASCII grid in a projected frame (written by
 # check_case_setup.py as hill.asc). The domain centre is given in the grid's
 # frame and the hill is off the centre, so a flipped or shifted grid shows.
-# check_case_setup.py: GUST's ground against the hill's formula.
+# check_case_setup.py: STEER's ground against the hill's formula.
 case:
   name: hill
 domain:

@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -23,7 +23,7 @@ std::string num (double x)
 void abort_on (const std::vector<std::string>& err)
 {
     if (err.empty()) { return; }
-    std::string all = "gust: invalid inputs:";
+    std::string all = "steer: invalid inputs:";
     for (const auto& e : err) { all += "\n  " + e; }
     amrex::Abort(all);
 }
@@ -143,24 +143,24 @@ TimeDriver::TimeDriver (const UnsteadyOptions& opt, TimeTerm& term, Driver& driv
 {
     abort_on(check_unsteady_options(opt));
     if (std::isnan(residual_tol) || !std::isfinite(residual_tol) || !(residual_tol > 0)) {
-        amrex::Abort("gust: TimeDriver: steady.residual_tol must be finite and > 0");
+        amrex::Abort("steer: TimeDriver: steady.residual_tol must be finite and > 0");
     }
-    if (!m_fill) { amrex::Abort("gust: TimeDriver: no ghost fill"); }
+    if (!m_fill) { amrex::Abort("steer: TimeDriver: no ghost fill"); }
 }
 
 void TimeDriver::resume (double time, std::int64_t steps, double dt_ref, double anchor_time, std::int64_t anchor_steps)
 {
-    if (!m_records.empty()) { amrex::Abort("gust: TimeDriver::resume: after the first step"); }
+    if (!m_records.empty()) { amrex::Abort("steer: TimeDriver::resume: after the first step"); }
     if (!std::isfinite(time) || !(time >= 0) || steps < 0) {
-        amrex::Abort("gust: io.restart: the checkpoint's physical time " + num(time) + " s is not finite and >= 0");
+        amrex::Abort("steer: io.restart: the checkpoint's physical time " + num(time) + " s is not finite and >= 0");
     }
     if (!(time < double(m_opt.stop_time))) {
-        amrex::Abort("gust: io.restart: the checkpoint is at t = " + num(time) + " s, not before unsteady.stop_time = "
+        amrex::Abort("steer: io.restart: the checkpoint is at t = " + num(time) + " s, not before unsteady.stop_time = "
                      + num(double(m_opt.stop_time)) + " s; give a later unsteady.stop_time");
     }
     if (!std::isfinite(anchor_time) || !(anchor_time >= 0) || !(anchor_time <= time) || anchor_steps < 0
         || anchor_steps > steps) {
-        amrex::Abort("gust: io.restart: the checkpoint's time anchor (" + num(anchor_time) + " s, step "
+        amrex::Abort("steer: io.restart: the checkpoint's time anchor (" + num(anchor_time) + " s, step "
                      + std::to_string(anchor_steps) + ") is not at or before its time and step");
     }
     m_time = time;
@@ -172,12 +172,12 @@ void TimeDriver::resume (double time, std::int64_t steps, double dt_ref, double 
 
 const StepRecord& TimeDriver::advance (State& q)
 {
-    if (finished()) { amrex::Abort("gust: TimeDriver::advance: the run has ended (unsteady.stop_time reached or diverged)"); }
+    if (finished()) { amrex::Abort("steer: TimeDriver::advance: the run has ended (unsteady.stop_time reached or diverged)"); }
     // 1. The ghost cells and dt.
     m_fill(q);
     amrex::Real dt = m_opt.cfl > 0 ? convective_dt(q, m_mesh, m_geom, m_opt.cfl) : m_opt.dt;
     const std::string bad_dt = check_step_dt(dt, m_opt.cfl);
-    if (!bad_dt.empty()) { amrex::Abort("gust: TimeDriver::advance: " + bad_dt); }
+    if (!bad_dt.empty()) { amrex::Abort("steer: TimeDriver::advance: " + bad_dt); }
     const double left = double(m_opt.stop_time) - m_time;
     // A step within 0.1 % of the time left takes all of it (no sliver of a last step).
     const bool last = is_last_step(left, double(dt));
@@ -261,4 +261,4 @@ std::string format_step (const StepRecord& s)
     return line;
 }
 
-} // namespace gust
+} // namespace steer

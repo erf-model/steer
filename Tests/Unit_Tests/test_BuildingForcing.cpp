@@ -44,7 +44,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-using gust::ptest::PCase;
+using steer::ptest::PCase;
 
 constexpr double rtol = std::is_same_v<amrex::Real, double> ? 1e-12 : 2e-4;
 constexpr double kKappa = 0.41;
@@ -57,7 +57,7 @@ std::string write_text (const std::string& name, const std::function<void(std::o
         amrex::ParallelDescriptor::Bcast(&pid, 1, amrex::ParallelDescriptor::IOProcessorNumber());
         return pid;
     }();
-    const fs::path dir = fs::temp_directory_path() / ("gust_building_forcing_" + std::to_string(id));
+    const fs::path dir = fs::temp_directory_path() / ("steer_building_forcing_" + std::to_string(id));
     if (amrex::ParallelDescriptor::IOProcessor()) {
         fs::create_directories(dir);
         // Binary: the same bytes, and so the same hash of the file, on every platform.
@@ -82,17 +82,17 @@ PCase roof_case (int mgs)
     return c;
 }
 
-gust::BuildingsOptions roof_options (const std::string& form = "fraction_stress")
+steer::BuildingsOptions roof_options (const std::string& form = "fraction_stress")
 {
-    gust::BuildingsOptions o;
-    o.type = gust::BuildingsType::immersed_forcing;
+    steer::BuildingsOptions o;
+    o.type = steer::BuildingsType::immersed_forcing;
     o.type_name = "immersed_forcing";
     o.small_volfrac = 0;
     o.wall_form_name = form;
-    o.wall_form = form == "drag" ? gust::BuildingWallForm::drag
-                : form == "roof_stress" ? gust::BuildingWallForm::roof_stress : gust::BuildingWallForm::fraction_stress;
+    o.wall_form = form == "drag" ? steer::BuildingWallForm::drag
+                : form == "roof_stress" ? steer::BuildingWallForm::roof_stress : steer::BuildingWallForm::fraction_stress;
     // As the reader's defaults: every face in the speed with the forms from before the open faces' mean.
-    o.wall_speed = gust::default_wall_speed(o.wall_form);
+    o.wall_speed = steer::default_wall_speed(o.wall_form);
     o.file = write_text("roof.txt", [] (std::ostream& os) {
         os << "5\n5\n";
         for (int r = 0; r < 2; ++r) { for (int t = 0; t < 5; ++t) { os << 20 * t << "\n"; } }
@@ -103,10 +103,10 @@ gust::BuildingsOptions roof_options (const std::string& form = "fraction_stress"
 
 // A map in ERF's format on n x n points 20 m apart from 0: tile (ix, iy) covers 20 ix - 10 .. 20 ix + 10
 // along x, so tile 2 is the cells 3 and 4 of roof_case. height(ix, iy) in m.
-gust::BuildingsOptions tile_options (const std::string& name, const std::function<double(int, int)>& height,
+steer::BuildingsOptions tile_options (const std::string& name, const std::function<double(int, int)>& height,
                                      const std::string& form = "fraction_stress", int n = 5)
 {
-    gust::BuildingsOptions o = roof_options(form);
+    steer::BuildingsOptions o = roof_options(form);
     o.file = write_text(name, [&] (std::ostream& os) {
         os << n << "\n" << n << "\n";
         for (int r = 0; r < 2; ++r) { for (int p = 0; p < n; ++p) { os << 20 * p << "\n"; } }
@@ -154,7 +154,7 @@ using FluxArray = amrex::Array<amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>, AM
 
 // The open fractions 1 - beta_face of a geometry, as Mesh::set_open_faces makes them: one ghost
 // layer, periodic images, else 1.
-OpenArray open_of (const PCase& c, const gust::Buildings& b, amrex::MultiFab& ox, amrex::MultiFab& oy, amrex::MultiFab& oz)
+OpenArray open_of (const PCase& c, const steer::Buildings& b, amrex::MultiFab& ox, amrex::MultiFab& oy, amrex::MultiFab& oz)
 {
     amrex::MultiFab* o[3] = {&ox, &oy, &oz};
     for (int d = 0; d < 3; ++d) {
@@ -171,7 +171,7 @@ FluxArray fluxes_of (const PCase& c, amrex::Real val)
 {
     FluxArray G;
     for (int n = 0; n < 3; ++n) {
-        gust::define_cv_fluxes(gust::velocity_loc(n), c.ba, c.dm, G[n]);
+        steer::define_cv_fluxes(steer::velocity_loc(n), c.ba, c.dm, G[n]);
         for (auto& g : G[n]) { g.setVal(val); }
     }
     return G;
@@ -199,12 +199,12 @@ void close_cells (PCase& c, const std::function<bool(int, int, int)>& solid)
     c.mesh.set_open_faces(fx, fy, fz, beta, c.geom);
 }
 
-gust::PoissonBC periodic_xy_bc ()
+steer::PoissonBC periodic_xy_bc ()
 {
-    gust::PoissonBC bc;
+    steer::PoissonBC bc;
     for (const int d : {0, 1}) {
-        bc.face[amrex::Orientation(d, amrex::Orientation::low)] = gust::PoissonFace::periodic;
-        bc.face[amrex::Orientation(d, amrex::Orientation::high)] = gust::PoissonFace::periodic;
+        bc.face[amrex::Orientation(d, amrex::Orientation::low)] = steer::PoissonFace::periodic;
+        bc.face[amrex::Orientation(d, amrex::Orientation::high)] = steer::PoissonFace::periodic;
     }
     return bc;
 }
@@ -228,7 +228,7 @@ TEST (BuildingLaw, ExactLogLawGivesItsUstar)
     for (const double beta : {0.0, 0.5, 0.9}) {
         const double d1 = 0.5 * (1 - beta) * 10, d2 = (1 - beta) * 10 + 5;
         const double uo = ustar / kKappa * std::log(d1 / z0), ur = ustar / kKappa * std::log(d2 / z0);
-        const double got = gust::form7_ustar2(amrex::Real(uo), amrex::Real(ur), amrex::Real(beta), amrex::Real(d1), amrex::Real(d2),
+        const double got = steer::form7_ustar2(amrex::Real(uo), amrex::Real(ur), amrex::Real(beta), amrex::Real(d1), amrex::Real(d2),
                                               amrex::Real(z0), amrex::Real(kKappa));
         EXPECT_NEAR(got, ustar * ustar, 10 * rtol) << "beta " << beta;
     }
@@ -239,7 +239,7 @@ TEST (BuildingLaw, BlendFloorAndNoReference)
 {
     const double z0 = 0.1, uo = 3, ur = 5, d1 = 2.5, d2 = 10, beta = 0.5;
     const auto law = [&] (double b, double a, double c, double zz) {
-        return static_cast<double>(gust::form7_ustar2(amrex::Real(uo), amrex::Real(ur), amrex::Real(b), amrex::Real(a), amrex::Real(c),
+        return static_cast<double>(steer::form7_ustar2(amrex::Real(uo), amrex::Real(ur), amrex::Real(b), amrex::Real(a), amrex::Real(c),
                                                       amrex::Real(zz), amrex::Real(kKappa)));
     };
     const double so = kKappa * uo / std::log(d1 / z0), sr = kKappa * ur / std::log(d2 / z0);
@@ -257,10 +257,10 @@ TEST (BuildingForcing, SinkDiagonalAndClosedFace)
 {
     for (const int mgs : {8, 4, 3}) {
         PCase c = roof_case(mgs);
-        const gust::BuildingsOptions o = roof_options();
-        gust::Buildings b;
+        const steer::BuildingsOptions o = roof_options();
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
-        gust::BuildingForcing f;
+        steer::BuildingForcing f;
         f.build(b, o, c.geom, c.mesh.detJ);
         amrex::MultiFab u(c.mesh.ax.boxArray(), c.dm, 1, 1), v(c.mesh.ay.boxArray(), c.dm, 1, 1), w(c.mesh.az.boxArray(), c.dm, 1, 1);
         const double U = 3;
@@ -295,16 +295,16 @@ TEST (BuildingForcing, SinkDiagonalAndClosedFace)
         EXPECT_EQ(value_at(Rw, 3, 3, 0), 7.0) << "w on the ground stays the boundary conditions' row";
 
         // a_P gains r; the closed face's coupling goes; the identity on a blocked face.
-        amrex::MultiFab A(c.mesh.ax.boxArray(), c.dm, gust::n_implicit_coefs, 0);
+        amrex::MultiFab A(c.mesh.ax.boxArray(), c.dm, steer::n_implicit_coefs, 0);
         A.setVal(1);
         amrex::MultiFab open_x, open_y, open_z;
         f.add_to_implicit(0, open_of(c, b, open_x, open_y, open_z), A);
-        EXPECT_NEAR(value_at(A, 4, 3, 2, gust::coef_P) - 1, r, 1e3 * rtol * r);
-        EXPECT_EQ(value_at(A, 4, 3, 2, gust::coef_ZM), 0.0);
-        EXPECT_EQ(value_at(A, 4, 3, 2, gust::coef_ZP), 1.0);
-        EXPECT_EQ(value_at(A, 4, 3, 1, gust::coef_P), 1.0);
-        EXPECT_EQ(value_at(A, 4, 3, 1, gust::coef_ZP), 0.0);
-        EXPECT_EQ(value_at(A, 3, 3, 2, gust::coef_ZM), 0.5) << "half the control volume's lower face is open";
+        EXPECT_NEAR(value_at(A, 4, 3, 2, steer::coef_P) - 1, r, 1e3 * rtol * r);
+        EXPECT_EQ(value_at(A, 4, 3, 2, steer::coef_ZM), 0.0);
+        EXPECT_EQ(value_at(A, 4, 3, 2, steer::coef_ZP), 1.0);
+        EXPECT_EQ(value_at(A, 4, 3, 1, steer::coef_P), 1.0);
+        EXPECT_EQ(value_at(A, 4, 3, 1, steer::coef_ZP), 0.0);
+        EXPECT_EQ(value_at(A, 3, 3, 2, steer::coef_ZM), 0.5) << "half the control volume's lower face is open";
 
         amrex::MultiFab mask(c.mesh.az.boxArray(), c.dm, 1, 0);
         mask.setVal(0);
@@ -326,7 +326,7 @@ TEST (BuildingForcing, SinkDiagonalAndClosedFace)
 TEST (BuildingForcing, PartCoveredWallsAndOpenFluxes)
 {
     PCase c = roof_case(4);
-    gust::BuildingsOptions o = roof_options();
+    steer::BuildingsOptions o = roof_options();
     o.format = "xyz";
     const auto map = [] (const std::string& name, double h, double zs) {
         return write_text(name, [=] (std::ostream& os) {
@@ -347,26 +347,26 @@ TEST (BuildingForcing, PartCoveredWallsAndOpenFluxes)
     w.setVal(0);
     {
         o.file = map("half_roof.txt", 20, 0);
-        gust::Buildings b;
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
-        gust::BuildingForcing f;
+        steer::BuildingForcing f;
         f.build(b, o, c.geom, c.mesh.detJ);
         f.update(u, v, w);
         EXPECT_NEAR(value_at(f.rate(), 3, 3, 2), want, 100 * rtol * want) << "half the footprint has a roof";
     }
     {
         o.file = map("half_under.txt", 40, 20);
-        gust::Buildings b;
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
-        gust::BuildingForcing f;
+        steer::BuildingForcing f;
         f.build(b, o, c.geom, c.mesh.detJ);
         f.update(u, v, w);
         EXPECT_NEAR(value_at(f.rate(), 3, 3, 1), want, 100 * rtol * want) << "half the footprint has an underside";
-        amrex::MultiFab A(c.mesh.ax.boxArray(), c.dm, gust::n_implicit_coefs, 0);
+        amrex::MultiFab A(c.mesh.ax.boxArray(), c.dm, steer::n_implicit_coefs, 0);
         A.setVal(1);
         amrex::MultiFab open_x, open_y, open_z;
         f.add_to_implicit(0, open_of(c, b, open_x, open_y, open_z), A);
-        EXPECT_EQ(value_at(A, 4, 3, 1, gust::coef_ZP), 0.5) << "the row's upper face is half closed";
+        EXPECT_EQ(value_at(A, 4, 3, 1, steer::coef_ZP), 0.5) << "the row's upper face is half closed";
     }
     // Every face a quarter blocked: the transport fluxes carry three quarters.
     amrex::MultiFab bx(c.mesh.ax.boxArray(), c.dm, 1, 0), by(c.mesh.ay.boxArray(), c.dm, 1, 0), bz(c.mesh.az.boxArray(), c.dm, 1, 0);
@@ -381,7 +381,7 @@ TEST (BuildingForcing, PartCoveredWallsAndOpenFluxes)
     vv.setVal(3);
     ww.setVal(4);
     amrex::Array<amrex::MultiFab, 3> F;
-    gust::transport_fluxes(uu, vv, ww, c.z, c.mesh, c.geom, F);
+    steer::transport_fluxes(uu, vv, ww, c.z, c.mesh, c.geom, F);
     EXPECT_NEAR(value_at(F[0], 4, 3, 2), 1.5, 10 * rtol);
     EXPECT_NEAR(value_at(F[1], 4, 3, 2), 2.25, 10 * rtol);
     EXPECT_NEAR(value_at(F[2], 4, 3, 2), 3.0, 10 * rtol);
@@ -390,10 +390,10 @@ TEST (BuildingForcing, PartCoveredWallsAndOpenFluxes)
 TEST (BuildingForcing, DragFormHasFixedRowsOnly)
 {
     PCase c = roof_case(8);
-    const gust::BuildingsOptions o = roof_options("drag");
-    gust::Buildings b;
+    const steer::BuildingsOptions o = roof_options("drag");
+    steer::Buildings b;
     b.build(o, c.geom, c.z, c.ba, c.dm);
-    gust::BuildingForcing f;
+    steer::BuildingForcing f;
     f.build(b, o, c.geom, c.mesh.detJ);
     amrex::MultiFab u(c.mesh.ax.boxArray(), c.dm, 1, 1), v(c.mesh.ay.boxArray(), c.dm, 1, 1), w(c.mesh.az.boxArray(), c.dm, 1, 1);
     u.setVal(3);
@@ -401,13 +401,13 @@ TEST (BuildingForcing, DragFormHasFixedRowsOnly)
     w.setVal(1);
     f.update(u, v, w);
     for (int n = 0; n < 3; ++n) { EXPECT_EQ(f.rate().norm0(n), 0); }
-    amrex::MultiFab A(c.mesh.ax.boxArray(), c.dm, gust::n_implicit_coefs, 0);
+    amrex::MultiFab A(c.mesh.ax.boxArray(), c.dm, steer::n_implicit_coefs, 0);
     A.setVal(1);
     amrex::MultiFab open_x, open_y, open_z;
     f.add_to_implicit(0, open_of(c, b, open_x, open_y, open_z), A);
-    EXPECT_EQ(value_at(A, 4, 2, 1, gust::coef_YP), 1.0) << "the side's coupling stays: viscous flux to the zero velocity";
-    EXPECT_EQ(value_at(A, 4, 3, 2, gust::coef_P), 1.0);
-    EXPECT_EQ(value_at(A, 4, 3, 1, gust::coef_ZP), 0.0) << "the fixed row stays";
+    EXPECT_EQ(value_at(A, 4, 2, 1, steer::coef_YP), 1.0) << "the side's coupling stays: viscous flux to the zero velocity";
+    EXPECT_EQ(value_at(A, 4, 3, 2, steer::coef_P), 1.0);
+    EXPECT_EQ(value_at(A, 4, 3, 1, steer::coef_ZP), 0.0) << "the fixed row stays";
 }
 
 // The top half of the domain solid. In the fluid the cosine is an eigenvector of the
@@ -420,25 +420,25 @@ TEST (MaskedPoisson, SlabEqualsTheChannelsDiscreteCosine)
             const double dx = 10, dz = 10, L = nx * dx, h = nf * dz;
             PCase c = slab_case(nx, nz, mgs);
             close_cells(c, [=] (int, int, int k) { return k >= nf; });
-            gust::PoissonOptions opt;
+            steer::PoissonOptions opt;
             opt.backend = backend;
-            gust::PoissonSolver s(c.mesh, c.geom, c.z, opt);
+            steer::PoissonSolver s(c.mesh, c.geom, c.z, opt);
             amrex::MultiFab rhs(c.ba, c.dm, 1, 0), phi(c.ba, c.dm, 1, 1);
             // In the solid rhs is left non-zero: its row must not take it.
-            gust::ptest::fill_cells(rhs, c, [=] (double x, double, double z) {
+            steer::ptest::fill_cells(rhs, c, [=] (double x, double, double z) {
                 return z < h ? std::cos(2 * kPi * x / L) * std::cos(kPi * z / h) : 5.0;
             });
             phi.setVal(0);
-            gust::FaceCoeffs fc;
-            const gust::PoissonResult res = s.solve(rhs, phi, fc, periodic_xy_bc());
+            steer::FaceCoeffs fc;
+            const steer::PoissonResult res = s.solve(rhs, phi, fc, periodic_xy_bc());
             const double lam = -(2 - 2 * std::cos(2 * kPi * dx / L)) / (dx * dx) - (2 - 2 * std::cos(kPi * dz / h)) / (dz * dz);
             EXPECT_TRUE(res.singular);
             amrex::MultiFab want(c.ba, c.dm, 1, 0);
-            gust::ptest::fill_cells(want, c, [=] (double x, double, double z) {
+            steer::ptest::fill_cells(want, c, [=] (double x, double, double z) {
                 return z < h ? std::cos(2 * kPi * x / L) * std::cos(kPi * z / h) / lam : 0.0;
             });
             amrex::MultiFab::Subtract(want, phi, 0, 0, 1, 0);
-            EXPECT_LT(want.norm0(0, 0), gust::ptest::tol(1e-6, 1e-1) * (1 / std::abs(lam))) << backend << " boxes " << mgs;
+            EXPECT_LT(want.norm0(0, 0), steer::ptest::tol(1e-6, 1e-1) * (1 / std::abs(lam))) << backend << " boxes " << mgs;
         }
     }
 }
@@ -450,11 +450,11 @@ TEST (MaskedPoisson, EnclosedBlockHasNoFluxThroughIt)
         PCase c = slab_case(16, 16, 7);
         const auto solid = [] (int i, int j, int k) { return i >= 5 && i < 9 && j >= 5 && j < 9 && k < 6; };
         close_cells(c, solid);
-        gust::PoissonOptions opt;
+        steer::PoissonOptions opt;
         opt.backend = backend;
-        gust::PoissonSolver s(c.mesh, c.geom, c.z, opt);
+        steer::PoissonSolver s(c.mesh, c.geom, c.z, opt);
         amrex::MultiFab rhs(c.ba, c.dm, 1, 0), phi(c.ba, c.dm, 1, 1);
-        gust::ptest::fill_cells(rhs, c, [] (double x, double y, double z) { return std::cos(kPi * x / 80) * std::sin(kPi * y / 40) + 0.01 * z; });
+        steer::ptest::fill_cells(rhs, c, [] (double x, double y, double z) { return std::cos(kPi * x / 80) * std::sin(kPi * y / 40) + 0.01 * z; });
         amrex::MultiFab keep(c.ba, c.dm, 1, 0);
         amrex::MultiFab::Copy(keep, rhs, 0, 0, 1, 0);
         phi.setVal(0);
@@ -462,13 +462,13 @@ TEST (MaskedPoisson, EnclosedBlockHasNoFluxThroughIt)
         F[0].define(c.mesh.ax.boxArray(), c.dm, 1, 0);
         F[1].define(c.mesh.ay.boxArray(), c.dm, 1, 0);
         F[2].define(c.mesh.az.boxArray(), c.dm, 1, 0);
-        gust::FaceCoeffs fc;
-        const gust::PoissonResult res = s.solve(rhs, phi, fc, periodic_xy_bc(), &F);
+        steer::FaceCoeffs fc;
+        const steer::PoissonResult res = s.solve(rhs, phi, fc, periodic_xy_bc(), &F);
         amrex::MultiFab div(c.ba, c.dm, 1, 0);
-        gust::face_divergence(c.mesh, c.geom, {&F[0], &F[1], &F[2]}, div);
+        steer::face_divergence(c.mesh, c.geom, {&F[0], &F[1], &F[2]}, div);
         // A phi = -div F in the fluid; rhs without its fluid mean; the block neither.
         amrex::MultiFab::Add(div, rhs, 0, 0, 1, 0);
-        EXPECT_LT(div.norm0(0, 0), gust::ptest::tol(1e-7, 1e-1) * rhs.norm0(0, 0));
+        EXPECT_LT(div.norm0(0, 0), steer::ptest::tol(1e-7, 1e-1) * rhs.norm0(0, 0));
         for (amrex::MFIter mfi(phi, false); mfi.isValid(); ++mfi) {
             const auto p = phi.const_array(mfi);
             amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k) { if (solid(i, j, k)) { EXPECT_EQ(p(i, j, k), 0); } });
@@ -482,7 +482,7 @@ TEST (MaskedPoisson, EnclosedBlockHasNoFluxThroughIt)
         }
         amrex::ParallelDescriptor::ReduceRealSum(sum);
         amrex::ParallelDescriptor::ReduceRealSum(n);
-        EXPECT_NEAR(res.removed_mean, sum / n, gust::ptest::tol(1e-11, 1e-3));
+        EXPECT_NEAR(res.removed_mean, sum / n, steer::ptest::tol(1e-11, 1e-3));
     }
 }
 
@@ -501,24 +501,24 @@ TEST (MaskedPoisson, EnclosedBlockOnABumpSolvesItsSystem)
         c.make([] (double x, double y) { return 6.0 * std::exp(-((x - 80) * (x - 80) + (y - 80) * (y - 80)) / 1600.0); });
         const auto solid = [] (int i, int j, int k) { return i >= 5 && i < 9 && j >= 5 && j < 9 && k < 5; };
         close_cells(c, solid);
-        gust::PoissonOptions opt;
+        steer::PoissonOptions opt;
         opt.backend = backend;
-        gust::PoissonSolver s(c.mesh, c.geom, c.z, opt);
+        steer::PoissonSolver s(c.mesh, c.geom, c.z, opt);
         amrex::MultiFab rhs(c.ba, c.dm, 1, 0), phi(c.ba, c.dm, 1, 1);
-        gust::ptest::fill_cells(rhs, c, [] (double x, double y, double z) { return std::cos(kPi * x / 80) * std::sin(kPi * y / 40) + 0.01 * z; });
+        steer::ptest::fill_cells(rhs, c, [] (double x, double y, double z) { return std::cos(kPi * x / 80) * std::sin(kPi * y / 40) + 0.01 * z; });
         phi.setVal(0);
         amrex::Array<amrex::MultiFab, 3> F;
         F[0].define(c.mesh.ax.boxArray(), c.dm, 1, 0);
         F[1].define(c.mesh.ay.boxArray(), c.dm, 1, 0);
         F[2].define(c.mesh.az.boxArray(), c.dm, 1, 0);
-        gust::FaceCoeffs fc;
-        const gust::PoissonResult res = s.solve(rhs, phi, fc, periodic_xy_bc(), &F);
+        steer::FaceCoeffs fc;
+        const steer::PoissonResult res = s.solve(rhs, phi, fc, periodic_xy_bc(), &F);
         // The true residual (computed after the solve) at GMRES's tolerance.
-        EXPECT_LT(res.final_residual, gust::ptest::tol(1e-8, 1e-3) * res.initial_residual) << backend;
+        EXPECT_LT(res.final_residual, steer::ptest::tol(1e-8, 1e-3) * res.initial_residual) << backend;
         amrex::MultiFab div(c.ba, c.dm, 1, 0);
-        gust::face_divergence(c.mesh, c.geom, {&F[0], &F[1], &F[2]}, div);
+        steer::face_divergence(c.mesh, c.geom, {&F[0], &F[1], &F[2]}, div);
         amrex::MultiFab::Add(div, rhs, 0, 0, 1, 0);
-        EXPECT_LT(div.norm0(0, 0), gust::ptest::tol(1e-7, 1e-1) * rhs.norm0(0, 0)) << backend;
+        EXPECT_LT(div.norm0(0, 0), steer::ptest::tol(1e-7, 1e-1) * rhs.norm0(0, 0)) << backend;
     }
 }
 
@@ -535,15 +535,15 @@ TEST (MaskedPoisson, IterationsForZeroOneAndNineBuildings)
                 return ii % s >= s / 2 - 2 && ii % s < s / 2 + 2 && jj % s >= s / 2 - 2 && jj % s < s / 2 + 2;
             };
             close_cells(c, solid);
-            gust::PoissonOptions opt;
+            steer::PoissonOptions opt;
             opt.backend = backend;
-            opt.reltol = gust::ptest::tol(1e-8, 1e-4);
-            gust::PoissonSolver s(c.mesh, c.geom, c.z, opt);
+            opt.reltol = steer::ptest::tol(1e-8, 1e-4);
+            steer::PoissonSolver s(c.mesh, c.geom, c.z, opt);
             amrex::MultiFab rhs(c.ba, c.dm, 1, 0), phi(c.ba, c.dm, 1, 1);
-            gust::ptest::fill_cells(rhs, c, [] (double x, double y, double z) { return std::cos(kPi * x / 40) * std::sin(kPi * y / 80) * std::cos(kPi * z / 160); });
+            steer::ptest::fill_cells(rhs, c, [] (double x, double y, double z) { return std::cos(kPi * x / 40) * std::sin(kPi * y / 80) * std::cos(kPi * z / 160); });
             phi.setVal(0);
-            gust::FaceCoeffs fc;
-            const gust::PoissonResult res = s.solve(rhs, phi, fc, periodic_xy_bc());
+            steer::FaceCoeffs fc;
+            const steer::PoissonResult res = s.solve(rhs, phi, fc, periodic_xy_bc());
             amrex::Print() << "Poisson without the mask: " << backend << ", " << count << " buildings: " << res.iterations << " GMRES iterations\n";
             EXPECT_LE(res.iterations, 60);
         }
@@ -563,10 +563,10 @@ TEST (BuildingSides, LogLawGivesItsStressOnBothParallelComponents)
     double norm_first[3] = {0, 0, 0};
     for (const int mgs : {8, 5, 3}) {   // 5 and 3: the high and the low side lie on box edges
         PCase c = roof_case(mgs);
-        const gust::BuildingsOptions o = tile_options("block45.txt", [] (int i, int j) { return (i == 2 && j == 2) ? 45 : 0; });
-        gust::Buildings b;
+        const steer::BuildingsOptions o = tile_options("block45.txt", [] (int i, int j) { return (i == 2 && j == 2) ? 45 : 0; });
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
-        gust::BuildingForcing f;
+        steer::BuildingForcing f;
         f.build(b, o, c.geom, c.mesh.detJ);
         {
             // Sides normal to x: v and w.
@@ -625,14 +625,14 @@ TEST (BuildingSides, EdgeAndCornerCellsSumTheirWalls)
     const double rx = rate_of(std::hypot(bb, cc)), ry = rate_of(std::hypot(a, cc)), rz = rate_of(std::hypot(a, bb));
     for (const int mgs : {8, 3}) {
         PCase c = roof_case(mgs);
-        const gust::BuildingsOptions o = tile_options("ell.txt", [] (int i, int j) {
+        const steer::BuildingsOptions o = tile_options("ell.txt", [] (int i, int j) {
             if ((i == 2 && j == 2) || (i == 1 && j == 2) || (i == 2 && j == 1)) { return 45; }
             // Two 20 m steps: beside the side at x = 50 m, and beside the one at y = 50 m.
             return ((i == 3 && j == 2) || (i == 2 && j == 3)) ? 20 : 0;
         });
-        gust::Buildings b;
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
-        gust::BuildingForcing f;
+        steer::BuildingForcing f;
         f.build(b, o, c.geom, c.mesh.detJ);
         Fields q(c);
         q.u.setVal(amrex::Real(a));
@@ -640,17 +640,17 @@ TEST (BuildingSides, EdgeAndCornerCellsSumTheirWalls)
         q.w.setVal(amrex::Real(cc));
         f.update(q.u, q.v, q.w);
         // The corner: sides at its high x and high y.
-        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 2, 2, 1, gust::kWallMask)), gust::kWallXhi | gust::kWallYhi);
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 2, 2, 1, steer::kWallMask)), steer::kWallXhi | steer::kWallYhi);
         EXPECT_NEAR(value_at(f.rate(), 2, 2, 1, 0), ry, 100 * rtol * ry) << "u: the side normal to y";
         EXPECT_NEAR(value_at(f.rate(), 2, 2, 1, 1), rx, 100 * rtol * rx) << "v: the side normal to x";
         EXPECT_NEAR(value_at(f.rate(), 2, 2, 1, 2), rx + ry, 100 * rtol * (rx + ry)) << "w: both sides";
         // The edge: a roof below and a side at its low x.
-        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 5, 3, 2, gust::kWallMask)), gust::kWallRoof | gust::kWallXlo);
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 5, 3, 2, steer::kWallMask)), steer::kWallRoof | steer::kWallXlo);
         EXPECT_NEAR(value_at(f.rate(), 5, 3, 2, 0), rz, 100 * rtol * rz) << "u: the roof";
         EXPECT_NEAR(value_at(f.rate(), 5, 3, 2, 1), rz + rx, 100 * rtol * (rz + rx)) << "v: the roof and the side";
         EXPECT_NEAR(value_at(f.rate(), 5, 3, 2, 2), rx, 100 * rtol * rx) << "w: the side";
         // Diagonally off the block's top corner: no wall.
-        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 5, 5, 4, gust::kWallMask)), 0);
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 5, 5, 4, steer::kWallMask)), 0);
         for (int n = 0; n < 3; ++n) { EXPECT_EQ(value_at(f.rate(), 5, 5, 4, n), 0.0); }
         f.add_sink(q.u, q.v, q.w, q.Ru, q.Rv, q.Rw);
         EXPECT_NEAR(value_at(q.Rw, 2, 2, 2), (rx + ry) * cc, 100 * rtol * (rx + ry) * cc) << "w's row between two corner cells";
@@ -680,9 +680,9 @@ TEST (BuildingSides, EdgeAndCornerCellsSumTheirWalls)
         const double rzo = rate_of(std::hypot(a, bb)), rxe = rate_of(std::hypot(bb, 0.0 + cc));
         EXPECT_NEAR(value_at(f.rate(), 5, 3, 2, 0), rzo, 100 * rtol * rzo) << "the edge's u is the open face's";
         EXPECT_NEAR(value_at(f.rate(), 5, 3, 2, 2), rxe, 100 * rtol * rxe) << "the edge's w is the open face's";
-        gust::BuildingsOptions all = o;
-        all.wall_speed = gust::BuildingWallSpeed::all_faces;
-        gust::BuildingForcing g;
+        steer::BuildingsOptions all = o;
+        all.wall_speed = steer::BuildingWallSpeed::all_faces;
+        steer::BuildingForcing g;
         g.build(b, all, c.geom, c.mesh.detJ);
         g.update(q.u, q.v, q.w);
         const double rxh = rate_of(std::hypot(0.5 * bb, cc)), ryh = rate_of(std::hypot(0.5 * a, cc));
@@ -694,7 +694,7 @@ TEST (BuildingSides, EdgeAndCornerCellsSumTheirWalls)
         EXPECT_NEAR(value_at(g.rate(), 5, 3, 2, 2), rxeh, 100 * rtol * rxeh) << "all_faces: the edge's w is half";
         // The other step's edge cell: a roof below and a side at its low y. The roof's v and the side's w each
         // have one fixed face; u has none. v feels the roof alone, w the side alone, u both.
-        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 3, 5, 2, gust::kWallMask)), gust::kWallRoof | gust::kWallYlo);
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 3, 5, 2, steer::kWallMask)), steer::kWallRoof | steer::kWallYlo);
         const double ryo = rate_of(std::hypot(a, cc));
         EXPECT_NEAR(value_at(f.rate(), 3, 5, 2, 1), rzo, 100 * rtol * rzo) << "the roof's v is the open face's";
         EXPECT_NEAR(value_at(f.rate(), 3, 5, 2, 2), ryo, 100 * rtol * ryo) << "the y side's w is the open face's";
@@ -703,7 +703,7 @@ TEST (BuildingSides, EdgeAndCornerCellsSumTheirWalls)
         EXPECT_NEAR(value_at(g.rate(), 3, 5, 2, 1), rzv, 100 * rtol * rzv) << "all_faces: the roof's v is half";
         EXPECT_NEAR(value_at(g.rate(), 3, 5, 2, 2), ryh2, 100 * rtol * ryh2) << "all_faces: the y side's w is half";
         // A plain side cell and a plain roof cell have no fixed face among theirs: the same in both forms.
-        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 3, 0, 1, gust::kWallMask)), gust::kWallYhi);
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 3, 0, 1, steer::kWallMask)), steer::kWallYhi);
         EXPECT_EQ(value_at(g.rate(), 3, 0, 1, 0), value_at(f.rate(), 3, 0, 1, 0));
         EXPECT_GT(value_at(f.rate(), 3, 0, 1, 0), 0.0);
         // The first edge cell's v, which runs along the edge: the roof's rate and the side's.
@@ -722,10 +722,10 @@ TEST (BuildingSides, RatesUseTheCellSizeAlongEachNormal)
     c.in.mesh.max_grid_size = {4, 4};
     c.in.terrain.smoothing = 0;
     c.make([] (double, double) { return 0.0; });
-    const gust::BuildingsOptions o = tile_options("block45.txt", [] (int i, int j) { return (i == 2 && j == 2) ? 45 : 0; });
-    gust::Buildings b;
+    const steer::BuildingsOptions o = tile_options("block45.txt", [] (int i, int j) { return (i == 2 && j == 2) ? 45 : 0; });
+    steer::Buildings b;
     b.build(o, c.geom, c.z, c.ba, c.dm);
-    gust::BuildingForcing f;
+    steer::BuildingForcing f;
     f.build(b, o, c.geom, c.mesh.detJ);
     Fields q(c);
     const double a = 3, bb = 2, cc = 1, z0 = 0.1;
@@ -736,9 +736,9 @@ TEST (BuildingSides, RatesUseTheCellSizeAlongEachNormal)
     const auto rate_of = [&] (double s, double dn) { const double us = kKappa * s / std::log(0.5 * dn / z0); return us * us / (dn * s); };
     const double rx = rate_of(std::hypot(bb, cc), 10), ry = rate_of(std::hypot(a, cc), 5);
     // The block is the cells 3, 4 along x and 6..9 along y.
-    ASSERT_EQ(static_cast<int>(value_at(b.wall(), 5, 7, 1, gust::kWallMask)), gust::kWallXlo);
-    ASSERT_EQ(static_cast<int>(value_at(b.wall(), 3, 10, 1, gust::kWallMask)), gust::kWallYlo);
-    ASSERT_EQ(static_cast<int>(value_at(b.wall(), 3, 5, 1, gust::kWallMask)), gust::kWallYhi);
+    ASSERT_EQ(static_cast<int>(value_at(b.wall(), 5, 7, 1, steer::kWallMask)), steer::kWallXlo);
+    ASSERT_EQ(static_cast<int>(value_at(b.wall(), 3, 10, 1, steer::kWallMask)), steer::kWallYlo);
+    ASSERT_EQ(static_cast<int>(value_at(b.wall(), 3, 5, 1, steer::kWallMask)), steer::kWallYhi);
     EXPECT_NEAR(value_at(f.rate(), 5, 7, 1, 1), rx, 100 * rtol * rx);
     EXPECT_NEAR(value_at(f.rate(), 3, 10, 1, 0), ry, 100 * rtol * ry);
     EXPECT_NEAR(value_at(f.rate(), 3, 5, 1, 2), ry, 100 * rtol * ry);
@@ -747,7 +747,7 @@ TEST (BuildingSides, RatesUseTheCellSizeAlongEachNormal)
 // Fixed faces beyond the cell's own: in its reference cell, on the ground, and partly blocked ones.
 TEST (BuildingSides, OpenFacesInTheReferenceCellOnTheGroundAndPartlyBlocked)
 {
-    const auto zero_fixed = [] (const PCase& c, const gust::Buildings& b, Fields& q) {
+    const auto zero_fixed = [] (const PCase& c, const steer::Buildings& b, Fields& q) {
         amrex::MultiFab* qs[3] = {&q.u, &q.v, &q.w};
         for (int n = 0; n < 3; ++n) {
             amrex::MultiFab mask(b.beta_face(n).boxArray(), c.dm, 1, 1);
@@ -761,11 +761,11 @@ TEST (BuildingSides, OpenFacesInTheReferenceCellOnTheGroundAndPartlyBlocked)
             }
         }
     };
-    const auto build_two = [] (const PCase& c, const gust::BuildingsOptions& o, const gust::Buildings& b, gust::BuildingForcing& open,
-                               gust::BuildingForcing& every) {
+    const auto build_two = [] (const PCase& c, const steer::BuildingsOptions& o, const steer::Buildings& b, steer::BuildingForcing& open,
+                               steer::BuildingForcing& every) {
         open.build(b, o, c.geom, c.mesh.detJ);
-        gust::BuildingsOptions all = o;
-        all.wall_speed = gust::BuildingWallSpeed::all_faces;
+        steer::BuildingsOptions all = o;
+        all.wall_speed = steer::BuildingWallSpeed::all_faces;
         every.build(b, all, c.geom, c.mesh.detJ);
     };
     for (const int mgs : {4, 3}) {   // 3: a box edge between the wall cell and its reference cell
@@ -773,7 +773,7 @@ TEST (BuildingSides, OpenFacesInTheReferenceCellOnTheGroundAndPartlyBlocked)
         // the cell 2); a second building fills the cell 2 for y 10..30 m, so the reference cell (2, 3) has its low
         // y face on that building, a fixed row, and the wall cell (3, 3) has none.
         PCase c = roof_case(mgs);
-        gust::BuildingsOptions o = roof_options();
+        steer::BuildingsOptions o = roof_options();
         o.format = "xyz";
         o.file = write_text("reference_face.txt", [] (std::ostream& os) {
             for (const double x : {12.0, 28.0, 32.0, 38.0, 52.0, 80.0}) {   // tiles 20..30, 30..35, 35..45 m
@@ -783,13 +783,13 @@ TEST (BuildingSides, OpenFacesInTheReferenceCellOnTheGroundAndPartlyBlocked)
                 }
             }
         });
-        gust::Buildings b;
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
-        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 3, 3, 1, gust::kWallMask)), gust::kWallXhi);
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 3, 3, 1, steer::kWallMask)), steer::kWallXhi);
         ASSERT_EQ(value_at(b.beta(), 3, 3, 1), 0.5);
         ASSERT_EQ(value_at(b.beta_face(1), 2, 3, 1), 1.0) << "the reference cell's low y face is on the second building";
         ASSERT_EQ(value_at(b.beta_face(1), 3, 3, 1), 0.5) << "the wall cell's own low y face is half blocked: no fixed row";
-        gust::BuildingForcing f, g;
+        steer::BuildingForcing f, g;
         build_two(c, o, b, f, g);
         Fields q(c);
         const double own = 3, ref = 5;
@@ -809,13 +809,13 @@ TEST (BuildingSides, OpenFacesInTheReferenceCellOnTheGroundAndPartlyBlocked)
         // has the wall at its low x. The cell's ground face is covered, but w on the ground is the boundary
         // conditions' row, not a fixed one: it stays in the mean in both forms.
         PCase c = roof_case(4);
-        const gust::BuildingsOptions o = tile_options("annex5.txt", [] (int i, int j) { return (i == 2 && j == 2) ? 45 : (i == 3 && j == 2) ? 5 : 0; });
-        gust::Buildings b;
+        const steer::BuildingsOptions o = tile_options("annex5.txt", [] (int i, int j) { return (i == 2 && j == 2) ? 45 : (i == 3 && j == 2) ? 5 : 0; });
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
-        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 5, 3, 0, gust::kWallMask)), gust::kWallRoof | gust::kWallXlo);
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 5, 3, 0, steer::kWallMask)), steer::kWallRoof | steer::kWallXlo);
         ASSERT_EQ(value_at(b.beta(), 5, 3, 0), 0.5);
         ASSERT_EQ(value_at(b.beta_face(2), 5, 3, 0), 1.0);
-        gust::BuildingForcing f, g;
+        steer::BuildingForcing f, g;
         build_two(c, o, b, f, g);
         Fields q(c);
         const double bb = 2, cc = 1;
@@ -838,7 +838,7 @@ TEST (BuildingSides, OpenFacesInTheReferenceCellOnTheGroundAndPartlyBlocked)
         // A street one cell wide between two 45 m walls (the cells 2 and 4 along x): a fluid cell with a side on
         // each x face. Each takes its face's whole blocked part, so the rate is twice one side's.
         PCase c = roof_case(4);
-        gust::BuildingsOptions o = roof_options();
+        steer::BuildingsOptions o = roof_options();
         o.format = "xyz";
         o.file = write_text("street.txt", [] (std::ostream& os) {
             for (const double x : {5.0, 15.0, 25.0, 35.0, 45.0, 55.0}) {   // tiles of 10 m: the cells 1..4
@@ -847,11 +847,11 @@ TEST (BuildingSides, OpenFacesInTheReferenceCellOnTheGroundAndPartlyBlocked)
                 }
             }
         });
-        gust::Buildings b;
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
-        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 3, 3, 1, gust::kWallMask)), gust::kWallXlo | gust::kWallXhi);
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 3, 3, 1, steer::kWallMask)), steer::kWallXlo | steer::kWallXhi);
         ASSERT_EQ(value_at(b.beta(), 3, 3, 1), 0.0);
-        gust::BuildingForcing f;
+        steer::BuildingForcing f;
         f.build(b, o, c.geom, c.mesh.detJ);
         Fields q(c);
         q.v.setVal(2);
@@ -862,12 +862,12 @@ TEST (BuildingSides, OpenFacesInTheReferenceCellOnTheGroundAndPartlyBlocked)
     {
         // Partly blocked faces count as open: the roof cells of a 25 m block have their x and y faces half blocked.
         PCase c = roof_case(4);
-        const gust::BuildingsOptions o = roof_options();
-        gust::Buildings b;
+        const steer::BuildingsOptions o = roof_options();
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
         ASSERT_EQ(value_at(b.beta_face(0), 3, 3, 2), 0.5);
         ASSERT_EQ(value_at(b.beta_face(0), 4, 3, 2), 0.5);
-        gust::BuildingForcing f, g;
+        steer::BuildingForcing f, g;
         build_two(c, o, b, f, g);
         Fields q(c);
         q.u.setVal(3);
@@ -891,30 +891,30 @@ TEST (BuildingSides, SlopedRoofsFalseSideTakesItsOwnSmallArea)
         c.in.mesh.max_grid_size = {mgs, mgs};
         c.in.terrain.smoothing = 0;
         c.make([] (double x, double) { return 0.1 * x; });   // the ground rises 1 m per cell along x
-        const gust::BuildingsOptions o = tile_options("block25.txt", [] (int i, int j) { return (i == 2 && j == 2) ? 25 : 0; });
-        gust::Buildings b;
+        const steer::BuildingsOptions o = tile_options("block25.txt", [] (int i, int j) { return (i == 2 && j == 2) ? 25 : 0; });
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
         // The roof's cells, the two columns of the block along x: partly solid, with a side bit.
         int k_roof = -1;
         for (int k = 0; k < 6; ++k) { if (value_at(b.beta(), 3, 3, k) > 0 && value_at(b.beta(), 3, 3, k) < 1) { k_roof = k; } }
         ASSERT_GE(k_roof, 1);
-        const int mask = static_cast<int>(value_at(b.wall(), 3, 3, k_roof, gust::kWallMask));
-        ASSERT_NE(mask & gust::kWallRoof, 0);
-        ASSERT_NE(mask & (gust::kWallXlo | gust::kWallXhi), 0) << "the slope gives the roof cell a side bit";
-        const bool lo = (mask & gust::kWallXlo) != 0;
+        const int mask = static_cast<int>(value_at(b.wall(), 3, 3, k_roof, steer::kWallMask));
+        ASSERT_NE(mask & steer::kWallRoof, 0);
+        ASSERT_NE(mask & (steer::kWallXlo | steer::kWallXhi), 0) << "the slope gives the roof cell a side bit";
+        const bool lo = (mask & steer::kWallXlo) != 0;
         const double f_lo = value_at(b.beta_face(0), 3, 3, k_roof), f_hi = value_at(b.beta_face(0), 4, 3, k_roof);
         const double area = lo ? f_lo - f_hi : f_hi - f_lo, face = lo ? f_lo : f_hi;
         ASSERT_GT(area, 0.0);
         ASSERT_LT(area, 0.5 * face) << "the area facing that way is a small part of the face's blocked part";
-        gust::BuildingForcing f;
+        steer::BuildingForcing f;
         f.build(b, o, c.geom, c.mesh.detJ);
         Fields q(c);
         q.w.setVal(2);   // w alone: parallel to the sides, normal to the roof
         f.update(q.u, q.v, q.w);
         // Only the side acts on w. Its speed is 2 m/s in the cell and in its reference cell (no face is zeroed here).
         const double beta = value_at(b.beta(), 3, 3, k_roof);
-        const double d1 = value_at(b.wall(), 3, 3, k_roof, gust::kWallD1x), d2 = value_at(b.wall(), 3, 3, k_roof, gust::kWallD2x);
-        const double us2 = static_cast<double>(gust::form7_ustar2(amrex::Real(2), amrex::Real(2), amrex::Real(beta), amrex::Real(d1), amrex::Real(d2),
+        const double d1 = value_at(b.wall(), 3, 3, k_roof, steer::kWallD1x), d2 = value_at(b.wall(), 3, 3, k_roof, steer::kWallD2x);
+        const double us2 = static_cast<double>(steer::form7_ustar2(amrex::Real(2), amrex::Real(2), amrex::Real(beta), amrex::Real(d1), amrex::Real(d2),
                                                                   amrex::Real(0.1), amrex::Real(kKappa)));
         const double want = area * us2 / (10 * 2.0);
         EXPECT_NEAR(value_at(f.rate(), 3, 3, k_roof, 2), want, 1e3 * rtol * want) << "boxes " << mgs;
@@ -934,7 +934,7 @@ TEST (BuildingSides, PartialSideCellsBlendTheirOwnReference)
     };
     for (const bool along_x : {true, false}) {
         PCase c = roof_case(4);
-        gust::BuildingsOptions o = roof_options();
+        steer::BuildingsOptions o = roof_options();
         o.format = "xyz";
         o.file = write_text(along_x ? "half_side_x.txt" : "half_side_y.txt", [=] (std::ostream& os) {
             for (const double p : {0.0, 30.0, 40.0, 50.0, 80.0}) {       // across the sides: the tile 35..45 m
@@ -944,9 +944,9 @@ TEST (BuildingSides, PartialSideCellsBlendTheirOwnReference)
                 }
             }
         });
-        gust::Buildings b;
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
-        gust::BuildingForcing f;
+        steer::BuildingForcing f;
         f.build(b, o, c.geom, c.mesh.detJ);
         Fields q(c);
         const auto clampi = [] (int n) { return n < 0 ? 0 : n > 7 ? 7 : n; };
@@ -954,11 +954,11 @@ TEST (BuildingSides, PartialSideCellsBlendTheirOwnReference)
         fill_by_index(along_x ? q.v : q.u, [&] (int i, int j, int) { return val[clampi(along_x ? i : j)]; });
         fill_by_index(q.w, [&] (int i, int j, int) { return wfac * val[clampi(along_x ? i : j)]; });
         f.update(q.u, q.v, q.w);
-        const int lo_bit = along_x ? gust::kWallXlo : gust::kWallYlo, hi_bit = along_x ? gust::kWallXhi : gust::kWallYhi;
+        const int lo_bit = along_x ? steer::kWallXlo : steer::kWallYlo, hi_bit = along_x ? steer::kWallXhi : steer::kWallYhi;
         const int tang = along_x ? 1 : 0, normal = along_x ? 0 : 1;
         const auto at = [&] (const amrex::MultiFab& mf, int n, int comp) { return along_x ? value_at(mf, n, 3, 1, comp) : value_at(mf, 3, n, 1, comp); };
-        ASSERT_EQ(static_cast<int>(at(b.wall(), 3, gust::kWallMask)), hi_bit) << "the cell 3 has the side at its high end";
-        ASSERT_EQ(static_cast<int>(at(b.wall(), 4, gust::kWallMask)), lo_bit);
+        ASSERT_EQ(static_cast<int>(at(b.wall(), 3, steer::kWallMask)), hi_bit) << "the cell 3 has the side at its high end";
+        ASSERT_EQ(static_cast<int>(at(b.wall(), 4, steer::kWallMask)), lo_bit);
         ASSERT_EQ(at(b.beta(), 3, 0), 0.5);
         const double r3 = rate_of(3, 2), r4 = rate_of(4, 5);
         EXPECT_NEAR(at(f.rate(), 3, tang), r3, 100 * rtol * r3) << (along_x ? "x" : "y") << ": the reference is the cell 2";
@@ -975,10 +975,10 @@ TEST (BuildingSides, ViscousFluxesAndCouplingsThroughASideAreClosed)
     for (const int mgs : {8, 5, 3}) {
         PCase c = roof_case(mgs);
         const auto height = [] (int i, int j) { return (i == 2 && j == 2) ? 45 : 0; };
-        const gust::BuildingsOptions o = tile_options("block45.txt", height);
-        gust::Buildings b;
+        const steer::BuildingsOptions o = tile_options("block45.txt", height);
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
-        gust::BuildingForcing f;
+        steer::BuildingForcing f;
         f.build(b, o, c.geom, c.mesh.detJ);
         amrex::MultiFab open_x, open_y, open_z;
         const OpenArray open = open_of(c, b, open_x, open_y, open_z);
@@ -999,27 +999,27 @@ TEST (BuildingSides, ViscousFluxesAndCouplingsThroughASideAreClosed)
         EXPECT_EQ(value_at(G[2][2], 3, 3, 5), 2.0);
 
         // The rows: a_P keeps its value without a rate, and the coupling through the side goes.
-        amrex::MultiFab Av(c.mesh.ay.boxArray(), c.dm, gust::n_implicit_coefs, 0), Aw(c.mesh.az.boxArray(), c.dm, gust::n_implicit_coefs, 0);
-        amrex::MultiFab Au(c.mesh.ax.boxArray(), c.dm, gust::n_implicit_coefs, 0);
+        amrex::MultiFab Av(c.mesh.ay.boxArray(), c.dm, steer::n_implicit_coefs, 0), Aw(c.mesh.az.boxArray(), c.dm, steer::n_implicit_coefs, 0);
+        amrex::MultiFab Au(c.mesh.ax.boxArray(), c.dm, steer::n_implicit_coefs, 0);
         for (amrex::MultiFab* A : {&Au, &Av, &Aw}) { A->setVal(1); }
         f.add_to_implicit(0, open, Au);
         f.add_to_implicit(1, open, Av);
         f.add_to_implicit(2, open, Aw);
-        EXPECT_EQ(value_at(Av, 5, 4, 1, gust::coef_XM), 0.0);
-        EXPECT_EQ(value_at(Av, 5, 4, 1, gust::coef_XP), 1.0);
-        EXPECT_EQ(value_at(Av, 5, 4, 1, gust::coef_P), 1.0);
-        EXPECT_EQ(value_at(Av, 5, 4, 1, gust::coef_ZM), 1.0);
-        EXPECT_EQ(value_at(Av, 2, 4, 1, gust::coef_XP), 0.0);
-        EXPECT_EQ(value_at(Av, 2, 4, 1, gust::coef_XM), 1.0);
-        EXPECT_EQ(value_at(Av, 5, 5, 1, gust::coef_XM), 0.5);
-        EXPECT_EQ(value_at(Aw, 5, 3, 1, gust::coef_XM), 0.0);
-        EXPECT_EQ(value_at(Aw, 2, 3, 1, gust::coef_XP), 0.0);
-        EXPECT_EQ(value_at(Aw, 3, 5, 1, gust::coef_YM), 0.0);
-        EXPECT_EQ(value_at(Aw, 3, 2, 1, gust::coef_YP), 0.0);
-        EXPECT_EQ(value_at(Aw, 5, 3, 1, gust::coef_ZM), 1.0) << "w's own direction";
-        EXPECT_EQ(value_at(Au, 4, 5, 1, gust::coef_YM), 0.0);
-        EXPECT_EQ(value_at(Au, 4, 2, 1, gust::coef_YP), 0.0);
-        EXPECT_EQ(value_at(Au, 4, 5, 1, gust::coef_XM), 1.0) << "u's own direction";
+        EXPECT_EQ(value_at(Av, 5, 4, 1, steer::coef_XM), 0.0);
+        EXPECT_EQ(value_at(Av, 5, 4, 1, steer::coef_XP), 1.0);
+        EXPECT_EQ(value_at(Av, 5, 4, 1, steer::coef_P), 1.0);
+        EXPECT_EQ(value_at(Av, 5, 4, 1, steer::coef_ZM), 1.0);
+        EXPECT_EQ(value_at(Av, 2, 4, 1, steer::coef_XP), 0.0);
+        EXPECT_EQ(value_at(Av, 2, 4, 1, steer::coef_XM), 1.0);
+        EXPECT_EQ(value_at(Av, 5, 5, 1, steer::coef_XM), 0.5);
+        EXPECT_EQ(value_at(Aw, 5, 3, 1, steer::coef_XM), 0.0);
+        EXPECT_EQ(value_at(Aw, 2, 3, 1, steer::coef_XP), 0.0);
+        EXPECT_EQ(value_at(Aw, 3, 5, 1, steer::coef_YM), 0.0);
+        EXPECT_EQ(value_at(Aw, 3, 2, 1, steer::coef_YP), 0.0);
+        EXPECT_EQ(value_at(Aw, 5, 3, 1, steer::coef_ZM), 1.0) << "w's own direction";
+        EXPECT_EQ(value_at(Au, 4, 5, 1, steer::coef_YM), 0.0);
+        EXPECT_EQ(value_at(Au, 4, 2, 1, steer::coef_YP), 0.0);
+        EXPECT_EQ(value_at(Au, 4, 5, 1, steer::coef_XM), 1.0) << "u's own direction";
         // With a rate, a_P gains the mean of the row's two cells, on w as well.
         Fields q(c);
         q.v.setVal(2);
@@ -1028,14 +1028,14 @@ TEST (BuildingSides, ViscousFluxesAndCouplingsThroughASideAreClosed)
         Aw.setVal(1);
         f.add_to_implicit(2, open, Aw);
         const double s = std::hypot(2.0, 1.0), us = kKappa * s / std::log(50.0), r = us * us / (10 * s);
-        EXPECT_NEAR(value_at(Aw, 5, 3, 1, gust::coef_P) - 1, r, 1e3 * rtol * r);
-        EXPECT_NEAR(value_at(Aw, 5, 3, 5, gust::coef_P) - 1, 0.25 * r, 1e3 * rtol * r) << "half a face below, none above";
+        EXPECT_NEAR(value_at(Aw, 5, 3, 1, steer::coef_P) - 1, r, 1e3 * rtol * r);
+        EXPECT_NEAR(value_at(Aw, 5, 3, 5, steer::coef_P) - 1, 0.25 * r, 1e3 * rtol * r) << "half a face below, none above";
         EXPECT_GT(value_at(f.rate(), 5, 3, 0, 2), 0.0);
-        EXPECT_EQ(value_at(Aw, 5, 3, 0, gust::coef_P), 1.0) << "w on the ground is the boundary conditions' row: no rate in it";
+        EXPECT_EQ(value_at(Aw, 5, 3, 0, steer::coef_P), 1.0) << "w on the ground is the boundary conditions' row: no rate in it";
 
         // roof_stress: the sides as they were, with the fixed rows alone.
-        const gust::BuildingsOptions old = tile_options("block45.txt", height, "roof_stress");
-        gust::BuildingForcing g;
+        const steer::BuildingsOptions old = tile_options("block45.txt", height, "roof_stress");
+        steer::BuildingForcing g;
         g.build(b, old, c.geom, c.mesh.detJ);
         FluxArray H = fluxes_of(c, 2);
         g.close_viscous_fluxes(open, H);
@@ -1056,12 +1056,12 @@ TEST (BuildingSides, ViscousFluxesAndCouplingsThroughASideAreClosed)
         EXPECT_EQ(q.Rw.max(0), 7.0);
         Av.setVal(1);
         g.add_to_implicit(1, open, Av);
-        EXPECT_EQ(value_at(Av, 5, 4, 1, gust::coef_XM), 1.0);
-        EXPECT_EQ(value_at(Av, 3, 4, 4, gust::coef_ZM), 0.0) << "the roof's coupling is closed in both forms";
+        EXPECT_EQ(value_at(Av, 5, 4, 1, steer::coef_XM), 1.0);
+        EXPECT_EQ(value_at(Av, 3, 4, 4, steer::coef_ZM), 0.0) << "the roof's coupling is closed in both forms";
         Aw.setVal(1);
         g.add_to_implicit(2, open, Aw);
-        EXPECT_EQ(value_at(Aw, 5, 3, 1, gust::coef_P), 1.0);
-        EXPECT_EQ(value_at(Aw, 5, 3, 1, gust::coef_XM), 1.0);
+        EXPECT_EQ(value_at(Aw, 5, 3, 1, steer::coef_P), 1.0);
+        EXPECT_EQ(value_at(Aw, 5, 3, 1, steer::coef_XM), 1.0);
     }
 }
 
@@ -1079,24 +1079,24 @@ TEST (BuildingSides, BlockAcrossAPeriodicSeam)
         c.in.mesh.max_grid_size = {mgs, mgs};
         c.in.terrain.smoothing = 0;
         c.make([] (double, double) { return 0.0; });
-        const gust::BuildingsOptions o = tile_options("seam.txt", [] (int i, int j) { return (i == 0 && j == 2) ? 45 : 0; }, "fraction_stress", 4);
-        gust::Buildings b;
+        const steer::BuildingsOptions o = tile_options("seam.txt", [] (int i, int j) { return (i == 0 && j == 2) ? 45 : 0; }, "fraction_stress", 4);
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
-        gust::BuildingForcing f;
+        steer::BuildingForcing f;
         f.build(b, o, c.geom, c.mesh.detJ);
         Fields q(c);
         q.u.setVal(amrex::Real(a));
         q.v.setVal(amrex::Real(bb));
         q.w.setVal(amrex::Real(cc));
         f.update(q.u, q.v, q.w);
-        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 1, 3, 1, gust::kWallMask)), gust::kWallXlo) << "boxes " << mgs;
-        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 6, 3, 1, gust::kWallMask)), gust::kWallXhi);
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 1, 3, 1, steer::kWallMask)), steer::kWallXlo) << "boxes " << mgs;
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 6, 3, 1, steer::kWallMask)), steer::kWallXhi);
         EXPECT_NEAR(value_at(f.rate(), 1, 3, 1, 1), rx, 100 * rtol * rx);
         EXPECT_NEAR(value_at(f.rate(), 6, 3, 1, 1), rx, 100 * rtol * rx);
         f.add_sink(q.u, q.v, q.w, q.Ru, q.Rv, q.Rw);
         // The x-face on the seam, between the cells 7 and 0 beside the block's side at y = 50 m.
-        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 0, 5, 1, gust::kWallMask)), gust::kWallYlo);
-        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 7, 5, 1, gust::kWallMask)), gust::kWallYlo);
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 0, 5, 1, steer::kWallMask)), steer::kWallYlo);
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 7, 5, 1, steer::kWallMask)), steer::kWallYlo);
         EXPECT_NEAR(value_at(q.Ru, 0, 5, 1), ry * a, 100 * rtol * ry * a) << "the rate's periodic image";
         EXPECT_NEAR(value_at(q.Rw, 0, 5, 1), ry * cc, 100 * rtol * ry * cc);
         amrex::MultiFab open_x, open_y, open_z;
@@ -1115,34 +1115,34 @@ TEST (BuildingSides, BlockAcrossAPeriodicSeam)
 TEST (BuildingSides, RestartHashFollowsTheLawNotItsName)
 {
     const auto height = [] (int i, int j) { return (i == 2 && j == 2) ? 45 : 0; };
-    const std::string roof = gust::Buildings::hash_inputs(tile_options("block45.txt", height, "roof_stress"));
-    const std::string all = gust::Buildings::hash_inputs(tile_options("block45.txt", height, "fraction_stress"));
-    const std::string drag = gust::Buildings::hash_inputs(tile_options("block45.txt", height, "drag"));
+    const std::string roof = steer::Buildings::hash_inputs(tile_options("block45.txt", height, "roof_stress"));
+    const std::string all = steer::Buildings::hash_inputs(tile_options("block45.txt", height, "fraction_stress"));
+    const std::string drag = steer::Buildings::hash_inputs(tile_options("block45.txt", height, "drag"));
     EXPECT_EQ(roof, "eec5cda82396300ca69b7beb0b92bed2523f63c361c54227734df2dc0288c15a");
     EXPECT_NE(all, roof);
     EXPECT_NE(drag, roof);
     EXPECT_NE(drag, all);
     // The speed from every face has the hash from before the open faces' mean; the open faces' has another.
-    gust::BuildingsOptions every = tile_options("block45.txt", height, "fraction_stress");
+    steer::BuildingsOptions every = tile_options("block45.txt", height, "fraction_stress");
     every.wall_tke = false;
-    const std::string open = gust::Buildings::hash_inputs(every);
-    every.wall_speed = gust::BuildingWallSpeed::all_faces;
-    EXPECT_NE(gust::Buildings::hash_inputs(every), open);
+    const std::string open = steer::Buildings::hash_inputs(every);
+    every.wall_speed = steer::BuildingWallSpeed::all_faces;
+    EXPECT_NE(steer::Buildings::hash_inputs(every), open);
     // roof_stress may take the open faces too: then its hash is not the earlier one.
-    gust::BuildingsOptions roofs = tile_options("block45.txt", height, "roof_stress");
-    roofs.wall_speed = gust::BuildingWallSpeed::open_faces;
+    steer::BuildingsOptions roofs = tile_options("block45.txt", height, "roof_stress");
+    roofs.wall_speed = steer::BuildingWallSpeed::open_faces;
     roofs.wall_tke = false;
-    EXPECT_NE(gust::Buildings::hash_inputs(roofs), roof);
-    EXPECT_TRUE(gust::check_buildings_options(roofs).empty());
-    static_assert(gust::default_wall_speed(gust::BuildingWallForm::roof_stress) == gust::BuildingWallSpeed::all_faces);
-    static_assert(gust::default_wall_speed(gust::BuildingWallForm::fraction_stress) == gust::BuildingWallSpeed::open_faces);
+    EXPECT_NE(steer::Buildings::hash_inputs(roofs), roof);
+    EXPECT_TRUE(steer::check_buildings_options(roofs).empty());
+    static_assert(steer::default_wall_speed(steer::BuildingWallForm::roof_stress) == steer::BuildingWallSpeed::all_faces);
+    static_assert(steer::default_wall_speed(steer::BuildingWallForm::fraction_stress) == steer::BuildingWallSpeed::open_faces);
 }
 
 // The mean over a cell's two faces with their weights, and the count of wall cells below the 10 z0 floor.
 TEST (BuildingLaw, OpenFaceMeanAndCellsBelowTheFloor)
 {
     const auto mean = [] (double a, double b, double wa, double wb) {
-        return static_cast<double>(gust::open_face_mean(amrex::Real(a), amrex::Real(b), amrex::Real(wa), amrex::Real(wb)));
+        return static_cast<double>(steer::open_face_mean(amrex::Real(a), amrex::Real(b), amrex::Real(wa), amrex::Real(wb)));
     };
     EXPECT_EQ(mean(3, 5, 1, 1), 4.0);
     EXPECT_EQ(mean(3, 5, 1, 0), 3.0);
@@ -1150,18 +1150,18 @@ TEST (BuildingLaw, OpenFaceMeanAndCellsBelowTheFloor)
     EXPECT_EQ(mean(3, 5, 0, 0), 0.0) << "both faces fixed: at rest";
     // Both weights 1 give the bits of the earlier half sum.
     const amrex::Real a = amrex::Real(0.1), b = amrex::Real(0.7);
-    EXPECT_EQ(gust::open_face_mean(a, b, 1, 1), amrex::Real(0.5) * (a + b));
+    EXPECT_EQ(steer::open_face_mean(a, b, 1, 1), amrex::Real(0.5) * (a + b));
     // The mean of the square over the cell (buildings.wall_k_speed = cell_mean): the square of the mean with
     // both faces open; with one face fixed the component falls linearly from the open face's value to 0 at
     // the wall, and the mean of (u_o x)^2 over x in 0..1 is u_o^2 / 3.
     const auto square = [] (double p, double q, double wa, double wb) {
-        return static_cast<double>(gust::cell_mean_square(amrex::Real(p), amrex::Real(q), amrex::Real(wa), amrex::Real(wb)));
+        return static_cast<double>(steer::cell_mean_square(amrex::Real(p), amrex::Real(q), amrex::Real(wa), amrex::Real(wb)));
     };
     EXPECT_EQ(square(3, 5, 1, 1), 16.0);
     EXPECT_NEAR(square(3, 5, 1, 0), 3.0, 1e-6);
     EXPECT_NEAR(square(3, 5, 0, 1), 25.0 / 3.0, 1e-6);
     EXPECT_EQ(square(3, 5, 0, 0), 0.0);
-    EXPECT_EQ(gust::cell_mean_square(a, b, 1, 1), gust::open_face_mean(a, b, 1, 1) * gust::open_face_mean(a, b, 1, 1));
+    EXPECT_EQ(steer::cell_mean_square(a, b, 1, 1), steer::open_face_mean(a, b, 1, 1) * steer::open_face_mean(a, b, 1, 1));
     double sum = 0;
     for (int n = 0; n < 1000; ++n) { const double x = (n + 0.5) / 1000; sum += (5 * x) * (5 * x) / 1000; }
     EXPECT_NEAR(square(3, 5, 0, 1), sum, 1e-5);
@@ -1169,7 +1169,7 @@ TEST (BuildingLaw, OpenFaceMeanAndCellsBelowTheFloor)
     // n^2 / (n^2 + t1^2 + t2^2 + umin^2) for n > 0, umin = 1 mm/s; none for a flow that leaves the wall, runs
     // along it or is at rest, and a share that fades in a cell near rest.
     const auto share = [] (double n, double t1, double t2) {
-        return static_cast<double>(gust::towards_wall_share(amrex::Real(n), amrex::Real(t1), amrex::Real(t2)));
+        return static_cast<double>(steer::towards_wall_share(amrex::Real(n), amrex::Real(t1), amrex::Real(t2)));
     };
     EXPECT_NEAR(share(3, 0, 0), 9.0 / (9.0 + 1e-6), 1e-6);
     EXPECT_LT(share(3, 0, 0), 1.0 + 1e-7);
@@ -1186,10 +1186,10 @@ TEST (BuildingLaw, OpenFaceMeanAndCellsBelowTheFloor)
     // A block 25 m high on 10 m cells: its four roof cells are half solid, 2.5 m from the roof; the side cells
     // are 5 m from their sides. With z0 = 0.3 m the floor is 3 m: the roof cells are below it, the sides not.
     PCase c = roof_case(4);
-    gust::BuildingsOptions o = roof_options();
-    gust::Buildings bd;
+    steer::BuildingsOptions o = roof_options();
+    steer::Buildings bd;
     bd.build(o, c.geom, c.z, c.ba, c.dm);
-    gust::BuildingForcing f;
+    steer::BuildingForcing f;
     f.build(bd, o, c.geom, c.mesh.detJ);
     // Wall cells: 4 on the roof; beside each of the 4 sides 2 cells in each of 3 layers.
     EXPECT_EQ(f.wall_cells(), 4 + 4 * 2 * 3);
@@ -1200,7 +1200,7 @@ TEST (BuildingLaw, OpenFaceMeanAndCellsBelowTheFloor)
     o.z0 = 0.6;
     f.build(bd, o, c.geom, c.mesh.detJ);
     EXPECT_EQ(f.cells_below_floor(), 4 + 4 * 2 * 3) << "z0 = 0.6 m: the floor is 6 m, above the sides' 5 m too";
-    gust::BuildingsOptions roofs = roof_options("roof_stress");
+    steer::BuildingsOptions roofs = roof_options("roof_stress");
     roofs.z0 = 0.6;
     f.build(bd, roofs, c.geom, c.mesh.detJ);
     EXPECT_EQ(f.wall_cells(), 4) << "roof_stress: the law is on the roof alone";
@@ -1212,7 +1212,7 @@ TEST (BuildingLaw, OpenFaceMeanAndCellsBelowTheFloor)
 TEST (BuildingForcing, PocketUnderALiftedBuildingIsSealed)
 {
     PCase c = roof_case(4);
-    gust::BuildingsOptions o = roof_options();
+    steer::BuildingsOptions o = roof_options();
     o.format = "xyz";
     const auto map = [&] (const std::string& name, bool closed) {
         return write_text(name, [=] (std::ostream& os) {
@@ -1230,16 +1230,16 @@ TEST (BuildingForcing, PocketUnderALiftedBuildingIsSealed)
     };
     o.file = map("sealed.txt", true);
     {
-        gust::Buildings b;
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
         // The pocket under the centre tile (20 x 20 m, 20 m): two cells across, two up.
-        EXPECT_EQ(gust::count_sealed_fluid_cells(b, c.geom), 8);
+        EXPECT_EQ(steer::count_sealed_fluid_cells(b, c.geom), 8);
     }
     o.file = map("open.txt", false);
     {
-        gust::Buildings b;
+        steer::Buildings b;
         b.build(o, c.geom, c.z, c.ba, c.dm);
-        EXPECT_EQ(gust::count_sealed_fluid_cells(b, c.geom), 0) << "the gap opens it to the side";
+        EXPECT_EQ(steer::count_sealed_fluid_cells(b, c.geom), 0) << "the gap opens it to the side";
     }
 }
 
@@ -1248,12 +1248,12 @@ TEST (BuildingForcing, PocketUnderALiftedBuildingIsSealed)
 TEST (BuildingForcing, SealedCellLabelsPassTheRangeOfInt)
 {
     const amrex::Dim3 lo{-4, 2, 0}, len{2048, 2048, 2048};
-    EXPECT_EQ(gust::sealed_cell_label(lo.x, lo.y, lo.z, lo, len), amrex::Long(0));
-    EXPECT_EQ(gust::sealed_cell_label(lo.x + 5, lo.y + 3, lo.z + 2, lo, len), amrex::Long(5) + 2048 * (amrex::Long(3) + 2048 * amrex::Long(2)));
-    const amrex::Long last = gust::sealed_cell_label(lo.x + 2047, lo.y + 2047, lo.z + 2047, lo, len);
+    EXPECT_EQ(steer::sealed_cell_label(lo.x, lo.y, lo.z, lo, len), amrex::Long(0));
+    EXPECT_EQ(steer::sealed_cell_label(lo.x + 5, lo.y + 3, lo.z + 2, lo, len), amrex::Long(5) + 2048 * (amrex::Long(3) + 2048 * amrex::Long(2)));
+    const amrex::Long last = steer::sealed_cell_label(lo.x + 2047, lo.y + 2047, lo.z + 2047, lo, len);
     EXPECT_EQ(last, amrex::Long(8589934591));
-    EXPECT_LT(gust::sealed_cell_label(lo.x, lo.y, lo.z + 512, lo, len), gust::sealed_cell_label(lo.x, lo.y, lo.z + 513, lo, len));
-    EXPECT_GT(gust::sealed_cell_label(lo.x, lo.y, lo.z + 512, lo, len), amrex::Long(2147483647));
+    EXPECT_LT(steer::sealed_cell_label(lo.x, lo.y, lo.z + 512, lo, len), steer::sealed_cell_label(lo.x, lo.y, lo.z + 513, lo, len));
+    EXPECT_GT(steer::sealed_cell_label(lo.x, lo.y, lo.z + 512, lo, len), amrex::Long(2147483647));
 }
 
 } // namespace

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The heat balance of the cube with warm walls in a GUST plotfile.
+"""The heat balance of the cube with warm walls in a STEER plotfile.
 
     check_cube_heat.py --latest PREFIX --log LOG --theta-wall 305 [--heat H] [--balance-tol 0.02]
 

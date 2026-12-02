@@ -6,7 +6,7 @@
 
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -54,13 +54,13 @@ void add_roughness (amrex::MultiFab& len, const amrex::MultiFab& dist, const Rou
 
 LogShear::LogShear (const amrex::MultiFab& dist, const Roughness& rough, const Buildings* ground) : m_b(ground)
 {
-    if (dist.nGrowVect()[0] < 1 || dist.nGrowVect()[1] < 1) { amrex::Abort("gust: LogShear: the wall distance needs one lateral ghost cell"); }
+    if (dist.nGrowVect()[0] < 1 || dist.nGrowVect()[1] < 1) { amrex::Abort("steer: LogShear: the wall distance needs one lateral ghost cell"); }
     // One lateral ghost cell (apply's cells), none in z: the stencil stays inside the domain.
     m_len.define(dist.boxArray(), dist.DistributionMap(), 1, amrex::IntVect(1, 1, 0));
     // An immersed ground's cut cells take the same roughness, a value or the map (apply_cut_cell_strain).
     m_rough = rough;
     if (rough.map == nullptr) {
-        if (!(rough.z0 > 0)) { amrex::Abort("gust: turb.shear_stencil = log_law needs a roughness length z0 > 0 (bc.surface_z0)"); }
+        if (!(rough.z0 > 0)) { amrex::Abort("steer: turb.shear_stencil = log_law needs a roughness length z0 > 0 (bc.surface_z0)"); }
         add_roughness<UniformZ0>(m_len, dist, rough);
     } else {
         check_roughness_map("turb.shear_stencil = log_law", *rough.map, dist);
@@ -106,4 +106,4 @@ void LogShear::apply (const State& q, const amrex::Geometry& geom, amrex::MultiF
     if (m_b != nullptr) { apply_cut_cell_strain(*m_b, m_rough, q, geom, S2); }
 }
 
-}   // namespace gust
+}   // namespace steer

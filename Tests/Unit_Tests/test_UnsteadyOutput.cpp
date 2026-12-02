@@ -30,15 +30,15 @@
 
 namespace {
 
-using gust::lamtest::define_state;
-using gust::lamtest::flat_case;
-using gust::lamtest::Laminar;
-using gust::ptest::PCase;
-using gust::trtest::tol;
+using steer::lamtest::define_state;
+using steer::lamtest::flat_case;
+using steer::lamtest::Laminar;
+using steer::ptest::PCase;
+using steer::trtest::tol;
 
 // A non-uniform state at time t: u = sin(0.7 i + 0.3 j + t) + 0.1 k on x-faces, v = cos(...) on y-faces,
 // w = 0.01 k t on z-faces, theta = 300 + 0.5 sin(i + 2 t), k = 0.2 + 0.05 (j + k) t^2.
-void set_state (gust::State& q, double t)
+void set_state (steer::State& q, double t)
 {
     const auto tt = static_cast<amrex::Real>(t);
     for (amrex::MFIter mfi(q.theta, false); mfi.isValid(); ++mfi) {
@@ -64,7 +64,7 @@ void set_state (gust::State& q, double t)
 }
 
 // The cell-centred fields (as the averages see them), into comps 0..4 of out.
-void centre_fields (const gust::State& q, amrex::MultiFab& out)
+void centre_fields (const steer::State& q, amrex::MultiFab& out)
 {
     for (amrex::MFIter mfi(out, false); mfi.isValid(); ++mfi) {
         const auto o = out.array(mfi);
@@ -91,12 +91,12 @@ void accumulate (amrex::MultiFab& acc, const amrex::MultiFab& x, const amrex::Mu
         const auto a = acc.array(mfi);
         const auto xx = x.const_array(mfi);
         if (shift == nullptr) {
-            amrex::ParallelFor(mfi.validbox(), gust::kUnsteadyFields, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n) {
+            amrex::ParallelFor(mfi.validbox(), steer::kUnsteadyFields, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n) {
                 a(i, j, k, n) += wt * xx(i, j, k, n);
             });
         } else {
             const auto s = shift->const_array(mfi);
-            amrex::ParallelFor(mfi.validbox(), gust::kUnsteadyFields, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n) {
+            amrex::ParallelFor(mfi.validbox(), steer::kUnsteadyFields, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n) {
                 const amrex::Real d = xx(i, j, k, n) - s(i, j, k, n);
                 a(i, j, k, n) += wt * d * d;
             });
@@ -115,7 +115,7 @@ double max_rel_diff (const amrex::MultiFab& a, const amrex::MultiFab& b, int aco
     for (amrex::MFIter mfi(a, false); mfi.isValid(); ++mfi) {
         const auto aa = a.const_array(mfi);
         const auto bb = b.const_array(mfi);
-        op.eval(mfi.validbox(), gust::kUnsteadyFields, data, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n) -> T {
+        op.eval(mfi.validbox(), steer::kUnsteadyFields, data, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n) -> T {
             return {amrex::Math::abs(aa(i, j, k, acomp + n) - bb(i, j, k, bcomp + n))
                     / (r * amrex::Math::abs(bb(i, j, k, bcomp + n)) + f)};
         });
@@ -177,13 +177,13 @@ std::string slurp (const std::string& file)
 TEST(UnsteadyOutput, AveragesAreTheWeightedSeries)
 {
     const PCase c = flat_case(6, 4, 5, 1.0, 1.0, 1.0, true, true, 3);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     const std::vector<double> t = {0.0, 0.7, 1.9, 2.0, 3.5, 6.0, 6.25};
     const double start = 1.0;
-    gust::RunningAverages avg(amrex::Real(start), c.ba, c.dm);
-    amrex::MultiFab x(c.ba, c.dm, gust::kUnsteadyFields, 0);
-    amrex::MultiFab sum(c.ba, c.dm, gust::kUnsteadyFields, 0);
+    steer::RunningAverages avg(amrex::Real(start), c.ba, c.dm);
+    amrex::MultiFab x(c.ba, c.dm, steer::kUnsteadyFields, 0);
+    amrex::MultiFab sum(c.ba, c.dm, steer::kUnsteadyFields, 0);
     sum.setVal(0);
     double total = 0;
     std::vector<double> weights;
@@ -201,10 +201,10 @@ TEST(UnsteadyOutput, AveragesAreTheWeightedSeries)
     EXPECT_NEAR(weights[0], -0.3, 1e-15);
     EXPECT_NEAR(weights[1], 0.9, 1e-15);
     EXPECT_EQ(avg.weight(), total);
-    amrex::MultiFab mean(c.ba, c.dm, gust::kUnsteadyFields, 0);
-    amrex::MultiFab::Copy(mean, sum, 0, 0, gust::kUnsteadyFields, 0);
+    amrex::MultiFab mean(c.ba, c.dm, steer::kUnsteadyFields, 0);
+    amrex::MultiFab::Copy(mean, sum, 0, 0, steer::kUnsteadyFields, 0);
     mean.mult(amrex::Real(1.0 / total));
-    amrex::MultiFab ss(c.ba, c.dm, gust::kUnsteadyFields, 0);
+    amrex::MultiFab ss(c.ba, c.dm, steer::kUnsteadyFields, 0);
     ss.setVal(0);
     for (std::size_t n = 1; n < t.size(); ++n) {
         if (!(weights[n - 1] > 0)) { continue; }
@@ -223,16 +223,16 @@ TEST(UnsteadyOutput, AveragesAreTheWeightedSeries)
     EXPECT_EQ(names[5], "u_var");
     EXPECT_EQ(names[9], "tke_var");
     EXPECT_LE(max_rel_diff(plot, mean, 0, 0, 1.0, 1.0), tol(1e-14, 1e-6));
-    EXPECT_LE(max_rel_diff(plot, ss, gust::kUnsteadyFields, 0, 1.0, 1e-12), tol(1e-11, 1e-3));
+    EXPECT_LE(max_rel_diff(plot, ss, steer::kUnsteadyFields, 0, 1.0, 1e-12), tol(1e-11, 1e-3));
 }
 
 // No sample before the averaging start: the mean and the variance stay 0 and W = 0.
 TEST(UnsteadyOutput, NothingAveragedBeforeTheStart)
 {
     const PCase c = flat_case(4, 4, 4, 1.0, 1.0, 1.0, true, true, 2);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
-    gust::RunningAverages avg(amrex::Real(5), c.ba, c.dm);
+    steer::RunningAverages avg(amrex::Real(5), c.ba, c.dm);
     set_state(q, 1.0);
     avg.add(q, 0.0, 2.5);
     avg.add(q, 2.5, 5.0);
@@ -249,9 +249,9 @@ TEST(UnsteadyOutput, NothingAveragedBeforeTheStart)
 TEST(UnsteadyOutput, CheckpointRoundTrip)
 {
     const PCase c = flat_case(6, 4, 5, 1.0, 1.0, 1.0, true, true, 3);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
-    gust::RunningAverages avg(amrex::Real(0), c.ba, c.dm);
+    steer::RunningAverages avg(amrex::Real(0), c.ba, c.dm);
     for (int n = 1; n <= 3; ++n) {
         set_state(q, 0.37 * n);
         avg.add(q, 0.37 * (n - 1), 0.37 * n);
@@ -260,7 +260,7 @@ TEST(UnsteadyOutput, CheckpointRoundTrip)
     amrex::UtilCreateCleanDirectory(dir, true);
     amrex::UtilCreateCleanDirectory(dir + "/Level_0", true);
     avg.write_checkpoint(dir);
-    gust::UnsteadyRecord r;
+    steer::UnsteadyRecord r;
     r.time = 1.0 / 3.0;
     r.steps = std::int64_t{123456789012};
     r.dt = 0.1;
@@ -268,15 +268,15 @@ TEST(UnsteadyOutput, CheckpointRoundTrip)
     r.weight = avg.weight();
     r.anchor_time = 1.0 / 7.0;
     r.anchor_steps = std::int64_t{98765432101};
-    gust::write_unsteady_record(dir, r);
+    steer::write_unsteady_record(dir, r);
     amrex::ParallelDescriptor::Barrier();
 
     amrex::BoxArray other(c.geom.Domain());
     other.maxSize(amrex::IntVect(2, 3, 5));
     const amrex::DistributionMapping odm(other);
-    gust::RunningAverages back(amrex::Real(0), other, odm);
-    gust::UnsteadyRecord rb;
-    ASSERT_TRUE(gust::read_unsteady_record(dir, rb));
+    steer::RunningAverages back(amrex::Real(0), other, odm);
+    steer::UnsteadyRecord rb;
+    ASSERT_TRUE(steer::read_unsteady_record(dir, rb));
     back.read_checkpoint(dir, rb.weight);
     EXPECT_EQ(rb.time, r.time);
     EXPECT_EQ(rb.steps, r.steps);
@@ -286,17 +286,17 @@ TEST(UnsteadyOutput, CheckpointRoundTrip)
     EXPECT_EQ(rb.anchor_time, r.anchor_time);
     EXPECT_EQ(rb.anchor_steps, r.anchor_steps);
     EXPECT_EQ(back.weight(), avg.weight());
-    amrex::MultiFab m(c.ba, c.dm, gust::kUnsteadyFields, 0);
-    amrex::MultiFab s(c.ba, c.dm, gust::kUnsteadyFields, 0);
-    m.ParallelCopy(back.mean(), 0, 0, gust::kUnsteadyFields);
-    s.ParallelCopy(back.m2(), 0, 0, gust::kUnsteadyFields);
+    amrex::MultiFab m(c.ba, c.dm, steer::kUnsteadyFields, 0);
+    amrex::MultiFab s(c.ba, c.dm, steer::kUnsteadyFields, 0);
+    m.ParallelCopy(back.mean(), 0, 0, steer::kUnsteadyFields);
+    s.ParallelCopy(back.m2(), 0, 0, steer::kUnsteadyFields);
     EXPECT_EQ(max_rel_diff(m, avg.mean(), 0, 0, 0.0, 1.0), 0.0);
     EXPECT_EQ(max_rel_diff(s, avg.m2(), 0, 0, 0.0, 1.0), 0.0);
 
     const std::string steady = "ut_unsteady_output_steady";
     amrex::UtilCreateCleanDirectory(steady, true);
-    gust::UnsteadyRecord none;
-    EXPECT_FALSE(gust::read_unsteady_record(steady, none));
+    steer::UnsteadyRecord none;
+    EXPECT_FALSE(steer::read_unsteady_record(steady, none));
     amrex::ParallelDescriptor::Barrier();
     if (io_rank()) {
         std::filesystem::remove_all(dir);
@@ -308,14 +308,14 @@ TEST(UnsteadyOutput, CheckpointRoundTrip)
 TEST(UnsteadyOutput, ParseProbes)
 {
     std::vector<std::string> err;
-    const auto p = gust::parse_probes("# header\n\n 1 2 3   # a point\n-4.5 0 1e1\n", "f.txt", err);
+    const auto p = steer::parse_probes("# header\n\n 1 2 3   # a point\n-4.5 0 1e1\n", "f.txt", err);
     EXPECT_TRUE(err.empty());
     ASSERT_EQ(p.size(), 2U);
     EXPECT_EQ(p[1].x, amrex::Real(-4.5));
     EXPECT_EQ(p[1].h, amrex::Real(10));
 
     err.clear();
-    gust::parse_probes("1 2\n1 2 x\n1 2 nan\n1 2 0\n1 2 3 4\n", "f.txt", err);
+    steer::parse_probes("1 2\n1 2 x\n1 2 nan\n1 2 0\n1 2 3 4\n", "f.txt", err);
     ASSERT_EQ(err.size(), 5U);
     EXPECT_NE(err[0].find("unsteady.probes_file = f.txt, line 1: expected three numbers"), std::string::npos) << err[0];
     EXPECT_NE(err[1].find("line 2: 'x' is not a finite number"), std::string::npos) << err[1];
@@ -324,22 +324,22 @@ TEST(UnsteadyOutput, ParseProbes)
     EXPECT_NE(err[4].find("line 5: expected three numbers"), std::string::npos) << err[4];
 
     err.clear();
-    gust::parse_probes("# nothing\n", "f.txt", err);
+    steer::parse_probes("# nothing\n", "f.txt", err);
     ASSERT_EQ(err.size(), 1U);
     EXPECT_NE(err[0].find("no probe"), std::string::npos);
 
     // The steady run's probes: the messages name its key, and its file has another name.
     err.clear();
-    gust::parse_probes("1 2\n", "g.txt", err, gust::ProbeAxis::iteration);
+    steer::parse_probes("1 2\n", "g.txt", err, steer::ProbeAxis::iteration);
     ASSERT_EQ(err.size(), 1U);
     EXPECT_EQ(err[0].rfind("steady.probes_file = g.txt, line 1:", 0), 0U) << err[0];
     err.clear();
-    gust::parse_probes("", "g.txt", err, gust::ProbeAxis::iteration);
+    steer::parse_probes("", "g.txt", err, steer::ProbeAxis::iteration);
     ASSERT_EQ(err.size(), 1U);
     EXPECT_EQ(err[0].rfind("steady.probes_file = g.txt: no probe", 0), 0U) << err[0];
-    EXPECT_EQ(gust::probes_output_file("plt"), "plt_probes.csv");
-    EXPECT_EQ(gust::probes_output_file("plt", gust::ProbeAxis::time), "plt_probes.csv");
-    EXPECT_EQ(gust::probes_output_file("plt", gust::ProbeAxis::iteration), "plt_steady_probes.csv");
+    EXPECT_EQ(steer::probes_output_file("plt"), "plt_probes.csv");
+    EXPECT_EQ(steer::probes_output_file("plt", steer::ProbeAxis::time), "plt_probes.csv");
+    EXPECT_EQ(steer::probes_output_file("plt", steer::ProbeAxis::iteration), "plt_steady_probes.csv");
 }
 
 // Each probe takes its column's cell whose centre height above the
@@ -350,12 +350,12 @@ TEST(UnsteadyOutput, ProbesTakeTheNearestCell)
 {
     {
         const PCase c = flat_case(4, 4, 8, 1.0, 1.0, 1.0, true, true, 2);
-        std::vector<gust::Probe> list(4);
+        std::vector<steer::Probe> list(4);
         list[0].x = amrex::Real(0.1); list[0].y = amrex::Real(0.6); list[0].h = amrex::Real(0.3);   // k = 2 (0.3125)
         list[1].x = amrex::Real(0.9); list[1].y = amrex::Real(0.3); list[1].h = amrex::Real(0.25);  // tie 0.1875 / 0.3125 -> k = 1
         list[2].x = amrex::Real(1.0); list[2].y = amrex::Real(1.0); list[2].h = amrex::Real(1.0);   // the high corner, the top cell
         list[3].x = amrex::Real(0.0); list[3].y = amrex::Real(0.0); list[3].h = amrex::Real(0.01);  // the low corner, k = 0
-        const gust::Probes probes(list, c.z, c.geom, "f.txt");
+        const steer::Probes probes(list, c.z, c.geom, "f.txt");
         const auto& p = probes.probes();
         EXPECT_EQ(p[0].cell, amrex::IntVect(0, 2, 2));
         EXPECT_EQ(p[0].h_cell, amrex::Real(0.3125));
@@ -364,11 +364,11 @@ TEST(UnsteadyOutput, ProbesTakeTheNearestCell)
         EXPECT_EQ(p[2].cell, amrex::IntVect(3, 3, 7));
         EXPECT_EQ(p[3].cell, amrex::IntVect(0, 0, 0));
 
-        gust::State q;
+        steer::State q;
         define_state(q, c);
         set_state(q, 0.5);
         const std::vector<amrex::Real> s = probes.sample(q);
-        ASSERT_EQ(s.size(), 4U * gust::kUnsteadyFields);
+        ASSERT_EQ(s.size(), 4U * steer::kUnsteadyFields);
         // Probe 1, cell (3, 1, 1): the formulas of set_state.
         const double t = 0.5;
         const double u = 0.5 * (std::sin(0.7 * 3 + 0.3 + t) + std::sin(0.7 * 4 + 0.3 + t)) + 0.1;
@@ -376,7 +376,7 @@ TEST(UnsteadyOutput, ProbesTakeTheNearestCell)
         const double w = 0.5 * 0.01 * (1 + 2) * t;
         const double th = 300 + 0.5 * std::sin(3 + 2 * t);
         const double k = 0.2 + 0.05 * (1 + 1) * t * t;
-        const amrex::Real* s1 = s.data() + gust::kUnsteadyFields;
+        const amrex::Real* s1 = s.data() + steer::kUnsteadyFields;
         EXPECT_NEAR(s1[0], u, tol(1e-15, 1e-6));
         EXPECT_NEAR(s1[1], v, tol(1e-15, 1e-6));
         EXPECT_NEAR(s1[2], w, tol(1e-15, 1e-7));
@@ -390,9 +390,9 @@ TEST(UnsteadyOutput, ProbesTakeTheNearestCell)
         // near the bottom of the column under the bump's top.
         const PCase c = flat_case(4, 4, 8, 1.0, 1.0, 1.0, true, true, 2,
                                   [] (double x, double y) { return 0.3 * std::exp(-20 * ((x - 0.5) * (x - 0.5) + (y - 0.5) * (y - 0.5))); });
-        std::vector<gust::Probe> list(1);
+        std::vector<steer::Probe> list(1);
         list[0].x = amrex::Real(0.4); list[0].y = amrex::Real(0.6); list[0].h = amrex::Real(0.3);
-        const gust::Probes probes(list, c.z, c.geom, "f.txt");
+        const steer::Probes probes(list, c.z, c.geom, "f.txt");
         const std::vector<double> hc = column_heights(c, 1, 2);
         int kbest = 0;
         for (int k = 1; k < int(hc.size()); ++k) {
@@ -411,10 +411,10 @@ TEST(UnsteadyOutput, ProbesTakeTheNearestCell)
 TEST(UnsteadyOutput, ProbeFileOnRestart)
 {
     const PCase c = flat_case(4, 4, 8, 1.0, 1.0, 1.0, true, true, 2);
-    std::vector<gust::Probe> list(1);
+    std::vector<steer::Probe> list(1);
     list[0].x = amrex::Real(0.5); list[0].y = amrex::Real(0.5); list[0].h = amrex::Real(0.5);
-    const gust::Probes probes(list, c.z, c.geom, "f.txt");
-    gust::State q;
+    const steer::Probes probes(list, c.z, c.geom, "f.txt");
+    steer::State q;
     define_state(q, c);
     const std::string out = "ut_unsteady_output_probes.csv";
     EXPECT_FALSE(probes.open(out, "f.txt", -1.0));
@@ -449,7 +449,7 @@ TEST(UnsteadyOutput, ProbeFileOnRestart)
     }
     EXPECT_TRUE(from_io(fresh));
     // The column line names what the rows count: "t" (unsteady) or "iteration" (steady).
-    const gust::Probes by_iteration(list, c.z, c.geom, "f.txt", gust::ProbeAxis::iteration);
+    const steer::Probes by_iteration(list, c.z, c.geom, "f.txt", steer::ProbeAxis::iteration);
     const std::string ht = probes.header(), hi = by_iteration.header();
     EXPECT_NE(ht.find("\nt,p1_u,"), std::string::npos);
     EXPECT_NE(hi.find("\niteration,p1_u,"), std::string::npos);
@@ -480,7 +480,7 @@ TEST(UnsteadyOutput, ProbeFileOnRestart)
 TEST(TimeDriver, ResumeContinuesTheTime)
 {
     auto make = [] (double stop, double dt) {
-        gust::UnsteadyOptions uo;
+        steer::UnsteadyOptions uo;
         uo.stop_time = amrex::Real(stop);
         uo.dt = amrex::Real(dt);
         uo.max_inner = 1;
@@ -491,39 +491,39 @@ TEST(TimeDriver, ResumeContinuesTheTime)
     // time bookkeeping alone.
     const PCase c = flat_case(4, 4, 8, 1.0, 1.0, 1.0, true, true, 2);
     Laminar lam;
-    lam.make(c, 0.01, gust::FaceType::no_slip_wall, gust::FaceType::no_slip_wall);
+    lam.make(c, 0.01, steer::FaceType::no_slip_wall, steer::FaceType::no_slip_wall);
     lam.in.jvp_scales.velocity = 1;
     lam.in.jvp_scales.pressure = 1;
     // What a checkpoint records of the driver (UnsteadyRecord) and the steps run.
     struct Ran {
-        std::vector<gust::StepRecord> records;
+        std::vector<steer::StepRecord> records;
         double time{0};
         std::int64_t steps{0};
         double dt{0};
         double anchor_time{0};
         std::int64_t anchor_steps{0};
     };
-    auto run = [&] (const gust::UnsteadyOptions& uo, const Ran* from) {
-        gust::State q;
+    auto run = [&] (const steer::UnsteadyOptions& uo, const Ran* from) {
+        steer::State q;
         define_state(q, c);
         q.theta.setVal(300.0);
         q.tke.setVal(1.0);
-        gust::TimeTerm term(gust::TimeTermOptions{uo.dt}, c.ba, c.dm);
+        steer::TimeTerm term(steer::TimeTermOptions{uo.dt}, c.ba, c.dm);
         lam.in.time = &term;
-        gust::SteadyOptions so;
-        so.stage = gust::StageKind::unsteady;
+        steer::SteadyOptions so;
+        so.stage = steer::StageKind::unsteady;
         so.zline_sweeps = 2;
         so.criterion.residual_tol = amrex::Real(1e-6);
-        gust::SimplecOptions opt;
-        auto stage = std::make_unique<gust::SimplecStage>(opt, so.zline_sweeps, lam.in, nullptr, lam.popt, c.mesh, c.geom,
+        steer::SimplecOptions opt;
+        auto stage = std::make_unique<steer::SimplecStage>(opt, so.zline_sweeps, lam.in, nullptr, lam.popt, c.mesh, c.geom,
                                                               c.z, 0, c.ba, c.dm);
-        const gust::SimplecStage& simplec = *stage;
-        std::vector<std::unique_ptr<gust::Stage>> stages;
+        const steer::SimplecStage& simplec = *stage;
+        std::vector<std::unique_ptr<steer::Stage>> stages;
         stages.push_back(std::move(stage));
-        gust::Driver driver(so, std::move(stages), c.mesh, c.geom, &simplec.nu());
-        gust::BoundaryConditions* bc = lam.bc.get();
-        gust::TimeDriver td(uo, term, driver, c.mesh, c.geom, amrex::Real(1e-6), [bc] (gust::State& s) {
-            gust::BuoyancyOptions buoy;
+        steer::Driver driver(so, std::move(stages), c.mesh, c.geom, &simplec.nu());
+        steer::BoundaryConditions* bc = lam.bc.get();
+        steer::TimeDriver td(uo, term, driver, c.mesh, c.geom, amrex::Real(1e-6), [bc] (steer::State& s) {
+            steer::BuoyancyOptions buoy;
             buoy.gravity = 0;
             bc->fill_ghosts(s, nullptr, buoy);
         });

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The flow in a courtyard of buildings in a GUST plotfile.
+"""The flow in a courtyard of buildings in a STEER plotfile.
 
     check_courtyard.py PREFIX [--k-corner K] [--k-top K]
 

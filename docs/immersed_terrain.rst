@@ -788,7 +788,7 @@ terrain-following is itself in error (a cliff, a separated lee) a larger differe
 
    python3 tools/hybrid_width.py --deck inputs --terrain-file terrain.xyz
 
-The rules come from two analytic ridges only. A terrain file is interpolated linearly to the nodes (GUST uses
+The rules come from two analytic ridges only. A terrain file is interpolated linearly to the nodes (STEER uses
 inverse-distance weights) and ``terrain.smoothing`` is not applied.
 
 **Defaults.** Without the keys, ``terrain.flat_height`` is the thickness of the mesh's first layer and

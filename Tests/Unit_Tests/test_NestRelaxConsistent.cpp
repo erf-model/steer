@@ -36,8 +36,8 @@
 
 namespace {
 
-using gust::Equation;
-using gust::Loc;
+using steer::Equation;
+using steer::Loc;
 
 constexpr bool kDouble = std::is_same_v<amrex::Real, double>;
 constexpr double kMargin = 2;   // kDefectMargin, written out so a change of the constant shows here
@@ -89,7 +89,7 @@ void each_valid2 (const amrex::MultiFab& a, const amrex::MultiFab& b,
 
 struct Parent
 {
-    gust::Inputs in;
+    steer::Inputs in;
     amrex::Geometry geom;
     amrex::BoxArray ba;
     amrex::DistributionMapping dm;
@@ -103,15 +103,15 @@ struct Parent
         in.mesh.is_periodic = {0, 0, 0};
         in.mesh.max_grid_size = {7, 6};
         in.mesh.dz0 = 40;
-        geom = gust::make_geometry(in.mesh);
-        ba = gust::make_box_array(in.mesh);
+        geom = steer::make_geometry(in.mesh);
+        ba = steer::make_box_array(in.mesh);
         dm = amrex::DistributionMapping(ba);
     }
 };
 
 // w at point (i, j) of index type t from the points' positions: the largest min(1, s / 2) over the footprints
 // holding the point (s: the distance from the nearest face, over dx or dy); -1 outside every footprint.
-double expect_weight (const Parent& p, const std::vector<gust::DefectRegion>& regions, amrex::IndexType t, int i, int j)
+double expect_weight (const Parent& p, const std::vector<steer::DefectRegion>& regions, amrex::IndexType t, int i, int j)
 {
     double w = -1;
     for (const auto& g : regions) {
@@ -134,21 +134,21 @@ double expect_weight (const Parent& p, const std::vector<gust::DefectRegion>& re
 
 // --- The hill as the application sets it up ------------------------------------------------------------
 
-using gust::hilltest::HillRun;
+using steer::hilltest::HillRun;
 
-amrex::MultiFab& hfield (gust::State& q, int f)
+amrex::MultiFab& hfield (steer::State& q, int f)
 {
     amrex::MultiFab* p[6] = {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke};
     return *p[f];
 }
-const amrex::MultiFab& rfield (const gust::ResidualFields& R, int f)
+const amrex::MultiFab& rfield (const steer::ResidualFields& R, int f)
 {
     const amrex::MultiFab* p[6] = {&R.u, &R.v, &R.w, &R.p, &R.theta, &R.tke};
     return *p[f];
 }
 
 // q = q0 + s dq, dq smooth, non-uniform and nonzero everywhere (p too); ghosts refilled.
-void perturb (HillRun& h, const gust::State& q0, gust::State& q, double s)
+void perturb (HillRun& h, const steer::State& q0, steer::State& q, double s)
 {
     q.define(h.c.ba, h.c.dm);
     auto t = q.fields();
@@ -162,7 +162,7 @@ void perturb (HillRun& h, const gust::State& q0, gust::State& q, double s)
     for (int f = 0; f < 6; ++f) {
         amrex::MultiFab d(hfield(q, f).boxArray(), hfield(q, f).DistributionMap(), 1, hfield(q, f).nGrow());
         const double a = amp[f] * s;
-        gust::trtest::fill_loc(d, locs[f], h.c, [=] (double x, double, double z) {
+        steer::trtest::fill_loc(d, locs[f], h.c, [=] (double x, double, double z) {
             return a * (1.2 + std::sin(2 * pi * x / L + f) * std::cos(pi * z / H));
         });
         amrex::MultiFab::Add(hfield(q, f), d, 0, 0, 1, hfield(q, f).nGrow());
@@ -170,25 +170,25 @@ void perturb (HillRun& h, const gust::State& q0, gust::State& q, double s)
     h.ls->bc.fill_ghosts(q, h.ls->surface(), h.s.fopt.buoyancy);
 }
 
-void rows (HillRun& h, const gust::State& q, const gust::ResidualInputs& in, Equation eq, amrex::MultiFab& A)
+void rows (HillRun& h, const steer::State& q, const steer::ResidualInputs& in, Equation eq, amrex::MultiFab& A)
 {
     amrex::Array<amrex::MultiFab, AMREX_SPACEDIM> F;
-    gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, h.c.mesh, h.c.geom, F);
+    steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, h.c.mesh, h.c.geom, F);
     in.bc->outflow_transport(F);
-    gust::SurfaceState ss;
-    gust::compute_surface_state(q, *in.surface, in.buoyancy, h.c.mesh, h.c.geom, ss);
-    gust::ClosureFields cf;
-    in.closure->evaluate(q, *in.wall_distance, gust::ground_roughness(in.surface), in.buoyancy, h.c.mesh, h.c.geom, cf);
-    gust::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, in, eq, h.c.mesh, h.c.geom, A,
+    steer::SurfaceState ss;
+    steer::compute_surface_state(q, *in.surface, in.buoyancy, h.c.mesh, h.c.geom, ss);
+    steer::ClosureFields cf;
+    in.closure->evaluate(q, *in.wall_distance, steer::ground_roughness(in.surface), in.buoyancy, h.c.mesh, h.c.geom, cf);
+    steer::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, in, eq, h.c.mesh, h.c.geom, A,
                         eq == Equation::w ? nullptr : &ss, &cf);
 }
 
 // The hill (16 x 2 x 12 cells, four boxes in x, periodic in x and y) and a footprint over cells 3 to 12 in x
 // spanning y (no y faces).
 HillRun make_hill () { return HillRun(0.003, 16, 12, 4); }
-gust::DefectRegion hill_region ()
+steer::DefectRegion hill_region ()
 {
-    return gust::DefectRegion{"nest.a", amrex::Box(amrex::IntVect(3, 0, 0), amrex::IntVect(12, 1, 11)),
+    return steer::DefectRegion{"nest.a", amrex::Box(amrex::IntVect(3, 0, 0), amrex::IntVect(12, 1, 11)),
                               amrex::Box(amrex::IntVect(5, 0, 0), amrex::IntVect(10, 1, 11))};
 }
 
@@ -198,14 +198,14 @@ long footprint_columns () { return 10 * 2; }
 
 TEST(NestRelaxConsistent, AddedTermIsTheWeightedResidualOnUnevenBoxes)
 {
-    ASSERT_EQ(gust::kDefectMargin, 2);
+    ASSERT_EQ(steer::kDefectMargin, 2);
     Parent p;
     const amrex::Box dom = p.geom.Domain();
     // A: parent cells 3-14 x 2-11; B: 12-18 x 8-14, overlapping A.
-    const std::vector<gust::DefectRegion> regions{
-        gust::defect_region("nest.a", amrex::IntVect(24, 20, 8), 2, amrex::IntVect(3, 2, 0), dom),
-        gust::defect_region("nest.b", amrex::IntVect(14, 14, 8), 2, amrex::IntVect(12, 8, 0), dom)};
-    gust::State qstar;
+    const std::vector<steer::DefectRegion> regions{
+        steer::defect_region("nest.a", amrex::IntVect(24, 20, 8), 2, amrex::IntVect(3, 2, 0), dom),
+        steer::defect_region("nest.b", amrex::IntVect(14, 14, 8), 2, amrex::IntVect(12, 8, 0), dom)};
+    steer::State qstar;
     qstar.define(p.ba, p.dm);
     amrex::MultiFab* qf[5] = {&qstar.u, &qstar.v, &qstar.w, &qstar.theta, &qstar.tke};
     for (int c = 0; c < 5; ++c) {
@@ -213,7 +213,7 @@ TEST(NestRelaxConsistent, AddedTermIsTheWeightedResidualOnUnevenBoxes)
         fill_all(*qf[c], [&] (int i, int j, int k) { return field(pos(p.geom, t, i, 0), pos(p.geom, t, j, 1), k, c, 1); });
     }
     // R*: non-uniform on the footprints, 1e30 outside them (it must not reach the added term).
-    gust::ResidualFields Rs;
+    steer::ResidualFields Rs;
     Rs.define(p.ba, p.dm);
     amrex::MultiFab* rf[5] = {&Rs.u, &Rs.v, &Rs.w, &Rs.theta, &Rs.tke};
     for (int c = 0; c < 5; ++c) {
@@ -222,14 +222,14 @@ TEST(NestRelaxConsistent, AddedTermIsTheWeightedResidualOnUnevenBoxes)
             return expect_weight(p, regions, t, i, j) < 0 ? 1.0e30 : field(pos(p.geom, t, i, 0), pos(p.geom, t, j, 1), k, c, 2);
         });
     }
-    gust::NestRelax plain(p.ba, p.dm, p.geom, amrex::Real(kFactor));
-    gust::NestRelax S(p.ba, p.dm, p.geom, amrex::Real(kFactor), true);
+    steer::NestRelax plain(p.ba, p.dm, p.geom, amrex::Real(kFactor));
+    steer::NestRelax S(p.ba, p.dm, p.geom, amrex::Real(kFactor), true);
     plain.set(qstar, regions);
     S.set(qstar, regions, Rs);
     ASSERT_TRUE(S.consistent());
     const Loc locs[4] = {Loc::xface, Loc::yface, Loc::zface, Loc::cell};
     for (const Loc l : locs) {
-        EXPECT_EQ(gust::test::count_bit_differences(S.rate(l), plain.rate(l), 0), 0) << "the rates are not relax's";
+        EXPECT_EQ(steer::test::count_bit_differences(S.rate(l), plain.rate(l), 0), 0) << "the rates are not relax's";
     }
     const Equation eqs[5] = {Equation::u, Equation::v, Equation::w, Equation::theta, Equation::tke};
     const char* names[5] = {"u", "v", "w", "theta", "tke"};
@@ -262,23 +262,23 @@ TEST(NestRelaxConsistent, AddedTermIsTheWeightedResidualOnUnevenBoxes)
 TEST(NestRelaxConsistent, TargetIsAFixedPointWhereTheWeightIsOne)
 {
     HillRun h = make_hill();
-    gust::State qstar;
+    steer::State qstar;
     perturb(h, h.q, qstar, 1.0);   // q*: a non-uniform state, not a solution
-    gust::ResidualInputs off = h.ls->res_in;
+    steer::ResidualInputs off = h.ls->res_in;
     ASSERT_EQ(off.relax, nullptr);
-    gust::ResidualFields Rs;
-    gust::residual(qstar, off, h.c.mesh, h.c.geom, Rs);   // R* = R_c(q*)
-    gust::NestRelax S(h.c.ba, h.c.dm, h.c.geom, amrex::Real(kFactor), true);
+    steer::ResidualFields Rs;
+    steer::residual(qstar, off, h.c.mesh, h.c.geom, Rs);   // R* = R_c(q*)
+    steer::NestRelax S(h.c.ba, h.c.dm, h.c.geom, amrex::Real(kFactor), true);
     S.set(qstar, {hill_region()}, Rs);
-    gust::NestRelax plain(h.c.ba, h.c.dm, h.c.geom, amrex::Real(kFactor));
+    steer::NestRelax plain(h.c.ba, h.c.dm, h.c.geom, amrex::Real(kFactor));
     plain.set(qstar, {hill_region()});
-    gust::ResidualInputs on = off;
+    steer::ResidualInputs on = off;
     on.relax = &S;
-    gust::ResidualInputs on_plain = off;
+    steer::ResidualInputs on_plain = off;
     on_plain.relax = &plain;
-    gust::ResidualFields Ron, Rplain;
-    gust::residual(qstar, on, h.c.mesh, h.c.geom, Ron);
-    gust::residual(qstar, on_plain, h.c.mesh, h.c.geom, Rplain);
+    steer::ResidualFields Ron, Rplain;
+    steer::residual(qstar, on, h.c.mesh, h.c.geom, Ron);
+    steer::residual(qstar, on_plain, h.c.mesh, h.c.geom, Rplain);
     ASSERT_EQ(S.nests().size(), 1U);
     const double c0 = static_cast<double>(S.nests()[0].rate);
     ASSERT_GT(c0, 0.0);
@@ -350,22 +350,22 @@ TEST(NestRelaxConsistent, TargetIsAFixedPointWhereTheWeightIsOne)
         EXPECT_LE(edge_err, tol * rs_edge) << names[n] << ": the margin's residual at q* is not (1 - w) R*";
     }
     // Continuity has no source.
-    EXPECT_EQ(gust::test::count_bit_differences(Ron.p, Rs.p, 0), 0);
+    EXPECT_EQ(steer::test::count_bit_differences(Ron.p, Rs.p, 0), 0);
 }
 
 TEST(NestRelaxConsistent, ImplicitRowsAreThoseOfRelax)
 {
     HillRun h = make_hill();
-    gust::State qstar, q;
+    steer::State qstar, q;
     perturb(h, h.q, qstar, 1.0);
     perturb(h, qstar, q, 0.5);
-    gust::ResidualFields Rs;
-    gust::residual(qstar, h.ls->res_in, h.c.mesh, h.c.geom, Rs);
-    gust::NestRelax S(h.c.ba, h.c.dm, h.c.geom, amrex::Real(kFactor), true);
+    steer::ResidualFields Rs;
+    steer::residual(qstar, h.ls->res_in, h.c.mesh, h.c.geom, Rs);
+    steer::NestRelax S(h.c.ba, h.c.dm, h.c.geom, amrex::Real(kFactor), true);
     S.set(qstar, {hill_region()}, Rs);
-    gust::NestRelax plain(h.c.ba, h.c.dm, h.c.geom, amrex::Real(kFactor));
+    steer::NestRelax plain(h.c.ba, h.c.dm, h.c.geom, amrex::Real(kFactor));
     plain.set(qstar, {hill_region()});
-    gust::ResidualInputs on = h.ls->res_in, on_plain = h.ls->res_in;
+    steer::ResidualInputs on = h.ls->res_in, on_plain = h.ls->res_in;
     on.relax = &S;
     on_plain.relax = &plain;
     const Equation eqs[5] = {Equation::u, Equation::v, Equation::w, Equation::theta, Equation::tke};
@@ -373,6 +373,6 @@ TEST(NestRelaxConsistent, ImplicitRowsAreThoseOfRelax)
         amrex::MultiFab A, Ap;
         rows(h, q, on, eq, A);
         rows(h, q, on_plain, eq, Ap);
-        EXPECT_EQ(gust::test::count_bit_differences(A, Ap, 0), 0) << static_cast<int>(eq);
+        EXPECT_EQ(steer::test::count_bit_differences(A, Ap, 0), 0) << static_cast<int>(eq);
     }
 }

@@ -89,8 +89,8 @@ class Calibration(unittest.TestCase):
         self.assertIn("No width meets both rules", out)
         self.assertIn("about dx = 32 m", out)
 
-    def test_one_cell_in_y_without_periodicity_steps_by_dx_as_gust_does(self):
-        # mesh.n_cell y = 1 and not periodic: two nodes in y, but GUST's default counts only dx.
+    def test_one_cell_in_y_without_periodicity_steps_by_dx_as_steer_does(self):
+        # mesh.n_cell y = 1 and not periodic: two nodes in y, but STEER's default counts only dx.
         code, out = run(["--agnesi", "400", "250", "ridge_x", "--dx", "32", "--domain", "-4096", "0", "4096", "40",
                          "--dy", "40", "--max-cells", "8"])
         self.assertEqual(code, 0, out)

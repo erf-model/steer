@@ -1,5 +1,5 @@
-#ifndef GUST_TERRAIN_SURFACE_H_
-#define GUST_TERRAIN_SURFACE_H_
+#ifndef STEER_TERRAIN_SURFACE_H_
+#define STEER_TERRAIN_SURFACE_H_
 
 #include "Inputs.H"
 
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! Terrain points from a file, on every rank. Double precision in every
 //! build: map coordinates (UTM, about 5e6 m) need it.
@@ -79,6 +79,6 @@ double erf_bilinear (const TerrainGrid& g, double x, double y);
 void fill_terrain_surface (amrex::MultiFab& z_phys_nd, const amrex::Geometry& geom,
                            const TerrainInputs& t);
 
-} // namespace gust
+} // namespace steer
 
 #endif

@@ -55,8 +55,8 @@ sed -e 's/^turb.realizability.*/turb.realizability = 0/' -e 's/^turb.nut_relax.*
     -e 's/^convection.hybrid_sigma_max.*/convection.hybrid_sigma_max = 0/' -e '/^convection.hybrid_height/d' \
     $T/RUSHIL/inputs_rushil > s/inputs
 python3 $T/URANS_Averages/urans_averages.py deck s/inputs u/inputs
-(cd s && mpirun -np 8 ../../build-rel/gust inputs $G > log.txt)
-(cd u && mpirun -np 8 ../../build-rel/gust inputs $G unsteady.stop_time=4800 unsteady.dt=2.5 \
+(cd s && mpirun -np 8 ../../build-rel/steer inputs $G > log.txt)
+(cd u && mpirun -np 8 ../../build-rel/steer inputs $G unsteady.stop_time=4800 unsteady.dt=2.5 \
     unsteady.average_start=2400 unsteady.inner_drop_orders=2 > log.txt)
 python3 $T/RUSHIL/rushil.py compare s/plt --hill 5 --outdir .
 python3 $T/RUSHIL/rushil.py compare u/plt --hill 5 --outdir . --mean
@@ -72,8 +72,8 @@ G="terrain.file=../../extern_erf/askervein.txt bc.inflow_file=../$A/askervein_21
 mkdir s u
 cp $A/inputs_steady_askervein_210 s/inputs
 python3 ../Tests/Real_Terrain/URANS_Averages/urans_averages.py deck s/inputs u/inputs
-(cd s && mpirun -np 8 ../../build-rel/gust inputs $G > log.txt)
-(cd u && mpirun -np 8 ../../build-rel/gust inputs $G unsteady.stop_time=4800 unsteady.dt=4 \
+(cd s && mpirun -np 8 ../../build-rel/steer inputs $G > log.txt)
+(cd u && mpirun -np 8 ../../build-rel/steer inputs $G unsteady.stop_time=4800 unsteady.dt=4 \
     unsteady.average_start=2400 unsteady.inner_drop_orders=2 > log.txt)
 python3 ../tools/askervein_lines.py check u/steady_askervein_210_plt $A/Gold/erf_urans_lines_10m.csv \
     --terrain ../extern_erf/askervein.txt --lines $A/askervein_lines.csv --out lines_mean.csv \

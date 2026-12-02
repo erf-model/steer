@@ -44,7 +44,7 @@ ctest --test-dir <build> -R rt_immersed_canopy
 ```
 By hand:
 ```bash
-python3 check_immersed_canopy.py <build>/gust <folder> [--cases NAME ...] [--limits DU DK DKTOP] \
+python3 check_immersed_canopy.py <build>/steer <folder> [--cases NAME ...] [--limits DU DK DKTOP] \
         [--mpi "mpiexec -n"] [--fresh] [key=value ...] [--immersed F ...] [--hybrid H ...]
 ```
 Every run takes `init.first_guess = profile` (the column first guess is not available over an immersed ground),

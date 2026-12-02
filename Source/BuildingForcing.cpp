@@ -7,7 +7,7 @@
 #include <cmath>
 #include <limits>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -22,7 +22,7 @@ int ground_row (int c, const amrex::Geometry& geom)
 
 void BuildingForcing::build (const Buildings& b, const BuildingsOptions& opt, const amrex::Geometry& geom, const amrex::MultiFab& detJ)
 {
-    if (!b.active()) { amrex::Abort("gust: BuildingForcing::build needs the buildings' geometry"); }
+    if (!b.active()) { amrex::Abort("steer: BuildingForcing::build needs the buildings' geometry"); }
     m_b = &b;
     m_geom = geom;
     m_detJ = &detJ;
@@ -88,7 +88,7 @@ void BuildingForcing::build (const Buildings& b, const BuildingsOptions& opt, co
         amrex::ParallelDescriptor::ReduceLongSum(m_wall_cells);
         amrex::ParallelDescriptor::ReduceLongSum(m_below_floor);
         if (m_below_floor > 0) {
-            amrex::Print() << "gust: note: buildings.z0 = " << opt.z0 << " m: " << m_below_floor << " of " << m_wall_cells
+            amrex::Print() << "steer: note: buildings.z0 = " << opt.z0 << " m: " << m_below_floor << " of " << m_wall_cells
                            << " wall cells have their fluid centroid within 10 z0 of a wall; the wall law reads the speed there "
                            << "as at 10 z0, so the stress does not follow the distance (docs/buildings.rst, Limits)\n";
         }
@@ -282,7 +282,7 @@ void wall_k_ustar2 (const Buildings& b, const std::array<amrex::MultiFab, 3>& we
 void BuildingForcing::set_ground_roughness (const amrex::MultiFab& map)
 {
     if (m_b == nullptr || !m_immersed_ground) {
-        amrex::Abort("gust: BuildingForcing::set_ground_roughness needs an immersed ground (terrain.representation = immersed_forcing or hybrid)");
+        amrex::Abort("steer: BuildingForcing::set_ground_roughness needs an immersed ground (terrain.representation = immersed_forcing or hybrid)");
     }
     check_roughness_map("BuildingForcing::set_ground_roughness", map, m_rate);
     m_z0_map = &map;
@@ -297,7 +297,7 @@ void BuildingForcing::update (const amrex::MultiFab& u, const amrex::MultiFab& v
     m_rate.setVal(0.0);
     // Roofs and undersides: on u and v.
     if (m_needs_z0_map && m_z0_map == nullptr) {
-        amrex::Abort("gust: BuildingForcing::update: the immersed ground's roughness is a map (bc.surface_z0_file) and none was set");
+        amrex::Abort("steer: BuildingForcing::update: the immersed ground's roughness is a map (bc.surface_z0_file) and none was set");
     }
     if (m_immersed_ground && m_z0_map != nullptr) {
         roof_rates<ExactLaw, MapZ0>(*m_b, m_weight, *m_detJ, m_geom, u, v, ground_roughness(), kappa, umin, m_rate);
@@ -676,4 +676,4 @@ amrex::Long count_sealed_fluid_cells (const Buildings& b, const amrex::Geometry&
     return sealed;
 }
 
-} // namespace gust
+} // namespace steer

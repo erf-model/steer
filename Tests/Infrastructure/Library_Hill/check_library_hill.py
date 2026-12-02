@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Runs the hill sweep of library_hill.yaml, builds a wind library and checks its blend (CTest rt_library_hill).
 
-    check_library_hill.py --gust EXE [--mpi "mpiexec -n 2"] [-- key=value ...]
+    check_library_hill.py --steer EXE [--mpi "mpiexec -n 2"] [-- key=value ...]
 
 The run happens in the current directory: library_hill.yaml is copied there,
 hill.asc is written there, the case folder is written with
-tools/make_gust_case.py --strict and run.sh runs the five directions (260 to
-280 degrees, 5 apart) with GUST=EXE and MPI=<--mpi>. The arguments after --
+tools/make_steer_case.py --strict and run.sh runs the five directions (260 to
+280 degrees, 5 apart) with STEER=EXE and MPI=<--mpi>. The arguments after --
 go to run.sh.
 
 Checks:
-- each run reached GUST's steady verdict;
+- each run reached STEER's steady verdict;
 - a library of 260 and 280 queried at 260 gives the 260 run's wind at 10 m,
   scaled to the speed asked (1e-12 of the speed): a stored sector comes back
   unchanged;
@@ -44,8 +44,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from gust_library import Library, build, index  # noqa: E402
-from gust_library.sample import at_point  # noqa: E402
+from steer_library import Library, build, index  # noqa: E402
+from steer_library.sample import at_point  # noqa: E402
 
 CASE = "library_hill"
 SPEED = 8.0                                   # m/s asked of the blend at the reference point (the hilltop) and 10 m
@@ -117,20 +117,20 @@ def main():
         n = argv.index("--")
         argv, extra = argv[:n], argv[n + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--gust", required=True, help="the GUST executable")
-    ap.add_argument("--mpi", default="", help="the launcher run.sh puts before GUST (empty: none)")
+    ap.add_argument("--steer", required=True, help="the STEER executable")
+    ap.add_argument("--mpi", default="", help="the launcher run.sh puts before STEER (empty: none)")
     opts = ap.parse_args(argv)
 
     shutil.copyfile(os.path.join(HERE, CASE + ".yaml"), CASE + ".yaml")
     write_hill("hill.asc")
     if os.path.isdir(CASE):
         shutil.rmtree(CASE)
-    made = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make_gust_case.py"), CASE + ".yaml",
+    made = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make_steer_case.py"), CASE + ".yaml",
                            "--quiet", "--strict"])
-    check("make_gust_case.py --strict exit status", float(made.returncode), 0.0, 0.0, "abs")
+    check("make_steer_case.py --strict exit status", float(made.returncode), 0.0, 0.0, "abs")
     if made.returncode != 0:
         return 1
-    env = dict(os.environ, GUST=os.path.abspath(opts.gust), MPI=opts.mpi)
+    env = dict(os.environ, STEER=os.path.abspath(opts.steer), MPI=opts.mpi)
     ran = subprocess.run(["bash", os.path.join(CASE, "run.sh")] + extra, env=env)
     check("run.sh exit status", float(ran.returncode), 0.0, 0.0, "abs")
     if ran.returncode != 0:
@@ -141,7 +141,7 @@ def main():
         except index.LibraryError as err:
             print(err)
             status = None
-        check("from %d: GUST's steady verdict" % d, float(status == "steady"), 1.0, 0.0, "abs")
+        check("from %d: STEER's steady verdict" % d, float(status == "steady"), 1.0, 0.0, "abs")
     if FAILED:
         return 1
 

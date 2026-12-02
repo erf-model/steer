@@ -1,4 +1,4 @@
-# A geostrophic wind found by GUST's 1-D column so that the wind at 10 m is
+# A geostrophic wind found by STEER's 1-D column so that the wind at 10 m is
 # 8 m/s from 240 degrees; the 3-D run takes that wind (run.sh reads it from
 # column/log.txt). check_case_setup.py: the column's table and the 3-D run.
 case:

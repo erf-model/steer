@@ -29,15 +29,15 @@ developers. The file is redistributed in this repository; nothing has to be down
 - 2-D hill: the plotfile matches `Gold/hill2d_plt00000` at relative 1e-12 (1e-5 in single precision). The
   plotfile holds cell fields only; `Mesh.MetricsEqualErf` compares the nodal heights with ERF.
 
-The three golds were written by gust: they detect changes, they do not show correctness. Correctness of
+The three golds were written by steer: they detect changes, they do not show correctness. Correctness of
 these code paths comes from `Mesh.MetricsEqualErf` (ERF's own output) and the closed-form unit tests.
 
 ## Gold files
 | Gold | How it was made |
 |---|---|
-| `askervein_mesh.json` | `Supporting_Files/check_mesh.py Gold/askervein_mesh.json --write -- gust inputs_mesh_askervein terrain.file=extern_erf/askervein.txt` |
-| `steep_ridge_mesh.json` | `Supporting_Files/check_mesh.py Gold/steep_ridge_mesh.json --write -- gust inputs_mesh_steep_ridge` |
-| `hill2d_plt00000/` | `gust inputs_mesh_hill2d` |
+| `askervein_mesh.json` | `Supporting_Files/check_mesh.py Gold/askervein_mesh.json --write -- steer inputs_mesh_askervein terrain.file=extern_erf/askervein.txt` |
+| `steep_ridge_mesh.json` | `Supporting_Files/check_mesh.py Gold/steep_ridge_mesh.json --write -- steer inputs_mesh_steep_ridge` |
+| `hill2d_plt00000/` | `steer inputs_mesh_hill2d` |
 
 `hill2d_plt00000/Level_0/z_phys_nd_D_00000` (the node heights with ghost nodes; no test reads it) was rewritten when
 the ghost columns were made to match their periodic images: 8 values of the row below the ground changed.

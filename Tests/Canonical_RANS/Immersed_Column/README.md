@@ -45,14 +45,14 @@ ctest --test-dir <build> -R "^rt_immersed_column"
 ```
 By hand, for f = 0.7:
 ```bash
-python3 check_immersed_column.py --f 0.7 --cut-max 2.5 -- <build>/gust inputs_immersed_column
+python3 check_immersed_column.py --f 0.7 --cut-max 2.5 -- <build>/steer inputs_immersed_column
 ```
 With the log-consistent shear (`turb.shear_stencil = log_law`, docs/turbulence_model.rst):
 ```bash
 ctest --test-dir <build> -R "^rt_log_shear_column"
 ```
 ```bash
-python3 check_immersed_column.py --f 0.7 --cut-max 0.2 --log-shear -- <build>/gust inputs_immersed_column turb.shear_stencil=log_law
+python3 check_immersed_column.py --f 0.7 --cut-max 0.2 --log-shear -- <build>/steer inputs_immersed_column turb.shear_stencil=log_law
 ```
 
 ## Expected Results

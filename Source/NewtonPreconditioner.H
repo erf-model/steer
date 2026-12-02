@@ -1,5 +1,5 @@
-#ifndef GUST_NEWTON_PRECONDITIONER_H_
-#define GUST_NEWTON_PRECONDITIONER_H_
+#ifndef STEER_NEWTON_PRECONDITIONER_H_
+#define STEER_NEWTON_PRECONDITIONER_H_
 
 // The Newton preconditioner: one SIMPLEC iteration
 // (Simplec.H) on the Newton system linearized at q,
@@ -112,7 +112,7 @@
 
 #include <memory>
 
-namespace gust {
+namespace steer {
 
 //! The denominators of the pressure correction (the header): stage, the
 //! stage's SIMPLEC d = a_P - sum a_nb; diagonal, the SIMPLE d = a_P.
@@ -204,6 +204,6 @@ std::unique_ptr<NewtonPreconditioner> make_newton_preconditioner (NewtonPrecondi
                                                                   const LineSweepOptions& sweep,
                                                                   amrex::Real dtau_floor);
 
-} // namespace gust
+} // namespace steer
 
 #endif

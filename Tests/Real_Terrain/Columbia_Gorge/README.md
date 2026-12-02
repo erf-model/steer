@@ -8,7 +8,7 @@ the river bend and the south face of the hills. Its north face cuts across the r
 river, so the faces stand where the flow changes most. The case tests the nesting under these conditions: it is not a
 comparison with the WFIP2 observations, and none are used.
 
-Three runs, one after another, all with the recommended lee setting of `tools/make_gust_case.py`. Its
+Three runs, one after another, all with the recommended lee setting of `tools/make_steer_case.py`. Its
 `turb.nut_relax = 0.5` does not change the steady state, but it decides whether the outer run reaches it: without
 `turb.nut_relax_end` the outer domain stalls at a relative residual of 3.9e-3 in a two-iteration cycle on the south
 face of the Columbia Hills (`docs/turbulence_model.rst`, Ending the relaxation of nu_t). `prepare` therefore adds
@@ -35,7 +35,7 @@ reference's.
 ## Files
 | File | Role |
 |---|---|
-| `case.yaml` | The case for `tools/make_gust_case.py`: 19.2 km x 16 km centred on 45.70 N, 120.80 W, top 3000 m, 200 m cells, first layer 10 m, 37 layers; wind 8 m/s at 10 m from the west (270 degrees), z0 = 0.05 m, neutral; a 1000 m flat border and a 2000 m slope to the terrain on every side. |
+| `case.yaml` | The case for `tools/make_steer_case.py`: 19.2 km x 16 km centred on 45.70 N, 120.80 W, top 3000 m, 200 m cells, first layer 10 m, 37 layers; wind 8 m/s at 10 m from the west (270 degrees), z0 = 0.05 m, neutral; a 1000 m flat border and a 2000 m slope to the terrain on every side. |
 | `columbia_gorge.py` | `prepare` (fetch the terrain, write the decks), `run` (the three runs; with `--relax F ...` or `--inject F ...` also the relax or inject runs, with `--relax-only` only those), `compare` (the tables below and, with `--plot`, the map). `--relax-consistent F ...` adds relax_consistent runs. |
 
 The deck written by `prepare`: 96 x 80 x 37 cells; inflow on xlo, outflow on xhi, slip walls on y; a Rayleigh layer
@@ -62,16 +62,16 @@ doi:10.1175/BAMS-D-18-0036.1. No WFIP2 data are used.
 ## How to run
 ```bash
 python3 columbia_gorge.py prepare
-python3 columbia_gorge.py run --gust <build>/gust --mpi "mpiexec -n 4"
+python3 columbia_gorge.py run --steer <build>/steer --mpi "mpiexec -n 4"
 python3 columbia_gorge.py compare --plot gorge_speed_map.png
 ```
 The relax runs at factors 0.5, 1 and 4, after the three runs above (`--relax-only` skips those):
 ```bash
-python3 columbia_gorge.py run --gust <build>/gust --mpi "mpiexec -n 4" --relax 0.5 1 4 --relax-only
+python3 columbia_gorge.py run --steer <build>/steer --mpi "mpiexec -n 4" --relax 0.5 1 4 --relax-only
 ```
 The relax run at factor 1 and the inject run at the default factor, as in the last table below:
 ```bash
-python3 columbia_gorge.py run --gust <build>/gust --mpi "mpiexec -n 4" --relax 1 --inject 0.5 --relax-only
+python3 columbia_gorge.py run --steer <build>/steer --mpi "mpiexec -n 4" --relax 1 --inject 0.5 --relax-only
 ```
 Everything is written to `columbia_gorge_run/` in the current directory (`--work` changes it).
 

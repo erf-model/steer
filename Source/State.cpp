@@ -2,7 +2,7 @@
 
 #include <math.h>   // fma: host and CUDA device overloads for float and double
 
-namespace gust {
+namespace steer {
 
 void State::define (const amrex::BoxArray& ba, const amrex::DistributionMapping& dm, bool ground_component)
 {
@@ -55,4 +55,4 @@ amrex::BoxArray make_box_array (const MeshInputs& mesh)
     return ba;
 }
 
-} // namespace gust
+} // namespace steer

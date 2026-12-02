@@ -1,5 +1,5 @@
-#ifndef GUST_SEQUENCING_H_
-#define GUST_SEQUENCING_H_
+#ifndef STEER_SEQUENCING_H_
+#define STEER_SEQUENCING_H_
 
 // Grid sequencing, coarse to fine, over the horizontal grid hierarchy
 // (MeshHierarchy.H, Transfer.H). With steady.sequencing = 1
@@ -93,7 +93,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 struct SequencingOptions
 {
@@ -246,7 +246,7 @@ private:
 //! kHeaderRows rows; a Newton row names "newton" as its line solver, gives
 //! the continuation step's CFL ("-" without a step) and adds the step's
 //! outcome after r.
-//! full: one "gust: it ..." line with every diagnostic (the monitors, the
+//! full: one "steer: it ..." line with every diagnostic (the monitors, the
 //! Poisson iterations, the divergence, the clipped cells, the confidence;
 //! for a Newton step the continuation's attempts and GMRES iterations).
 class IterationPrinter
@@ -307,6 +307,6 @@ std::string sequencing_report (const std::vector<LevelSummary>& levels, const Dr
 //! init.projection = 0), the gmres_fft fallback and the O'Brien residual.
 void print_initializer (const InitResult& r, const InitOptions& iopt, const PoissonOptions& popt, const std::string& label);
 
-} // namespace gust
+} // namespace steer
 
 #endif

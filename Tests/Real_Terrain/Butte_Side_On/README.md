@@ -4,7 +4,7 @@
 Seven sectors of the Big Southern Butte library in `../Library_Validation` (5, 15, 25, 165, 175, 195 and 345
 degrees) end "not steady" at the 8000-iteration limit. They are the winds from about north and south, side-on to
 the Butte's long axis. This case runs them again on the same 128 m mesh and domain, to separate three causes:
-- **the grid hierarchy**: `make_gust_case.py` picks up to three levels by default, so the library started each
+- **the grid hierarchy**: `make_steer_case.py` picks up to three levels by default, so the library started each
   run on a 512 m level (20 by 20 cells);
 - **the limiter**: van Leer (the default) against van Albada;
 - **the flow itself**: an unsteady RANS run of each sector shows whether the lee settles in physical time.
@@ -17,7 +17,7 @@ separation bubbles a few kilometres long.
 |---|---|
 | `butte_side_on.py` | `decks` (the steady or unsteady deck of each sector, with a 20 by 20 probe grid at 3 m), `steady` (verdict and residuals of every steady run), `unsteady` (spread of the 3 m speed in every unsteady run and its time mean against the steady runs of the same sector). Every mean speed is the speed of the mean wind vector, as a steady RANS field gives it; the standard deviation is of the speed. |
 
-The decks come from `../Library_Validation/butte.yaml` through `tools/make_gust_case.py`: 128 m horizontal cells
+The decks come from `../Library_Validation/butte.yaml` through `tools/make_steer_case.py`: 128 m horizontal cells
 on a 10.24 km square centred on the summit, 56 geometric layers from 2 m to 3063 m, STF coordinates, a truly
 neutral log-law inflow of 8.3 m/s at 3 m, z0 = 0.01 m and the recommended lee setting (`turb.realizability =
 0.309`, `turb.nut_relax = 0.5`, length cap 100 m, the near-ground upwind blend below 1947.25 m). `decks` changes
@@ -34,40 +34,40 @@ Sciences Laboratory for the windninja-tools data, and to NASA and the USGS for S
 
 ## How to run
 With `WORK` the folder made by `../Library_Validation/library_validation.py prepare` (it holds `butte.yaml` and
-`bsb.xyz`) and `B` the GUST build folder:
+`bsb.xyz`) and `B` the STEER build folder:
 ```bash
-python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/gust
+python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/steer
 ```
 writes `s<DDD>_van_leer_l1` for the seven sectors (no grid sequencing). The other settings of the results:
 ```bash
-python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/gust --sectors 15 25 165 345 --levels 2
+python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/steer --sectors 15 25 165 345 --levels 2
 ```
 ```bash
-python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/gust --sectors 5 175 --limiter van_albada
+python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/steer --sectors 5 175 --limiter van_albada
 ```
 ```bash
-python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/gust --sectors 175 --limiter van_albada --levels 2
+python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/steer --sectors 175 --limiter van_albada --levels 2
 ```
 ```bash
-python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/gust --sectors 175 --limiter van_albada --levels 3
+python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/steer --sectors 175 --limiter van_albada --levels 3
 ```
 ```bash
-python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/gust --sectors 5 --cell-size 256
+python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/steer --sectors 5 --cell-size 256
 ```
 ```bash
-python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/gust --sectors 5 --cell-size 256 --limiter van_albada
+python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/steer --sectors 5 --cell-size 256 --limiter van_albada
 ```
 ```bash
-python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/gust --sectors 5 --cell-size 64
+python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/steer --sectors 5 --cell-size 64
 ```
 ```bash
-python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/gust --sectors 5 --cell-size 64 --limiter van_albada
+python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/steer --sectors 5 --cell-size 64 --limiter van_albada
 ```
 ```bash
-python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/gust --sectors 5 --cell-size 64 --limiter van_albada --levels 3
+python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/steer --sectors 5 --cell-size 64 --limiter van_albada --levels 3
 ```
 ```bash
-python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/gust --limiter van_albada --unsteady
+python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py decks WORK --executable B/steer --limiter van_albada --unsteady
 ```
 Run each folder on its own, for example `MPI="mpiexec -n 4" WORK/s015_van_leer_l1/run.sh`; the unsteady runs used
 6 ranks. The decks run to 2000 iterations: the stop rule below was applied by watching the log and stopping the run
@@ -80,17 +80,17 @@ python3 <repo>/Tests/Real_Terrain/Butte_Side_On/butte_side_on.py unsteady WORK
 ```
 An unsteady run stopped part way continues from its last checkpoint: copy `log.txt` and `inputs` aside (`run.sh`
 deletes `log.txt`), delete the `init.*` lines of the deck, add `io.restart = chk<N>` and run `run.sh` again in the
-same folder. GUST keeps the probe rows up to the checkpoint's time.
+same folder. STEER keeps the probe rows up to the checkpoint's time.
 
 ## Expected Results
 ### Rule, set before the runs
-A steady run that has r above 1e-3 at iteration 1000 of the 128 m level is stopped there. r is GUST's combined
+A steady run that has r above 1e-3 at iteration 1000 of the 128 m level is stopped there. r is STEER's combined
 residual, the largest residual over its reference. The steady verdict needs every scaled residual below 5e-5 and 4
 orders below its reference (r <= 1e-4). Two runs went on to 2000 iterations on purpose: sector 5 with van Albada,
 to see whether the verdict at 2000 agrees, and sector 175 with two levels.
 
 ### Results
-Runs of 28 and 29 November 2026 on a laptop (2 to 6 ranks; several runs at once), GUST at commit 425ed7a. The
+Runs of 28 and 29 November 2026 on a laptop (2 to 6 ranks; several runs at once), STEER at commit 425ed7a. The
 unsteady run of sector 25 was restarted from its checkpoint at 4200 s after the machine restarted; the restart
 repeats the first run's inner residuals step for step. The runs were made with decks that `decks` reproduces apart
 from comment lines and the order of the keys, except the two 64 m runs sequenced from 256 m, which had

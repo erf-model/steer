@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download terrain for a GUST case: SRTM-format tiles from the AWS Terrain Tiles.
+"""Download terrain for a STEER case: SRTM-format tiles from the AWS Terrain Tiles.
 
     tools/fetch_terrain.py case.yaml                       the domain of a case file, written to dem.asc beside it
     tools/fetch_terrain.py case.yaml --out terrain/dem.asc --sea-floor keep
@@ -8,7 +8,7 @@
 The output is an ESRI ASCII grid in longitude and latitude; give it to the
 case file as ``terrain.file`` (with ``domain.center_lat_lon``). Beside it,
 ``<name>.sources.txt`` holds the attribution the data need. Tiles are kept in
-a cache (``--cache``, GUST_DEM_CACHE or ~/.cache/gust/terrain_tiles) and
+a cache (``--cache``, STEER_DEM_CACHE or ~/.cache/steer/terrain_tiles) and
 fetched again only when missing. No key or account is needed; the data are
 those of https://registry.opendata.aws/terrain-tiles/ (docs/case_setup.rst).
 
@@ -21,8 +21,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from gust_case import CaseError, load_case  # noqa: E402
-from gust_case import dem  # noqa: E402
+from steer_case import CaseError, load_case  # noqa: E402
+from steer_case import dem  # noqa: E402
 
 
 def main(argv=None):
@@ -36,8 +36,8 @@ def main(argv=None):
     parser.add_argument("--sea-floor", choices=dem.SEA_FLOOR, default="zero",
                         help="zero: heights below 0 m (the sea floor over the sea) become 0 m (default); "
                              "keep: left as they are (land below sea level)")
-    parser.add_argument("--cache", help="folder of downloaded tiles (default GUST_DEM_CACHE or "
-                                        "~/.cache/gust/terrain_tiles)")
+    parser.add_argument("--cache", help="folder of downloaded tiles (default STEER_DEM_CACHE or "
+                                        "~/.cache/steer/terrain_tiles)")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if (args.case_file is None) == (args.box is None):
         parser.error("give a case file or --box, one of the two")

@@ -62,25 +62,25 @@
 
 namespace {
 
-using gust::Equation;
-using gust::Loc;
+using steer::Equation;
+using steer::Loc;
 
 constexpr bool kDouble = std::is_same_v<amrex::Real, double>;
 constexpr double kTol = kDouble ? 1.0e-11 : 2.0e-4;
 
 struct Case
 {
-    gust::Inputs in;
+    steer::Inputs in;
     amrex::Geometry geom{};
     amrex::BoxArray ba{};
     amrex::DistributionMapping dm{};
-    gust::Mesh mesh{};
-    gust::State q{};
+    steer::Mesh mesh{};
+    steer::State q{};
 
     void make (bool reverse = false)
     {
-        geom = gust::make_geometry(in.mesh);
-        ba = gust::make_box_array(in.mesh);
+        geom = steer::make_geometry(in.mesh);
+        ba = steer::make_box_array(in.mesh);
         dm = amrex::DistributionMapping(ba);
         if (reverse) {
             amrex::Vector<int> pmap = dm.ProcessorMap();
@@ -96,9 +96,9 @@ struct Case
 
 // The parent: 20 x 16 x 8 cells of 100 m x 100 m (hill) or 100 m x 80 m (flat, periodic_y optional), stretched
 // layers, uneven boxes of at most mgs x (mgs - 1) cells.
-gust::Inputs parent_inputs (bool hill, bool periodic_y = false, int mgs = 7)
+steer::Inputs parent_inputs (bool hill, bool periodic_y = false, int mgs = 7)
 {
-    gust::Inputs in;
+    steer::Inputs in;
     in.mesh.n_cell = amrex::IntVect(20, 16, 8);
     in.mesh.prob_lo = {-1000, 500, 0};
     in.mesh.prob_hi = {1000, hill ? amrex::Real(2100) : amrex::Real(1780), 800};
@@ -116,9 +116,9 @@ gust::Inputs parent_inputs (bool hill, bool periodic_y = false, int mgs = 7)
 }
 
 // The hill's nest over parent cells 3 to 14 in x and 2 to 11 in y: 24 x 20 cells of 50 m, boxes of at most 8 x 6.
-gust::Inputs nest_inputs (const gust::Inputs& parent)
+steer::Inputs nest_inputs (const steer::Inputs& parent)
 {
-    gust::Inputs in = parent;
+    steer::Inputs in = parent;
     in.mesh.n_cell = amrex::IntVect(24, 20, 8);
     in.mesh.prob_lo = {-700, 700, 0};
     in.mesh.prob_hi = {500, 1700, 800};
@@ -181,14 +181,14 @@ double field (double x, double y, int k, int c, int s)
          + 1.0e-6 * (1 + 0.1 * k) * x * y + 0.4 * std::sin(0.004 * x + 0.3 * c + s) * std::cos(0.003 * y);
 }
 
-amrex::MultiFab* fld (gust::State& q, int c)
+amrex::MultiFab* fld (steer::State& q, int c)
 {
     amrex::MultiFab* f[6] = {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke};
     return f[c];
 }
 
 // u, v, w, p, theta, k of q (ghosts included) = field(., s) (offset makes the parent distinct from the nest).
-void fill_state (const amrex::Geometry& g, gust::State& q, int s, double offset = 0)
+void fill_state (const amrex::Geometry& g, steer::State& q, int s, double offset = 0)
 {
     for (int c = 0; c < 6; ++c) {
         amrex::MultiFab* m = fld(q, c);
@@ -204,23 +204,23 @@ void fill_state (const amrex::Geometry& g, gust::State& q, int s, double offset 
     }
 }
 
-void copy_state (const gust::State& a, gust::State& b)
+void copy_state (const steer::State& a, steer::State& b)
 {
     const amrex::MultiFab* s[7] = {&a.u, &a.v, &a.w, &a.p, &a.theta, &a.tke, &a.z_phys_nd};
     amrex::MultiFab* d[7] = {&b.u, &b.v, &b.w, &b.p, &b.theta, &b.tke, &b.z_phys_nd};
     for (int n = 0; n < 7; ++n) { amrex::MultiFab::Copy(*d[n], *s[n], 0, 0, 1, s[n]->nGrow()); }
 }
 
-std::function<void(gust::State&)> ghosts (const amrex::Geometry& g)
+std::function<void(steer::State&)> ghosts (const amrex::Geometry& g)
 {
-    return [g] (gust::State& s) {
+    return [g] (steer::State& s) {
         for (amrex::MultiFab* m : {&s.u, &s.v, &s.w, &s.p, &s.theta, &s.tke}) { m->FillBoundary(g.periodicity()); }
     };
 }
 
 // w = 0 on the ground and top z faces (ghosts included), as a Dirichlet condition there sets it: the injection does
 // not write those faces (NestInject.cpp, data_box), so the divergence checks need fields that obey the condition.
-void wall_w (gust::State& q, const amrex::Geometry& g)
+void wall_w (steer::State& q, const amrex::Geometry& g)
 {
     const int lo = g.Domain().smallEnd(2), hi = g.Domain().bigEnd(2) + 1;
     for (amrex::MFIter mfi(q.w); mfi.isValid(); ++mfi) {
@@ -232,10 +232,10 @@ void wall_w (gust::State& q, const amrex::Geometry& g)
     }
 }
 
-amrex::MultiFab jdiv (const gust::State& q, Case& r)
+amrex::MultiFab jdiv (const steer::State& q, Case& r)
 {
     amrex::MultiFab div(r.ba, r.dm, 1, 0);
-    gust::velocity_divergence(q.u, q.v, q.w, q.z_phys_nd, r.mesh, r.geom, div);
+    steer::velocity_divergence(q.u, q.v, q.w, q.z_phys_nd, r.mesh, r.geom, div);
     amrex::MultiFab::Multiply(div, r.mesh.detJ, 0, 0, 1, 0);
     return div;
 }
@@ -244,7 +244,7 @@ amrex::MultiFab jdiv (const gust::State& q, Case& r)
 
 TEST(NestInject, InjectsTheRestrictedNestOnTheInnerBoxOnAHill)
 {
-    ASSERT_EQ(gust::kDefectMargin, 2);
+    ASSERT_EQ(steer::kDefectMargin, 2);
     Case p{parent_inputs(true)};
     p.make();
     Case n{nest_inputs(p.in)};
@@ -254,21 +254,21 @@ TEST(NestInject, InjectsTheRestrictedNestOnTheInnerBoxOnAHill)
     wall_w(p.q, p.geom);
     wall_w(n.q, n.geom);
     const amrex::Box dom = p.geom.Domain();
-    const gust::DefectRegion g = gust::defect_region("nest.a", n.geom.Domain().size(), kR, kOffset, dom);
+    const steer::DefectRegion g = steer::defect_region("nest.a", n.geom.Domain().size(), kR, kOffset, dom);
     // The inner box: footprint cells 3-14 x 2-11, two cells in from each face: 5-12 x 4-9, all z.
     ASSERT_EQ(g.inner, amrex::Box(amrex::IntVect(5, 4, 0), amrex::IntVect(12, 9, 7)));
-    gust::State qstar, q;
+    steer::State qstar, q;
     qstar.define(p.ba, p.dm);
     q.define(p.ba, p.dm);
     copy_state(p.q, qstar);
     copy_state(p.q, q);
-    gust::restrict_patch(n.q, n.mesh, n.geom, kR, kOffset, p.mesh, p.geom, ghosts(p.geom), qstar);
+    steer::restrict_patch(n.q, n.mesh, n.geom, kR, kOffset, p.mesh, p.geom, ghosts(p.geom), qstar);
 
-    gust::NestInject I(p.ba, p.dm, p.geom);
+    steer::NestInject I(p.ba, p.dm, p.geom);
     EXPECT_FALSE(I.active());
     I.inject(qstar, q);   // inactive: nothing
     for (int c = 0; c < 6; ++c) {
-        EXPECT_EQ(gust::test::count_bit_differences(*fld(q, c), *fld(p.q, c), 0), 0) << c << ": inactive injection";
+        EXPECT_EQ(steer::test::count_bit_differences(*fld(q, c), *fld(p.q, c), 0), 0) << c << ": inactive injection";
     }
     I.set({g});
     EXPECT_TRUE(I.active());
@@ -309,11 +309,11 @@ TEST(NestInject, InjectsTheRestrictedNestOnTheInnerBoxOnAHill)
 
     // The exchange's injection: the default nest.feedback_factor (0.5) moves the inner box halfway to q*, nothing else.
     {
-        gust::State qh;
+        steer::State qh;
         qh.define(p.ba, p.dm);
         copy_state(p.q, qh);
-        gust::NestInject H(p.ba, p.dm, p.geom);
-        ASSERT_EQ(H.factor(), gust::kInjectFactorDefault);
+        steer::NestInject H(p.ba, p.dm, p.geom);
+        ASSERT_EQ(H.factor(), steer::kInjectFactorDefault);
         H.set({g});
         H.inject(qstar, qh);
         for (int c = 0; c < 6; ++c) {
@@ -396,18 +396,18 @@ TEST(NestInject, ZeroRowsAndDifferencesOnUnevenBoxes)
         p.make(layout == 1);
         const amrex::Box dom = p.geom.Domain();
         // A: parent cells 3-14 x 2-11; B: cells 15-19 spanning the periodic y (no y faces; inner x cell 17 only).
-        const gust::DefectRegion a = gust::defect_region("nest.a", amrex::IntVect(24, 20, 8), 2, amrex::IntVect(3, 2, 0), dom);
-        const gust::DefectRegion b = gust::defect_region("nest.b", amrex::IntVect(10, 32, 8), 2, amrex::IntVect(15, 0, 0), dom,
+        const steer::DefectRegion a = steer::defect_region("nest.a", amrex::IntVect(24, 20, 8), 2, amrex::IntVect(3, 2, 0), dom);
+        const steer::DefectRegion b = steer::defect_region("nest.b", amrex::IntVect(10, 32, 8), 2, amrex::IntVect(15, 0, 0), dom,
                                                          {false, true});
         ASSERT_EQ(b.inner.length(1), dom.length(1));
-        const std::vector<gust::DefectRegion> regions{a, b};
-        gust::State qstar;
+        const std::vector<steer::DefectRegion> regions{a, b};
+        steer::State qstar;
         qstar.define(p.ba, p.dm);
         fill_state(p.geom, p.q, 0);
         fill_state(p.geom, qstar, 1);
-        gust::NestInject I(p.ba, p.dm, p.geom);
+        steer::NestInject I(p.ba, p.dm, p.geom);
 
-        gust::ResidualFields R, R0;
+        steer::ResidualFields R, R0;
         R.define(p.ba, p.dm);
         R0.define(p.ba, p.dm);
         const auto rf = R.fields();
@@ -419,7 +419,7 @@ TEST(NestInject, ZeroRowsAndDifferencesOnUnevenBoxes)
         }
         I.zero_rows(R);   // inactive
         for (std::size_t c = 0; c < static_cast<std::size_t>(rf.size()); ++c) {
-            EXPECT_EQ(gust::test::count_bit_differences(*rf[c].mf, *r0[c].mf, 0), 0) << rf[c].name << ": inactive";
+            EXPECT_EQ(steer::test::count_bit_differences(*rf[c].mf, *r0[c].mf, 0), 0) << rf[c].name << ": inactive";
         }
         for (const amrex::Real d : I.differences(p.q, qstar)) { EXPECT_EQ(d, 0); }
         I.set(regions);
@@ -484,26 +484,26 @@ TEST(NestInject, ZeroRowsAndDifferencesOnUnevenBoxes)
 
 namespace {
 
-using gust::hilltest::HillRun;
+using steer::hilltest::HillRun;
 
-void rows (HillRun& h, const gust::State& q, const gust::ResidualInputs& in, Equation eq, amrex::MultiFab& A)
+void rows (HillRun& h, const steer::State& q, const steer::ResidualInputs& in, Equation eq, amrex::MultiFab& A)
 {
     amrex::Array<amrex::MultiFab, AMREX_SPACEDIM> F;
-    gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, h.c.mesh, h.c.geom, F);
+    steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, h.c.mesh, h.c.geom, F);
     in.bc->outflow_transport(F);
-    gust::SurfaceState ss;
-    gust::compute_surface_state(q, *in.surface, in.buoyancy, h.c.mesh, h.c.geom, ss);
-    gust::ClosureFields cf;
-    in.closure->evaluate(q, *in.wall_distance, gust::ground_roughness(in.surface), in.buoyancy, h.c.mesh, h.c.geom, cf);
-    gust::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, in, eq, h.c.mesh, h.c.geom, A,
+    steer::SurfaceState ss;
+    steer::compute_surface_state(q, *in.surface, in.buoyancy, h.c.mesh, h.c.geom, ss);
+    steer::ClosureFields cf;
+    in.closure->evaluate(q, *in.wall_distance, steer::ground_roughness(in.surface), in.buoyancy, h.c.mesh, h.c.geom, cf);
+    steer::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, in, eq, h.c.mesh, h.c.geom, A,
                         eq == Equation::w ? nullptr : &ss, &cf);
 }
 
 // The hill (16 x 2 x 12 cells, four boxes in x, periodic in x and y), a footprint over cells 3 to 12 in x spanning
 // y (no y faces), its inner box 5 to 10.
-gust::DefectRegion hill_region ()
+steer::DefectRegion hill_region ()
 {
-    return gust::DefectRegion{"nest.a", amrex::Box(amrex::IntVect(3, 0, 0), amrex::IntVect(12, 1, 11)),
+    return steer::DefectRegion{"nest.a", amrex::Box(amrex::IntVect(3, 0, 0), amrex::IntVect(12, 1, 11)),
                               amrex::Box(amrex::IntVect(5, 0, 0), amrex::IntVect(10, 1, 11))};
 }
 
@@ -512,24 +512,24 @@ gust::DefectRegion hill_region ()
 TEST(NestInject, ResidualRowsOnTheHill)
 {
     HillRun h(0.003, 16, 12, 4);
-    gust::NestInject I(h.c.ba, h.c.dm, h.c.geom);
-    gust::State& q = h.q;
-    gust::ResidualInputs off = h.ls->res_in;
+    steer::NestInject I(h.c.ba, h.c.dm, h.c.geom);
+    steer::State& q = h.q;
+    steer::ResidualInputs off = h.ls->res_in;
     ASSERT_EQ(off.inject, nullptr);
-    gust::ResidualInputs on = off;
+    steer::ResidualInputs on = off;
     on.inject = &I;
-    gust::ResidualFields Ron, Roff;
-    gust::residual(q, on, h.c.mesh, h.c.geom, Ron);
-    gust::residual(q, off, h.c.mesh, h.c.geom, Roff);
+    steer::ResidualFields Ron, Roff;
+    steer::residual(q, on, h.c.mesh, h.c.geom, Ron);
+    steer::residual(q, off, h.c.mesh, h.c.geom, Roff);
     {
         const auto a = Ron.fields();
         const auto b = Roff.fields();
         for (std::size_t n = 0; n < static_cast<std::size_t>(a.size()); ++n) {
-            EXPECT_EQ(gust::test::count_bit_differences(*a[n].mf, *b[n].mf, 0), 0) << a[n].name << ": inactive";
+            EXPECT_EQ(steer::test::count_bit_differences(*a[n].mf, *b[n].mf, 0), 0) << a[n].name << ": inactive";
         }
     }
     I.set({hill_region()});
-    gust::residual(q, on, h.c.mesh, h.c.geom, Ron);
+    steer::residual(q, on, h.c.mesh, h.c.geom, Ron);
     const amrex::Box inner = hill_region().inner;
     const amrex::Box dom = h.c.geom.Domain();
     const amrex::MultiFab* ra[6] = {&Ron.u, &Ron.v, &Ron.w, &Ron.p, &Ron.theta, &Ron.tke};
@@ -572,7 +572,7 @@ TEST(NestInject, ResidualRowsOnTheHill)
         amrex::MultiFab Aon, Aoff;
         rows(h, q, on, eq, Aon);
         rows(h, q, off, eq, Aoff);
-        EXPECT_EQ(gust::test::count_bit_differences(Aon, Aoff, 0), 0) << static_cast<int>(eq);
+        EXPECT_EQ(steer::test::count_bit_differences(Aon, Aoff, 0), 0) << static_cast<int>(eq);
     }
 }
 
@@ -623,7 +623,7 @@ TEST(NestInject, InjectedRunReachesSteady)   // the stop test
         }
         ASSERT_TRUE(done) << "the hill did not converge";
     }
-    HillRun h(lapse, 16, 12, 4, 0, gust::Limiter::van_leer, gust::StageKind::simplec, nullptr, true);
+    HillRun h(lapse, 16, 12, 4, 0, steer::Limiter::van_leer, steer::StageKind::simplec, nullptr, true);
     ASSERT_NE(h.inject, nullptr);
     // The two runs build their own distribution maps: the converged state is copied onto h's layout.
     const amrex::MultiFab* s0[6] = {&h0.q.u, &h0.q.v, &h0.q.w, &h0.q.p, &h0.q.theta, &h0.q.tke};
@@ -632,7 +632,7 @@ TEST(NestInject, InjectedRunReachesSteady)   // the stop test
     h.ls->bc.fill_ghosts(h.q, h.ls->surface(), h.s.fopt.buoyancy);
     // A target that is not the parent's solution: the converged velocity times 1.1 on the inner box (its
     // divergence there is 1.1 times the converged one's, which is small).
-    gust::State qstar;
+    steer::State qstar;
     qstar.define(h.c.ba, h.c.dm);
     copy_state(h.q, qstar);
     constexpr double kFactor = 1.1;
@@ -716,14 +716,14 @@ TEST(NestInject, InjectedRunReachesSteady)   // the stop test
 //! nest.feedback_factor with inject lies in (0, 1]; the message names the key and the feedback.
 TEST(NestInject, FactorCheckNamesTheKey)
 {
-    EXPECT_TRUE(gust::check_inject_factor(amrex::Real(1)).empty());
-    EXPECT_TRUE(gust::check_inject_factor(amrex::Real(0.2)).empty());
-    EXPECT_TRUE(gust::check_inject_factor(gust::kInjectFactorDefault).empty());
+    EXPECT_TRUE(steer::check_inject_factor(amrex::Real(1)).empty());
+    EXPECT_TRUE(steer::check_inject_factor(amrex::Real(0.2)).empty());
+    EXPECT_TRUE(steer::check_inject_factor(steer::kInjectFactorDefault).empty());
     const amrex::Real bad[] = {0, amrex::Real(-0.5), amrex::Real(1.01), amrex::Real(2),
                                std::numeric_limits<amrex::Real>::infinity(),
                                std::numeric_limits<amrex::Real>::quiet_NaN()};
     for (const amrex::Real f : bad) {
-        const std::string err = gust::check_inject_factor(f);
+        const std::string err = steer::check_inject_factor(f);
         EXPECT_NE(err.find("nest.feedback_factor"), std::string::npos) << f;
         EXPECT_NE(err.find("inject"), std::string::npos) << f;
     }
@@ -735,7 +735,7 @@ TEST(NestInject, FactorCheckNamesTheKey)
 TEST(NestInject, PoissonHeldCellsAreData)
 {
     for (const char* backend : {"gmres_fft", "gmres_mlmg"}) {
-        gust::ptest::PCase c;
+        steer::ptest::PCase c;
         c.in.mesh.n_cell = amrex::IntVect(16, 16, 8);
         c.in.mesh.prob_hi = {amrex::Real(160), amrex::Real(160), amrex::Real(80)};
         c.in.mesh.is_periodic = {1, 1, 0};
@@ -743,14 +743,14 @@ TEST(NestInject, PoissonHeldCellsAreData)
         c.in.terrain.smoothing = 0;
         c.make([] (double x, double y) { return 6.0 * std::exp(-((x - 80) * (x - 80) + (y - 80) * (y - 80)) / 1600.0); });
         const amrex::Box inner(amrex::IntVect(5, 4, 0), amrex::IntVect(10, 11, 7));
-        gust::NestInject I(c.ba, c.dm, c.geom);
-        I.set({{"nest.a", amrex::grow(amrex::grow(inner, 0, gust::kDefectMargin), 1, gust::kDefectMargin), inner}});
-        gust::PoissonOptions opt;
+        steer::NestInject I(c.ba, c.dm, c.geom);
+        I.set({{"nest.a", amrex::grow(amrex::grow(inner, 0, steer::kDefectMargin), 1, steer::kDefectMargin), inner}});
+        steer::PoissonOptions opt;
         opt.backend = backend;
-        gust::PoissonSolver s(c.mesh, c.geom, c.z, opt);
+        steer::PoissonSolver s(c.mesh, c.geom, c.z, opt);
         amrex::MultiFab rhs(c.ba, c.dm, 1, 0), phi(c.ba, c.dm, 1, 1), keep(c.ba, c.dm, 1, 0);
         // Non-zero on the held cells too, with a mean: the solve masks and removes it.
-        gust::ptest::fill_cells(rhs, c, [] (double x, double y, double z) {
+        steer::ptest::fill_cells(rhs, c, [] (double x, double y, double z) {
             return std::cos(3.14159265358979 * x / 80) * std::sin(3.14159265358979 * y / 40) + 0.01 * z + 0.3; });
         amrex::MultiFab::Copy(keep, rhs, 0, 0, 1, 0);
         phi.setVal(0);
@@ -758,17 +758,17 @@ TEST(NestInject, PoissonHeldCellsAreData)
         F[0].define(c.mesh.ax.boxArray(), c.dm, 1, 0);
         F[1].define(c.mesh.ay.boxArray(), c.dm, 1, 0);
         F[2].define(c.mesh.az.boxArray(), c.dm, 1, 0);
-        gust::FaceCoeffs fc;
+        steer::FaceCoeffs fc;
         fc.held_fluid = &I.fluid_mask();
         fc.held_open = {&I.open_mask(0), &I.open_mask(1), &I.open_mask(2)};
-        gust::PoissonBC bc;
+        steer::PoissonBC bc;
         for (const int d : {0, 1}) {
-            bc.face[amrex::Orientation(d, amrex::Orientation::low)] = gust::PoissonFace::periodic;
-            bc.face[amrex::Orientation(d, amrex::Orientation::high)] = gust::PoissonFace::periodic;
+            bc.face[amrex::Orientation(d, amrex::Orientation::low)] = steer::PoissonFace::periodic;
+            bc.face[amrex::Orientation(d, amrex::Orientation::high)] = steer::PoissonFace::periodic;
         }
-        const gust::PoissonResult res = s.solve(rhs, phi, fc, bc, &F);
+        const steer::PoissonResult res = s.solve(rhs, phi, fc, bc, &F);
         amrex::MultiFab div(c.ba, c.dm, 1, 0);
-        gust::face_divergence(c.mesh, c.geom, {&F[0], &F[1], &F[2]}, div);
+        steer::face_divergence(c.mesh, c.geom, {&F[0], &F[1], &F[2]}, div);
         // The mean over the fluid cells (J-weighted, as the solve removes it).
         double sum = 0, vol = 0;
         for (amrex::MFIter mfi(keep, false); mfi.isValid(); ++mfi) {
@@ -828,12 +828,12 @@ TEST(NestInject, TargetChangeIsTheWindowMeasure)
         Case p{parent_inputs(false, true, 7)};
         p.make(layout == 1);
         const amrex::Box dom = p.geom.Domain();
-        const gust::DefectRegion a = gust::defect_region("nest.a", amrex::IntVect(24, 20, 8), 2, amrex::IntVect(3, 2, 0), dom);
-        gust::State qstar;
+        const steer::DefectRegion a = steer::defect_region("nest.a", amrex::IntVect(24, 20, 8), 2, amrex::IntVect(3, 2, 0), dom);
+        steer::State qstar;
         qstar.define(p.ba, p.dm);
         fill_state(p.geom, p.q, 0);
         fill_state(p.geom, qstar, 1);
-        gust::NestInject I(p.ba, p.dm, p.geom, amrex::Real(kOmega));
+        steer::NestInject I(p.ba, p.dm, p.geom, amrex::Real(kOmega));
         I.set({a});
         EXPECT_FALSE(I.change().first);
         const int ci[5] = {0, 1, 2, 4, 5};
@@ -859,7 +859,7 @@ TEST(NestInject, TargetChangeIsTheWindowMeasure)
             std::array<double, 5> d{}, t{};
             measure(kOmega, d, t);
             I.inject(qstar, p.q);
-            const gust::FeedbackChange& c = I.change();
+            const steer::FeedbackChange& c = I.change();
             EXPECT_FALSE(c.first);
             for (int e = 0; e < 5; ++e) {
                 ASSERT_GT(d[e], 0.1) << e << ": q* - q is too small for the test";

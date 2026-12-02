@@ -1,5 +1,5 @@
-#ifndef GUST_LOG_SHEAR_H_
-#define GUST_LOG_SHEAR_H_
+#ifndef STEER_LOG_SHEAR_H_
+#define STEER_LOG_SHEAR_H_
 
 // turb.shear_stencil = log_law: the vertical gradients of u and v in the strain invariant S2, exact
 // for a logarithmic profile over the ground. The closure's central difference of a log profile
@@ -25,7 +25,7 @@
 #include "Closure.H"
 #include "SurfaceRoughness.H"
 
-namespace gust {
+namespace steer {
 
 class LogShear final : public StrainCorrection
 {
@@ -44,6 +44,6 @@ private:
     Roughness m_rough;       //!< the ground's roughness, for an immersed ground's cut cells (ImmersedStrain.H)
 };
 
-}   // namespace gust
+}   // namespace steer
 
 #endif

@@ -23,7 +23,7 @@ Double precision only.
 | CTest | What it checks |
 |---|---|
 | `rt_nest_patch_hill_clean`, `rt_nest_patch_hill_parent` | Fixtures: remove old outputs; run the parent on 2 ranks. |
-| `rt_nest_patch_hill` | `check_nest.py nest_parent_plt00000 8 6 1e-10 -- gust inputs_patch` on 3 ranks. |
+| `rt_nest_patch_hill` | `check_nest.py nest_parent_plt00000 8 6 1e-10 -- steer inputs_patch` on 3 ranks. |
 | `abort_nest_placement` | The misplaced patch stops, naming `bc.nest_parent` and the faults. |
 | `abort_nest_inputs`, `abort_nest_init_keys`, `abort_nest_parent_missing`, `abort_nest_parent_unused`, `abort_nest_parent_not_a_checkpoint` | Input faults around `init.first_guess = nest` stop, naming the key. |
 

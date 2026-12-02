@@ -6,7 +6,7 @@
 
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -79,7 +79,7 @@ void update_hybrid_sigma (const HybridOptions& opt, const amrex::MultiFab& cap_r
     for (amrex::MFIter mfi(sigma, false); mfi.isValid(); ++mfi) {
         const amrex::Box vb = mfi.validbox();
         if (vb.smallEnd(2) != dom.smallEnd(2) || vb.bigEnd(2) != dom.bigEnd(2)) {
-            amrex::Abort("gust: update_hybrid_sigma: the boxes must span whole columns");
+            amrex::Abort("steer: update_hybrid_sigma: the boxes must span whole columns");
         }
         const auto s = sigma.array(mfi);
         amrex::ParallelFor(amrex::grow(vb, amrex::IntVect(1, 1, 0)), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
@@ -111,8 +111,8 @@ void blend_towards_upwind (int loc, const amrex::MultiFab& sigma, const amrex::M
     case 1: blend<stencil::XF>(sigma, up, out); break;
     case 2: blend<stencil::YF>(sigma, up, out); break;
     case 4: blend<stencil::ZF>(sigma, up, out); break;
-    default: amrex::Abort("gust: blend_towards_upwind: loc must be 0, 1, 2 or 4");
+    default: amrex::Abort("steer: blend_towards_upwind: loc must be 0, 1, 2 or 4");
     }
 }
 
-} // namespace gust
+} // namespace steer

@@ -1,5 +1,5 @@
-#ifndef GUST_UNSTEADY_OUTPUT_H_
-#define GUST_UNSTEADY_OUTPUT_H_
+#ifndef STEER_UNSTEADY_OUTPUT_H_
+#define STEER_UNSTEADY_OUTPUT_H_
 
 // The outputs of an unsteady run (steady.stage = unsteady, TimeDriver.H):
 // running time averages and variances, probe time series, and the record a
@@ -49,7 +49,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! The fields averaged and probed, in order: u, v, w, theta, tke.
 inline constexpr int kUnsteadyFields = 5;
@@ -167,6 +167,6 @@ bool read_unsteady_record (const std::string& dir, UnsteadyRecord& r);
 //! run started from a steady run in the same folder keeps the steady run's file.
 std::string probes_output_file (const std::string& plot_file, ProbeAxis axis = ProbeAxis::time);
 
-} // namespace gust
+} // namespace steer
 
 #endif

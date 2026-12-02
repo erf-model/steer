@@ -60,7 +60,7 @@ plotfiles `plt?????` and, for an immersed run, its levels as `zlevels.txt`:
 ```bash
 mkdir bolund_270_immersed && cd bolund_270_immersed
 cp ../inputs_bolund_270_immersed deck && cp ../zlevels_bolund.txt zlevels.txt
-mpirun -np 4 <build>/gust deck terrain.file=<data>/bolund.xyz mesh.zlevels_file=zlevels.txt > log
+mpirun -np 4 <build>/steer deck terrain.file=<data>/bolund.xyz mesh.zlevels_file=zlevels.txt > log
 ```
 Then, with `<data>` the folder the `prepare` step wrote:
 ```bash

@@ -1,5 +1,5 @@
-#ifndef GUST_NEST_PARENT_H_
-#define GUST_NEST_PARENT_H_
+#ifndef STEER_NEST_PARENT_H_
+#define STEER_NEST_PARENT_H_
 
 // The parent run of a nested patch: a smaller, finer domain inside a
 // finished (frozen) parent run, one way (the patch does not change the
@@ -60,7 +60,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! The default refinement of a nest in x and y (bc.nest_ratio; z: 1).
 inline constexpr int kNestRatio = 2;
@@ -91,7 +91,7 @@ public:
     //! Read the parent checkpoint dir for a patch with mesh inputs patch,
     //! reference z-levels patch_zlevels and layout (patch_ba, patch_dm).
     //! Aborts, naming bc.nest_parent, if dir has no Header, the Header is
-    //! not a GUST checkpoint of format version 2 or later, or the placement
+    //! not a STEER checkpoint of format version 2 or later, or the placement
     //! breaks a rule above.
     //! with_ground: read the parent's node heights too (interpolate_ground).
     //! ratio: the refinement in x and y (bc.nest_ratio); aborts naming
@@ -164,6 +164,6 @@ private:
     amrex::Periodicity m_period;   //!< the parent's
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

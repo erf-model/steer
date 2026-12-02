@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The flow around a block on a ridge in a GUST plotfile.
+"""The flow around a block on a ridge in a STEER plotfile.
 
     check_block_hill.py PREFIX
 

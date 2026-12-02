@@ -1,5 +1,5 @@
-#ifndef GUST_NEST_FACE_FLUX_H_
-#define GUST_NEST_FACE_FLUX_H_
+#ifndef STEER_NEST_FACE_FLUX_H_
+#define STEER_NEST_FACE_FLUX_H_
 
 // nest.feedback_flux = nest: the conservative variant of the defect source
 // (NestDefect.H; the conservative local defect
@@ -64,7 +64,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 struct JointMember;
 class Mesh;
@@ -112,6 +112,6 @@ private:
     bool m_logged{false};
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

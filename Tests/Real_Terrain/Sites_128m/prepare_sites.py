@@ -3,14 +3,14 @@
 
     python3 prepare_sites.py                  all four sites
     python3 prepare_sites.py perdigao         one site (folder name or key)
-    python3 prepare_sites.py --cache DIR      tile cache (default GUST_DEM_CACHE or ~/.cache/gust/terrain_tiles)
+    python3 prepare_sites.py --cache DIR      tile cache (default STEER_DEM_CACHE or ~/.cache/steer/terrain_tiles)
     python3 prepare_sites.py --faces          only print the inflow-face roughness of the committed files (no network)
 
 For each site the script
 
 1. downloads the terrain (the AWS Terrain Tiles, tools/fetch_terrain.py's download) for the domain and a margin;
 2. writes ``terrain.xyz`` (``x y z`` in metres, the UTM zone of the site centre, origin at the centre) through
-   tools/make_gust_case.py: points at the spacing of the tiles (about 45 to 49 m) over the domain and a margin,
+   tools/make_steer_case.py: points at the spacing of the tiles (about 45 to 49 m) over the domain and a margin,
    heights from the lowest point kept, and for
    the Perdigao case a flat border at the mean level, so its inflow faces are flat like the column of its table;
 3. reads the ESA WorldCover 2021 land cover (10 m, a window of the cloud-optimized GeoTIFF on the AWS Open Data
@@ -34,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-from gust_case import geo  # noqa: E402
+from steer_case import geo  # noqa: E402
 
 CELL = 128.0            # the decks' horizontal cell (m)
 SPACING = 64.0          # the point spacing of both files (m): two points per cell
@@ -50,7 +50,7 @@ SITES = {
 
 # ESA WorldCover classes (Zanaga et al. 2022, product user manual v2.0) and roughness lengths (m), each the class
 # of the updated Davenport classification (Wieringa 1992, J. Wind Eng. Ind. Aerodyn. 41, 357-368) that the cover
-# describes; trees, built-up, water and bare ground as the ESA CCI table of tools/gust_case/roughness.py.
+# describes; trees, built-up, water and bare ground as the ESA CCI table of tools/steer_case/roughness.py.
 CLASS_Z0 = {
     10: 1.0,      # tree cover: closed
     20: 0.25,     # shrubland: rough
@@ -90,8 +90,8 @@ def case_yaml(key, centre, cells, border):
 
 
 def write_terrain(key, centre, cells, border, work, out, cache):
-    """dem.asc from the tile download, then terrain.xyz through make_gust_case.py."""
-    from gust_case import dem
+    """dem.asc from the tile download, then terrain.xyz through make_steer_case.py."""
+    from steer_case import dem
     half = 0.5 * cells * CELL + MARGIN + 2000.0
     dlat = 1.5 * half / 111320.0
     dlon = 1.5 * half / (111320.0 * math.cos(math.radians(centre[0])))
@@ -99,12 +99,12 @@ def write_terrain(key, centre, cells, border, work, out, cache):
     dem.download(box, os.path.join(work, "dem.asc"), cache, sea_floor="zero", date="2026-11-23")
     with open(os.path.join(work, "case.yaml"), "w") as f:
         f.write(case_yaml(key, centre, cells, border))
-    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make_gust_case.py"), os.path.join(work, "case.yaml"),
+    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make_steer_case.py"), os.path.join(work, "case.yaml"),
                     "--no-check", "--quiet", "--output-dir", os.path.join(work, "case")], check=True)
     found = [os.path.join(d, "terrain.xyz") for d, _, files in os.walk(os.path.join(work, "case"))
              if "terrain.xyz" in files]
     if len(found) != 1:
-        raise RuntimeError("%s: make_gust_case.py wrote %d terrain.xyz files" % (key, len(found)))
+        raise RuntimeError("%s: make_steer_case.py wrote %d terrain.xyz files" % (key, len(found)))
     shutil.copyfile(found[0], os.path.join(out, "terrain.xyz"))
     shutil.copyfile(os.path.join(work, "dem.sources.txt"), os.path.join(out, "terrain.sources.txt"))
     pts = np.loadtxt(os.path.join(out, "terrain.xyz"))
@@ -181,8 +181,8 @@ def print_faces(folder, out, cells):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("sites", nargs="*", help="site keys or folder names (default: all)")
-    p.add_argument("--cache", default=os.environ.get("GUST_DEM_CACHE",
-                                                     os.path.expanduser("~/.cache/gust/terrain_tiles")))
+    p.add_argument("--cache", default=os.environ.get("STEER_DEM_CACHE",
+                                                     os.path.expanduser("~/.cache/steer/terrain_tiles")))
     p.add_argument("--faces", action="store_true", help="only print the inflow-face z0 of the committed roughness.xyz")
     a = p.parse_args(argv)
     keys = []

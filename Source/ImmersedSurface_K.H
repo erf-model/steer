@@ -1,5 +1,5 @@
-#ifndef GUST_IMMERSED_SURFACE_K_H_
-#define GUST_IMMERSED_SURFACE_K_H_
+#ifndef STEER_IMMERSED_SURFACE_K_H_
+#define STEER_IMMERSED_SURFACE_K_H_
 
 // The kernels of an immersed ground that is a continuous surface (Buildings.H; BuildingsSurface.cpp). The ground
 // height h is given at the mesh's nodes. Over a cell's footprint it is piecewise linear on the four
@@ -18,7 +18,7 @@
 #include <AMReX_Algorithm.H>
 #include <AMReX_GpuQualifiers.H>
 
-namespace gust {
+namespace steer {
 
 //! d where it is positive, else 1 (the quotient is then not used).
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
@@ -105,6 +105,6 @@ double fluid_height (const SurfaceMoments& b, const SurfaceMoments& t) noexcept
     return depth > 0 ? (t.m2 - b.m2) / safe_den(2 * depth) : 0.0;
 }
 
-} // namespace gust
+} // namespace steer
 
 #endif

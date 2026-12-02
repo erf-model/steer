@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recommend a range for terrain.hybrid_half_width from the terrain and the mesh, before running GUST.
+"""Recommend a range for terrain.hybrid_half_width from the terrain and the mesh, before running STEER.
 
     hybrid_width.py --deck inputs [--terrain-file terrain.xyz] [--max-cells 16] [--plot widths.png]
     hybrid_width.py --terrain terrain.xyz --domain X0 Y0 X1 Y1 --dx 50 [--dy 50] [--periodic x|y|xy]
@@ -36,8 +36,8 @@ width meets both rules: the tool says so, gives the mesh spacing at which --min-
 end, and exits with status 2. These rules are calibrated on two analytic ridges only; treat the range as a starting
 point and check a run against a terrain-following one where that converges.
 
-Terrain from a file is interpolated linearly to the mesh nodes (GUST interpolates by inverse distance:
-terrain.idw_*), and terrain.smoothing is not applied, so the numbers are close to, not equal to, GUST's. A deck
+Terrain from a file is interpolated linearly to the mesh nodes (STEER interpolates by inverse distance:
+terrain.idw_*), and terrain.smoothing is not applied, so the numbers are close to, not equal to, STEER's. A deck
 with terrain.type = erf_grid needs --terrain with the same points as x y z.
 Exit status: 0 a range found, 2 no width meets both rules, 3 an input error.
 """
@@ -235,7 +235,7 @@ def sweep(xs, ys, h, dx, dy, perx, pery, max_cells):
 
 
 def cell(xs, ys, dx, dy, perx, pery):
-    """The width step, as GUST's default counts a cell: the larger spacing of the directions with more than one
+    """The width step, as STEER's default counts a cell: the larger spacing of the directions with more than one
     cell (a periodic direction has one node per cell, the others one more)."""
     nx, ny = len(xs) - (0 if perx else 1), len(ys) - (0 if pery else 1)
     return dx if ny <= 1 else dy if nx <= 1 else max(dx, dy)
@@ -251,7 +251,7 @@ def recommend(rows, slope_t, rel, steep_slope, gap_fraction, min_cells):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--deck", help="a GUST deck (mesh.*, terrain.type and its keys)")
+    p.add_argument("--deck", help="a STEER deck (mesh.*, terrain.type and its keys)")
     p.add_argument("--terrain-file", help="the terrain file, when it is not in the deck or overrides it")
     p.add_argument("--terrain", help="x y z points (without --deck)")
     p.add_argument("--agnesi", nargs=3, metavar=("H", "A", "SHAPE"), help="an Agnesi hill (without --deck)")

@@ -7,13 +7,13 @@
 
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 void add_canopy_tke (const State& q, const amrex::MultiFab& f, amrex::Real beta_p, amrex::Real beta_d,
                      amrex::Real tke_floor, ClosureFields& cf)
 {
     if (f.boxArray() != q.p.boxArray() || f.DistributionMap() != q.p.DistributionMap()) {
-        amrex::Abort("gust: add_canopy_tke: the drag field is not on the state's cells");
+        amrex::Abort("steer: add_canopy_tke: the drag field is not on the state's cells");
     }
     if (cf.Pc.empty()) {
         cf.Pc.define(q.p.boxArray(), q.p.DistributionMap(), 1, 0);
@@ -78,4 +78,4 @@ amrex::Long canopy_columns_on_rough_ground (const amrex::MultiFab& f, const Roug
     return (rough.map != nullptr) ? count_rough<MapZ0>(f, rough, z0_max) : count_rough<UniformZ0>(f, rough, z0_max);
 }
 
-} // namespace gust
+} // namespace steer

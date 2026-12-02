@@ -56,7 +56,7 @@ nightly on ``main`` or by hand (``workflow_dispatch``), not on pull requests.
    * - Build documentation
      - ``make -C docs html`` with warnings as errors, and uploads the HTML as a workflow artifact.
    * - Build PDF
-     - ``make -C docs latexpdf`` with the LaTeX packages of the deploy job below, and uploads ``gust.pdf`` as a
+     - ``make -C docs latexpdf`` with the LaTeX packages of the deploy job below, and uploads ``steer.pdf`` as a
        workflow artifact. A change that stops the PDF fails the pull request.
    * - Link check
      - ``make -C docs linkcheck``. It reaches third-party sites, so a failure can come from outside this
@@ -66,7 +66,7 @@ nightly on ``main`` or by hand (``workflow_dispatch``), not on pull requests.
 --------------------------------
 
 On every push to ``main`` (or by hand), the ``deploy`` job builds the documentation as above, with warnings as
-errors, builds the PDF (``make -C docs latexpdf``), copies it into the HTML as ``gust.pdf`` (linked from the
+errors, builds the PDF (``make -C docs latexpdf``), copies it into the HTML as ``steer.pdf`` (linked from the
 front page), and publishes ``docs/_build/html`` to GitHub Pages. Only the built pages and the PDF are uploaded, not
 the repository.
 The repository's Pages source must be *GitHub Actions* (Settings → Pages → Build and deployment); with
@@ -81,15 +81,15 @@ runs the smoke tests on Kestrel H100s:
 .. code-block:: bash
 
    tools/kestrel/nightly_gpu.sh run      # inside a GPU allocation (salloc --gpus=4 --ntasks=4 --mem=240G)
-   tools/kestrel/nightly_gpu.sh submit   # the same as a batch job (GUST_ACCOUNT=<allocation>)
+   tools/kestrel/nightly_gpu.sh submit   # the same as a batch job (STEER_ACCOUNT=<allocation>)
    tools/kestrel/nightly_gpu.sh status   # the result of the latest run
 
 The job clones the repository at a branch or commit into its work directory, builds it with ``build_kestrel.sh
-gpu`` and runs ``ctest -L smoke`` with one rank per GPU (``GUST_MPIEXEC_PREFLAGS=--gpus-per-task=1;--gpu-bind=none``:
+gpu`` and runs ``ctest -L smoke`` with one rank per GPU (``STEER_MPIEXEC_PREFLAGS=--gpus-per-task=1;--gpu-bind=none``:
 every rank sees every GPU and AMReX picks one per rank; with each rank confined to its own GPU, Cray MPICH's GPU IPC
-fails between ranks). Before the tests it checks that every smoke run of ``gust`` carries
+fails between ranks). Before the tests it checks that every smoke run of ``steer`` carries
 ``amrex.the_arena_init_size=0 amrex.init_snan=1 amrex.fpe_trap_invalid=1``. ``kestrel_dryrun`` is left out: it
-runs ``gust_refavg`` without ``srun``, which Cray MPICH refuses inside an allocation, and it tests a CPU script
+runs ``steer_refavg`` without ``srun``, which Cray MPICH refuses inside an allocation, and it tests a CPU script
 (CI runs it). The smoke tests include the 2-D hill
 restart chain over terrain (``rt_steady_hill2d_restart_*``) and the 2-D hill with Coriolis run twice, compared at
 zero tolerance (``rt_coriolis_repeat_*``). Each run writes ``logs/<date>_<sha>/`` (``info``, ``build.log``,
@@ -103,29 +103,29 @@ Kestrel, and ``--dependency=singleton`` for batch jobs).
    * - Variable
      - Default
      - Effect
-   * - ``GUST_ACCOUNT``
+   * - ``STEER_ACCOUNT``
      - none
      - Kestrel allocation; required for ``submit``
-   * - ``GUST_NIGHTLY_WORK``
-     - ``/scratch/$USER/gust-nightly``
+   * - ``STEER_NIGHTLY_WORK``
+     - ``/scratch/$USER/steer-nightly``
      - Work directory (clone, build, logs, job scripts)
-   * - ``GUST_NIGHTLY_REPO``
-     - ``https://github.com/erf-model/gust-abl.git``
+   * - ``STEER_NIGHTLY_REPO``
+     - ``https://github.com/erf-model/steer.git``
      - Repository to test (also set on an existing clone)
-   * - ``GUST_NIGHTLY_REF``
+   * - ``STEER_NIGHTLY_REF``
      - ``main``
      - Branch or commit
-   * - ``GUST_NIGHTLY_GPUS``
+   * - ``STEER_NIGHTLY_GPUS``
      - 4
      - GPUs requested, 3 or 4 (the smoke tests use up to 3 ranks, except ``rt_nest_faces_hill_np4`` and
        ``rt_nest_shapes_cube_r4_np4``, which use 4)
-   * - ``GUST_NIGHTLY_MAIL``
+   * - ``STEER_NIGHTLY_MAIL``
      - none
      - Mail address for a failed batch job
-   * - ``GUST_NIGHTLY_KEEP``
+   * - ``STEER_NIGHTLY_KEEP``
      - 30
      - Run logs kept, failed runs included
-   * - ``GUST_BUILD_JOBS``
+   * - ``STEER_BUILD_JOBS``
      - ``SLURM_CPUS_ON_NODE``, else 16
      - Parallel build jobs
 
@@ -135,7 +135,7 @@ self-hosted runner on Kestrel would need the HPC center's approval. The cron lin
 
 .. code-block:: text
 
-   0 1 * * * bash -lc 'GUST_ACCOUNT=<account> /path/to/gust-abl/tools/kestrel/nightly_gpu.sh submit'
+   0 1 * * * bash -lc 'STEER_ACCOUNT=<account> /path/to/steer/tools/kestrel/nightly_gpu.sh submit'
 
 Results are read on Kestrel (``status``) and are not reported to pull requests.
 

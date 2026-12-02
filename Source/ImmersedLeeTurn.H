@@ -1,5 +1,5 @@
-#ifndef GUST_IMMERSED_LEE_TURN_H_
-#define GUST_IMMERSED_LEE_TURN_H_
+#ifndef STEER_IMMERSED_LEE_TURN_H_
+#define STEER_IMMERSED_LEE_TURN_H_
 
 // The lee turn of an immersed ground (terrain.lee_turn; docs/immersed_terrain.rst, "Lee turn").
 //
@@ -40,7 +40,7 @@
 #include <array>
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 //! The components of ImmersedLeeTurn::rates(): lambda (1/s) and lambda w_t (m/s^2).
 inline constexpr int kLeeTurnRate = 0, kLeeTurnTarget = 1, kNumLeeTurnRates = 2;
@@ -96,6 +96,6 @@ private:
     bool m_active{false};
 };
 
-}   // namespace gust
+}   // namespace steer
 
 #endif

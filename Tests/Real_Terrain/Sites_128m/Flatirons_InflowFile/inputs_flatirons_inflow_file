@@ -1,6 +1,6 @@
 # The Flatirons (Colorado Front Range, foothills west of Boulder) at 128 m cells: 64 x 64 cells (8.19 km a side),
 # 56 layers (10 of 2 m, then 1.15 until 128 m, then 128 m to 3063 m). The inflow is a table, flatirons_inflow.txt:
-# GUST's converged single column (inputs_flatirons_column) for a geostrophic wind of 10 m/s along x at 39.925 N
+# STEER's converged single column (inputs_flatirons_column) for a geostrophic wind of 10 m/s along x at 39.925 N
 # over z0 = 0.404 m (the geometric mean of the roughness map along the xlo face). The wind turns by 23 degrees
 # towards +y near the ground, so it enters through xlo and ylo; outflow at xhi and yhi. The 3-D run keeps the
 # Coriolis force and the same geostrophic wind (abl.drive = geostrophic_inflow), so the table stays in balance

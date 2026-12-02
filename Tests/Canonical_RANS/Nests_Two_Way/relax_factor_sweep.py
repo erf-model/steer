@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The nest.feedback_factor of nest.feedback = relax on four nests.
 
-    relax_factor_sweep.py run --gust GUST [--work DIR] [--cases C ...] [--factors F ...] [--keep]
+    relax_factor_sweep.py run --steer STEER [--work DIR] [--cases C ...] [--factors F ...] [--keep]
                               [--mpi2 "mpiexec -n 2"] [--mpi4 "mpiexec -n 4"] [--timeout S]
     relax_factor_sweep.py report [--work DIR] [--cases C ...] [--plot PNG]
 
@@ -84,7 +84,7 @@ def tag(f):
     return f"rx{f:g}"
 
 
-VERDICT = re.compile(r"^gust: (?:joint run: )?(steady|not steady|diverged) after (\d+) (exchanges|iterations)", re.M)
+VERDICT = re.compile(r"^steer: (?:joint run: )?(steady|not steady|diverged) after (\d+) (exchanges|iterations)", re.M)
 
 
 def verdict(log):
@@ -114,11 +114,11 @@ def launch(where, name, cmd, keep, timeout):
 
 def run(a):
     cases = case_table()
-    gust = os.path.abspath(a.gust)
+    steer = os.path.abspath(a.steer)
     for c in a.cases:
         spec = cases[c]
         where = os.path.join(a.work, c)
-        mpi = (a.mpi2 if spec["mpi"] == 2 else a.mpi4).split() + [gust]
+        mpi = (a.mpi2 if spec["mpi"] == 2 else a.mpi4).split() + [steer]
         if c in ("hill", "lee"):
             ref_dir = os.path.join(a.work, "hill")
             os.makedirs(ref_dir, exist_ok=True)
@@ -177,7 +177,7 @@ def last_plt(where, prefix):
 
 def outer_minus_nest(log):
     with open(log, errors="replace") as fh:
-        found = re.findall(r"^gust: joint +\d+: outer - nest under the nests: .*?RMS u (\S+)", fh.read(), re.M)
+        found = re.findall(r"^steer: joint +\d+: outer - nest under the nests: .*?RMS u (\S+)", fh.read(), re.M)
     return float(found[-1].rstrip(",")) if found else float("nan")
 
 
@@ -319,7 +319,7 @@ def main():
     ap.add_argument("--cases", nargs="+", default=["hill", "lee", "gorge", "askervein"],
                     choices=["hill", "lee", "gorge", "askervein"])
     ap.add_argument("--factors", type=float, nargs="+", default=list(FACTORS))
-    ap.add_argument("--gust", help="run: the gust executable")
+    ap.add_argument("--steer", help="run: the steer executable")
     ap.add_argument("--mpi2", default="mpiexec -n 2", help="run: launcher of the hill and lee cases")
     ap.add_argument("--mpi4", default="mpiexec -n 4", help="run: launcher of the gorge and askervein cases")
     ap.add_argument("--timeout", type=float, default=6 * 3600.0, help="run: seconds per run (default 6 h)")
@@ -328,8 +328,8 @@ def main():
     a = ap.parse_args()
     a.work = os.path.abspath(a.work)
     if a.step == "run":
-        if not a.gust:
-            ap.error("run needs --gust")
+        if not a.steer:
+            ap.error("run needs --steer")
         return run(a)
     return report(a)
 

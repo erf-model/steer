@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A step of the roughness length under a flat ground: immersed and hybrid against body-fitted (README.md).
 
-    check_roughness_step.py GUST OUTDIR [--limits DU DK DKW] [--mpi "EXE FLAG"] [--fresh] [key=value ...]
+    check_roughness_step.py STEER OUTDIR [--limits DU DK DKW] [--mpi "EXE FLAG"] [--fresh] [key=value ...]
                             [--immersed F ...] [--hybrid H ...]
 
 Runs, each with bc.surface_z0_file = z0_step.xyz (z0 = 0.03 m for x < 1120 m, 0.3 m beyond):
@@ -58,7 +58,7 @@ RANKS = (2, 4, 1)
 COUNT = [0]
 
 
-def run(gust, deck, cwd, extra, prefix):
+def run(steer, deck, cwd, extra, prefix):
     """Run deck with the keys of extra in cwd; (iterations or None, plotfile or None, ranks, log)."""
     os.makedirs(cwd, exist_ok=True)
     log = os.path.join(cwd, "log")
@@ -78,17 +78,17 @@ def run(gust, deck, cwd, extra, prefix):
             else:
                 lines.append(kv)
         open(os.path.join(cwd, "deck"), "w").write("\n".join(lines) + "\n")
-        cmd = (MPI + [str(ranks)] if MPI else []) + [gust, "deck"]
+        cmd = (MPI + [str(ranks)] if MPI else []) + [steer, "deck"]
         with open(log, "w") as f:
             code = subprocess.run(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT).returncode
         open(os.path.join(cwd, "done"), "w").write("%d %d\n" % (code, ranks))
     else:
         ranks = int(open(os.path.join(cwd, "done")).read().split()[1])   # those the folder's run took
     text = open(log).read()
-    m = re.search(r"gust: steady after (\d+)", text)
+    m = re.search(r"steer: steady after (\d+)", text)
     its = int(m.group(1)) if m else None
     # The plotfile this run wrote: an earlier run's may lie in the folder.
-    wrote = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("gust: wrote " + prefix + "_plt")]
+    wrote = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("steer: wrote " + prefix + "_plt")]
     return its, (os.path.join(cwd, wrote[-1]) if wrote else None), ranks, text
 
 
@@ -131,7 +131,7 @@ def compare(d, h, b, zb):
 
 def main(argv):
     global FRESH, MPI
-    gust, out = os.path.abspath(argv[1]), os.path.abspath(argv[2])
+    steer, out = os.path.abspath(argv[1]), os.path.abspath(argv[2])
     rest, limits, keys, bad = argv[3:], None, [], []
     lists = {"--immersed": None, "--hybrid": None}
     into = None
@@ -157,14 +157,14 @@ def main(argv):
     use_map = ["bc.surface_z0_file=" + MAP]
     plain = [k for k in keys if not k.startswith("terrain.") or k.startswith("terrain.idw")]
 
-    its, plt, ranks, _ = run(gust, "inputs_body_fitted_step", os.path.join(out, "body_fitted"), use_map + plain, "body_fitted_step")
+    its, plt, ranks, _ = run(steer, "inputs_body_fitted_step", os.path.join(out, "body_fitted"), use_map + plain, "body_fitted_step")
     if its is None or plt is None:
         print("FAIL body-fitted: no steady verdict")
         return 1
     b = fields(plt)
     zb = (np.arange(b["u"].shape[2]) + 0.5) * DZ
     print("body-fitted with the map: %d iterations on %d rank(s)" % (its, ranks))
-    its, plt, ranks, _ = run(gust, "inputs_body_fitted_step", os.path.join(out, "uniform"), ["bc.surface_z0=%g" % Z0_UP] + plain + ["terrain.idw_neighbors=", "terrain.idw_power="], "body_fitted_step")
+    its, plt, ranks, _ = run(steer, "inputs_body_fitted_step", os.path.join(out, "uniform"), ["bc.surface_z0=%g" % Z0_UP] + plain + ["terrain.idw_neighbors=", "terrain.idw_power="], "body_fitted_step")
     if its is None or plt is None:
         print("FAIL body-fitted with the uniform z0: no steady verdict")
         return 1
@@ -178,7 +178,7 @@ def main(argv):
     cases = [("immersed F=%g" % f, "inputs_immersed_step", "immersed_step", "f%04.2f" % f, (2 + f) * DZ) for f in immersed]
     cases += [("hybrid H=%g" % h, "inputs_hybrid_step", "hybrid_step", "h%04.2f" % h, h * DZ) for h in hybrid]
     for name, deck, prefix, folder, h in cases:
-        its, plt, ranks, text = run(gust, deck, os.path.join(out, folder), use_map + ["terrain.flat_height=%.10g" % h] + keys, prefix)
+        its, plt, ranks, text = run(steer, deck, os.path.join(out, folder), use_map + ["terrain.flat_height=%.10g" % h] + keys, prefix)
         if plt is None:
             print("%-16s  no plotfile: %s" % (name, text.strip().splitlines()[-1][:150] if text.strip() else "no output"))
             bad.append(name + ": no plotfile")

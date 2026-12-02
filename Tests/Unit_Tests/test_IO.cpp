@@ -21,12 +21,12 @@
 
 namespace {
 
-using gust::test::count_bit_differences;
-using gust::test::fill_pattern;
+using steer::test::count_bit_differences;
+using steer::test::fill_pattern;
 
-gust::MeshInputs test_mesh ()
+steer::MeshInputs test_mesh ()
 {
-    gust::MeshInputs m;
+    steer::MeshInputs m;
     m.n_cell = amrex::IntVect(20, 12, 10);
     // -100/3 is not a short decimal: a header that printed it with fewer
     // digits than a hex float would fail the restart's exact mesh check.
@@ -39,7 +39,7 @@ gust::MeshInputs test_mesh ()
 
 // Ghost values that disagree with every valid value, so a restart that let a
 // checkpoint ghost land on a valid point would show up.
-void fill_state (gust::State& s)
+void fill_state (steer::State& s)
 {
     int c = 0;
     for (auto& f : s.fields()) {
@@ -62,7 +62,7 @@ struct ScopedDir
 
 // Cell-centred values the plotfile should hold, computed independently of
 // write_plotfile on the host from the same fields.
-amrex::MultiFab expected_plot (gust::State& s)
+amrex::MultiFab expected_plot (steer::State& s)
 {
     const auto& ba = s.p.boxArray();
     amrex::MultiFab out(ba, s.p.DistributionMap(), 7, 0, amrex::MFInfo().SetArena(amrex::The_Pinned_Arena()));
@@ -100,27 +100,27 @@ amrex::MultiFab expected_plot (gust::State& s)
 TEST (IO, PlotfileRoundTripIsBitIdentical)
 {
     const auto mesh = test_mesh();
-    const auto geom = gust::make_geometry(mesh);
-    const auto ba = gust::make_box_array(mesh);
+    const auto geom = steer::make_geometry(mesh);
+    const auto ba = steer::make_box_array(mesh);
     ASSERT_EQ(ba.size(), 6);
     const amrex::DistributionMapping dm(ba);
 
-    gust::State s;
+    steer::State s;
     s.define(ba, dm);
     fill_state(s);
 
-    const ScopedDir dir{gust::write_plotfile("ut_io_plt", s, geom)};
+    const ScopedDir dir{steer::write_plotfile("ut_io_plt", s, geom)};
     EXPECT_EQ(dir.name, "ut_io_plt00007");
 
     amrex::PlotFileData pf(dir.name);
     ASSERT_EQ(pf.spaceDim(), 3);
     EXPECT_EQ(pf.levelStep(0), 7);
-    EXPECT_EQ(pf.varNames(), std::vector<std::string>(gust::plot_var_names().begin(),
-                                                      gust::plot_var_names().end()));
+    EXPECT_EQ(pf.varNames(), std::vector<std::string>(steer::plot_var_names().begin(),
+                                                      steer::plot_var_names().end()));
     EXPECT_EQ(pf.probDomain(0), geom.Domain());
 
     const amrex::MultiFab expect = expected_plot(s);
-    const auto& names = gust::plot_var_names();
+    const auto& names = steer::plot_var_names();
     for (int n = 0; n < static_cast<int>(names.size()); ++n) {
         const amrex::MultiFab& got = pf.get(0, names[n]);
         amrex::MultiFab a(ba, dm, 1, 0), b(ba, dm, 1, 0);
@@ -131,33 +131,33 @@ TEST (IO, PlotfileRoundTripIsBitIdentical)
 
     // Nodal heights, ghost nodes included. Read into the same BoxArray and
     // DistributionMapping, so each box is compared with its own ghosts.
-    amrex::MultiFab z_read(s.z_phys_nd.boxArray(), dm, 1, gust::ngrow_nodal);
+    amrex::MultiFab z_read(s.z_phys_nd.boxArray(), dm, 1, steer::ngrow_nodal);
     amrex::VisMF::Read(z_read, dir.name + "/Level_0/z_phys_nd");
-    EXPECT_EQ(count_bit_differences(z_read, s.z_phys_nd, gust::ngrow_nodal), 0);
+    EXPECT_EQ(count_bit_differences(z_read, s.z_phys_nd, steer::ngrow_nodal), 0);
 }
 
 TEST (IO, CheckpointRestartIsBitIdenticalOnANewLayout)
 {
     const auto mesh = test_mesh();
-    const auto ba = gust::make_box_array(mesh);
+    const auto ba = steer::make_box_array(mesh);
     const amrex::DistributionMapping dm(ba);
 
-    gust::State s;
+    steer::State s;
     s.define(ba, dm);
     fill_state(s);
-    const ScopedDir dir{gust::write_checkpoint("ut_io_chk", s, mesh)};
+    const ScopedDir dir{steer::write_checkpoint("ut_io_chk", s, mesh)};
     EXPECT_EQ(dir.name, "ut_io_chk00007");
 
     // Restart onto another layout: 2 x 3 boxes instead of 3 x 2.
     auto mesh2 = mesh;
     mesh2.max_grid_size = {10, 4};
-    const auto ba2 = gust::make_box_array(mesh2);
+    const auto ba2 = steer::make_box_array(mesh2);
     ASSERT_EQ(ba2.size(), 6);
     ASSERT_NE(ba2, ba);
     const amrex::DistributionMapping dm2(ba2);
-    gust::State r;
+    steer::State r;
     r.define(ba2, dm2);
-    gust::read_checkpoint(dir.name, r, mesh);
+    steer::read_checkpoint(dir.name, r, mesh);
     EXPECT_EQ(r.step, 7);
 
     // Compare on the original layout, valid region.
@@ -181,10 +181,10 @@ TEST (IO, CheckpointRestartIsBitIdenticalOnANewLayout)
 TEST (IO, CheckpointGhostImagesAreTheNeighboursValues)
 {
     const auto mesh = test_mesh();
-    const auto geom = gust::make_geometry(mesh);
-    const auto ba = gust::make_box_array(mesh);
+    const auto geom = steer::make_geometry(mesh);
+    const auto ba = steer::make_box_array(mesh);
     const amrex::DistributionMapping dm(ba);
-    gust::State s;
+    steer::State s;
     s.define(ba, dm);
     fill_state(s);
     // One value per shared face, as the solver keeps them (the pattern gives
@@ -196,7 +196,7 @@ TEST (IO, CheckpointGhostImagesAreTheNeighboursValues)
         f.mf->OverrideSync(geom.periodicity());
         f.mf->setBndry(amrex::Real(1.0e30) * c);
     }
-    const ScopedDir dir{gust::write_checkpoint("ut_io_chkghost", s, mesh)};
+    const ScopedDir dir{steer::write_checkpoint("ut_io_chkghost", s, mesh)};
     c = 0;
     for (auto& f : s.fields()) {
         ++c;
@@ -220,10 +220,10 @@ TEST (IO, CheckpointGhostImagesAreTheNeighboursValues)
 TEST (IO, CheckpointWithOneGhostCellRestarts)
 {
     const auto mesh = test_mesh();
-    const auto ba = gust::make_box_array(mesh);
+    const auto ba = steer::make_box_array(mesh);
     const amrex::DistributionMapping dm(ba);
 
-    gust::State s;
+    steer::State s;
     s.define(ba, dm);
     for (auto& f : s.fields()) {
         if (f.mf == &s.z_phys_nd) { continue; }
@@ -232,12 +232,12 @@ TEST (IO, CheckpointWithOneGhostCellRestarts)
         f.mf->define(fba, dm, 1, 1);
     }
     fill_state(s);
-    const ScopedDir dir{gust::write_checkpoint("ut_io_chk1g", s, mesh)};
+    const ScopedDir dir{steer::write_checkpoint("ut_io_chk1g", s, mesh)};
 
-    gust::State r;
+    steer::State r;
     r.define(ba, dm);
     ASSERT_EQ(r.u.nGrow(), 2);
-    gust::read_checkpoint(dir.name, r, mesh);
+    steer::read_checkpoint(dir.name, r, mesh);
     auto rf = r.fields();
     auto sf = s.fields();
     for (int n = 0; n < static_cast<int>(sf.size()); ++n) {
@@ -245,18 +245,21 @@ TEST (IO, CheckpointWithOneGhostCellRestarts)
     }
 }
 
-// A checkpoint written before the rename to GUST starts its Header with
-// "ablsteady-checkpoint" and restarts bit for bit.
+// A checkpoint written before the renames starts its Header with
+// "gust-checkpoint" (GUST, October to December 2026) or "ablsteady-checkpoint"
+// (before that) and restarts bit for bit.
 TEST (IO, CheckpointWithTheOldMagicRestarts)
 {
+    for (const std::string old : {"ablsteady-checkpoint ", "gust-checkpoint "}) {
+    SCOPED_TRACE(old);
     const auto mesh = test_mesh();
-    const auto ba = gust::make_box_array(mesh);
+    const auto ba = steer::make_box_array(mesh);
     const amrex::DistributionMapping dm(ba);
 
-    gust::State s;
+    steer::State s;
     s.define(ba, dm);
     fill_state(s);
-    const ScopedDir dir{gust::write_checkpoint("ut_io_chkold", s, mesh)};
+    const ScopedDir dir{steer::write_checkpoint("ut_io_chkold", s, mesh)};
     // The I/O rank rewrites the Header; every rank learns whether it could,
     // so a failed check stops all ranks before the collective read.
     bool rewritten = true;
@@ -265,24 +268,25 @@ TEST (IO, CheckpointWithTheOldMagicRestarts)
         std::stringstream ss;
         ss << in.rdbuf();
         std::string text = ss.str();
-        const std::string now = "gust-checkpoint ";
+        const std::string now = "steer-checkpoint ";
         rewritten = text.compare(0, now.size(), now) == 0;
         if (rewritten) {
-            text.replace(0, now.size(), "ablsteady-checkpoint ");
+            text.replace(0, now.size(), old);
             std::ofstream(dir.name + "/Header") << text;
         }
     }
     amrex::ParallelDescriptor::ReduceBoolAnd(rewritten);
-    ASSERT_TRUE(rewritten) << "the Header does not start with gust-checkpoint";
+    ASSERT_TRUE(rewritten) << "the Header does not start with steer-checkpoint";
 
-    gust::State r;
+    steer::State r;
     r.define(ba, dm);
-    gust::read_checkpoint(dir.name, r, mesh);
+    steer::read_checkpoint(dir.name, r, mesh);
     EXPECT_EQ(r.step, 7);
     auto rf = r.fields();
     auto sf = s.fields();
     for (int n = 0; n < static_cast<int>(sf.size()); ++n) {
         EXPECT_EQ(count_bit_differences(*rf[n].mf, *sf[n].mf, 0), 0) << sf[n].name;
+    }
     }
 }
 
@@ -293,16 +297,16 @@ TEST (IO, CheckpointHeaderKeepsTheZLevels)
 {
     auto mesh = test_mesh();
     mesh.dz0 = amrex::Real(100.0 / 7.0);   // stretched: levels that are not short decimals
-    const auto geom = gust::make_geometry(mesh);
-    const auto zl = gust::make_zlevels(mesh, geom);
-    const auto ba = gust::make_box_array(mesh);
+    const auto geom = steer::make_geometry(mesh);
+    const auto zl = steer::make_zlevels(mesh, geom);
+    const auto ba = steer::make_box_array(mesh);
     const amrex::DistributionMapping dm(ba);
-    gust::State s;
+    steer::State s;
     s.define(ba, dm);
     fill_state(s);
-    const ScopedDir dir{gust::write_checkpoint("ut_io_chkzl", s, mesh, &zl)};
-    const gust::CheckpointHeader h = gust::read_checkpoint_header(dir.name, "io.restart");
-    EXPECT_EQ(h.version, gust::kCheckpointFormatVersion);
+    const ScopedDir dir{steer::write_checkpoint("ut_io_chkzl", s, mesh, &zl)};
+    const steer::CheckpointHeader h = steer::read_checkpoint_header(dir.name, "io.restart");
+    EXPECT_EQ(h.version, steer::kCheckpointFormatVersion);
     EXPECT_EQ(h.version, 2);
     EXPECT_EQ(h.step, 7);
     EXPECT_EQ(h.n_cell, mesh.n_cell);
@@ -339,7 +343,7 @@ TEST (IO, CheckpointHeaderKeepsTheZLevels)
     amrex::ParallelDescriptor::ReduceBoolOr(rewritten);
     ASSERT_TRUE(rewritten);
     std::string msg;
-    try { (void)gust::read_checkpoint_header(dir.name, "bc.nest_parent"); } catch (const std::runtime_error& e) { msg = e.what(); }
+    try { (void)steer::read_checkpoint_header(dir.name, "bc.nest_parent"); } catch (const std::runtime_error& e) { msg = e.what(); }
     EXPECT_NE(msg.find("bc.nest_parent"), std::string::npos) << msg;
 
     // No zlevels line at all: the message names the caller's key, not the
@@ -359,41 +363,46 @@ TEST (IO, CheckpointHeaderKeepsTheZLevels)
     amrex::ParallelDescriptor::ReduceBoolOr(dropped);
     ASSERT_TRUE(dropped);
     msg.clear();
-    try { (void)gust::read_checkpoint_header(dir.name, "bc.nest_parent"); } catch (const std::runtime_error& e) { msg = e.what(); }
-    EXPECT_NE(msg.find("gust: bc.nest_parent = "), std::string::npos) << msg;
+    try { (void)steer::read_checkpoint_header(dir.name, "bc.nest_parent"); } catch (const std::runtime_error& e) { msg = e.what(); }
+    EXPECT_NE(msg.find("steer: bc.nest_parent = "), std::string::npos) << msg;
     EXPECT_NE(msg.find("expected 'zlevels'"), std::string::npos) << msg;
 }
 
-// The readers take "gust-<kind>" and the older "ablsteady-<kind>" of the
+// The readers take "steer-<kind>" and the older "gust-<kind>" and "ablsteady-<kind>" of the
 // same kind, and nothing else.
 TEST (IO, FileMagicTakesTheNewAndTheOldName)
 {
-    EXPECT_TRUE(gust::is_file_magic("gust-checkpoint", "gust-checkpoint"));
-    EXPECT_TRUE(gust::is_file_magic("ablsteady-checkpoint", "gust-checkpoint"));
-    EXPECT_TRUE(gust::is_file_magic("ablsteady-newton-stage", "gust-newton-stage"));
-    EXPECT_FALSE(gust::is_file_magic("ablsteady-driver", "gust-checkpoint"));
-    EXPECT_FALSE(gust::is_file_magic("gust-driver", "gust-checkpoint"));
-    EXPECT_FALSE(gust::is_file_magic("ablsteady-", "gust-checkpoint"));
-    EXPECT_FALSE(gust::is_file_magic("checkpoint", "gust-checkpoint"));
-    EXPECT_FALSE(gust::is_file_magic("", "gust-checkpoint"));
-    EXPECT_FALSE(gust::is_file_magic("GUST-checkpoint", "gust-checkpoint"));
+    EXPECT_TRUE(steer::is_file_magic("steer-checkpoint", "steer-checkpoint"));
+    EXPECT_TRUE(steer::is_file_magic("ablsteady-checkpoint", "steer-checkpoint"));
+    EXPECT_TRUE(steer::is_file_magic("ablsteady-newton-stage", "steer-newton-stage"));
+    EXPECT_TRUE(steer::is_file_magic("gust-checkpoint", "steer-checkpoint"));
+    EXPECT_TRUE(steer::is_file_magic("gust-newton-stage", "steer-newton-stage"));
+    EXPECT_FALSE(steer::is_file_magic("gust-driver", "steer-checkpoint"));
+    EXPECT_FALSE(steer::is_file_magic("gust-", "steer-checkpoint"));
+    EXPECT_FALSE(steer::is_file_magic("GUST-checkpoint", "steer-checkpoint"));
+    EXPECT_FALSE(steer::is_file_magic("ablsteady-driver", "steer-checkpoint"));
+    EXPECT_FALSE(steer::is_file_magic("steer-driver", "steer-checkpoint"));
+    EXPECT_FALSE(steer::is_file_magic("ablsteady-", "steer-checkpoint"));
+    EXPECT_FALSE(steer::is_file_magic("checkpoint", "steer-checkpoint"));
+    EXPECT_FALSE(steer::is_file_magic("", "steer-checkpoint"));
+    EXPECT_FALSE(steer::is_file_magic("STEER-checkpoint", "steer-checkpoint"));
 }
 
 TEST (IO, CheckpointRestartRestoresNodalGhostsOnTheSameLayout)
 {
     const auto mesh = test_mesh();
-    const auto ba = gust::make_box_array(mesh);
+    const auto ba = steer::make_box_array(mesh);
     const amrex::DistributionMapping dm(ba);
 
-    gust::State s;
+    steer::State s;
     s.define(ba, dm);
-    gust::init_flat_z_phys_nd(s.z_phys_nd, gust::make_geometry(mesh));
-    const ScopedDir dir{gust::write_checkpoint("ut_io_chkz", s, mesh)};
+    steer::init_flat_z_phys_nd(s.z_phys_nd, steer::make_geometry(mesh));
+    const ScopedDir dir{steer::write_checkpoint("ut_io_chkz", s, mesh)};
 
-    gust::State r;
+    steer::State r;
     r.define(ba, dm);
-    gust::read_checkpoint(dir.name, r, mesh);
-    EXPECT_EQ(count_bit_differences(r.z_phys_nd, s.z_phys_nd, gust::ngrow_nodal), 0);
+    steer::read_checkpoint(dir.name, r, mesh);
+    EXPECT_EQ(count_bit_differences(r.z_phys_nd, s.z_phys_nd, steer::ngrow_nodal), 0);
 }
 
 } // namespace
@@ -416,20 +425,20 @@ TEST (IO, SameDirectoryAsksTheFileSystem)
     }
     amrex::ParallelDescriptor::Barrier();
     const std::string chk = base + "/chk00040";
-    EXPECT_TRUE(gust::same_directory(chk, chk));
-    EXPECT_TRUE(gust::same_directory(chk, "./" + chk));
-    EXPECT_TRUE(gust::same_directory(chk, chk + "/"));
-    EXPECT_TRUE(gust::same_directory(chk, base + "//chk00040//"));
-    EXPECT_TRUE(gust::same_directory(chk, fs::absolute(chk).string()));
-    EXPECT_TRUE(gust::same_directory(chk, base + "/../" + base + "/chk00040"));
+    EXPECT_TRUE(steer::same_directory(chk, chk));
+    EXPECT_TRUE(steer::same_directory(chk, "./" + chk));
+    EXPECT_TRUE(steer::same_directory(chk, chk + "/"));
+    EXPECT_TRUE(steer::same_directory(chk, base + "//chk00040//"));
+    EXPECT_TRUE(steer::same_directory(chk, fs::absolute(chk).string()));
+    EXPECT_TRUE(steer::same_directory(chk, base + "/../" + base + "/chk00040"));
     if (fs::is_symlink(base + "/link00040")) {
-        EXPECT_TRUE(gust::same_directory(chk, base + "/link00040"));
+        EXPECT_TRUE(steer::same_directory(chk, base + "/link00040"));
     } else {
         amrex::Print() << "IO.SameDirectoryAsksTheFileSystem: no symbolic link could be made here; the link case is not checked\n";
     }
-    EXPECT_FALSE(gust::same_directory(chk, base + "/chk00041"));
-    EXPECT_FALSE(gust::same_directory(base + "/chk00042", chk));   // the target does not exist yet
-    EXPECT_FALSE(gust::same_directory(chk, base + "/missing"));
+    EXPECT_FALSE(steer::same_directory(chk, base + "/chk00041"));
+    EXPECT_FALSE(steer::same_directory(base + "/chk00042", chk));   // the target does not exist yet
+    EXPECT_FALSE(steer::same_directory(chk, base + "/missing"));
     amrex::ParallelDescriptor::Barrier();
     if (amrex::ParallelDescriptor::IOProcessor()) { fs::remove_all(base); }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run GUST on the immersed ridge and on its body-fitted reference and compare them (rt_immersed_ridge_*).
+"""Run STEER on the immersed ridge and on its body-fitted reference and compare them (rt_immersed_ridge_*).
 
     check_immersed_ridge.py --body-fitted DECK [--wind across|along|hill]
                             [--crest PCT] [--lee PCT] [--rms PCT] [--max PCT] [--reuse]
@@ -27,7 +27,7 @@ z-line Jacobi one for the LU-SGS variant) in the sub-folder reference_immersed/ 
 the largest difference over the columns between the two immersed runs, of the wind across the ridge and of w, is at
 most --sweep percent of the body-fitted far-field speed, and of k at most --sweep percent of the body-fitted far-field
 k: two sweeps that reach the steady verdict must give the same fields. --sweep must then be given, and the two runs'
-logs must name different sweeps (gust: SIMPLEC stage: N <sweep> sweeps).
+logs must name different sweeps (steer: SIMPLEC stage: N <sweep> sweeps).
 Prints one row per check and the measured table; the exit code is the verdict.
 """
 import glob
@@ -77,8 +77,8 @@ def run(cmd, cwd):
 
 
 def written_plotfile(cwd, log, prefix):
-    """The plotfile this run wrote ("gust: wrote <name>"): an earlier run's may lie in the folder."""
-    wrote = [ln.split()[-1] for ln in log.splitlines() if ln.startswith("gust: wrote " + prefix)]
+    """The plotfile this run wrote ("steer: wrote <name>"): an earlier run's may lie in the folder."""
+    wrote = [ln.split()[-1] for ln in log.splitlines() if ln.startswith("steer: wrote " + prefix)]
     if not wrote:
         raise SystemExit("check_immersed_ridge: the run wrote no " + prefix + "*")
     return os.path.join(cwd, wrote[-1])
@@ -86,14 +86,14 @@ def written_plotfile(cwd, log, prefix):
 
 def iterations(log):
     for ln in log.splitlines():
-        if ln.startswith("gust: steady after"):
+        if ln.startswith("steer: steady after"):
             return ln.split()[3]
     return "?"
 
 
 def sweep_name(log):
     """The sweep the run's SIMPLEC stage used, from its log."""
-    m = re.search(r"gust: SIMPLEC stage: \d+ (\w+) sweeps", log)
+    m = re.search(r"steer: SIMPLEC stage: \d+ (\w+) sweeps", log)
     return m.group(1) if m else "?"
 
 
@@ -182,7 +182,7 @@ def main(argv):
         print(("PASS " if good else "FAIL ") + name + ": " + detail)
 
     code, log = run(cmd, os.getcwd())
-    check("immersed steady verdict", code == 0 and "gust: steady after" in log, "exit %d, %s iterations" % (code, iterations(log)))
+    check("immersed steady verdict", code == 0 and "steer: steady after" in log, "exit %d, %s iterations" % (code, iterations(log)))
     if not ok:
         return 1
     im_sweep = sweep_name(log)
@@ -201,7 +201,7 @@ def main(argv):
         bf_cmd = list(cmd)
         bf_cmd[deck[0]] = os.path.abspath(body_fitted)
         code, log = run(bf_cmd, sub)
-        check("body-fitted steady verdict", code == 0 and "gust: steady after" in log,
+        check("body-fitted steady verdict", code == 0 and "steer: steady after" in log,
               "exit %d, %s iterations" % (code, iterations(log)))
         if not ok:
             return 1
@@ -223,7 +223,7 @@ def main(argv):
             ref_cmd = list(cmd)
             ref_cmd[deck[0]] = os.path.abspath(reference)
             code, log = run(ref_cmd, rsub)
-            check("reference immersed steady verdict", code == 0 and "gust: steady after" in log,
+            check("reference immersed steady verdict", code == 0 and "steer: steady after" in log,
                   "exit %d, %s iterations" % (code, iterations(log)))
             if not ok:
                 return 1

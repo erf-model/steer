@@ -1,5 +1,5 @@
-#ifndef GUST_CLOSUREWAKE_H_
-#define GUST_CLOSUREWAKE_H_
+#ifndef STEER_CLOSUREWAKE_H_
+#define STEER_CLOSUREWAKE_H_
 
 // The realizability cap of the k-L closure for separated and wake flows:
 //
@@ -15,7 +15,7 @@
 
 #include <AMReX_MultiFab.H>
 
-namespace gust {
+namespace steer {
 
 //! The cap on the closure's cells (the valid cells and one lateral ghost ring; defined here if empty) from
 //! k (q.tke) and S2 = S^2. weight (null: none): w in [0, 1] on the same cells, the cap divided by it, the
@@ -24,6 +24,6 @@ namespace gust {
 void nut_cap_field (const State& q, const amrex::MultiFab& S2, const ClosureOptions& opt, const ClosureConstants& c,
                     amrex::MultiFab& cap, const amrex::MultiFab* weight = nullptr);
 
-} // namespace gust
+} // namespace steer
 
 #endif

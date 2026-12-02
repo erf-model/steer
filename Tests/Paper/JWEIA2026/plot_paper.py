@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The paper's comparison figures: observations, GUST - CFD without the lee sensor and GUST - CFD with it.
+"""The paper's comparison figures: observations, STEER - CFD without the lee sensor and STEER - CFD with it.
 
     python3 plot_paper.py --runs RUNS [all|sites|ridge|hill] [--outdir DIR] [--manning CSV]
 
@@ -32,8 +32,8 @@ import rushil  # noqa: E402
 
 OBS = "black"
 RUNS = [  # (key, label, style): the order is the legend order
-    ("nosensor", "GUST - CFD without sensor", dict(color="#d95f02", ls="--", lw=1.5)),
-    ("sensor", "GUST - CFD with sensor", dict(color="#1b6ca8", ls="-", lw=1.6)),
+    ("nosensor", "STEER - CFD without sensor", dict(color="#d95f02", ls="--", lw=1.5)),
+    ("sensor", "STEER - CFD with sensor", dict(color="#1b6ca8", ls="-", lw=1.6)),
 ]
 SITES = {  # name: (site, case, title); samples R/samples/M_sensor_<name>.csv and M_nosensor_<name>.csv
     "askervein": ("askervein", "210", "Askervein"),
@@ -46,7 +46,7 @@ SITES = {  # name: (site, case, title); samples R/samples/M_sensor_<name>.csv an
 
 def converged(tag):
     log = f"{R}/runs/{tag}/log.txt"
-    return os.path.exists(log) and re.search(r"^gust: steady after", open(log).read(), re.M) is not None
+    return os.path.exists(log) and re.search(r"^steer: steady after", open(log).read(), re.M) is not None
 
 
 def last_plt(d):

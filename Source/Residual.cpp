@@ -24,7 +24,7 @@
 #include <cstddef>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 void ResidualFields::define (const amrex::BoxArray& ba, const amrex::DistributionMapping& dm)
 {
@@ -69,7 +69,7 @@ void check_diffusivities (const char* op, const ResidualInputs& in)
     } else if (in.nu == nullptr) { err = "nu is not set"; }
     else if (in.gamma_theta == nullptr) { err = "gamma_theta is not set"; }
     else if (in.gamma_tke == nullptr) { err = "gamma_tke is not set"; }
-    if (!err.empty()) { amrex::Abort(std::string("gust: ") + op + ": ResidualInputs: " + err); }
+    if (!err.empty()) { amrex::Abort(std::string("steer: ") + op + ": ResidualInputs: " + err); }
 }
 
 //! The face average in use.
@@ -85,7 +85,7 @@ void evaluate_closure (const State& q, const ResidualInputs& in, const Mesh& mes
     in.closure->evaluate(q, *in.wall_distance, ground_roughness(in.surface), in.buoyancy, mesh, geom, f, scratch);
 }
 
-#ifdef GUST_DEBUG_CHECKS
+#ifdef STEER_DEBUG_CHECKS
 //! Abort unless the caller's wall state is the one computed from q, bit for
 //! bit (ghost columns included).
 void require_surface_state_of (const State& q, const ResidualInputs& in, const Mesh& mesh, const amrex::Geometry& geom,
@@ -100,11 +100,11 @@ void require_surface_state_of (const State& q, const ResidualInputs& in, const M
                                   &given.tau, &given.drag, &given.kwall, &given.area};
     for (int n = 0; n < 9; ++n) {
         if (b[n]->boxArray() != a[n]->boxArray() || b[n]->DistributionMap() != a[n]->DistributionMap()) {
-            amrex::Abort(std::string("gust: residual: the given surface state is not on q's layout (") + names[n] + ")");
+            amrex::Abort(std::string("steer: residual: the given surface state is not on q's layout (") + names[n] + ")");
         }
         const amrex::Long diff = count_bit_differences(*a[n], *b[n], amrex::IntVect(1, 1, 0));
         if (diff > 0) {
-            amrex::Abort(std::string("gust: residual: the given surface state is not q's: ") + names[n] + " differs at "
+            amrex::Abort(std::string("steer: residual: the given surface state is not q's: ") + names[n] + " differs at "
                          + std::to_string(diff) + " points");
         }
     }
@@ -138,7 +138,7 @@ void check_inputs (const char* op, const ResidualInputs& in)
         }
     }
     if (err.empty() && !all.empty()) { err = all.front(); }
-    if (!err.empty()) { amrex::Abort(std::string("gust: ") + op + ": ResidualInputs: " + err); }
+    if (!err.empty()) { amrex::Abort(std::string("steer: ") + op + ": ResidualInputs: " + err); }
 }
 
 // R += open * T on R's valid faces: a body force T, per unit volume of the whole control volume,
@@ -232,10 +232,10 @@ void residual (const State& q, const ResidualInputs& in, const Mesh& mesh, const
     check_inputs("residual", in);
     if (R.u.empty()) { R.define(q.p.boxArray(), q.p.DistributionMap()); }
     if (R.p.boxArray() != q.p.boxArray() || R.p.DistributionMap() != q.p.DistributionMap()) {
-        amrex::Abort("gust: residual: R is not on q's layout");
+        amrex::Abort("steer: residual: R is not on q's layout");
     }
     if (surface != nullptr && in.surface == nullptr) {
-        amrex::Abort("gust: residual: a surface state is given without a wall model (ResidualInputs::surface)");
+        amrex::Abort("steer: residual: a surface state is given without a wall model (ResidualInputs::surface)");
     }
     const amrex::MultiFab& z = q.z_phys_nd;
     ResidualWorkspace local;
@@ -291,7 +291,7 @@ void residual (const State& q, const ResidualInputs& in, const Mesh& mesh, const
             compute_surface_state(q, *in.surface, in.buoyancy, mesh, geom, w.ss);
             ssp = &w.ss;
         }
-#ifdef GUST_DEBUG_CHECKS
+#ifdef STEER_DEBUG_CHECKS
         else { require_surface_state_of(q, in, mesh, geom, *ssp); }
 #endif
         set_ground_fluxes(*ssp, *in.surface, Gm[0][2], Gm[1][2], Gt[2], Gk[2]);
@@ -301,11 +301,11 @@ void residual (const State& q, const ResidualInputs& in, const Mesh& mesh, const
         in.buildings->close_viscous_fluxes({&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, Gm);
     }
     if (in.building_tke != nullptr) {
-        if (in.buildings == nullptr) { amrex::Abort("gust: residual: the buildings' k terms (building_tke) need their wall law (buildings)"); }
+        if (in.buildings == nullptr) { amrex::Abort("steer: residual: the buildings' k terms (building_tke) need their wall law (buildings)"); }
         in.building_tke->close_fluxes({&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, Gk);
     }
     if (in.building_theta != nullptr) {
-        if (in.buildings == nullptr) { amrex::Abort("gust: residual: the buildings' theta terms (building_theta) need their wall law (buildings)"); }
+        if (in.buildings == nullptr) { amrex::Abort("steer: residual: the buildings' theta terms (building_theta) need their wall law (buildings)"); }
         in.building_theta->close_fluxes({&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, Gt);
     } else if (in.buildings != nullptr && in.buildings->immersed_ground()) {
         // The immersed ground takes no heat: theta is not conducted through the solid part of a face, as for k.
@@ -391,7 +391,7 @@ void residual (const State& q, const ResidualInputs& in, const Mesh& mesh, const
     if (in.canopy != nullptr) { add_canopy_drag(*in.canopy, q.u, q.v, q.w, R.u, R.v, R.w); }
     // The leaves' heat exchange, also before the boundary rows (CanopyHeat.H).
     if (in.canopy_heat != nullptr && in.canopy == nullptr) {
-        amrex::Abort("gust: residual: the leaf heat (canopy_heat) needs the canopy drag (canopy) as well");
+        amrex::Abort("steer: residual: the leaf heat (canopy_heat) needs the canopy drag (canopy) as well");
     }
     if (in.canopy_heat != nullptr) { add_canopy_heat(*in.canopy_heat, q, R.theta); }
     if (in.buildings != nullptr) {
@@ -441,7 +441,7 @@ void implicit_rows (const amrex::Array<const amrex::MultiFab*, AMREX_SPACEDIM>& 
     check_diffusivities("implicit_rows", in);
     const bool closure = (in.closure != nullptr);
     if (closure && (fields == nullptr || fields->empty())) {
-        amrex::Abort("gust: implicit_rows: with a closure the rows need its fields at the state (Closure::evaluate)");
+        amrex::Abort("steer: implicit_rows: with a closure the rows need its fields at the state (Closure::evaluate)");
     }
     Loc loc = Loc::cell;
     const amrex::MultiFab* g = closure ? &fields->nu : in.nu;
@@ -464,7 +464,7 @@ void implicit_rows (const amrex::Array<const amrex::MultiFab*, AMREX_SPACEDIM>& 
     const bool wall = (in.surface != nullptr && eq != Equation::w);
     if (wall) {
         if (surface == nullptr) {
-            amrex::Abort("gust: implicit_rows: with a wall model the first cells' rows need the surface state");
+            amrex::Abort("steer: implicit_rows: with a wall model the first cells' rows need the surface state");
         }
         apply_wall_to_implicit(*surface, loc, mesh, geom, A);
         if (eq == Equation::tke) { apply_wall_k_to_implicit(*surface, *in.surface, A); }
@@ -472,21 +472,21 @@ void implicit_rows (const amrex::Array<const amrex::MultiFab*, AMREX_SPACEDIM>& 
     const bool momentum = (eq == Equation::u || eq == Equation::v || eq == Equation::w);
     if (in.canopy != nullptr && momentum) {
         if (canopy == nullptr) {
-            amrex::Abort("gust: implicit_rows: with a canopy the momentum rows need the drag's diagonal (canopy_rows)");
+            amrex::Abort("steer: implicit_rows: with a canopy the momentum rows need the drag's diagonal (canopy_rows)");
         }
         const int c = (eq == Equation::u) ? 0 : (eq == Equation::v) ? 1 : 2;
         const amrex::MultiFab& ap = canopy->ap[static_cast<std::size_t>(c)];
         if (ap.boxArray() != A.boxArray() || ap.DistributionMap() != A.DistributionMap()) {
-            amrex::Abort("gust: implicit_rows: the canopy rows are not on the equation's layout");
+            amrex::Abort("steer: implicit_rows: the canopy rows are not on the equation's layout");
         }
         amrex::MultiFab::Add(A, ap, 0, coef_P, 1, 0);
     }
     if (in.canopy_heat != nullptr && eq == Equation::theta) {
         if (canopy == nullptr || canopy->theta.empty()) {
-            amrex::Abort("gust: implicit_rows: with the leaf heat the theta rows need its diagonal (canopy_heat_rows)");
+            amrex::Abort("steer: implicit_rows: with the leaf heat the theta rows need its diagonal (canopy_heat_rows)");
         }
         if (canopy->theta.boxArray() != A.boxArray() || canopy->theta.DistributionMap() != A.DistributionMap()) {
-            amrex::Abort("gust: implicit_rows: the canopy heat rows are not on the equation's layout");
+            amrex::Abort("steer: implicit_rows: the canopy heat rows are not on the equation's layout");
         }
         amrex::MultiFab::Add(A, canopy->theta, 0, coef_P, 1, 0);
     }
@@ -511,13 +511,13 @@ void line_jacobian (const amrex::Array<const amrex::MultiFab*, AMREX_SPACEDIM>& 
                     const ResidualInputs& in, Equation eq, int dir, const Mesh& mesh, const amrex::Geometry& geom,
                     amrex::MultiFab& tri, const SurfaceState* surface, const ClosureFields* fields, const CanopyRows* canopy)
 {
-    if (dir < 0 || dir > 2) { amrex::Abort("gust: line_jacobian: dir must be 0, 1 or 2"); }
+    if (dir < 0 || dir > 2) { amrex::Abort("steer: line_jacobian: dir must be 0, 1 or 2"); }
     amrex::MultiFab A;
     implicit_rows(F, z_nd, in, eq, mesh, geom, A, surface, fields, canopy);
     const Loc loc = (eq == Equation::u) ? Loc::xface : (eq == Equation::v) ? Loc::yface : (eq == Equation::w) ? Loc::zface : Loc::cell;
     if (tri.empty()) { tri.define(A.boxArray(), A.DistributionMap(), n_line_coefs, 0); }
     check_operator_field("line_jacobian", "tri", tri, loc, mesh, 0);
-    if (tri.nComp() != n_line_coefs) { amrex::Abort("gust: line_jacobian: tri needs 3 components"); }
+    if (tri.nComp() != n_line_coefs) { amrex::Abort("steer: line_jacobian: tri needs 3 components"); }
     amrex::MultiFab::Copy(tri, A, coef_XM + 2 * dir, line_lower, 1, 0);
     amrex::MultiFab::Copy(tri, A, coef_P, line_diag, 1, 0);
     amrex::MultiFab::Copy(tri, A, coef_XP + 2 * dir, line_upper, 1, 0);
@@ -530,7 +530,7 @@ amrex::Real jvp (const State& q, const State& v, const ResidualInputs& in, const
                  ResidualWorkspace* ws)
 {
     if (refill && in.bc == nullptr) {
-        amrex::Abort("gust: jvp: refill needs ResidualInputs::bc (the ghost fill of q + eps v)");
+        amrex::Abort("steer: jvp: refill needs ResidualInputs::bc (the ghost fill of q + eps v)");
     }
     if (Jv.u.empty()) { Jv.define(q.p.boxArray(), q.p.DistributionMap()); }
     const auto qf = solution_fields(q);
@@ -538,7 +538,7 @@ amrex::Real jvp (const State& q, const State& v, const ResidualInputs& in, const
     for (int n = 0; n < static_cast<int>(qf.size()); ++n) {
         if (vf[n]->boxArray() != qf[n]->boxArray() || vf[n]->DistributionMap() != qf[n]->DistributionMap()
             || vf[n]->nGrow() < qf[n]->nGrow()) {
-            amrex::Abort("gust: jvp: v must be a state on q's layout with q's ghost cells");
+            amrex::Abort("steer: jvp: v must be a state on q's layout with q's ghost cells");
         }
     }
     check_inputs("jvp", in);
@@ -608,4 +608,4 @@ amrex::Real jvp (const State& q, const State& v, const ResidualInputs& in, const
     return static_cast<amrex::Real>(eps);
 }
 
-} // namespace gust
+} // namespace steer

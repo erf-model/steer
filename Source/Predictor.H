@@ -1,5 +1,5 @@
-#ifndef GUST_PREDICTOR_H_
-#define GUST_PREDICTOR_H_
+#ifndef STEER_PREDICTOR_H_
+#define STEER_PREDICTOR_H_
 
 // The SIMPLEC momentum predictor: the momentum equations in
 // delta form with pseudo-time relaxation and defect correction,
@@ -187,7 +187,7 @@
 #include <AMReX_Geometry.H>
 #include <AMReX_MultiFab.H>
 
-namespace gust {
+namespace steer {
 
 struct CanopyRows;
 
@@ -272,6 +272,6 @@ amrex::Real line_sweeps (const LineSweepOptions& opt, Loc loc, const amrex::Mult
 amrex::Real zline_jacobi (Loc loc, const amrex::MultiFab& A, const amrex::MultiFab& ap, const amrex::MultiFab& rhs,
                           int sweeps, const Mesh& mesh, const amrex::Geometry& geom, amrex::MultiFab& delta);
 
-} // namespace gust
+} // namespace steer
 
 #endif

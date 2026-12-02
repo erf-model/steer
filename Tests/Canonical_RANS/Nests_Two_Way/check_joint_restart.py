@@ -99,13 +99,13 @@ def one_exchange(where, rcmd, chk, stop, older=False):
         with open(path) as f:
             rec = f.read().split("\n")
         with open(path, "w") as f:
-            f.write("\n".join(["GUST_JOINT 2"] + rec[1:5] + rec[6:]))
+            f.write("\n".join(["STEER_JOINT 2"] + rec[1:5] + rec[6:]))
     log = run(rcmd + ["nest.feedback_factor=0.75", f"steady.max_iterations={stop + 1}"], where, False, fresh=False)
     if "the joint run did not reach steady" not in log:
         fail(f"the restart in {where} does not end with the joint run's not-steady message")
     with open(os.path.join(last(where, "outer_chk"), "Joint")) as f:
         rec = f.read().split("\n")
-    if rec[0] != "GUST_JOINT 3" or rec[2] != f"exchanges {stop + 1}" or float.fromhex(rec[5].split()[1]) != 0.75:
+    if rec[0] != "STEER_JOINT 3" or rec[2] != f"exchanges {stop + 1}" or float.fromhex(rec[5].split()[1]) != 0.75:
         fail(f"the record the restart in {where} writes does not hold {stop + 1} exchanges and the factor 0.75")
     return log
 
@@ -152,7 +152,7 @@ def main():
     with open(os.path.join("stopped", chk, "Joint")) as f:
         rec = f.read().split("\n")
     print("check_joint_restart: Joint record:\n" + "\n".join(rec))
-    if rec[:3] != ["GUST_JOINT 3", f"feedback {feedback}", f"exchanges {stop}"] or not rec[3].startswith("outer "):
+    if rec[:3] != ["STEER_JOINT 3", f"feedback {feedback}", f"exchanges {stop}"] or not rec[3].startswith("outer "):
         fail(f"the Joint record does not start with the version, feedback {feedback} and {stop} exchanges")
     win = rec[4].split()
     if len(win) < 2 or win[0] != "window" or int(win[1]) != len(win) - 2 or int(win[1]) < 1:

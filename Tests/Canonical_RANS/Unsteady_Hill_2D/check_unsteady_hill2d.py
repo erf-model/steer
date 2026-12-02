@@ -2,9 +2,9 @@
 """The 2-D hill as unsteady RANS on 1, 2 and 4 ranks,
 its outputs and a restart.
 
-    check_unsteady_hill2d.py -- LAUNCHER... GUST [ARGS ...]
+    check_unsteady_hill2d.py -- LAUNCHER... STEER [ARGS ...]
 
-LAUNCHER... GUST is the application with its launcher, ending with the
+LAUNCHER... STEER is the application with its launcher, ending with the
 application (the script sets the rank count: it replaces the number after
 "-n" or "-np" for the 1- and 4-rank runs). ARGS are the deck
 (Tests/Canonical_RANS/Unsteady_Hill_2D/inputs_unsteady_hill2d) and the flags.
@@ -54,7 +54,7 @@ FIELDS = ["u", "v", "w", "p", "theta", "tke"]
 AVG = ["u", "v", "w", "theta", "tke"]
 PROBES = os.path.join(HERE, "probes_hill2d.txt")
 EPS = 2.0 ** -52
-STEP = re.compile(r"^gust: step (\d+): t = (\S+) s, dt = (\S+) s, (\d+) inner iterations, inner residual (\S+)(.*)$")
+STEP = re.compile(r"^steer: step (\d+): t = (\S+) s, dt = (\S+) s, (\d+) inner iterations, inner residual (\S+)(.*)$")
 
 
 def with_ranks(cmd, n):
@@ -86,7 +86,7 @@ def steps(stdout):
 
 def last_plotfile(stdout, where):
     wrote = [ln.split()[-1] for ln in stdout.splitlines()
-             if ln.startswith("gust: wrote ") and "_plt" in ln and "_level" not in ln]
+             if ln.startswith("steer: wrote ") and "_plt" in ln and "_level" not in ln]
     if not wrote:
         raise SystemExit("check_unsteady_hill2d: no plotfile written in %s/" % where)
     return os.path.join(where, wrote[-1])
@@ -94,11 +94,11 @@ def last_plotfile(stdout, where):
 
 def plotfiles(stdout):
     return [ln.split()[-1] for ln in stdout.splitlines()
-            if ln.startswith("gust: wrote ") and "_plt" in ln and "_level" not in ln]
+            if ln.startswith("steer: wrote ") and "_plt" in ln and "_level" not in ln]
 
 
 def checkpoints(stdout):
-    return [ln.split()[-1] for ln in stdout.splitlines() if re.match(r"^gust: wrote chk\d+$", ln)]
+    return [ln.split()[-1] for ln in stdout.splitlines() if re.match(r"^steer: wrote chk\d+$", ln)]
 
 
 def read_probes(path):
@@ -177,7 +177,7 @@ def main(argv):
     check(bool(s2) and all(abs(float(m.group(3)) - 60.0) < 1e-9 for m in s2), "every dt is 60 s")
     check(bool(s2) and abs(float(s2[-1].group(2)) - 600.0) < 1e-9, "the last step ends at t = 600 s")
     check(bool(s2) and all(m.group(6) == "" for m in s2), "every step converged (none at unsteady.max_inner, none diverged)")
-    check("gust: unsteady: 10 physical steps to t = 600 s" in two and "0 steps stopped at unsteady.max_inner" in two,
+    check("steer: unsteady: 10 physical steps to t = 600 s" in two and "0 steps stopped at unsteady.max_inner" in two,
           "the summary line")
     print("  inner iterations per step: %s" % " ".join(m.group(4) for m in s2))
     plt2 = last_plotfile(two, "np2")
@@ -250,7 +250,7 @@ def main(argv):
         sys.stdout.write(out.stdout[-4000:] + out.stderr[-4000:])
         raise SystemExit("check_unsteady_hill2d: the restart failed with code %d" % out.returncode)
     rs = steps(out.stdout)
-    check("gust: unsteady: continues from t = 300 s after 5 physical steps" in out.stdout, "the restart continues at t = 300 s")
+    check("steer: unsteady: continues from t = 300 s after 5 physical steps" in out.stdout, "the restart continues at t = 300 s")
     check([m.group(1) for m in rs] == [str(n) for n in range(6, 11)]
           and [m.group(4) for m in rs] == [m.group(4) for m in s2[5:]],
           "the restart runs steps 6 to 10 with the 2-rank inner counts")

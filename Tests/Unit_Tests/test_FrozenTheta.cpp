@@ -30,8 +30,8 @@
 
 namespace {
 
-using gust::FaceType;
-using gust::ptest::PCase;
+using steer::FaceType;
+using steer::ptest::PCase;
 
 // A flat periodic mesh with uniform layers, several boxes.
 PCase flat_case (int nx, int ny, int nz, double Lx, double Ly, double H, int max_grid)
@@ -44,11 +44,11 @@ PCase flat_case (int nx, int ny, int nz, double Lx, double Ly, double H, int max
     c.make([] (double, double) { return 0.0; });
     c.z.FillBoundary(c.geom.periodicity());
     c.mesh.build_from_ground(c.in, c.geom, c.z);
-    gust::trtest::smooth_vertical_ghost_nodes(c);
+    steer::trtest::smooth_vertical_ghost_nodes(c);
     return c;
 }
 
-void define_state (gust::State& q, const PCase& c)
+void define_state (steer::State& q, const PCase& c)
 {
     q.define(c.ba, c.dm);
     amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
@@ -95,7 +95,7 @@ double max_abs_diff (const amrex::MultiFab& a, const amrex::MultiFab& b)
     return static_cast<double>(d.norm0());
 }
 
-void copy_state (gust::State& to, const gust::State& from)
+void copy_state (steer::State& to, const steer::State& from)
 {
     for (auto [t, f] : {std::pair{&to.u, &from.u}, std::pair{&to.v, &from.v}, std::pair{&to.w, &from.w},
                         std::pair{&to.p, &from.p}, std::pair{&to.theta, &from.theta}, std::pair{&to.tke, &from.tke}}) {
@@ -107,10 +107,10 @@ void copy_state (gust::State& to, const gust::State& from)
 struct Laminar
 {
     amrex::MultiFab nu, gt, gk;
-    gust::BoundaryInputs bin;
-    std::unique_ptr<gust::BoundaryConditions> bc;
-    gust::ResidualInputs in;
-    gust::PoissonOptions popt;
+    steer::BoundaryInputs bin;
+    std::unique_ptr<steer::BoundaryConditions> bc;
+    steer::ResidualInputs in;
+    steer::PoissonOptions popt;
     void make (const PCase& c, double visc)
     {
         for (auto* mf : {&nu, &gt, &gk}) {
@@ -124,7 +124,7 @@ struct Laminar
         in.theta_ref.theta = {300, 300};
         bin.face = {FaceType::periodic, FaceType::periodic, FaceType::slip_wall,
                     FaceType::periodic, FaceType::periodic, FaceType::slip_wall};
-        bc = std::make_unique<gust::BoundaryConditions>(bin, c.geom, c.mesh, in.coriolis);
+        bc = std::make_unique<steer::BoundaryConditions>(bin, c.geom, c.mesh, in.coriolis);
         in.bc = bc.get();
         popt.reltol = amrex::Real(1e-10);
     }
@@ -132,7 +132,7 @@ struct Laminar
 
 // A random state with a theta far from the reference (its buoyancy force is
 // of order g/theta_0 * 5 K, 0.16 m/s^2, everywhere).
-void random_state (gust::State& q, const PCase& c)
+void random_state (steer::State& q, const PCase& c)
 {
     define_state(q, c);
     fill_random(q.u, 4, 8, 11, c);
@@ -145,14 +145,14 @@ void random_state (gust::State& q, const PCase& c)
 
 // n SIMPLEC iterations of the laminar stage from q (in place); with theta
 // frozen, theta's residual norm is 0 at every iteration.
-void run_laminar (gust::State& q, Laminar& lam, const gust::SimplecOptions& opt, const PCase& c, int n)
+void run_laminar (steer::State& q, Laminar& lam, const steer::SimplecOptions& opt, const PCase& c, int n)
 {
-    gust::SimplecStage stage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
+    steer::SimplecStage stage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
     stage.init(q);
     amrex::MultiFab dtau;
     for (int it = 0; it < n; ++it) {
         lam.bc->fill_ghosts(q, nullptr, lam.in.buoyancy);
-        gust::local_dtau(q, &lam.nu, c.mesh, c.geom, amrex::Real(1), dtau);
+        steer::local_dtau(q, &lam.nu, c.mesh, c.geom, amrex::Real(1), dtau);
         stage.iterate(q, dtau);
         const auto& names = stage.residual_names();
         for (std::size_t r = 0; r < names.size(); ++r) {
@@ -173,12 +173,12 @@ TEST (FrozenTheta, ReaderAndRefusals)
     amrex::ParmParse pp("simplec");
     auto clear = [&] { while (pp.remove("theta") > 0) {} };
     clear();
-    EXPECT_FALSE(gust::read_simplec_options().theta_frozen);
+    EXPECT_FALSE(steer::read_simplec_options().theta_frozen);
     pp.add("theta", std::string("solve"));
-    EXPECT_FALSE(gust::read_simplec_options().theta_frozen);
+    EXPECT_FALSE(steer::read_simplec_options().theta_frozen);
     clear();
     pp.add("theta", std::string("frozen"));
-    gust::SimplecOptions o = gust::read_simplec_options();
+    steer::SimplecOptions o = steer::read_simplec_options();
     EXPECT_TRUE(o.theta_frozen);
     ASSERT_EQ(o.given.size(), 1u);
     EXPECT_EQ(o.given[0], "theta");
@@ -186,7 +186,7 @@ TEST (FrozenTheta, ReaderAndRefusals)
     for (const char* bad : {"Frozen", "fixed", "", "1"}) {
         pp.add("theta", std::string(bad));
         try {
-            (void)gust::read_simplec_options();
+            (void)steer::read_simplec_options();
             ADD_FAILURE() << "simplec.theta = '" << bad << "' was accepted";
         } catch (const std::runtime_error& e) {
             EXPECT_NE(std::string(e.what()).find("simplec.theta"), std::string::npos) << e.what();
@@ -195,10 +195,10 @@ TEST (FrozenTheta, ReaderAndRefusals)
     }
     pp.add("theta", std::string("frozen"));
     pp.add("theta", std::string("solve"));   // repeated
-    EXPECT_THROW(gust::read_simplec_options(), std::runtime_error);
+    EXPECT_THROW(steer::read_simplec_options(), std::runtime_error);
     clear();
     pp.addarr("theta", std::vector<std::string>{"frozen", "solve"});   // two values
-    EXPECT_THROW(gust::read_simplec_options(), std::runtime_error);
+    EXPECT_THROW(steer::read_simplec_options(), std::runtime_error);
     clear();
 }
 
@@ -212,21 +212,21 @@ TEST (FrozenTheta, ReaderAndRefusals)
 TEST (FrozenTheta, ThetaHeldAndNoBuoyancyInMomentum)
 {
     PCase c = flat_case(8, 8, 8, 800, 800, 400, 4);
-    gust::State q0;
+    steer::State q0;
     random_state(q0, c);
 
-    gust::SimplecOptions frozen;
+    steer::SimplecOptions frozen;
     frozen.theta_frozen = true;
-    auto run = [&] (bool freeze, double gravity, gust::State& q) {
+    auto run = [&] (bool freeze, double gravity, steer::State& q) {
         Laminar lam;
         lam.make(c, 5.0);
         lam.in.buoyancy.gravity = static_cast<amrex::Real>(gravity);
         lam.in.buoyancy_in_momentum = !freeze;
         define_state(q, c);
         copy_state(q, q0);
-        run_laminar(q, lam, freeze ? frozen : gust::SimplecOptions{}, c, 3);
+        run_laminar(q, lam, freeze ? frozen : steer::SimplecOptions{}, c, 3);
     };
-    gust::State a, b, s;
+    steer::State a, b, s;
     run(true, 9.81, a);
     run(true, 0.0, b);
     run(false, 9.81, s);
@@ -249,27 +249,27 @@ TEST (FrozenTheta, ClosureKeepsTheBuoyancy)
 {
     for (const int max_grid : {4, 8}) {
         PCase c = flat_case(8, 8, 8, 800, 800, 400, max_grid);
-        gust::ClosureOptions copt;
-        gust::Closure closure(copt);
+        steer::ClosureOptions copt;
+        steer::Closure closure(copt);
         amrex::MultiFab dist;
-        gust::height_above_ground(c.z, dist);
-        gust::BoundaryInputs bin;
+        steer::height_above_ground(c.z, dist);
+        steer::BoundaryInputs bin;
         bin.face = {FaceType::periodic, FaceType::periodic, FaceType::slip_wall, FaceType::periodic, FaceType::periodic,
                     FaceType::slip_wall};
-        gust::PoissonOptions popt;
-        gust::SimplecOptions opt;
+        steer::PoissonOptions popt;
+        steer::SimplecOptions opt;
         opt.theta_frozen = true;
         auto nu_sum = [&] (double gravity) {
-            gust::ResidualInputs in;
+            steer::ResidualInputs in;
             in.closure = &closure;
             in.wall_distance = &dist;
             in.theta_ref.z = {-1000, 5000};
             in.theta_ref.theta = {300, 300};
             in.buoyancy.gravity = static_cast<amrex::Real>(gravity);
             in.buoyancy_in_momentum = false;
-            const gust::BoundaryConditions bc(bin, c.geom, c.mesh, in.coriolis);
+            const steer::BoundaryConditions bc(bin, c.geom, c.mesh, in.coriolis);
             in.bc = &bc;
-            gust::State q;
+            steer::State q;
             define_state(q, c);
             q.u.setVal(6.0);
             q.v.setVal(0.0);
@@ -277,11 +277,11 @@ TEST (FrozenTheta, ClosureKeepsTheBuoyancy)
             q.p.setVal(0.0);
             fill_stable(q.theta, 0.01, c);
             q.tke.setVal(0.5);
-            gust::SimplecStage stage(opt, 2, in, &closure, popt, c.mesh, c.geom, c.z, amrex::Real(1e-6), c.ba, c.dm);
+            steer::SimplecStage stage(opt, 2, in, &closure, popt, c.mesh, c.geom, c.z, amrex::Real(1e-6), c.ba, c.dm);
             stage.init(q);
             amrex::MultiFab dtau;
             bc.fill_ghosts(q, nullptr, in.buoyancy);
-            gust::local_dtau(q, &stage.nu(), c.mesh, c.geom, amrex::Real(1), dtau);
+            steer::local_dtau(q, &stage.nu(), c.mesh, c.geom, amrex::Real(1), dtau);
             stage.iterate(q, dtau);
             return static_cast<double>(stage.nu().sum(0));
         };
@@ -298,15 +298,15 @@ TEST (FrozenTheta, StageRefusesMismatchedResidualInputs)
     PCase c = flat_case(4, 4, 4, 400, 400, 200, 4);
     Laminar lam;
     lam.make(c, 1.0);
-    gust::SimplecOptions opt;
+    steer::SimplecOptions opt;
     opt.theta_frozen = true;
     lam.in.buoyancy_in_momentum = true;
-    EXPECT_THROW(gust::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
+    EXPECT_THROW(steer::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
     opt.theta_frozen = false;
     lam.in.buoyancy_in_momentum = false;
-    EXPECT_THROW(gust::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
+    EXPECT_THROW(steer::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
     lam.in.buoyancy_in_momentum = true;
-    EXPECT_NO_THROW(gust::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm));
+    EXPECT_NO_THROW(steer::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm));
 }
 
 // ---------------------------------------------------------------------------
@@ -320,13 +320,13 @@ TEST (FrozenTheta, StageRefusesMismatchedResidualInputs)
 TEST (FrozenTheta, GroundGhostsExtendTheFirstTwoCells)
 {
     PCase c = flat_case(8, 8, 6, 800, 800, 300, 4);
-    gust::State q0;
+    steer::State q0;
     random_state(q0, c);
     for (const int mode : {0, 1, 2}) {   // 0: off, 1: on, 2: on but homogeneous
         Laminar lam;
         lam.make(c, 1.0);
         lam.bc->set_theta_ground_extension(mode != 0);
-        gust::State q;
+        steer::State q;
         define_state(q, c);
         copy_state(q, q0);
         lam.bc->fill_ghosts(q, nullptr, lam.in.buoyancy, mode == 2);

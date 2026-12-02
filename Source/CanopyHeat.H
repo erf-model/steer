@@ -1,5 +1,5 @@
-#ifndef GUST_CANOPY_HEAT_H_
-#define GUST_CANOPY_HEAT_H_
+#ifndef STEER_CANOPY_HEAT_H_
+#define STEER_CANOPY_HEAT_H_
 
 // The leaves' sensible heat exchange with the air (canopy.heat = fixed,
 // docs/canopy.rst), the steady form of ERF's fixed-leaf-temperature canopy
@@ -16,7 +16,7 @@
 // width), U_min = 0.01 m/s. The 2 counts both sides of a leaf. ERF adds
 // 2 rho c_p (T_l - T) a / r_b / (c_p Pi) to rho theta, T = Pi theta: the
 // density, c_p and the Exner function Pi cancel. ERF's transpiration (with
-// moisture) is not here: GUST carries no vapour.
+// moisture) is not here: STEER carries no vapour.
 //
 // The residual R_theta gains -S_theta = lambda (theta - theta_l). Implicit
 // side: lambda does not depend on theta, so the theta rows' a_P gains
@@ -53,7 +53,7 @@
 
 #include <cmath>
 
-namespace gust {
+namespace steer {
 
 //! ERF's constants of the leaf boundary-layer resistance (above).
 inline constexpr double kLeafWidth = 0.05;           //!< l_w (m)
@@ -114,6 +114,6 @@ void canopy_heat_rows (const CanopyHeat& heat, const amrex::MultiFab& u, const a
 amrex::Real blend_frozen_theta (const CanopyHeat& heat, const amrex::MultiFab& theta_f, const amrex::MultiFab& eps,
                                 amrex::Real tke_floor, State& q);
 
-} // namespace gust
+} // namespace steer
 
 #endif

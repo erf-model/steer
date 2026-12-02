@@ -1,5 +1,5 @@
-#ifndef GUST_IMMERSED_STRAIN_H_
-#define GUST_IMMERSED_STRAIN_H_
+#ifndef STEER_IMMERSED_STRAIN_H_
+#define STEER_IMMERSED_STRAIN_H_
 
 // The strain invariant S2 next to an immersed ground (terrain.representation = immersed_forcing or hybrid;
 // docs/immersed_terrain.rst). In the first full cell above a cut cell the closure's central
@@ -27,7 +27,7 @@
 #include "BuildingForcing.H"
 #include "Closure.H"
 
-namespace gust {
+namespace steer {
 
 //! S2 in the cut cells of the immersed ground b: the (u, z) and (v, z) terms with the wall law's
 //! gradient. rough: the ground's roughness, a uniform z0 (m, > 0) or a map on the ground slab of b's
@@ -53,6 +53,6 @@ private:
     Roughness m_rough;
 };
 
-}   // namespace gust
+}   // namespace steer
 
 #endif

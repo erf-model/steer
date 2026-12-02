@@ -39,7 +39,7 @@ ctest --test-dir <build> -R rt_nests_two_way
 ```
 By hand, in a scratch directory:
 ```bash
-python3 check_nests_two_way.py -- mpiexec -n 2 <build>/gust inputs_outer
+python3 check_nests_two_way.py -- mpiexec -n 2 <build>/steer inputs_outer
 ```
 The script makes `ref/` (the 25 m run), `joint/` (the outer domain and the nest `hill`: one way, then jointly) and
 `joint2/` (the same with the nests `crest` and `lee`).
@@ -161,7 +161,7 @@ compared with the fine run at its own cell heights (`tools/speed_difference.py`)
 footprint with the fine run's 2 x 2 means.
 
 ```bash
-python3 relax_factor_sweep.py run --gust <build>/gust --work <dir>
+python3 relax_factor_sweep.py run --steer <build>/steer --work <dir>
 python3 relax_factor_sweep.py report --work <dir> --plot relax_factor_sweep.png
 ```
 `run` takes `--cases` and `--factors` to run a part, and `--keep` to skip runs that have their verdict. `report`

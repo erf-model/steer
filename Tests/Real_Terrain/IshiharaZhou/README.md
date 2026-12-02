@@ -12,7 +12,7 @@ follows H. Gopalan's Kynema-SGF cases (kynema/kynema-sgf#2031, #2036).
 | `inputs_iz_rough` | The same with z0 = 0.3 m (u* 0.32 m/s). |
 | `ishihara_zhou.py` | `prepare` (terrain, inflow tables and station files from the article's data), `compare` (reversed-flow extent on the near-surface line, U rms against the tunnel stations), `plot` (near-surface line and station profiles). |
 
-Both decks carry the recommended GUST - CFD setting (`../WindNinja2019/README.md`) with
+Both decks carry the recommended STEER - CFD setting (`../WindNinja2019/README.md`) with
 `convection.hybrid_height = 100` m (2.5 ridge heights).
 
 ## Data and acknowledgements
@@ -31,7 +31,7 @@ We thank Takeshi Ishihara and Tong Zhou for publishing the wind-tunnel data open
 ## How to run
 ```bash
 python3 Tests/Real_Terrain/IshiharaZhou/ishihara_zhou.py prepare ~/Downloads/ishihara_zhou iz
-cd iz && mpirun -np 8 ../build-rel/gust ../Tests/Real_Terrain/IshiharaZhou/inputs_iz_smooth \
+cd iz && mpirun -np 8 ../build-rel/steer ../Tests/Real_Terrain/IshiharaZhou/inputs_iz_smooth \
     terrain.file=ridge.xyz bc.inflow_file=inflow_smooth.txt
 python3 ../Tests/Real_Terrain/IshiharaZhou/ishihara_zhou.py compare plt --surface smooth --outdir .
 python3 ../Tests/Real_Terrain/IshiharaZhou/ishihara_zhou.py plot plt --surface smooth --outdir . --out ridge_smooth.png
@@ -51,7 +51,7 @@ rough row predates that change.
 
 With the default closure the smooth ridge does not separate (U rms 0.80 m/s) and the rough one separates from 59
 to 122 m (0.70 m/s). On the rough surface the tunnel's lowest points at the foot of the ridge (7 m) are 60 % below
-the tunnel's own approach profile at that height (21 % on the smooth surface, which GUST reproduces); they may lie
+the tunnel's own approach profile at that height (21 % on the smooth surface, which STEER reproduces); they may lie
 in the roughness layer of the tunnel's roughness elements.
 
 ## CTest

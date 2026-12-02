@@ -1,5 +1,5 @@
-#ifndef GUST_REDUCTIONS_H_
-#define GUST_REDUCTIONS_H_
+#ifndef STEER_REDUCTIONS_H_
+#define STEER_REDUCTIONS_H_
 
 #include <AMReX_MultiFab.H>
 #include <AMReX_iMultiFab.H>
@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! Sum of component comp (cell-centred data only) over the valid region, identical to the last bit for
 //! any number of MPI ranks and any DistributionMapping of a fixed BoxArray.
@@ -50,7 +50,7 @@ double box_dot (const amrex::MultiFab& a, int acomp, const amrex::MultiFab& b, i
 std::vector<amrex::Long> count_not_positive (const std::vector<const amrex::MultiFab*>& fields, bool allow_zero,
                                              int ngrow = 0);
 
-//! Abort with "gust: <op>: <names of the failing fields> must be finite and
+//! Abort with "steer: <op>: <names of the failing fields> must be finite and
 //! > 0 everywhere" (allow_zero: ">= 0") unless count_not_positive finds no
 //! point; names[i] names fields[i]. Collective: every rank aborts together.
 void require_positive (const char* op, const std::vector<std::string>& names,
@@ -61,14 +61,14 @@ void require_positive (const char* op, const std::vector<std::string>& names,
 //! same NaN). a and b on one layout. Collective: the all-reduced count.
 amrex::Long count_bit_differences (const amrex::MultiFab& a, const amrex::MultiFab& b, const amrex::IntVect& ngrow);
 
-// GUST_DEBUG_CHECKS: set in Debug builds and builds with AMReX assertions
-// (CMake GUST_TESTING, the CI Debug job). It guards the checks of an
+// STEER_DEBUG_CHECKS: set in Debug builds and builds with AMReX assertions
+// (CMake STEER_TESTING, the CI Debug job). It guards the checks of an
 // operator's input that its callers in the solver already made where the
 // field is produced (the pseudo-time step in face_dtau, the wall distance at
 // setup), so a release build does not repeat their all-reduces every
 // iteration.
 #if defined(AMREX_DEBUG) || defined(AMREX_USE_ASSERTION)
-#define GUST_DEBUG_CHECKS 1
+#define STEER_DEBUG_CHECKS 1
 #endif
 
 //! The sum of component comp over each z level (the domain's k range, cell
@@ -90,6 +90,6 @@ const amrex::iMultiFab& owner_mask (const amrex::MultiFab& mf, const amrex::Peri
 //! fixed, the maximum does not depend on the order of evaluation.
 amrex::Real global_max (const amrex::MultiFab& mf, int comp);
 
-} // namespace gust
+} // namespace steer
 
 #endif

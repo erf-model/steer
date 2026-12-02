@@ -1,5 +1,5 @@
-#ifndef GUST_CANOPY_TKE_H_
-#define GUST_CANOPY_TKE_H_
+#ifndef STEER_CANOPY_TKE_H_
+#define STEER_CANOPY_TKE_H_
 
 // The forest canopy's sources of k (docs/canopy.rst), the steady form of
 // ERF's canopy terms (erf-model/ERF#4340, extern_erf/ERF_CanopyTurbulence.H):
@@ -30,7 +30,7 @@
 
 #include <AMReX_MultiFab.H>
 
-namespace gust {
+namespace steer {
 
 //! Fill cf.Pc and cf.Dc (defined here if empty) on the valid cells from the
 //! state q (u, v, w on each cell's own faces: no ghosts read),
@@ -50,6 +50,6 @@ inline constexpr amrex::Real kForestSizedZ0 = amrex::Real(0.5);
 //! cell) and whose ground roughness (rough: uniform or map) is z0_max or more.
 amrex::Long canopy_columns_on_rough_ground (const amrex::MultiFab& f, const Roughness& rough, amrex::Real z0_max);
 
-} // namespace gust
+} // namespace steer
 
 #endif

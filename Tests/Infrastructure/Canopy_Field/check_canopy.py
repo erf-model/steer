@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The canopy's drag field in a GUST plotfile against its closed form.
+"""The canopy's drag field in a STEER plotfile against its closed form.
 
     check_canopy.py PLOTFILE PATCHES [--rtol R]
 

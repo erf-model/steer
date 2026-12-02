@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The distance the closure's length reads beside the cube, from a GUST turbulence plotfile.
+"""The distance the closure's length reads beside the cube, from a STEER turbulence plotfile.
 
     check_cube_length.py PLOTFILE --z0-ground Z0G --z0-wall Z0B
     check_cube_length.py --latest PREFIX --z0-ground Z0G --z0-wall Z0B

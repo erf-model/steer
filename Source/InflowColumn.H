@@ -1,5 +1,5 @@
-#ifndef GUST_INFLOWCOLUMN_H_
-#define GUST_INFLOWCOLUMN_H_
+#ifndef STEER_INFLOWCOLUMN_H_
+#define STEER_INFLOWCOLUMN_H_
 
 // The run's own column as its inflow profile (bc.inflow_profile = column).
 //
@@ -35,7 +35,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! What a restart needs to continue a run with bc.inflow_profile = column.
 struct InflowColumnRecord
@@ -95,6 +95,6 @@ InflowColumnRecord read_inflow_column_checkpoint (const std::string& dir, bool a
 //! keys and carries the record into its own checkpoint (collective).
 InflowColumnRecord read_inflow_column_checkpoint_if_present (const std::string& dir);
 
-} // namespace gust
+} // namespace steer
 
 #endif

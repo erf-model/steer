@@ -12,7 +12,7 @@
 #include <set>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -416,4 +416,4 @@ std::vector<InputEntry> parmparse_entries ()
     return out;
 }
 
-} // namespace gust
+} // namespace steer

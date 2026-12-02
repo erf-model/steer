@@ -5,7 +5,7 @@
 #include "Poisson.H"
 #include "Stencil_K.H"
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -52,7 +52,7 @@ void omega_from_w (const amrex::MultiFab& u, const amrex::MultiFab& v, const amr
                    amrex::MultiFab& omega, int ngrow)
 {
     const char* op = "omega_from_w";
-    if (ngrow < 0 || ngrow > 1) { amrex::Abort("gust: omega_from_w: ngrow must be 0 or 1"); }
+    if (ngrow < 0 || ngrow > 1) { amrex::Abort("steer: omega_from_w: ngrow must be 0 or 1"); }
     check_velocity(op, u, v, w, mesh, ngrow + 1, ngrow);
     check_operator_field(op, "omega", omega, Loc::zface, mesh, ngrow);
     check_nodal_heights(op, z_nd, mesh);
@@ -141,7 +141,7 @@ void velocity_divergence (const amrex::MultiFab& u, const amrex::MultiFab& v, co
 {
     if (omega.empty()) { omega.define(w.boxArray(), w.DistributionMap(), 1, 0); }
     if (omega.boxArray() != w.boxArray() || omega.DistributionMap() != w.DistributionMap() || omega.nGrow() != 0) {
-        amrex::Abort("gust: velocity_divergence: omega is not on w's layout without ghosts");
+        amrex::Abort("steer: velocity_divergence: omega is not on w's layout without ghosts");
     }
     omega_from_w(u, v, w, z_nd, mesh, geom, omega, 0);
     face_divergence(mesh, geom, {&u, &v, &omega}, div);
@@ -190,4 +190,4 @@ void pressure_gradient (const amrex::MultiFab& p, const amrex::MultiFab& z_nd, c
     }
 }
 
-} // namespace gust
+} // namespace steer

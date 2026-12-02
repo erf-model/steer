@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The forested escarpment: a dense canopy on steep terrain with an inflow face.
 
-    check_forested_escarpment.py --max-iterations N -- LAUNCHER... GUST [ARGS ...]
+    check_forested_escarpment.py --max-iterations N -- LAUNCHER... STEER [ARGS ...]
 
-LAUNCHER... GUST is the application with its launcher, ending with the
+LAUNCHER... STEER is the application with its launcher, ending with the
 application (the script sets the rank count: it replaces the number after
 "-n" or "-np" for the 1- and 4-rank runs). ARGS are the deck
 (Tests/Canonical_RANS/Forested_Escarpment/inputs_forested_escarpment) and the
@@ -69,14 +69,14 @@ def run(cmd, where, extra, forest_at_inflow=False):
 
 def verdict(stdout):
     for ln in stdout.splitlines():
-        if ln.startswith("gust: steady after "):
+        if ln.startswith("steer: steady after "):
             return int(ln.split()[3])
     return None
 
 
 def last_plotfile(stdout, where):
     wrote = [ln.split()[-1] for ln in stdout.splitlines()
-             if ln.startswith("gust: wrote ") and "_plt" in ln and "_level" not in ln]
+             if ln.startswith("steer: wrote ") and "_plt" in ln and "_level" not in ln]
     if not wrote:
         raise SystemExit("check_forested_escarpment: no plotfile written in %s/" % where)
     return os.path.join(where, wrote[-1])
@@ -144,7 +144,7 @@ def main(argv):
           % (u_in, u_open, u_in / u_open, "pass" if good else "FAIL"))
 
     first = run(with_ranks(cmd, 2), "first", fresh + ["steady.max_iterations=40"])
-    chk = [ln.split()[-1] for ln in first.splitlines() if ln.startswith("gust: wrote ") and "_chk" in ln]
+    chk = [ln.split()[-1] for ln in first.splitlines() if ln.startswith("steer: wrote ") and "_chk" in ln]
     if not chk:
         raise SystemExit("check_forested_escarpment: no checkpoint written in first/")
     cont = subprocess.run(with_ranks(cmd, 2) + ["steady.max_iterations=80", "io.restart=" + chk[-1]], cwd="first",

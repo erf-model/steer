@@ -38,7 +38,7 @@ forcing.gravity   = 0.
 turb.tke_floor    = 1.e-6
 simplec.w_vnn_cap = 16
 
-# The recommended GUST - CFD setting (lee wake): the nu_t cap C_r k/S with C_r = Cmu0^2, nu_t under-
+# The recommended STEER - CFD setting (lee wake): the nu_t cap C_r k/S with C_r = Cmu0^2, nu_t under-
 # relaxation, a 10 % blend towards upwind where the cap holds nu_t below 2.5 terrain heights, and (except where
 # the deck sets its own) a 100 m Blackadar length.
 turb.realizability = 0.309

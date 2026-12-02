@@ -5,7 +5,7 @@
     nest_validation.py nest   NAME PARENT D      -- COMMAND [ARGS ...]
     nest_validation.py compare PATCH REFERENCE [PARENT] [--rms-hill X] [--max-hill X] [--ratio R]
                                [--below PATCH2 ...]
-    nest_validation.py study  [--stages one,chain,zone,ranks] -- MPIEXEC ... GUST [-- ARGS ...]
+    nest_validation.py study  [--stages one,chain,zone,ranks] -- MPIEXEC ... STEER [-- ARGS ...]
 
 run: the whole domain (inputs_hill_domain) on DX m cells (100, 50, 25 or
 12.5) to the steady verdict; the last plotfile and checkpoint are copied to
@@ -15,7 +15,7 @@ nest: a square patch of half-width D m centred on the hill
 (inputs_hill_nest), at 2 2 1 of the run PARENT (a whole-domain run or another
 patch, by its NAME), to the steady verdict; outputs as for run.
 
-COMMAND is the solver with its deck, e.g. mpiexec -n 2 gust inputs_hill_nest;
+COMMAND is the solver with its deck, e.g. mpiexec -n 2 steer inputs_hill_nest;
 the mesh, the parent and the output names are appended (and
 mesh.max_grid_size = 64 for a whole domain or 48 for a patch, unless COMMAND
 gives it).
@@ -98,7 +98,7 @@ def finish(name, cmd):
     log = run_solver(cmd + [f"io.plot_file={name}_plt", f"io.chk_file={name}_chk"])
     with open(name + ".log", "w") as f:
         f.write(log)
-    m = re.search(r"^gust: steady after (\d+) iterations", log, re.M)
+    m = re.search(r"^steer: steady after (\d+) iterations", log, re.M)
     if not m:
         print(log[-3000:])
         fail(f"{name}: the run did not reach the steady verdict")

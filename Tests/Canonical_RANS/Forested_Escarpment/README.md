@@ -44,7 +44,7 @@ ctest --test-dir <build> -R rt_forested_escarpment --output-on-failure
 or by hand, from an empty folder:
 ```bash
 python3 <repo>/Tests/Canonical_RANS/Forested_Escarpment/check_forested_escarpment.py --max-iterations 300 -- \
-    mpiexec -n 2 <build>/gust <repo>/Tests/Canonical_RANS/Forested_Escarpment/inputs_forested_escarpment
+    mpiexec -n 2 <build>/steer <repo>/Tests/Canonical_RANS/Forested_Escarpment/inputs_forested_escarpment
 ```
 
 ## Expected Results

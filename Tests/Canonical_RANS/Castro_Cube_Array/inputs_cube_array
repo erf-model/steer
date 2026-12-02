@@ -1,6 +1,6 @@
 # The staggered cube array of Castro et al. (2006) in the EnFlo tunnel (h = 20 mm, 25 % plan area), as
 # Munoz-Esparza et al. (2020, section 3) set it up for FastEddy: one 4h x 4h tile, periodic in x and y, 10h deep,
-# driven by a constant pressure gradient. GUST's pressure-driven set-up needs a slip lid, so the force is
+# driven by a constant pressure gradient. STEER's pressure-driven set-up needs a slip lid, so the force is
 # F = u_tau^2 / L_z with the tunnel's u_tau = 0.7 m/s and L_z = 0.2 m (no tuning). 2 mm cells across (10 across a
 # cube), 1 mm layers to 1.5h and layers growing by 1.1 above. On the command line:
 # buildings.file=array_tile.xyz mesh.zlevels_file=zlevels_1mm.txt. compare_array.py compares the run with the

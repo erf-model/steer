@@ -1,7 +1,7 @@
 Test cases
 ==========
 
-GUST is verified on a sequence of cases of increasing complexity. Each case adds one new feature to the case
+STEER is verified on a sequence of cases of increasing complexity. Each case adds one new feature to the case
 before it, so a failure points to the feature just added. A new solver or option is tested on the cases in this
 order. Most cases are ERF's Canonical_RANS cases, so ERF provides a reference solution (:doc:`references`). The input
 files are in ``Tests/Canonical_RANS/`` and ``Tests/Real_Terrain/``.
@@ -74,7 +74,7 @@ Steady cases
        ``rt_sites128_perdigao_table``
 
 ``Tests/Real_Terrain/Sites_128m`` also holds Altamont Pass (power-law inflow, ``rt_sites128_altamont_power_law``)
-and the Flatirons (an inflow table from GUST's column, ``rt_sites128_flatirons_inflow_file``,
+and the Flatirons (an inflow table from STEER's column, ``rt_sites128_flatirons_inflow_file``,
 ``rt_sites128_flatirons_column``, ``rt_sites128_flatirons_table``); the four nightly tests check that each case
 reaches a steady state. The four sites also have hybrid-mesh decks (:doc:`immersed_terrain`), one level with
 LU-SGS: ``rt_sites128_butte_log_law_hybrid``, ``rt_sites128_altamont_power_law_hybrid``,
@@ -140,7 +140,7 @@ give the CTest names.
 Transient cases
 ---------------
 
-ERF's Canonical_RANS set also has two stratified flat cases. They have no steady solution, so GUST does not
+ERF's Canonical_RANS set also has two stratified flat cases. They have no steady solution, so STEER does not
 use them as steady references:
 
 .. list-table::

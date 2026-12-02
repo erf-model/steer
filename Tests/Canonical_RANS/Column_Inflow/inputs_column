@@ -1,5 +1,5 @@
 # The two-run way, first run: the single column on a doubly periodic 4 x 4 deck with the levels of
-# inputs_inflow_column. GUST finds the geostrophic wind that gives 8 m/s at 100 m from the south-west (45 degrees),
+# inputs_inflow_column. STEER finds the geostrophic wind that gives 8 m/s at 100 m from the south-west (45 degrees),
 # writes the converged column to io.column_guess_file and logs the wind ("forcing.ug = ..."). A second run would
 # take the table as bc.inflow_file and the wind as forcing.ug, forcing.vg. One 3-D iteration is run, and the run
 # ends "not steady after 1 iterations".

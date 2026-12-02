@@ -4,7 +4,7 @@
 
 #include <AMReX_ParallelDescriptor.H>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -43,9 +43,9 @@ struct ThetaRow
 void BuildingTheta::build (const Buildings& b, const BuildingForcing& law, const BuildingsOptions& opt, const amrex::Geometry& geom,
                            const amrex::MultiFab& z_nd, const amrex::MultiFab& detJ, const ReferenceProfile& ref)
 {
-    if (!b.active()) { amrex::Abort("gust: BuildingTheta::build needs the buildings' geometry"); }
-    if (!law.side_law()) { amrex::Abort("gust: BuildingTheta::build needs the wall law on every wall (buildings.wall_form = fraction_stress)"); }
-    if (opt.theta_mode == BuildingThetaMode::none) { amrex::Abort("gust: BuildingTheta::build with buildings.theta_mode = none"); }
+    if (!b.active()) { amrex::Abort("steer: BuildingTheta::build needs the buildings' geometry"); }
+    if (!law.side_law()) { amrex::Abort("steer: BuildingTheta::build needs the wall law on every wall (buildings.wall_form = fraction_stress)"); }
+    if (opt.theta_mode == BuildingThetaMode::none) { amrex::Abort("steer: BuildingTheta::build with buildings.theta_mode = none"); }
     m_b = &b;
     m_law = &law;
     m_detJ = &detJ;
@@ -97,7 +97,7 @@ void BuildingTheta::close_fluxes (const amrex::Array<const amrex::MultiFab*, AMR
 
 void BuildingTheta::apply_rows (const amrex::MultiFab& theta, amrex::MultiFab& Rt) const
 {
-    if (theta.nGrow() < 1) { amrex::Abort("gust: BuildingTheta::apply_rows: theta needs a ghost layer (the walls' reference cells)"); }
+    if (theta.nGrow() < 1) { amrex::Abort("steer: BuildingTheta::apply_rows: theta needs a ghost layer (the walls' reference cells)"); }
     for (amrex::MFIter mfi(Rt, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
         const auto r = Rt.array(mfi);
         const auto t = theta.const_array(mfi);
@@ -134,7 +134,7 @@ void BuildingTheta::add_to_implicit (const amrex::Array<const amrex::MultiFab*, 
 void BuildingTheta::zero_solid_cells (amrex::MultiFab& field) const
 {
     if (field.boxArray() != m_tb.boxArray() || field.DistributionMap() != m_tb.DistributionMap()) {
-        amrex::Abort("gust: BuildingTheta::zero_solid_cells: the field is not on the buildings' cells");
+        amrex::Abort("steer: BuildingTheta::zero_solid_cells: the field is not on the buildings' cells");
     }
     for (amrex::MFIter mfi(field, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
         const auto f = field.array(mfi);
@@ -148,7 +148,7 @@ void BuildingTheta::zero_solid_cells (amrex::MultiFab& field) const
 
 amrex::Real BuildingTheta::wall_heat (const amrex::MultiFab& theta) const
 {
-    if (theta.nGrow() < 1) { amrex::Abort("gust: BuildingTheta::wall_heat: theta needs a ghost layer (the walls' reference cells)"); }
+    if (theta.nGrow() < 1) { amrex::Abort("steer: BuildingTheta::wall_heat: theta needs a ghost layer (the walls' reference cells)"); }
     // The cells' exchange times their volume, summed in a fixed order (deterministic_sum).
     amrex::MultiFab q(m_tb.boxArray(), m_tb.DistributionMap(), 1, 0);
     const auto cs = m_geom.CellSizeArray();
@@ -166,4 +166,4 @@ amrex::Real BuildingTheta::wall_heat (const amrex::MultiFab& theta) const
     return deterministic_sum(q, 0);
 }
 
-} // namespace gust
+} // namespace steer

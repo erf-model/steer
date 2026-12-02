@@ -11,11 +11,13 @@
 #include <fstream>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
-const char* const kMagic = "GustInflowColumn";
+const char* const kMagic = "SteerInflowColumn";
+//! The record's first word while the solver was called GUST (October to December 2026); still read.
+const char* const kOldMagic = "GustInflowColumn";
 constexpr int kVersion = 1;
 
 //! A string from the I/O rank on every rank.
@@ -199,12 +201,12 @@ std::string format_inflow_column_record (const InflowColumnRecord& rec)
 
 InflowColumnRecord parse_inflow_column_record (const std::string& text, const std::string& where)
 {
-    const std::string pre = "gust: " + where + ": ";
+    const std::string pre = "steer: " + where + ": ";
     std::istringstream is(text);
     InflowColumnRecord rec;
     std::string magic, key;
     int version = 0;
-    if (!(is >> magic >> version) || magic != kMagic || version != kVersion) {
+    if (!(is >> magic >> version) || (magic != kMagic && magic != kOldMagic) || version != kVersion) {
         amrex::Abort(pre + "not a " + std::string(kMagic) + " record of version " + std::to_string(kVersion));
     }
     // Every number through strtod (the C locale), each a whole token, as the table reader takes them.
@@ -283,7 +285,7 @@ std::string inflow_column_checkpoint_file (const std::string& dir)
 void write_inflow_column_checkpoint (const std::string& dir, const InflowColumnRecord& rec)
 {
     if (rec.table.ncol != 5 || rec.table.z.size() < 2) {
-        amrex::Abort("gust: " + dir + ": the inflow column record is not set (bc.inflow_profile = column)");
+        amrex::Abort("steer: " + dir + ": the inflow column record is not set (bc.inflow_profile = column)");
     }
     if (amrex::ParallelDescriptor::IOProcessor()) {
         const std::string name = inflow_column_checkpoint_file(dir);
@@ -291,7 +293,7 @@ void write_inflow_column_checkpoint (const std::string& dir, const InflowColumnR
         if (!os.good()) { amrex::FileOpenFailed(name); }
         os << format_inflow_column_record(rec);
         os.close();   // the flush happens here: a full disk shows only after it
-        if (os.fail()) { amrex::Abort("gust: " + name + ": the record could not be written"); }
+        if (os.fail()) { amrex::Abort("steer: " + name + ": the record could not be written"); }
     }
     amrex::ParallelDescriptor::Barrier();
 }
@@ -307,10 +309,10 @@ int read_record_text (const std::string& dir, std::string& text)
             // A file that exists but cannot be read is an error, not a checkpoint without the record.
             found = 1;
             std::ifstream is(name, std::ios::binary);
-            if (!is) { amrex::Abort("gust: io.restart = " + dir + ": " + name + " exists but could not be opened"); }
+            if (!is) { amrex::Abort("steer: io.restart = " + dir + ": " + name + " exists but could not be opened"); }
             std::ostringstream ss;
             ss << is.rdbuf();
-            if (is.bad()) { amrex::Abort("gust: io.restart = " + dir + ": " + name + " could not be read"); }
+            if (is.bad()) { amrex::Abort("steer: io.restart = " + dir + ": " + name + " could not be read"); }
             text = ss.str();
         }
     }
@@ -333,11 +335,11 @@ InflowColumnRecord read_inflow_column_checkpoint (const std::string& dir, bool a
     const int found = read_record_text(dir, text);
     const std::string where = "io.restart = " + dir;
     if (active && found == 0) {
-        amrex::Abort("gust: " + where + ": the checkpoint was written without bc.inflow_profile = column (no "
+        amrex::Abort("steer: " + where + ": the checkpoint was written without bc.inflow_profile = column (no "
                      "InflowColumn record); a restart cannot solve the column (init.* keys are refused on a restart)");
     }
     if (!active && found != 0) {
-        amrex::Abort("gust: " + where + ": the checkpoint was written with bc.inflow_profile = column; keep "
+        amrex::Abort("steer: " + where + ": the checkpoint was written with bc.inflow_profile = column; keep "
                      "bc.inflow_profile = column in the restart deck");
     }
     if (!active) { return InflowColumnRecord{}; }
@@ -345,4 +347,4 @@ InflowColumnRecord read_inflow_column_checkpoint (const std::string& dir, bool a
     return parse_inflow_column_record(text, where + " (InflowColumn)");
 }
 
-} // namespace gust
+} // namespace steer

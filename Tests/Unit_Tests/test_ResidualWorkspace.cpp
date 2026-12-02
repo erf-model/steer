@@ -33,9 +33,9 @@
 
 namespace {
 
-using gust::FaceType;
-using gust::Loc;
-using gust::ptest::PCase;
+using steer::FaceType;
+using steer::Loc;
+using steer::ptest::PCase;
 
 // 16 x 12 x 8 cells on 1000 m x 800 m x 500 m over a 3-D cosine hill of
 // 120 m, shifted so that it cuts the inflow face (x = 0); x open, y periodic
@@ -60,26 +60,26 @@ PCase hill_case (int mgx, int mgy, bool yopen = false)
 // A non-uniform state: the manufactured flow, theta and k varying; the ghost
 // cells start at values the fill must replace. scale multiplies the velocity
 // (another state on the same mesh).
-void hill_state (gust::State& q, const PCase& c, double scale)
+void hill_state (steer::State& q, const PCase& c, double scale)
 {
     q.define(c.ba, c.dm);
     amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
-    const auto fl = gust::trtest::make_flow(c, 120);
+    const auto fl = steer::trtest::make_flow(c, 120);
     const amrex::Array<amrex::MultiFab*, 3> vel{&q.u, &q.v, &q.w};
     for (int d = 0; d < 3; ++d) {
-        gust::trtest::fill_loc(*vel[d], gust::velocity_loc(d), c,
+        steer::trtest::fill_loc(*vel[d], steer::velocity_loc(d), c,
                                [&] (double x, double y, double z) { return scale * fl.vel(d, x, y, z); });
     }
     // w off zero on the top face, which the slip-wall fill resets.
     q.w.plus(amrex::Real(0.3), 0, 1, 0);
-    gust::trtest::fill_loc(q.theta, Loc::cell, c, [&] (double x, double y, double z) { return 300 + 0.003 * z + fl.q(x, y, z); });
-    gust::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double z) { return 0.3 + 0.1 * fl.q(x, y, z); });
-    gust::trtest::fill_loc(q.p, Loc::cell, c, [&] (double x, double y, double z) { return 2 * fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.theta, Loc::cell, c, [&] (double x, double y, double z) { return 300 + 0.003 * z + fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double z) { return 0.3 + 0.1 * fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.p, Loc::cell, c, [&] (double x, double y, double z) { return 2 * fl.q(x, y, z); });
     for (auto* mf : {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke}) { mf->setBndry(amrex::Real(37)); }
 }
 
 // A perturbation of every field.
-void perturbation (gust::State& v, const PCase& c, double phase)
+void perturbation (steer::State& v, const PCase& c, double phase)
 {
     v.define(c.ba, c.dm);
     amrex::MultiFab::Copy(v.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
@@ -87,7 +87,7 @@ void perturbation (gust::State& v, const PCase& c, double phase)
     const Loc loc[6] = {Loc::xface, Loc::yface, Loc::zface, Loc::cell, Loc::cell, Loc::cell};
     for (int n = 0; n < 6; ++n) {
         const double a = (n == 5) ? 0.02 : 1.0;
-        gust::trtest::fill_loc(*f[n], loc[n], c, [&] (double x, double y, double z) {
+        steer::trtest::fill_loc(*f[n], loc[n], c, [&] (double x, double y, double z) {
             return a * std::sin(x / 150 + n + phase) * std::cos(y / 130 - phase) * std::cos(z / 90);
         });
     }
@@ -98,7 +98,7 @@ void perturbation (gust::State& v, const PCase& c, double phase)
 // lambda in a constructor.
 void fill_z0_map (const PCase& c, amrex::MultiFab& z0)
 {
-    z0.define(gust::ground_slab(c.ba), c.dm, 1, amrex::IntVect(1, 1, 0));
+    z0.define(steer::ground_slab(c.ba), c.dm, 1, amrex::IntVect(1, 1, 0));
     for (amrex::MFIter mfi(z0, false); mfi.isValid(); ++mfi) {
         const auto a = z0.array(mfi);
         amrex::ParallelFor(mfi.fabbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
@@ -114,12 +114,12 @@ void fill_z0_map (const PCase& c, amrex::MultiFab& z0)
 // upwind blend.
 struct Level
 {
-    gust::BoundaryInputs bin;
-    std::unique_ptr<gust::BoundaryConditions> bc;
-    gust::SurfaceLayerOptions so;
+    steer::BoundaryInputs bin;
+    std::unique_ptr<steer::BoundaryConditions> bc;
+    steer::SurfaceLayerOptions so;
     amrex::MultiFab z0, dist, sigma;
-    std::unique_ptr<gust::Closure> closure;
-    gust::ResidualInputs in;
+    std::unique_ptr<steer::Closure> closure;
+    steer::ResidualInputs in;
     explicit Level (const PCase& c, bool yopen = false)
     {
         const FaceType ylo = yopen ? FaceType::slip_wall : FaceType::periodic;
@@ -128,24 +128,24 @@ struct Level
         bin.inflow.direction = 15;
         bin.theta_ref.z = {0, 500};
         bin.theta_ref.theta = {300, amrex::Real(301.5)};
-        bc = std::make_unique<gust::BoundaryConditions>(bin, c.geom, c.mesh, in.coriolis);
+        bc = std::make_unique<steer::BoundaryConditions>(bin, c.geom, c.mesh, in.coriolis);
         fill_z0_map(c, z0);
-        so.stability = gust::SurfaceLayerOptions::Stability::heat_flux;
+        so.stability = steer::SurfaceLayerOptions::Stability::heat_flux;
         so.heat_flux = amrex::Real(-0.004);
         so.z0_map = &z0;
-        gust::height_above_ground(c.z, dist);
-        gust::ClosureOptions copt;
+        steer::height_above_ground(c.z, dist);
+        steer::ClosureOptions copt;
         copt.realizability = amrex::Real(0.309);
         copt.ri_gate = amrex::Real(0.25);
-        closure = std::make_unique<gust::Closure>(copt);
+        closure = std::make_unique<steer::Closure>(copt);
         sigma.define(c.ba, c.dm, 1, 1);
         sigma.setVal(amrex::Real(0.4));
         in.closure = closure.get();
         in.wall_distance = &dist;
         in.theta_ref.z = bin.theta_ref.z;
         in.theta_ref.theta = bin.theta_ref.theta;
-        in.momentum.limiter = gust::Limiter::van_albada;
-        in.theta.limiter = gust::Limiter::van_albada;
+        in.momentum.limiter = steer::Limiter::van_albada;
+        in.theta.limiter = steer::Limiter::van_albada;
         in.hybrid_sigma = &sigma;
         in.surface = &so;
         in.bc = bc.get();
@@ -154,42 +154,42 @@ struct Level
 
 const char* const kSurfaceNames[] = {"ustar", "speed", "zref", "d0", "inv_L", "tau", "drag", "kwall", "area"};
 
-amrex::Vector<const amrex::MultiFab*> surface_fields (const gust::SurfaceState& s)
+amrex::Vector<const amrex::MultiFab*> surface_fields (const steer::SurfaceState& s)
 {
     return {&s.ustar, &s.speed, &s.zref, &s.d0, &s.inv_L, &s.tau, &s.drag, &s.kwall, &s.area};
 }
 
-amrex::Vector<amrex::MultiFab*> surface_fields (gust::SurfaceState& s)
+amrex::Vector<amrex::MultiFab*> surface_fields (steer::SurfaceState& s)
 {
     return {&s.ustar, &s.speed, &s.zref, &s.d0, &s.inv_L, &s.tau, &s.drag, &s.kwall, &s.area};
 }
 
-amrex::Long surface_differences (const gust::SurfaceState& a, const gust::SurfaceState& b)
+amrex::Long surface_differences (const steer::SurfaceState& a, const steer::SurfaceState& b)
 {
     const auto fa = surface_fields(a);
     const auto fb = surface_fields(b);
     amrex::Long n = 0;
-    for (int f = 0; f < 9; ++f) { n += gust::count_bit_differences(*fa[f], *fb[f], amrex::IntVect(1, 1, 0)); }
+    for (int f = 0; f < 9; ++f) { n += steer::count_bit_differences(*fa[f], *fb[f], amrex::IntVect(1, 1, 0)); }
     return n;
 }
 
 // The points where two residuals differ, per field.
-void expect_same (const gust::ResidualFields& a, const gust::ResidualFields& b, const std::string& what)
+void expect_same (const steer::ResidualFields& a, const steer::ResidualFields& b, const std::string& what)
 {
     const auto fa = a.fields();
     const auto fb = b.fields();
     const char* names[] = {"u", "v", "w", "p", "theta", "tke"};
     for (int n = 0; n < 6; ++n) {
-        EXPECT_EQ(gust::count_bit_differences(*fa[n], *fb[n], amrex::IntVect(0)), 0) << what << ": R_" << names[n];
+        EXPECT_EQ(steer::count_bit_differences(*fa[n], *fb[n], amrex::IntVect(0)), 0) << what << ": R_" << names[n];
     }
 }
 
-amrex::Long total_differences (const gust::ResidualFields& a, const gust::ResidualFields& b)
+amrex::Long total_differences (const steer::ResidualFields& a, const steer::ResidualFields& b)
 {
     amrex::Long n = 0;
     const auto fa = a.fields();
     const auto fb = b.fields();
-    for (int f = 0; f < 6; ++f) { n += gust::count_bit_differences(*fa[f], *fb[f], amrex::IntVect(0)); }
+    for (int f = 0; f < 6; ++f) { n += steer::count_bit_differences(*fa[f], *fb[f], amrex::IntVect(0)); }
     return n;
 }
 
@@ -200,7 +200,7 @@ void poison (amrex::MultiFab& mf)
     if (!mf.empty()) { mf.setVal(std::numeric_limits<amrex::Real>::quiet_NaN(), 0, mf.nComp(), mf.nGrowVect()); }
 }
 
-void poison (gust::ResidualWorkspace& w)
+void poison (steer::ResidualWorkspace& w)
 {
     for (auto& f : w.F) { poison(f); }
     for (auto& f : w.tmp) { poison(f); }
@@ -220,14 +220,14 @@ void poison (gust::ResidualWorkspace& w)
 }
 
 // The lowest last-centre height of the mesh, from the range check of z_ref.
-double lowest_last_centre (const PCase& c, const Level& l, const gust::State& q)
+double lowest_last_centre (const PCase& c, const Level& l, const steer::State& q)
 {
-    gust::SurfaceLayerOptions so = l.so;
+    steer::SurfaceLayerOptions so = l.so;
     so.zref = amrex::Real(1e4);
-    gust::SurfaceState s;
+    steer::SurfaceState s;
     std::string msg;
     try {
-        gust::compute_surface_state(q, so, l.in.buoyancy, c.mesh, c.geom, s);
+        steer::compute_surface_state(q, so, l.in.buoyancy, c.mesh, c.geom, s);
     } catch (const std::runtime_error& e) {
         msg = e.what();
     }
@@ -255,43 +255,43 @@ TEST(ResidualWorkspace, FillGivesTheResidualsWallState)
         const std::string tag = yopen ? "y open" : "y periodic";
         const PCase c = hill_case(8, 4, yopen);
         Level su(c, yopen);
-        gust::State q, q2;
+        steer::State q, q2;
         hill_state(q, c, 1.0);
         hill_state(q2, c, 1.1);
-        gust::SurfaceState from_fill, fresh, other;
+        steer::SurfaceState from_fill, fresh, other;
         su.bc->fill_ghosts(q, &su.so, su.in.buoyancy, false, &from_fill);
-        gust::compute_surface_state(q, su.so, su.in.buoyancy, c.mesh, c.geom, fresh);
+        steer::compute_surface_state(q, su.so, su.in.buoyancy, c.mesh, c.geom, fresh);
         EXPECT_FALSE(from_fill.reads_top_face) << tag;
         const auto a = surface_fields(from_fill);
         const auto b = surface_fields(fresh);
         for (int n = 0; n < 9; ++n) {
-            EXPECT_EQ(gust::count_bit_differences(*a[n], *b[n], amrex::IntVect(1, 1, 0)), 0) << tag << ": " << kSurfaceNames[n];
+            EXPECT_EQ(steer::count_bit_differences(*a[n], *b[n], amrex::IntVect(1, 1, 0)), 0) << tag << ": " << kSurfaceNames[n];
         }
-        gust::ResidualFields R0, R1, R2;
-        gust::residual(q, su.in, c.mesh, c.geom, R0);
-        gust::ResidualWorkspace ws;
-        gust::residual(q, su.in, c.mesh, c.geom, R1, nullptr, &from_fill, &ws);
+        steer::ResidualFields R0, R1, R2;
+        steer::residual(q, su.in, c.mesh, c.geom, R0);
+        steer::ResidualWorkspace ws;
+        steer::residual(q, su.in, c.mesh, c.geom, R1, nullptr, &from_fill, &ws);
         expect_same(R0, R1, tag + ", with the fill's wall state");
-#ifndef GUST_DEBUG_CHECKS
+#ifndef STEER_DEBUG_CHECKS
         // (Debug builds refuse a wall state that is not q's.)
         su.bc->fill_ghosts(q2, &su.so, su.in.buoyancy, false, &other);
-        gust::residual(q, su.in, c.mesh, c.geom, R2, nullptr, &other, &ws);
+        steer::residual(q, su.in, c.mesh, c.geom, R2, nullptr, &other, &ws);
         EXPECT_GT(total_differences(R0, R2), 0) << tag << ": another state's wall state must show";
 #endif
         // z_ref in the top interval of the lowest column.
-        gust::State qt;
+        steer::State qt;
         hill_state(qt, c, 1.0);
         Level st(c, yopen);
         st.so.zref = static_cast<amrex::Real>(lowest_last_centre(c, st, qt));
-        gust::SurfaceState top_fill, top_fresh;
+        steer::SurfaceState top_fill, top_fresh;
         st.bc->fill_ghosts(qt, &st.so, st.in.buoyancy, false, &top_fill);
-        gust::compute_surface_state(qt, st.so, st.in.buoyancy, c.mesh, c.geom, top_fresh);
+        steer::compute_surface_state(qt, st.so, st.in.buoyancy, c.mesh, c.geom, top_fresh);
         EXPECT_TRUE(top_fill.reads_top_face) << tag;
         EXPECT_TRUE(top_fresh.reads_top_face) << tag;
         EXPECT_GT(surface_differences(top_fill, top_fresh), 0) << tag << ": the top w face the fill wrote must show";
-        gust::ResidualFields Rt0, Rt1;
-        gust::residual(qt, st.in, c.mesh, c.geom, Rt0);
-        gust::residual(qt, st.in, c.mesh, c.geom, Rt1, nullptr, &top_fill, &ws);
+        steer::ResidualFields Rt0, Rt1;
+        steer::residual(qt, st.in, c.mesh, c.geom, Rt0);
+        steer::residual(qt, st.in, c.mesh, c.geom, Rt1, nullptr, &top_fill, &ws);
         expect_same(Rt0, Rt1, tag + ", z_ref in the top interval");
     }
 }
@@ -307,25 +307,25 @@ TEST(ResidualWorkspace, ReuseGivesFreshBits)
     const PCase cb = hill_case(16, 6);
     Level sa(ca);
     Level sb(cb);
-    gust::ResidualWorkspace ws;
+    steer::ResidualWorkspace ws;
     struct Run { const PCase* c; Level* s; double scale; const char* what; };
     for (const Run r : {Run{&ca, &sa, 1.0, "first"}, Run{&ca, &sa, 1.1, "second state"},
                         Run{&cb, &sb, 0.9, "other layout"}, Run{&ca, &sa, 1.05, "back"}}) {
-        gust::State q;
+        steer::State q;
         hill_state(q, *r.c, r.scale);
         r.s->bc->fill_ghosts(q, &r.s->so, r.s->in.buoyancy);
-        gust::ResidualFields fresh, reused;
-        gust::ClosureFields cf_fresh, cf_reused;
-        gust::residual(q, r.s->in, r.c->mesh, r.c->geom, fresh, &cf_fresh);
+        steer::ResidualFields fresh, reused;
+        steer::ClosureFields cf_fresh, cf_reused;
+        steer::residual(q, r.s->in, r.c->mesh, r.c->geom, fresh, &cf_fresh);
         poison(ws);
-        gust::residual(q, r.s->in, r.c->mesh, r.c->geom, reused, &cf_reused, nullptr, &ws);
+        steer::residual(q, r.s->in, r.c->mesh, r.c->geom, reused, &cf_reused, nullptr, &ws);
         expect_same(fresh, reused, r.what);
-        EXPECT_EQ(gust::count_bit_differences(cf_fresh.nu, cf_reused.nu, amrex::IntVect(1)), 0) << r.what;
-        EXPECT_EQ(gust::count_bit_differences(cf_fresh.dSdk_exact, cf_reused.dSdk_exact, amrex::IntVect(0)), 0) << r.what;
+        EXPECT_EQ(steer::count_bit_differences(cf_fresh.nu, cf_reused.nu, amrex::IntVect(1)), 0) << r.what;
+        EXPECT_EQ(steer::count_bit_differences(cf_fresh.dSdk_exact, cf_reused.dSdk_exact, amrex::IntVect(0)), 0) << r.what;
         // Without the caller's closure fields the workspace holds them.
-        gust::ResidualFields own;
+        steer::ResidualFields own;
         poison(ws);
-        gust::residual(q, r.s->in, r.c->mesh, r.c->geom, own, nullptr, nullptr, &ws);
+        steer::residual(q, r.s->in, r.c->mesh, r.c->geom, own, nullptr, nullptr, &ws);
         expect_same(fresh, own, r.what);
     }
 }
@@ -341,23 +341,23 @@ TEST(ResidualWorkspace, JvpWithTheRefillGivesFreshBits)
 {
     const PCase c = hill_case(8, 4);
     Level su(c);
-    gust::State q;
+    steer::State q;
     hill_state(q, c, 1.0);
     su.bc->fill_ghosts(q, &su.so, su.in.buoyancy);
-    gust::ResidualWorkspace ws;
-    gust::ResidualFields R0;
-    gust::residual(q, su.in, c.mesh, c.geom, R0);
+    steer::ResidualWorkspace ws;
+    steer::ResidualFields R0;
+    steer::residual(q, su.in, c.mesh, c.geom, R0);
     for (const double phase : {0.0, 0.7}) {
-        gust::State v;
+        steer::State v;
         perturbation(v, c, phase);
         su.bc->fill_ghosts(v, &su.so, su.in.buoyancy, true);
-        gust::ResidualFields J_ws, J_given;
+        steer::ResidualFields J_ws, J_given;
         poison(ws);
-        const amrex::Real eps = gust::jvp(q, v, su.in, c.mesh, c.geom, J_ws, nullptr, true, &ws);
+        const amrex::Real eps = steer::jvp(q, v, su.in, c.mesh, c.geom, J_ws, nullptr, true, &ws);
         poison(ws);
-        EXPECT_EQ(gust::jvp(q, v, su.in, c.mesh, c.geom, J_given, &R0, true, &ws), eps);
+        EXPECT_EQ(steer::jvp(q, v, su.in, c.mesh, c.geom, J_given, &R0, true, &ws), eps);
         // The reference: q + eps v (ghosts included), its full fill, its residual, minus R(q), over eps.
-        gust::State qp;
+        steer::State qp;
         qp.define(c.ba, c.dm);
         amrex::MultiFab::Copy(qp.z_phys_nd, q.z_phys_nd, 0, 0, 1, q.z_phys_nd.nGrow());
         const amrex::Array<const amrex::MultiFab*, 6> qf{&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke};
@@ -367,8 +367,8 @@ TEST(ResidualWorkspace, JvpWithTheRefillGivesFreshBits)
             amrex::MultiFab::LinComb(*pf[n], 1, *qf[n], 0, eps, *vf[n], 0, 0, 1, qf[n]->nGrow());
         }
         su.bc->fill_ghosts(qp, &su.so, su.in.buoyancy);
-        gust::ResidualFields ref;
-        gust::residual(qp, su.in, c.mesh, c.geom, ref);
+        steer::ResidualFields ref;
+        steer::residual(qp, su.in, c.mesh, c.geom, ref);
         auto rf = ref.fields();
         const auto r0 = R0.fields();
         for (int n = 0; n < 6; ++n) {

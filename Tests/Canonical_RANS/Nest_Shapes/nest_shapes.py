@@ -5,7 +5,7 @@
     nest_shapes.py run     SHAPE NAME DX         -- COMMAND [ARGS ...]
     nest_shapes.py nest    SHAPE NAME PARENT D [--nest-ratio R] -- COMMAND [ARGS ...]
     nest_shapes.py compare SHAPE PATCH REFERENCE [PARENT] [--rms-roi X] [--ratio R] [--max-patch X]
-    nest_shapes.py study   [--shapes a,b,...] [--ranks a,b,...] -- MPIEXEC ... GUST [-- ARGS ...]
+    nest_shapes.py study   [--shapes a,b,...] [--ranks a,b,...] -- MPIEXEC ... STEER [-- ARGS ...]
 
 SHAPE is ridge, hill, escarpment (terrain, inputs_terrain_*), cube, plate or
 solar (buildings, inputs_building_*); SHAPES below holds each one's domain,
@@ -27,7 +27,7 @@ D may be DX,DY (a rectangle of half-widths DX and DY). PARENT may itself be a
 patch (a chain of nests). --nest-ratio R: refinement R R 1 (bc.nest_ratio =
 R; 2, 4, 8 or 16), the patch's cells 1/R of the parent's.
 
-COMMAND is the solver with its deck, e.g. mpiexec -n 2 gust
+COMMAND is the solver with its deck, e.g. mpiexec -n 2 steer
 inputs_terrain_nest; the shape's inputs, the mesh, the parent and the output
 names are appended (mesh.max_grid_size too, unless COMMAND gives it).
 
@@ -248,7 +248,7 @@ def finish(name, cmd):
               + [name + "_plt_final", name + "_chk_final"]):
         shutil.rmtree(d, ignore_errors=True)   # nothing of an earlier run of this name is left to be read
     log = run_solver(cmd + [f"io.plot_file={name}_plt", f"io.chk_file={name}_chk"], name + ".log")
-    m = re.search(r"^gust: steady after (\d+) iterations", log, re.M)
+    m = re.search(r"^steer: steady after (\d+) iterations", log, re.M)
     if not m:
         print(log[-3000:])
         fail(f"{name}: the run did not reach the steady verdict")

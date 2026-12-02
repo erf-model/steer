@@ -1,7 +1,7 @@
 # The Flatirons, inflow table
 
 ## Purpose
-The Flatirons, Colorado (39.925 N, 105.285 W), where the plains meet the Front Range, 1037 m of relief, with an inflow table (`bc.inflow_profile = file`) through `xlo` and `ylo` and outflow through `xhi` and `yhi`. The table is GUST's own column for a geostrophic wind of 10 m/s from the west at 39.925 N over z0 = 0.404 m (the geometric mean of the map along `xlo`); it turns about 23° towards low pressure at the ground. In the 3-D run Coriolis keeps it in balance (`abl.drive = geostrophic_inflow`). Two limits: the z0 is that of `xlo` alone, although `ylo` is an inflow face too (its map gives 0.206 m, both faces 0.286 m); and between 1719 m and 2615 m the table's v is slightly negative (down to -0.147 m/s), so there `ylo` imposes a small outflow.
+The Flatirons, Colorado (39.925 N, 105.285 W), where the plains meet the Front Range, 1037 m of relief, with an inflow table (`bc.inflow_profile = file`) through `xlo` and `ylo` and outflow through `xhi` and `yhi`. The table is STEER's own column for a geostrophic wind of 10 m/s from the west at 39.925 N over z0 = 0.404 m (the geometric mean of the map along `xlo`); it turns about 23° towards low pressure at the ground. In the 3-D run Coriolis keeps it in balance (`abl.drive = geostrophic_inflow`). Two limits: the z0 is that of `xlo` alone, although `ylo` is an inflow face too (its map gives 0.206 m, both faces 0.286 m); and between 1719 m and 2615 m the table's v is slightly negative (down to -0.147 m/s), so there `ylo` imposes a small outflow.
 
 The mesh, the roughness map and the solver settings are those of the group (`../README.md`): 64 x 64 x 56 cells, 8.19 km x 8.19 km,
 128 m cells, the 56 layers of `../zlevels_128m.txt` (2 m first layers, top 3063 m), STF terrain-following
@@ -28,7 +28,7 @@ point files; `../prepare_sites.py` downloads the sources again to remake them.
 
 ## How to run
 ```bash
-mpirun -np 4 <build>/gust inputs_flatirons_inflow_file terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz bc.inflow_file=flatirons_inflow.txt mesh.zlevels_file=../zlevels_128m.txt
+mpirun -np 4 <build>/steer inputs_flatirons_inflow_file terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz bc.inflow_file=flatirons_inflow.txt mesh.zlevels_file=../zlevels_128m.txt
 ```
 Remake the table in an empty folder (the deck writes `flatirons_inflow.txt` where it runs) and compare it with the
 committed one:
@@ -36,7 +36,7 @@ committed one:
 mkdir new_table && cd new_table
 ```
 ```bash
-mpirun -np 1 <build>/gust ../inputs_flatirons_column mesh.zlevels_file=../../zlevels_128m.txt
+mpirun -np 1 <build>/steer ../inputs_flatirons_column mesh.zlevels_file=../../zlevels_128m.txt
 ```
 ```bash
 python3 ../../check_column_table.py flatirons_inflow.txt --committed ../flatirons_inflow.txt
@@ -48,6 +48,6 @@ Steady after 7275 iterations on 2 ranks: 258 on the 512 m level, 388 on the 256 
 
 ## CTest
 `rt_sites128_flatirons_inflow_file` (label `nightly`, 4 ranks) runs the deck to the steady verdict
-(`Supporting_Files/expect_abort.py --success "gust: steady after"`).
+(`Supporting_Files/expect_abort.py --success "steer: steady after"`).
 
 `rt_sites128_flatirons_column` (1 rank, labels `regression` and `smoke`) runs `inputs_flatirons_column`, and `rt_sites128_flatirons_table` compares its table with the committed one using `../check_column_table.py` (heights to 1e-9 m; u, v, k and u* to a relative 1e-4; theta to 1e-3 K). `rt_sites128_flatirons_clean` deletes the old table first.

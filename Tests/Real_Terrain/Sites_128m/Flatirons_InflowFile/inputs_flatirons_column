@@ -1,4 +1,4 @@
-# The inflow table of the Flatirons case (flatirons_inflow.txt): GUST's single column on flat ground, doubly
+# The inflow table of the Flatirons case (flatirons_inflow.txt): STEER's single column on flat ground, doubly
 # periodic, the 56 levels of the 3-D deck (given on the command line: mesh.zlevels_file=../zlevels_128m.txt),
 # z0 = 0.404 m (the geometric mean of the roughness map along the xlo face), a geostrophic wind of 10 m/s along x
 # at 39.925 N, truly neutral. init.first_guess = column writes the converged column to io.column_guess_file before

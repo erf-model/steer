@@ -5,7 +5,7 @@
 #include <fstream>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -139,4 +139,4 @@ std::string sha256_file (const std::string& path)
     return s.hex();
 }
 
-} // namespace gust
+} // namespace steer

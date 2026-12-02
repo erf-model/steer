@@ -35,9 +35,9 @@
 
 namespace {
 
-using gust::Equation;
-using gust::Loc;
-using gust::hilltest::HillRun;
+using steer::Equation;
+using steer::Loc;
+using steer::hilltest::HillRun;
 
 constexpr bool kDouble = std::is_same_v<amrex::Real, double>;
 constexpr double kDt = 2.0;   // s
@@ -46,19 +46,19 @@ constexpr double kPi = 3.14159265358979323846;
 // The hill at nx x 2 x nz on four boxes in x (max_grid 4), stably stratified.
 HillRun make_hill () { return HillRun(0.003, 16, 12, 4); }
 
-amrex::MultiFab& field (gust::State& q, int f)
+amrex::MultiFab& field (steer::State& q, int f)
 {
     amrex::MultiFab* p[6] = {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke};
     return *p[f];
 }
-const amrex::MultiFab& rfield (const gust::ResidualFields& R, int f)
+const amrex::MultiFab& rfield (const steer::ResidualFields& R, int f)
 {
     const amrex::MultiFab* p[6] = {&R.u, &R.v, &R.w, &R.p, &R.theta, &R.tke};
     return *p[f];
 }
 
 // q = q0 + s dq with dq a smooth non-uniform field, nonzero everywhere; ghosts refilled.
-void perturb (HillRun& h, const gust::State& q0, gust::State& q, double s)
+void perturb (HillRun& h, const steer::State& q0, steer::State& q, double s)
 {
     q.define(h.c.ba, h.c.dm);
     auto t = q.fields();
@@ -73,7 +73,7 @@ void perturb (HillRun& h, const gust::State& q0, gust::State& q, double s)
     for (int f = 0; f < 6; ++f) {
         amrex::MultiFab d(field(q, f).boxArray(), field(q, f).DistributionMap(), 1, field(q, f).nGrow());
         const double a = amp[f] * s;
-        gust::trtest::fill_loc(d, locs[f], h.c, [=] (double x, double, double z) {
+        steer::trtest::fill_loc(d, locs[f], h.c, [=] (double x, double, double z) {
             return a * (1.2 + std::sin(2 * kPi * x / L + f) * std::cos(kPi * z / H));
         });
         amrex::MultiFab::Add(field(q, f), d, 0, 0, 1, field(q, f).nGrow());
@@ -121,22 +121,22 @@ Compare compare (const amrex::MultiFab& Ron, const amrex::MultiFab& Roff, const 
     return out;
 }
 
-void eval (HillRun& h, const gust::State& q, const gust::ResidualInputs& in, gust::ResidualFields& R)
+void eval (HillRun& h, const steer::State& q, const steer::ResidualInputs& in, steer::ResidualFields& R)
 {
-    gust::residual(q, in, h.c.mesh, h.c.geom, R);
+    steer::residual(q, in, h.c.mesh, h.c.geom, R);
 }
 
 // The implicit rows of eq at q, with in's time term or none.
-void rows (HillRun& h, const gust::State& q, const gust::ResidualInputs& in, Equation eq, amrex::MultiFab& A)
+void rows (HillRun& h, const steer::State& q, const steer::ResidualInputs& in, Equation eq, amrex::MultiFab& A)
 {
     amrex::Array<amrex::MultiFab, AMREX_SPACEDIM> F;
-    gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, h.c.mesh, h.c.geom, F);
+    steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, h.c.mesh, h.c.geom, F);
     in.bc->outflow_transport(F);
-    gust::SurfaceState ss;
-    gust::compute_surface_state(q, *in.surface, in.buoyancy, h.c.mesh, h.c.geom, ss);
-    gust::ClosureFields cf;
-    in.closure->evaluate(q, *in.wall_distance, gust::ground_roughness(in.surface), in.buoyancy, h.c.mesh, h.c.geom, cf);
-    gust::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, in, eq, h.c.mesh, h.c.geom, A,
+    steer::SurfaceState ss;
+    steer::compute_surface_state(q, *in.surface, in.buoyancy, h.c.mesh, h.c.geom, ss);
+    steer::ClosureFields cf;
+    in.closure->evaluate(q, *in.wall_distance, steer::ground_roughness(in.surface), in.buoyancy, h.c.mesh, h.c.geom, cf);
+    steer::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, in, eq, h.c.mesh, h.c.geom, A,
                         eq == Equation::w ? nullptr : &ss, &cf);
 }
 
@@ -152,15 +152,15 @@ long columns (const HillRun& h)
 TEST(TimeTerm, ResidualGainsTheClosedFormOnItsOwnRows)
 {
     HillRun h = make_hill();
-    ASSERT_EQ(h.ls->res_in.surface->wall_k, gust::SurfaceLayerOptions::WallK::dirichlet);
-    gust::TimeTerm tt(gust::TimeTermOptions{amrex::Real(kDt)}, h.c.ba, h.c.dm);
+    ASSERT_EQ(h.ls->res_in.surface->wall_k, steer::SurfaceLayerOptions::WallK::dirichlet);
+    steer::TimeTerm tt(steer::TimeTermOptions{amrex::Real(kDt)}, h.c.ba, h.c.dm);
     tt.store(h.q);
-    gust::State q;
+    steer::State q;
     perturb(h, h.q, q, 1.0);
-    gust::ResidualInputs off = h.ls->res_in;
-    gust::ResidualInputs on = off;
+    steer::ResidualInputs off = h.ls->res_in;
+    steer::ResidualInputs on = off;
     on.time = &tt;
-    gust::ResidualFields Ron, Roff;
+    steer::ResidualFields Ron, Roff;
     eval(h, q, on, Ron);
     eval(h, q, off, Roff);
     const double tol = kDouble ? 1e-12 : 1e-4;
@@ -175,25 +175,25 @@ TEST(TimeTerm, ResidualGainsTheClosedFormOnItsOwnRows)
         EXPECT_GT(c.kept, 0) << names[n];
     }
     // Continuity has no time term.
-    EXPECT_EQ(gust::test::count_bit_differences(Ron.p, Roff.p, 0), 0);
+    EXPECT_EQ(steer::test::count_bit_differences(Ron.p, Roff.p, 0), 0);
 }
 
 TEST(TimeTerm, DiagonalIsTheDerivativeOfTheTimeTerm)
 {
     HillRun h = make_hill();
-    gust::TimeTerm tt(gust::TimeTermOptions{amrex::Real(kDt)}, h.c.ba, h.c.dm);
+    steer::TimeTerm tt(steer::TimeTermOptions{amrex::Real(kDt)}, h.c.ba, h.c.dm);
     tt.store(h.q);
-    gust::State q, q2;
+    steer::State q, q2;
     perturb(h, h.q, q, 1.0);
     // The term is linear, so the step size only sets the round-off: under float the change of R must stay
     // well above ulp(R), hence the larger step.
     const double eps = kDouble ? 1e-3 : 1e-1;
     perturb(h, q, q2, eps);
-    gust::ResidualInputs off = h.ls->res_in;
-    gust::ResidualInputs on = off;
+    steer::ResidualInputs off = h.ls->res_in;
+    steer::ResidualInputs on = off;
     on.time = &tt;
     // dR(x) = R_on(x) - R_off(x), the time term's contribution at x.
-    gust::ResidualFields a1, b1, a2, b2;
+    steer::ResidualFields a1, b1, a2, b2;
     eval(h, q, on, a1);
     eval(h, q, off, b1);
     eval(h, q2, on, a2);
@@ -217,19 +217,19 @@ TEST(TimeTerm, DiagonalIsTheDerivativeOfTheTimeTerm)
                 f.copy<amrex::RunOn::Device>(mf[mfi], b, 0, b, 0, nc);
                 return f;
             };
-            const auto ha = host(Aon, gust::n_implicit_coefs), hb = host(Aoff, gust::n_implicit_coefs);
+            const auto ha = host(Aon, steer::n_implicit_coefs), hb = host(Aoff, steer::n_implicit_coefs);
             const auto r1a = host(rfield(a1, fi[n]), 1), r1b = host(rfield(b1, fi[n]), 1);
             const auto r2a = host(rfield(a2, fi[n]), 1), r2b = host(rfield(b2, fi[n]), 1);
             const auto x1 = host(field(q, fi[n]), 1), x2 = host(field(q2, fi[n]), 1);
             amrex::Gpu::streamSynchronize();
             amrex::LoopOnCpu(b, [&] (int i, int j, int k) {
                 const amrex::IntVect iv(i, j, k);
-                for (int c = 1; c < gust::n_implicit_coefs; ++c) {
+                for (int c = 1; c < steer::n_implicit_coefs; ++c) {
                     if (ha(iv, c) != hb(iv, c)) { ++others; }
                 }
-                const double dP = static_cast<double>(ha(iv, gust::coef_P)) - static_cast<double>(hb(iv, gust::coef_P));
+                const double dP = static_cast<double>(ha(iv, steer::coef_P)) - static_cast<double>(hb(iv, steer::coef_P));
                 if (dP == 0) { ++same; }
-                else if (std::abs(dP - inv) <= (kDouble ? 1e-12 : 1e-4) * (std::abs(static_cast<double>(ha(iv, gust::coef_P))) + inv)) { ++plus; }
+                else if (std::abs(dP - inv) <= (kDouble ? 1e-12 : 1e-4) * (std::abs(static_cast<double>(ha(iv, steer::coef_P))) + inv)) { ++plus; }
                 else { ++wrong; }
                 // The change of dR along q2 - q, against dP times that change.
                 const double ddR = (static_cast<double>(r2a(iv)) - static_cast<double>(r2b(iv)))
@@ -260,12 +260,12 @@ TEST(TimeTerm, DiagonalIsTheDerivativeOfTheTimeTerm)
 TEST(TimeTerm, NoChangeAtTheStoredState)
 {
     HillRun h = make_hill();
-    gust::TimeTerm tt(gust::TimeTermOptions{amrex::Real(kDt)}, h.c.ba, h.c.dm);
+    steer::TimeTerm tt(steer::TimeTermOptions{amrex::Real(kDt)}, h.c.ba, h.c.dm);
     tt.store(h.q);
-    gust::ResidualInputs off = h.ls->res_in;
-    gust::ResidualInputs on = off;
+    steer::ResidualInputs off = h.ls->res_in;
+    steer::ResidualInputs on = off;
     on.time = &tt;
-    gust::ResidualFields Ron, Roff;
+    steer::ResidualFields Ron, Roff;
     eval(h, h.q, on, Ron);
     eval(h, h.q, off, Roff);
     // (q - q^n)/dt = 0 adds nothing (by value: R + 0 turns -0 into +0). This shows the term vanishes at the
@@ -282,11 +282,11 @@ TEST(TimeTerm, NoChangeAtTheStoredState)
 
 TEST(TimeTerm, OptionsNameTheInput)
 {
-    EXPECT_TRUE(gust::check_time_term_options(gust::TimeTermOptions{amrex::Real(0.5)}).empty());
+    EXPECT_TRUE(steer::check_time_term_options(steer::TimeTermOptions{amrex::Real(0.5)}).empty());
     const amrex::Real bad[] = {0, amrex::Real(-1), std::numeric_limits<amrex::Real>::infinity(),
                                std::numeric_limits<amrex::Real>::quiet_NaN(), std::numeric_limits<amrex::Real>::denorm_min()};
     for (const amrex::Real dt : bad) {
-        const auto err = gust::check_time_term_options(gust::TimeTermOptions{dt});
+        const auto err = steer::check_time_term_options(steer::TimeTermOptions{dt});
         ASSERT_EQ(err.size(), 1u) << dt;
         EXPECT_NE(err.front().find("unsteady.dt"), std::string::npos);
     }

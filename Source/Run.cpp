@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 void run ()
 {
@@ -64,7 +64,7 @@ void run ()
         std::string restart;
         amrex::ParmParse("io").query("restart", restart);
         if (!restart.empty() && read_joint_record(restart, prior)) {
-            amrex::Print() << "gust: io.restart = " << restart << ": a joint checkpoint (" << prior.exchanges
+            amrex::Print() << "steer: io.restart = " << restart << ": a joint checkpoint (" << prior.exchanges
                            << " exchanges with nest.feedback = " << prior.feedback << "); with nest.feedback = none "
                            "the outer domain goes on one way and the nests start again from its checkpoint\n";
             prior = JointRecord{};
@@ -79,13 +79,13 @@ void run ()
             for (const auto& s : nests.nests) { names += " " + s.name; }
             for (const auto& n : prior.nests) { recorded += " " + n.name; }
             if (names != recorded) {
-                amrex::Abort("gust: io.restart = " + restart + ": its joint record has the nests" + recorded
+                amrex::Abort("steer: io.restart = " + restart + ": its joint record has the nests" + recorded
                              + ", nest.names has" + names + "; a joint restart keeps the nests and their order");
             }
             int max_iterations = SteadyOptions{}.max_iterations;
             amrex::ParmParse("steady").query("max_iterations", max_iterations);
             if (max_iterations <= prior.exchanges) {
-                amrex::Abort("gust: io.restart = " + restart + ": the joint run took " + std::to_string(prior.exchanges)
+                amrex::Abort("steer: io.restart = " + restart + ": the joint run took " + std::to_string(prior.exchanges)
                              + " exchanges; steady.max_iterations = " + std::to_string(max_iterations)
                              + " leaves none (the joint run counts its exchanges over the run)");
             }
@@ -102,18 +102,18 @@ void run ()
                                   amrex::ParallelDescriptor::Communicator());
             missing.assign(mbuf.begin(), mbuf.end());
             if (!missing.empty()) {
-                amrex::Abort("gust: io.restart = " + restart + ": its joint record names nest checkpoints that are not"
+                amrex::Abort("steer: io.restart = " + restart + ": its joint record names nest checkpoints that are not"
                              " here:" + missing + " (the record names them relative to the directory the joint run"
                              " started in; restart from that directory)");
             }
             const std::string fbk = nest_feedback_name(nests.feedback);
             if (fbk != prior.feedback) {
-                amrex::Print() << "gust: io.restart = " << restart << ": the joint run took " << prior.exchanges
+                amrex::Print() << "steer: io.restart = " << restart << ": the joint run took " << prior.exchanges
                                << " exchanges with nest.feedback = " << prior.feedback << "; it goes on with " << fbk << "\n";
             }
             if (fbk == prior.feedback && !prior.has_factor && joint_factor > 0) {
-                amrex::Print() << "gust: io.restart = " << restart << ": its joint record holds no nest.feedback_factor "
-                                  "(written before GUST_JOINT 3); it goes on with ";
+                amrex::Print() << "steer: io.restart = " << restart << ": its joint record holds no nest.feedback_factor "
+                                  "(written before STEER_JOINT 3); it goes on with ";
                 amrex::Print().SetPrecision(std::numeric_limits<amrex::Real>::digits10) << joint_factor;
                 amrex::Print() << " and cannot tell whether that is the recorded run's"
                                << (prior.has_feedback ? " (if it is not, the restored window may stop the run early)" : "")
@@ -159,7 +159,7 @@ void run ()
                     }
                     prior_window = prior.window;
                 } else {
-                    amrex::Print() << "gust: io.restart = " << resumes[0].chk << ": " << refusal
+                    amrex::Print() << "steer: io.restart = " << resumes[0].chk << ": " << refusal
                                    << ", so the joint stop test's window (steady.monitor_window exchanges) fills again: "
                                       "the run cannot stop before it is full, and its exchanges may differ from those "
                                       "of a run without the restart\n";
@@ -175,7 +175,7 @@ void run ()
             return;
         }
         const NestSpec& s = nests.nests[i];
-        amrex::Print() << "gust: nest." << s.name << ": " << s.lo[0] << " " << s.lo[1] << " to " << s.hi[0] << " " << s.hi[1]
+        amrex::Print() << "steer: nest." << s.name << ": " << s.lo[0] << " " << s.lo[1] << " to " << s.hi[0] << " " << s.hi[1]
                        << " m, " << (resume ? "from its joint checkpoint " + resumes[i + 1].chk + " and" : std::string("from"))
                        << " the outer domain's checkpoint " << members[0]->chk << " (joint run)\n";
         DomainRole r;
@@ -191,7 +191,7 @@ void run ()
         nest_chks[i] = run_domain(r);
         if (members.size() < i + 2) {
             // finish() stops a diverged nest before it joins, so this is an internal check.
-            amrex::Abort("gust: nest." + s.name + ": internal: the nest did not join the joint run");
+            amrex::Abort("steer: nest." + s.name + ": internal: the nest did not join the joint run");
         }
     };
     if (joint) {
@@ -221,7 +221,7 @@ void run ()
                                    &last_feedback[4]});
     }
     if (nests.active() && !outcome.steady && members.empty()) {
-        amrex::Abort("gust: nest.names: the outer domain did not reach steady (steady.max_iterations, steady.residual_tol, "
+        amrex::Abort("steer: nest.names: the outer domain did not reach steady (steady.max_iterations, steady.residual_tol, "
                      "steady.residual_drop_orders), "
                      "so the nests are not run; its last checkpoint is " + chk);
     }
@@ -239,7 +239,7 @@ void run ()
             char what[300];
             std::snprintf(what, sizeof(what), "last change %.3e, sum over the window %.3e",
                           joint_result.feedback_change, joint_result.feedback_window);
-            amrex::Abort(std::string("gust: nest.feedback = ") + nest_feedback_name(nests.feedback)
+            amrex::Abort(std::string("steer: nest.feedback = ") + nest_feedback_name(nests.feedback)
                          + ": the joint run did not reach steady: every domain is steady, but the "
                          + (nests.feedback == NestFeedback::relax || nests.feedback == NestFeedback::relax_consistent
                                                                      ? "relaxation's target"
@@ -251,7 +251,7 @@ void run ()
                          "checkpoints) and a larger steady.max_iterations" + blend);
         }
         if (!not_steady.empty()) {
-            amrex::Abort(std::string("gust: nest.feedback = ") + nest_feedback_name(nests.feedback)
+            amrex::Abort(std::string("steer: nest.feedback = ") + nest_feedback_name(nests.feedback)
                          + ": the joint run did not reach steady after " + std::to_string(joint_result.exchanges)
                          + " exchanges (steady.max_iterations, steady.residual_tol, steady.residual_drop_orders); "
                          "to go on, restart with io.restart = " + chk + " (its joint record names the nests' checkpoints), "
@@ -262,8 +262,8 @@ void run ()
     // The outer run's files are complete on disk before a nest reads them.
     amrex::ParallelDescriptor::Barrier();
     for (const auto& s : nests.nests) {
-        if (chk.empty()) { amrex::Abort("gust: nest." + s.name + ": the outer domain wrote no checkpoint"); }
-        amrex::Print() << "gust: nest." << s.name << ": " << s.lo[0] << " " << s.lo[1] << " to " << s.hi[0] << " " << s.hi[1]
+        if (chk.empty()) { amrex::Abort("steer: nest." + s.name + ": the outer domain wrote no checkpoint"); }
+        amrex::Print() << "steer: nest." << s.name << ": " << s.lo[0] << " " << s.lo[1] << " to " << s.hi[0] << " " << s.hi[1]
                        << " m, from the outer domain's checkpoint " << chk << "\n";
         DomainRole r;
         r.nest = &s;
@@ -276,9 +276,9 @@ void run ()
     }
     // Every nest runs; then the run stops with an error if any did not reach steady.
     if (!not_steady.empty()) {
-        amrex::Abort("gust: nest.names: these nests did not reach steady (steady.max_iterations, steady.residual_tol, "
+        amrex::Abort("steer: nest.names: these nests did not reach steady (steady.max_iterations, steady.residual_tol, "
                      "steady.residual_drop_orders):" + not_steady);
     }
 }
 
-} // namespace gust
+} // namespace steer

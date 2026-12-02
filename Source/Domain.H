@@ -1,5 +1,5 @@
-#ifndef GUST_DOMAIN_H_
-#define GUST_DOMAIN_H_
+#ifndef STEER_DOMAIN_H_
+#define STEER_DOMAIN_H_
 
 // One domain's run (App.cpp run_domain) and the role it runs in: the outer
 // domain, or a nest of it (Nests.H). run() (Run.cpp) runs the outer domain,
@@ -15,7 +15,7 @@
 #include <functional>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 class Mesh;
 class FluxProbe;
@@ -113,6 +113,6 @@ struct DomainRole
 //! domain; returns the name of the last checkpoint written (empty: none).
 std::string run_domain (const DomainRole& role);
 
-} // namespace gust
+} // namespace steer
 
 #endif

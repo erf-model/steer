@@ -1,7 +1,7 @@
 # The AWAKEN area (American WAKE experimeNt) north of Enid, Oklahoma: gently
 # rolling ground, about 60 m of relief over the domain. tools/fetch_terrain.py
 # case.yaml writes dem.asc (SRTM 1 arc-second, AWS Terrain Tiles) beside this
-# file; tools/make_gust_case.py case.yaml then writes the case folder.
+# file; tools/make_steer_case.py case.yaml then writes the case folder.
 case:
   name: awaken
   description: AWAKEN area, Oklahoma; 12.8 km square, 100 m cells, wind from the south

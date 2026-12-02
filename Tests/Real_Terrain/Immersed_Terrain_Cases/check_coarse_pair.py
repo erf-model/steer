@@ -2,7 +2,7 @@
 """A coarse pair of one case, body-fitted against immersed, as a test (README.md, CTest).
 
     check_coarse_pair.py --body-fitted DECK --n-cell "NX NY" --agl H --z0 Z0 --border B
-                         --rms R --top T [--key KEY=VALUE ...] -- [launcher ...] GUST IMMERSED_DECK [key=value ...]
+                         --rms R --top T [--key KEY=VALUE ...] -- [launcher ...] STEER IMMERSED_DECK [key=value ...]
 
 Runs the immersed deck in ./immersed and the body-fitted deck in ./body_fitted with NX x NY columns (each deck
 keeps its own layers) and the --key arguments (terrain.file=..., mesh.zlevels_file=... for the immersed deck
@@ -45,7 +45,7 @@ def run(cmd, cwd):
     text = out.stdout + out.stderr
     open(os.path.join(cwd, "log"), "w").write(text)
     sys.stdout.write(text[-800:])
-    m = re.search(r"gust: steady after (\d+)", text)
+    m = re.search(r"steer: steady after (\d+)", text)
     plts = sorted(glob.glob(os.path.join(cwd, "plt?????")))
     return (int(m.group(1)) if m else None), (plts[-1] if plts else None)
 

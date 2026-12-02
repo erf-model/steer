@@ -25,24 +25,24 @@
 
 namespace {
 
-using gust::BoundaryInputs;
-using gust::FaceType;
-using gust::InitOptions;
-using gust::trtest::tol;
+using steer::BoundaryInputs;
+using steer::FaceType;
+using steer::InitOptions;
+using steer::trtest::tol;
 
 constexpr double F = 2.5e-3, FDRAG = 0.5;
 constexpr int NZ = 64, NCANOPY = 40;
 
 struct Column
 {
-    gust::Inputs in;
+    steer::Inputs in;
     InitOptions io;
-    gust::SteadyOptions so;
+    steer::SteadyOptions so;
     BoundaryInputs bin;
-    gust::SurfaceLayerOptions surf;
-    gust::ClosureOptions copt;
-    gust::ForcingOptions fopt;
-    gust::ColumnCanopy canopy;
+    steer::SurfaceLayerOptions surf;
+    steer::ClosureOptions copt;
+    steer::ForcingOptions fopt;
+    steer::ColumnCanopy canopy;
     Column ()
     {
         in.mesh.n_cell = amrex::IntVect(4, 4, NZ);
@@ -53,10 +53,10 @@ struct Column
         in.terrain.type = "flat";
         io.first_guess = InitOptions::FirstGuess::column;
         io.column_tol = amrex::Real(1e-10);
-        so.stage = gust::StageKind::simplec;
+        so.stage = steer::StageKind::simplec;
         bin.face = {FaceType::periodic, FaceType::periodic, FaceType::surface_layer, FaceType::periodic,
                     FaceType::periodic, FaceType::slip_wall};
-        bin.inflow.kind = gust::InflowProfileOptions::Kind::log_law;
+        bin.inflow.kind = steer::InflowProfileOptions::Kind::log_law;
         bin.inflow.ustar = amrex::Real(0.4);
         bin.inflow.z0 = amrex::Real(0.1);
         bin.theta_ref.z = {0};
@@ -76,9 +76,9 @@ struct Column
         canopy.tke.on = tke_on;
         canopy.tke.name = tke_on ? "on" : "off";
     }
-    gust::ColumnGuessResult run () const
+    steer::ColumnGuessResult run () const
     {
-        return gust::run_column_guess(in, io, so, bin, surf, true, copt, fopt, std::string(), canopy);
+        return steer::run_column_guess(in, io, so, bin, surf, true, copt, fopt, std::string(), canopy);
     }
 };
 
@@ -103,7 +103,7 @@ TEST(ColumnCanopy, DeepCanopyBalancesAreClosedForms)
     s.forest(FDRAG);
     const auto r = s.run();
     ASSERT_TRUE(r.steady);
-    const gust::ClosureConstants cc = gust::closure_constants(s.copt);
+    const steer::ClosureConstants cc = steer::closure_constants(s.copt);
     const double U = std::sqrt(F / FDRAG);
     const double kdeep = deep_canopy_k(U, s.canopy.tke.beta_p, s.canopy.tke.beta_d, s.canopy.tke.length_alpha,
                                        static_cast<double>(cc.Cmu0));

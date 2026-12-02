@@ -19,7 +19,7 @@
 #include <limits>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 using namespace bc_detail;
 
@@ -67,10 +67,10 @@ Rule rule_for (Field f, FaceType t, int d, bool lo)
 const BoundaryInputs& checked (const BoundaryInputs& in, const amrex::Geometry& geom, const Mesh& mesh,
                                const CoriolisOptions& coriolis)
 {
-    if (mesh.zlevels().empty()) { amrex::Abort("gust: BoundaryConditions: the mesh has no levels (not built)"); }
+    if (mesh.zlevels().empty()) { amrex::Abort("steer: BoundaryConditions: the mesh has no levels (not built)"); }
     const auto err = check_boundary_inputs(in, geom, coriolis, mesh.zlevels().back());
     if (!err.empty()) {
-        std::string all = "gust: invalid boundary conditions:";
+        std::string all = "steer: invalid boundary conditions:";
         for (const auto& e : err) { all += "\n  " + e; }
         amrex::Abort(all);
     }
@@ -87,7 +87,7 @@ BoundaryConditions::BoundaryConditions (const BoundaryInputs& in, const amrex::G
     // changes nothing (the fill, the damping and the first guess take k, not
     // the profile's nu_t), so the key would be read and ignored.
     if (m_profile.has_k() && std::find(m_in.given.begin(), m_in.given.end(), "inflow_tke_length") != m_in.given.end()) {
-        amrex::Abort("gust: invalid boundary conditions:\n  bc.inflow_tke_length has no effect with a k column in "
+        amrex::Abort("steer: invalid boundary conditions:\n  bc.inflow_tke_length has no effect with a k column in "
                      "bc.inflow_file = " + m_in.inflow.file);
     }
 }
@@ -285,7 +285,7 @@ void fill_direction (State& q, int d, const BoundaryInputs& in, const amrex::Geo
         add(false);
         launch();
     } else {
-        // The high face's tags first: a CPU build runs the tags in order (GUST
+        // The high face's tags first: a CPU build runs the tags in order (STEER
         // has no OpenMP), so if the split above were lost, the narrow domain's
         // low face would read the high face's new values and
         // BoundaryFill.NarrowDomainFillsTheLowFaceFirst would fail. In the low
@@ -461,15 +461,15 @@ void BoundaryConditions::fill_ghosts (State& q, const SurfaceLayerOptions* surfa
 {
     const bool ground_wall = (m_in.face[2] == FaceType::surface_layer);
     if (ground_wall && !homogeneous && surface_opt == nullptr) {
-        amrex::Abort("gust: fill_ghosts: bc.zlo = surface_layer needs the surface-layer options");
+        amrex::Abort("steer: fill_ghosts: bc.zlo = surface_layer needs the surface-layer options");
     }
     if (m_nest == nullptr && has_nest_face(m_in)) {
-        amrex::Abort("gust: fill_ghosts: a nest face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = nest) needs the parent's values "
+        amrex::Abort("steer: fill_ghosts: a nest face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = nest) needs the parent's values "
                      "(set_nest_faces)");
     }
     amrex::MultiFab* fields[n_fields] = {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke};
     for (auto* mf : fields) {
-        if (mf->nGrow() < 2) { amrex::Abort("gust: fill_ghosts: the state needs two ghost cells"); }
+        if (mf->nGrow() < 2) { amrex::Abort("steer: fill_ghosts: the state needs two ghost cells"); }
         mf->FillBoundary(m_geom.periodicity());
     }
     const InflowProfile::View prof = m_profile.view();
@@ -810,4 +810,4 @@ void BoundaryConditions::apply_to_implicit (Equation eq, Loc loc, const amrex::M
     }
 }
 
-} // namespace gust
+} // namespace steer

@@ -18,7 +18,7 @@
 #include <cstdio>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -50,13 +50,13 @@ JointResult run_joint (const std::vector<JointMember*>& members, int max_exchang
                        const std::vector<amrex::Real>& prior_window)
 {
     if (first_exchange < 0 || first_exchange >= max_exchanges) {
-        amrex::Abort("gust: run_joint: " + std::to_string(first_exchange) + " exchanges taken of at most "
+        amrex::Abort("steer: run_joint: " + std::to_string(first_exchange) + " exchanges taken of at most "
                      + std::to_string(max_exchanges) + " (steady.max_iterations)");
     }
     const int feedbacks = members.empty() ? 0 : int(members[0]->defect != nullptr) + int(members[0]->relax != nullptr)
                                                  + int(members[0]->inject != nullptr);
     if (members.size() < 2 || feedbacks != 1) {
-        amrex::Abort("gust: run_joint: needs the outer domain with its defect source, its relaxation or its injection (one "
+        amrex::Abort("steer: run_joint: needs the outer domain with its defect source, its relaxation or its injection (one "
                      "of them) and at least one nest");
     }
     JointMember& P = *members[0];
@@ -66,20 +66,20 @@ JointResult run_joint (const std::vector<JointMember*>& members, int max_exchang
     for (std::size_t n = 1; n < members.size(); ++n) {
         const JointMember& N = *members[n];
         if (N.parent == nullptr || N.faces == nullptr) {
-            amrex::Abort("gust: run_joint: " + N.name + " has no parent images or nest faces");
+            amrex::Abort("steer: run_joint: " + N.name + " has no parent images or nest faces");
         }
         regions.push_back(defect_region(N.name, N.geom->Domain().size(), N.parent->ratio(), N.parent->offset(),
                                         P.geom->Domain(), {N.geom->isPeriodic(0), N.geom->isPeriodic(1)}));
     }
     if (inject) {
         P.inject->set(regions);
-        amrex::Print() << "gust: joint run (nest.feedback = inject, nest.feedback_factor = " << P.inject->factor()
+        amrex::Print() << "steer: joint run (nest.feedback = inject, nest.feedback_factor = " << P.inject->factor()
                        << "): the outer domain and " << members.size() - 1 << " nest(s) exchange every iteration, up to "
                        << max_exchanges << " exchanges" << (first_exchange > 0 ? " over the run" : "")
                        << "; the outer state moves that fraction of the way to the restricted nests from "
                        << kDefectMargin << " outer cells inside each nest's faces, held there through its iteration\n";
     } else if (relax) {
-        amrex::Print() << "gust: joint run (nest.feedback = " << (P.relax->consistent() ? "relax_consistent" : "relax")
+        amrex::Print() << "steer: joint run (nest.feedback = " << (P.relax->consistent() ? "relax_consistent" : "relax")
                        << ", nest.feedback_factor = " << P.relax->factor()
                        << "): the outer domain and " << members.size() - 1 << " nest(s) exchange every iteration, up to "
                        << max_exchanges << " exchanges" << (first_exchange > 0 ? " over the run" : "")
@@ -87,7 +87,7 @@ JointResult run_joint (const std::vector<JointMember*>& members, int max_exchang
                        << kDefectMargin << " outer cells inside them"
                        << (P.relax->consistent() ? ", with the weighted residual of the target" : "") << "\n";
     } else {
-        amrex::Print() << "gust: joint run (nest.feedback = defect): the outer domain and " << members.size() - 1
+        amrex::Print() << "steer: joint run (nest.feedback = defect): the outer domain and " << members.size() - 1
                        << " nest(s) exchange every iteration, up to " << max_exchanges << " exchanges"
                        << (first_exchange > 0 ? " over the run" : "") << "; the source acts "
                        << kDefectMargin << " outer cells inside each nest's faces\n";
@@ -107,7 +107,7 @@ JointResult run_joint (const std::vector<JointMember*>& members, int max_exchang
     window.seed(prior_window);
     const double t_all = amrex::second();
     if (first_exchange > 0) {
-        amrex::Print() << "gust: joint run: restarted after exchange " << first_exchange << "\n";
+        amrex::Print() << "steer: joint run: restarted after exchange " << first_exchange << "\n";
     }
     for (int it = first_exchange; it < max_exchanges; ++it) {
         // 1. Up: the nests restricted onto the outer state's copy, the source from its residual.
@@ -135,7 +135,7 @@ JointResult run_joint (const std::vector<JointMember*>& members, int max_exchang
             if (it == first_exchange) {
                 for (const auto& n : P.relax->nests()) {
                     char line[200];
-                    std::snprintf(line, sizeof(line), "gust: joint: %s: mean horizontal speed %.4e m/s, rate f U / dx "
+                    std::snprintf(line, sizeof(line), "steer: joint: %s: mean horizontal speed %.4e m/s, rate f U / dx "
                                   "%.4e 1/s\n", joint_log_name(n.name).c_str(), double(n.speed), double(n.rate));
                     amrex::Print() << line;
                 }
@@ -193,7 +193,7 @@ JointResult run_joint (const std::vector<JointMember*>& members, int max_exchang
             char line[512];
             if (inject) {
                 const auto& d = moved;
-                std::snprintf(line, sizeof(line), "gust: joint %5d: outer - injected nest under the nests: max u %.3e "
+                std::snprintf(line, sizeof(line), "steer: joint %5d: outer - injected nest under the nests: max u %.3e "
                               "v %.3e w %.3e theta %.3e k %.3e, RMS u %.3e v %.3e w %.3e theta %.3e k %.3e; face change "
                               "%.3e m/s; target change %.3e (window %.3e); outer %s", it + 1, double(d[0]), double(d[1]), double(d[2]),
                               double(d[3]), double(d[4]), double(d[5]), double(d[6]), double(d[7]), double(d[8]),
@@ -202,14 +202,14 @@ JointResult run_joint (const std::vector<JointMember*>& members, int max_exchang
             } else if (relax) {
                 // The outer state after its step against the target of this exchange, where the rate is > 0.
                 const auto d = P.relax->differences(*P.state);
-                std::snprintf(line, sizeof(line), "gust: joint %5d: outer - nest under the nests: max u %.3e v %.3e "
+                std::snprintf(line, sizeof(line), "steer: joint %5d: outer - nest under the nests: max u %.3e v %.3e "
                               "w %.3e theta %.3e k %.3e, RMS u %.3e v %.3e w %.3e theta %.3e k %.3e; face change %.3e m/s; "
                               "target change %.3e (window %.3e); outer %s", it + 1, double(d[0]), double(d[1]), double(d[2]), double(d[3]),
                               double(d[4]), double(d[5]), double(d[6]), double(d[7]), double(d[8]), double(d[9]),
                               double(change), double(fchange), double(window.sum()), status_name(P.verdict.status));
             } else {
                 const auto s = P.defect->max_norms();
-                std::snprintf(line, sizeof(line), "gust: joint %5d: max |S| u %.3e v %.3e w %.3e theta %.3e k %.3e; S change "
+                std::snprintf(line, sizeof(line), "steer: joint %5d: max |S| u %.3e v %.3e w %.3e theta %.3e k %.3e; S change "
                               "%.3e (window %.3e); face change %.3e m/s; outer %s", it + 1, double(s[0]), double(s[1]),
                               double(s[2]), double(s[3]), double(s[4]), double(fchange), double(window.sum()),
                               double(change), status_name(P.verdict.status));
@@ -245,13 +245,13 @@ JointResult run_joint (const std::vector<JointMember*>& members, int max_exchang
         per += b;
     }
     char line[200];
-    std::snprintf(line, sizeof(line), "gust: joint run: %s after %d exchanges, %.3f s (exchanges %.3f s)",
+    std::snprintf(line, sizeof(line), "steer: joint run: %s after %d exchanges, %.3f s (exchanges %.3f s)",
                   out.diverged ? "diverged" : out.steady ? "steady" : "not steady", out.exchanges, out.wall_seconds,
                   out.exchange_seconds);
     amrex::Print() << line << per << "\n";
     if (!out.steady && !out.diverged && out.waiting_on_feedback) {
         char note[400];
-        std::snprintf(note, sizeof(note), "gust: joint run: every domain was steady at the last exchange, but the %s had "
+        std::snprintf(note, sizeof(note), "steer: joint run: every domain was steady at the last exchange, but the %s had "
                       "not settled: last change %.3e, sum over steady.monitor_window = %d exchanges %.3e, "
                       "steady.monitor_rel_tol = %.3e\n", relax || inject ? "target" : "source S", out.feedback_change,
                       P.feedback_window, out.feedback_window, double(P.feedback_tol));
@@ -260,4 +260,4 @@ JointResult run_joint (const std::vector<JointMember*>& members, int max_exchang
     return out;
 }
 
-} // namespace gust
+} // namespace steer

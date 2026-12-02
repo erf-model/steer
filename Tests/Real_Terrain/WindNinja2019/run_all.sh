@@ -2,7 +2,7 @@
 # Runs the Wagenbrenner et al. (2019) comparison one case at a time and plots the
 # transects. Usage (from the repository root):
 #   Tests/Real_Terrain/WindNinja2019/run_all.sh BUILD_DIR WNTOOLS RUNDIR [NP]
-# BUILD_DIR holds gust; WNTOOLS is a checkout of github.com/nwagenbrenner/windninja-tools;
+# BUILD_DIR holds steer; WNTOOLS is a checkout of github.com/nwagenbrenner/windninja-tools;
 # RUNDIR receives the terrain files, one directory per run, the samples and the figures.
 # MODES (default "mc rans"; also mc_stable, alpha_v = 0.5, WindNinja's slightly stable class): mc is the mass-consistent model alone (steady.stage unset, the inflow
 # profile projected with alpha_h = alpha_v = 1, WindNinja's neutral COM setting, on the same mesh);
@@ -14,7 +14,7 @@
 # are askervein's).
 set -u
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-BIN=$(cd "$1" && pwd)/gust; WN=$2; RUN=$3; NP=${4:-8}
+BIN=$(cd "$1" && pwd)/steer; WN=$2; RUN=$3; NP=${4:-8}
 D=$ROOT/Tests/Real_Terrain/WindNinja2019
 T=$ROOT/Tests/Real_Terrain/WindNinja2019/windninja2019.py
 . "$D/timed_run.sh"

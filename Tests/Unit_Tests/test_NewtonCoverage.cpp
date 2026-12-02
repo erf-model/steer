@@ -34,26 +34,26 @@
 
 namespace {
 
-using gust::FaceType;
-using gust::Loc;
-using gust::NewtonKrylov;
-using gust::NewtonOperator;
-using gust::NewtonOptions;
-using gust::NewtonVector;
-using gust::ptest::PCase;
-using gust::trtest::tol;
+using steer::FaceType;
+using steer::Loc;
+using steer::NewtonKrylov;
+using steer::NewtonOperator;
+using steer::NewtonOptions;
+using steer::NewtonVector;
+using steer::ptest::PCase;
+using steer::trtest::tol;
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr bool kDouble = std::is_same_v<amrex::Real, double>;
 constexpr Loc kLoc[6] = {Loc::xface, Loc::yface, Loc::zface, Loc::cell, Loc::cell, Loc::cell};
 
-amrex::MultiFab& field (gust::State& q, int f)
+amrex::MultiFab& field (steer::State& q, int f)
 {
     amrex::MultiFab* p[6] = {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke};
     return *p[f];
 }
 
-const amrex::MultiFab& rfield (const gust::ResidualFields& R, int f)
+const amrex::MultiFab& rfield (const steer::ResidualFields& R, int f)
 {
     const amrex::MultiFab* p[6] = {&R.u, &R.v, &R.w, &R.p, &R.theta, &R.tke};
     return *p[f];
@@ -95,11 +95,11 @@ struct HillCase
 {
     PCase c;
     amrex::MultiFab nu, gt, gk;
-    gust::BoundaryInputs bin;
-    std::unique_ptr<gust::BoundaryConditions> bc;
-    gust::SurfaceLayerOptions sl;
-    gust::ResidualInputs in;
-    gust::State q, v;
+    steer::BoundaryInputs bin;
+    std::unique_ptr<steer::BoundaryConditions> bc;
+    steer::SurfaceLayerOptions sl;
+    steer::ResidualInputs in;
+    steer::State q, v;
     static constexpr double Lx = 900, Ly = 600, H = 400;
     HillCase (int max_grid, FaceType ground, bool perx, double hill)
     {
@@ -110,7 +110,7 @@ struct HillCase
         c.make([=] (double x, double) { return hill * std::exp(-(x - 450) * (x - 450) / (150.0 * 150.0)); });
         c.z.FillBoundary(c.geom.periodicity());
         c.mesh.build_from_ground(c.in, c.geom, c.z);
-        gust::trtest::smooth_vertical_ghost_nodes(c);
+        steer::trtest::smooth_vertical_ghost_nodes(c);
         sl.z0 = amrex::Real(0.1);
         for (auto* mf : {&nu, &gt, &gk}) {
             mf->define(c.ba, c.dm, 1, 1);
@@ -122,22 +122,22 @@ struct HillCase
         in.theta_ref.z = {-1000, 5000};
         in.theta_ref.theta = {300, 300};
         in.buoyancy.gravity = 0;
-        in.momentum.limiter = gust::Limiter::upwind;
-        in.theta.limiter = gust::Limiter::upwind;
+        in.momentum.limiter = steer::Limiter::upwind;
+        in.theta.limiter = steer::Limiter::upwind;
         in.surface = (ground == FaceType::surface_layer) ? &sl : nullptr;
         const FaceType xlo = perx ? FaceType::periodic : FaceType::inflow;
         const FaceType xhi = perx ? FaceType::periodic : FaceType::outflow;
         bin.face = {xlo, FaceType::periodic, ground, xhi, FaceType::periodic, FaceType::slip_wall};
-        bc = std::make_unique<gust::BoundaryConditions>(bin, c.geom, c.mesh, in.coriolis);
+        bc = std::make_unique<steer::BoundaryConditions>(bin, c.geom, c.mesh, in.coriolis);
         in.bc = bc.get();
-        for (gust::State* s : {&q, &v}) {
+        for (steer::State* s : {&q, &v}) {
             s->define(c.ba, c.dm);
             amrex::MultiFab::Copy(s->z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
         }
         for (int f = 0; f < 6; ++f) {
-            gust::trtest::fill_loc(field(q, f), kLoc[f], c,
+            steer::trtest::fill_loc(field(q, f), kLoc[f], c,
                                         [&] (double x, double y, double z) { return base_value(f, x, y, z, Lx, Ly, H); });
-            gust::trtest::fill_loc(field(v, f), kLoc[f], c,
+            steer::trtest::fill_loc(field(v, f), kLoc[f], c,
                                         [&] (double x, double y, double z) { return pert_value(f, x, y, z, Lx, Ly, H); });
         }
         bc->fill_ghosts(q, in.surface, in.buoyancy);
@@ -146,7 +146,7 @@ struct HillCase
 };
 
 // to = fill(a + s b) (every field, ghosts included).
-void combine_fill (gust::State& to, gust::State& a, gust::State& b, double s, const HillCase& hc)
+void combine_fill (steer::State& to, steer::State& a, steer::State& b, double s, const HillCase& hc)
 {
     to.define(hc.c.ba, hc.c.dm);
     amrex::MultiFab::Copy(to.z_phys_nd, a.z_phys_nd, 0, 0, 1, a.z_phys_nd.nGrow());
@@ -158,7 +158,7 @@ void combine_fill (gust::State& to, gust::State& a, gust::State& b, double s, co
 }
 
 // x = S^-1 v on the valid points.
-void to_vector (gust::State& v, const NewtonOperator& op, NewtonVector& x)
+void to_vector (steer::State& v, const NewtonOperator& op, NewtonVector& x)
 {
     for (int f = 0; f < 6; ++f) {
         amrex::MultiFab::Copy(x.f[f], field(v, f), 0, 0, 1, 0);
@@ -178,17 +178,17 @@ double rel_diff (const NewtonOperator& op, const NewtonVector& a, const NewtonVe
 void central_jv (HillCase& hc, const NewtonOperator& op, const NewtonVector& x, NewtonVector& E)
 {
     const double h = 1e-4;
-    gust::State qp, qm;
+    steer::State qp, qm;
     combine_fill(qp, hc.q, hc.v, h, hc);
     combine_fill(qm, hc.q, hc.v, -h, hc);
-    gust::ResidualFields Rp, Rm;
-    gust::residual(qp, hc.in, hc.c.mesh, hc.c.geom, Rp);
-    gust::residual(qm, hc.in, hc.c.mesh, hc.c.geom, Rm);
+    steer::ResidualFields Rp, Rm;
+    steer::residual(qp, hc.in, hc.c.mesh, hc.c.geom, Rp);
+    steer::residual(qm, hc.in, hc.c.mesh, hc.c.geom, Rm);
     for (int f = 0; f < 6; ++f) {
         const auto s = static_cast<amrex::Real>(0.5 / h) / op.row_scales()[f];
         amrex::MultiFab::LinComb(E.f[f], s, rfield(Rp, f), 0, -s, rfield(Rm, f), 0, 0, 1, 0);
     }
-    const gust::Equation eqs[3] = {gust::Equation::u, gust::Equation::v, gust::Equation::w};
+    const steer::Equation eqs[3] = {steer::Equation::u, steer::Equation::v, steer::Equation::w};
     for (int d = 0; d < 3; ++d) {
         amrex::MultiFab dir;
         hc.in.bc->dirichlet_rows(eqs[d], kLoc[d], hc.c.mesh, dir);
@@ -197,13 +197,13 @@ void central_jv (HillCase& hc, const NewtonOperator& op, const NewtonVector& x, 
 }
 
 // R(fill(q)) on a copy of q: the base point NewtonOperator needs.
-void residual_of_refill (const HillCase& hc, gust::State& q, gust::ResidualFields& R)
+void residual_of_refill (const HillCase& hc, steer::State& q, steer::ResidualFields& R)
 {
-    gust::State qf;
-    gust::State zero;
+    steer::State qf;
+    steer::State zero;
     zero.define(hc.c.ba, hc.c.dm);
     combine_fill(qf, q, zero, 0, hc);
-    gust::residual(qf, hc.in, hc.c.mesh, hc.c.geom, R);
+    steer::residual(qf, hc.in, hc.c.mesh, hc.c.geom, R);
     amrex::Gpu::streamSynchronize();
 }
 
@@ -233,9 +233,9 @@ TEST(Newton, TerrainWallLawOperatorMatchesCentralDifference)
     for (const auto& cf : configs) {
         for (const int max_grid : {64, 4}) {
             HillCase hc(max_grid, cf.ground, cf.perx, cf.hill);
-            gust::ResidualFields Rf, Rq;
+            steer::ResidualFields Rf, Rq;
             residual_of_refill(hc, hc.q, Rf);
-            gust::residual(hc.q, hc.in, hc.c.mesh, hc.c.geom, Rq);
+            steer::residual(hc.q, hc.in, hc.c.mesh, hc.c.geom, Rq);
             NewtonOperator op(hc.q, Rf, hc.in, hc.c.mesh, hc.c.geom, nullptr);
             NewtonOperator opq(hc.q, Rq, hc.in, hc.c.mesh, hc.c.geom, nullptr);
             NewtonVector x = op.makeVecLHS(), Ax = op.makeVecRHS(), Aq = op.makeVecRHS(), E = op.makeVecRHS();
@@ -265,8 +265,8 @@ TEST(BoundaryConditions, TerrainFillIsAFixedPoint)
     for (const bool perx : {true, false}) {
         for (const int max_grid : {64, 4}) {
             HillCase hc(max_grid, FaceType::surface_layer, perx, 30);
-            gust::State q2;
-            gust::State zero_state;
+            steer::State q2;
+            steer::State zero_state;
             zero_state.define(hc.c.ba, hc.c.dm);
             combine_fill(q2, hc.q, zero_state, 0, hc);
             for (int f = 0; f < 6; ++f) {
@@ -278,9 +278,9 @@ TEST(BoundaryConditions, TerrainFillIsAFixedPoint)
                 EXPECT_EQ(d.norminf(0, d.nGrow()), 0) << "field " << f << " periodic x " << perx << " boxes "
                                                       << hc.c.ba.size();
             }
-            gust::ResidualFields R1, R2;
-            gust::residual(hc.q, hc.in, hc.c.mesh, hc.c.geom, R1);
-            gust::residual(q2, hc.in, hc.c.mesh, hc.c.geom, R2);
+            steer::ResidualFields R1, R2;
+            steer::residual(hc.q, hc.in, hc.c.mesh, hc.c.geom, R1);
+            steer::residual(q2, hc.in, hc.c.mesh, hc.c.geom, R2);
             for (int f = 0; f < 6; ++f) {
                 amrex::MultiFab d(rfield(R1, f).boxArray(), rfield(R1, f).DistributionMap(), 1, 0);
                 amrex::MultiFab::Copy(d, rfield(R2, f), 0, 0, 1, 0);
@@ -319,7 +319,7 @@ TEST(Newton, TerrainWallLawStepsReduceResidual)
             EXPECT_TRUE(info.applied) << L << " " << n;
             EXPECT_LE(static_cast<double>(info.krylov_relative), 1e-2 * (1 + 1e-6)) << L << " " << n;
         }
-        gust::ResidualFields R;
+        steer::ResidualFields R;
         residual_of_refill(hc, hc.q, R);
         NewtonOperator op(hc.q, R, nk.residual_inputs(), hc.c.mesh, hc.c.geom, nullptr);
         NewtonVector b = op.makeVecRHS();
@@ -339,7 +339,7 @@ TEST(Newton, TerrainWallLawStepsReduceResidual)
         for (std::size_t n = 0; n + 1 < r.size(); ++n) { EXPECT_LT(r[n + 1], r[n]) << n; }
         EXPECT_LT(r.back(), 0.05 * r.front());
     }
-    gust::ResidualFields R;
+    steer::ResidualFields R;
     NewtonOperator opr(ref.q, R, ref.in, ref.c.mesh, ref.c.geom, nullptr);
     EXPECT_LT(rel_diff(opr, qs[1], qs[0]), tol(1e-6, 1e-1));
 }
@@ -350,7 +350,7 @@ TEST(Newton, TerrainWallLawStepsReduceResidual)
 // raises no invalid flag (StepSkipsUnusableUpdate runs it inside a step).
 TEST(Newton, UpdateSkippedAboveRhsNorm)
 {
-    using gust::newton_update_usable;
+    using steer::newton_update_usable;
     const amrex::Real unity = 1;
     EXPECT_TRUE(newton_update_usable(0));
     EXPECT_TRUE(newton_update_usable(amrex::Real(1e-2)));
@@ -382,7 +382,7 @@ TEST(Newton, UpdateSkippedAboveRhsNorm)
 // flat case with a slip ground, whose ghost fill is idempotent: exactly the
 // same bits). The invalid trap is off around both: NaN is the input here.
 namespace {
-class NaNHook : public gust::NewtonPreconditioner
+class NaNHook : public steer::NewtonPreconditioner
 {
 public:
     void apply (NewtonVector& dq, const NewtonVector& /*r*/) override
@@ -392,7 +392,7 @@ public:
 };
 
 // max |a - b| over the six fields' valid points; NaN where both are NaN counts as equal.
-double valid_diff (gust::State& a, gust::State& b)
+double valid_diff (steer::State& a, steer::State& b)
 {
     double d = 0;
     for (int f = 0; f < 6; ++f) {
@@ -413,9 +413,9 @@ double valid_diff (gust::State& a, gust::State& b)
     return d;
 }
 
-void copy_state (gust::State& to, gust::State& from, const HillCase& hc)
+void copy_state (steer::State& to, steer::State& from, const HillCase& hc)
 {
-    gust::State zero;
+    steer::State zero;
     zero.define(hc.c.ba, hc.c.dm);
     combine_fill(to, from, zero, 0, hc);
 }
@@ -428,7 +428,7 @@ TEST(Newton, StepSkipsUnusableUpdate)
     opt.gmres_restart = 5;
     {
         HillCase hc(4, FaceType::slip_wall, true, 0);
-        gust::State before;
+        steer::State before;
         copy_state(before, hc.q, hc);
         NewtonKrylov nk(opt, hc.in, hc.c.mesh, hc.c.geom, hc.c.ba, hc.c.dm, 0);
         NaNHook nan;
@@ -454,7 +454,7 @@ TEST(Newton, StepSkipsUnusableUpdate)
             hc.q.theta[mfi].setVal<amrex::RunOn::Device>(std::numeric_limits<amrex::Real>::quiet_NaN(), one_cell);
         }
         amrex::Gpu::streamSynchronize();
-        gust::State before;
+        steer::State before;
         copy_state(before, hc.q, hc);
         NewtonKrylov nk(opt, hc.in, hc.c.mesh, hc.c.geom, hc.c.ba, hc.c.dm, 0);
         testing::internal::CaptureStdout();
@@ -489,8 +489,8 @@ TEST(Newton, KrylovBudgetIsPerRank)
     const amrex::DistributionMapping dms(spread), dmp(packed);
     const double per = (3 * 512.0 * 512 * 128 + 513.0 * 512 * 128 + 512.0 * 513 * 128 + 512.0 * 512 * 129)
                        * sizeof(amrex::Real);
-    const auto ms = gust::krylov_memory(20, ba, dms);
-    const auto mp = gust::krylov_memory(20, ba, dmp);
+    const auto ms = steer::krylov_memory(20, ba, dms);
+    const auto mp = steer::krylov_memory(20, ba, dmp);
     EXPECT_EQ(ms.vectors, 43);
     EXPECT_EQ(ms.total_bytes, 43 * per * np);
     EXPECT_EQ(ms.max_rank_bytes, 43 * per);
@@ -520,16 +520,16 @@ TEST(Newton, InnerProductSameBitsWithAllBoxesOnRankZero)
     HillCase a(2, FaceType::slip_wall, true, 30);
     // Rough values (a hash of the position, as rough as a Krylov vector), so
     // that partial sums grouped differently round apart.
-    for (gust::State* s : {&a.q, &a.v}) {
+    for (steer::State* s : {&a.q, &a.v}) {
         const double seed = (s == &a.q) ? 0.0 : 1.7;
         for (int f = 0; f < 6; ++f) {
-            gust::trtest::fill_loc(field(*s, f), kLoc[f], a.c, [&] (double x, double y, double z) {
+            steer::trtest::fill_loc(field(*s, f), kLoc[f], a.c, [&] (double x, double y, double z) {
                 const double h = std::sin(12.9898 * x + 78.233 * y + 37.719 * z + 4.1 * f + seed) * 43758.5453;
                 return h - std::floor(h) - 0.5;
             });
         }
     }
-    gust::ResidualFields R;
+    steer::ResidualFields R;
     NewtonOperator op(a.q, R, a.in, a.c.mesh, a.c.geom, nullptr);
     NewtonVector x = op.makeVecLHS(), y = op.makeVecLHS();
     to_vector(a.q, op, x);
@@ -546,7 +546,7 @@ TEST(Newton, InnerProductSameBitsWithAllBoxesOnRankZero)
     c0.z.ParallelCopy(a.c.z, 0, 0, 1, a.c.z.nGrow(), a.c.z.nGrow());
     c0.mesh.define(c0.ba, dm0);
     c0.mesh.build_from_ground(c0.in, c0.geom, c0.z);
-    gust::State q0;
+    steer::State q0;
     q0.define(c0.ba, dm0);
     amrex::MultiFab::Copy(q0.z_phys_nd, c0.z, 0, 0, 1, c0.z.nGrow());
     NewtonOperator op0(q0, R, a.in, c0.mesh, c0.geom, nullptr);
@@ -569,7 +569,7 @@ TEST(Newton, StepDiagnosticsAndEpsRange)
 {
     HillCase hc(4, FaceType::surface_layer, false, 30);
     {
-        gust::ResidualFields R;
+        steer::ResidualFields R;
         residual_of_refill(hc, hc.q, R);
         NewtonOperator op(hc.q, R, hc.in, hc.c.mesh, hc.c.geom, nullptr);
         NewtonVector x = op.makeVecLHS(), x10 = op.makeVecLHS(), Ax = op.makeVecRHS();
@@ -608,7 +608,7 @@ TEST(Newton, NonUniformDtauOnFaces)
     HillCase hc(4, FaceType::slip_wall, true, 30);
     const int nx = 9, ny = 6;
     amrex::MultiFab dtau(hc.c.ba, hc.c.dm, 1, 0);
-    gust::trtest::fill_loc(dtau, Loc::cell, hc.c, [&] (double x, double y, double) {
+    steer::trtest::fill_loc(dtau, Loc::cell, hc.c, [&] (double x, double y, double) {
         const auto i = static_cast<int>(std::floor(x / (HillCase::Lx / nx)));
         const auto j = static_cast<int>(std::floor(y / (HillCase::Ly / ny)));
         return 10.0 + i + 2.0 * j;
@@ -617,8 +617,8 @@ TEST(Newton, NonUniformDtauOnFaces)
     // periodic image nx - 1 in x and ny - 1 in y).
     auto cell = [&] (int i, int j) { return 10.0 + ((i + nx) % nx) + 2.0 * ((j + ny) % ny); };
     const double dx = HillCase::Lx / nx, dy = HillCase::Ly / ny;
-    gust::ResidualFields R;
-    gust::residual(hc.q, hc.in, hc.c.mesh, hc.c.geom, R);
+    steer::ResidualFields R;
+    steer::residual(hc.q, hc.in, hc.c.mesh, hc.c.geom, R);
     NewtonOperator op0(hc.q, R, hc.in, hc.c.mesh, hc.c.geom, nullptr);
     NewtonOperator opd(hc.q, R, hc.in, hc.c.mesh, hc.c.geom, &dtau);
     NewtonVector x = op0.makeVecLHS(), A0 = op0.makeVecRHS(), Ad = op0.makeVecRHS(), D = op0.makeVecRHS(),
@@ -628,36 +628,36 @@ TEST(Newton, NonUniformDtauOnFaces)
     opd.apply(Ad, x);
     op0.linComb(D, 1, Ad, -1, A0);
     // The expected x / dtau, point by point.
-    gust::State inv;
+    steer::State inv;
     inv.define(hc.c.ba, hc.c.dm);
-    gust::trtest::fill_loc(inv.u, Loc::xface, hc.c, [&] (double x0, double y0, double) {
+    steer::trtest::fill_loc(inv.u, Loc::xface, hc.c, [&] (double x0, double y0, double) {
         const auto i = static_cast<int>(std::lround(x0 / dx)), j = static_cast<int>(std::floor(y0 / dy));
         return 1.0 / (0.5 * (cell(i - 1, j) + cell(i, j)));
     });
-    gust::trtest::fill_loc(inv.v, Loc::yface, hc.c, [&] (double x0, double y0, double) {
+    steer::trtest::fill_loc(inv.v, Loc::yface, hc.c, [&] (double x0, double y0, double) {
         const auto i = static_cast<int>(std::floor(x0 / dx)), j = static_cast<int>(std::lround(y0 / dy));
         return 1.0 / (0.5 * (cell(i, j - 1) + cell(i, j)));
     });
-    gust::trtest::fill_loc(inv.w, Loc::zface, hc.c, [&] (double x0, double y0, double) {
+    steer::trtest::fill_loc(inv.w, Loc::zface, hc.c, [&] (double x0, double y0, double) {
         return 1.0 / cell(static_cast<int>(std::floor(x0 / dx)), static_cast<int>(std::floor(y0 / dy)));
     });
     for (amrex::MultiFab* mf : {&inv.theta, &inv.tke}) {
-        gust::trtest::fill_loc(*mf, Loc::cell, hc.c, [&] (double x0, double y0, double) {
+        steer::trtest::fill_loc(*mf, Loc::cell, hc.c, [&] (double x0, double y0, double) {
             return 1.0 / cell(static_cast<int>(std::floor(x0 / dx)), static_cast<int>(std::floor(y0 / dy)));
         });
     }
     // The Dirichlet w faces (ground and top) have no pseudo-time term.
     amrex::MultiFab dir;
-    hc.in.bc->dirichlet_rows(gust::Equation::w, Loc::zface, hc.c.mesh, dir);
+    hc.in.bc->dirichlet_rows(steer::Equation::w, Loc::zface, hc.c.mesh, dir);
     for (int f = 0; f < 6; ++f) {
         E.f[f].setVal(0.0);
-        if (f == gust::nf_p) { continue; }
+        if (f == steer::nf_p) { continue; }
         amrex::MultiFab::AddProduct(E.f[f], field(inv, f), 0, x.f[f], 0, 0, 1, 0);
     }
     amrex::MultiFab keep(dir.boxArray(), dir.DistributionMap(), 1, 0);
     keep.setVal(1.0);
     amrex::MultiFab::Subtract(keep, dir, 0, 0, 1, 0);
-    amrex::MultiFab::Multiply(E.f[gust::nf_w], keep, 0, 0, 1, 0);
+    amrex::MultiFab::Multiply(E.f[steer::nf_w], keep, 0, 0, 1, 0);
     EXPECT_LT(rel_diff(op0, D, E), tol(1e-12, 1e-5));
 }
 
@@ -677,11 +677,11 @@ struct HillXY
 {
     PCase c;
     amrex::MultiFab nu, gt, gk;
-    gust::BoundaryInputs bin;
-    std::unique_ptr<gust::BoundaryConditions> bc;
-    gust::SurfaceLayerOptions sl;
-    gust::ResidualInputs in;
-    gust::State q, v;
+    steer::BoundaryInputs bin;
+    std::unique_ptr<steer::BoundaryConditions> bc;
+    steer::SurfaceLayerOptions sl;
+    steer::ResidualInputs in;
+    steer::State q, v;
     static constexpr double Lx = 900, Ly = 600, H = 400;
     HillXY (int max_grid, const Cfg& cf)
     {
@@ -693,17 +693,17 @@ struct HillXY
         c.make([=] (double x, double y) { return 30 * std::exp(-((x - xc) * (x - xc) + 0.5 * (y - 300) * (y - 300)) / (150.0 * 150.0)); });
         c.z.FillBoundary(c.geom.periodicity());
         c.mesh.build_from_ground(c.in, c.geom, c.z);
-        gust::trtest::smooth_vertical_ghost_nodes(c);
+        steer::trtest::smooth_vertical_ghost_nodes(c);
         sl.z0 = amrex::Real(0.1);
         sl.zref = amrex::Real(cf.zref);
-        if (cf.heat) { sl.stability = gust::SurfaceLayerOptions::Stability::heat_flux; sl.heat_flux = amrex::Real(cf.qflux); }
+        if (cf.heat) { sl.stability = steer::SurfaceLayerOptions::Stability::heat_flux; sl.heat_flux = amrex::Real(cf.qflux); }
         for (auto* mf : {&nu, &gt, &gk}) { mf->define(c.ba, c.dm, 1, 1); mf->setVal(2.0); }
         in.nu = &nu; in.gamma_theta = &gt; in.gamma_tke = &gk;
         in.theta_ref.z = {-1000, 5000};
         in.theta_ref.theta = {300, 300};
         in.buoyancy.gravity = cf.heat ? amrex::Real(9.81) : amrex::Real(0);
-        in.momentum.limiter = gust::Limiter::upwind;
-        in.theta.limiter = gust::Limiter::upwind;
+        in.momentum.limiter = steer::Limiter::upwind;
+        in.theta.limiter = steer::Limiter::upwind;
         in.surface = &sl;
         if (cf.geo) { in.coriolis.enabled = true; in.coriolis.geostrophic = true; in.coriolis.latitude = 45; in.coriolis.ug = 9; in.coriolis.vg = 2; }
         FaceType xlo = cf.perx ? FaceType::periodic : (cf.reverse ? FaceType::outflow : FaceType::inflow);
@@ -711,22 +711,22 @@ struct HillXY
         FaceType ylo = cf.pery ? FaceType::periodic : FaceType::inflow;
         FaceType yhi = cf.pery ? FaceType::periodic : FaceType::outflow;
         bin.face = {xlo, ylo, FaceType::surface_layer, xhi, yhi, cf.geo ? FaceType::geostrophic : FaceType::slip_wall};
-        bc = std::make_unique<gust::BoundaryConditions>(bin, c.geom, c.mesh, in.coriolis);
+        bc = std::make_unique<steer::BoundaryConditions>(bin, c.geom, c.mesh, in.coriolis);
         in.bc = bc.get();
-        for (gust::State* s : {&q, &v}) {
+        for (steer::State* s : {&q, &v}) {
             s->define(c.ba, c.dm);
             amrex::MultiFab::Copy(s->z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
         }
         for (int f = 0; f < 6; ++f) {
-            gust::trtest::fill_loc(field(q, f), kLoc[f], c, [&] (double x, double y, double z) { return base_value(f, x, y, z, Lx, Ly, H); });
-            gust::trtest::fill_loc(field(v, f), kLoc[f], c, [&] (double x, double y, double z) { return pert_value(f, x, y, z, Lx, Ly, H); });
+            steer::trtest::fill_loc(field(q, f), kLoc[f], c, [&] (double x, double y, double z) { return base_value(f, x, y, z, Lx, Ly, H); });
+            steer::trtest::fill_loc(field(v, f), kLoc[f], c, [&] (double x, double y, double z) { return pert_value(f, x, y, z, Lx, Ly, H); });
         }
         bc->fill_ghosts(q, in.surface, in.buoyancy);
         bc->fill_ghosts(v, in.surface, in.buoyancy, true);
     }
 };
 
-double max_ghost_diff (gust::State& a, gust::State& b, int f)
+double max_ghost_diff (steer::State& a, steer::State& b, int f)
 {
     const amrex::MultiFab& x = field(a, f);
     amrex::MultiFab d(x.boxArray(), x.DistributionMap(), 1, x.nGrowVect());
@@ -735,7 +735,7 @@ double max_ghost_diff (gust::State& a, gust::State& b, int f)
     return static_cast<double>(d.norminf(0, d.nGrow()));
 }
 
-void copy_all (gust::State& to, gust::State& from)
+void copy_all (steer::State& to, steer::State& from)
 {
     to.define(from.p.boxArray(), from.p.DistributionMap());
     amrex::MultiFab::Copy(to.z_phys_nd, from.z_phys_nd, 0, 0, 1, from.z_phys_nd.nGrow());
@@ -758,7 +758,7 @@ TEST(BoundaryConditions, TerrainFillIsAFixedPointInMoreConfigurations)
     for (const auto& cf : cfgs) {
         for (const int mg : {64, 4, 3}) {
             HillXY hc(mg, cf);
-            gust::State q2, v2;
+            steer::State q2, v2;
             copy_all(q2, hc.q);
             hc.bc->fill_ghosts(q2, hc.in.surface, hc.in.buoyancy);
             copy_all(v2, hc.v);
@@ -799,7 +799,7 @@ double max_diff_reached (const amrex::MultiFab& a, const amrex::MultiFab& ref, a
     return static_cast<double>(d.norminf(0, d.nGrow()));
 }
 
-double max_ghost_copy_diff (gust::State& a, gust::State& one, int f, const amrex::Geometry& geom)
+double max_ghost_copy_diff (steer::State& a, steer::State& one, int f, const amrex::Geometry& geom)
 {
     const amrex::MultiFab& x = field(a, f);
     const amrex::MultiFab& s = field(one, f);
@@ -857,29 +857,29 @@ TEST(BoundaryConditions, ResidualWithClosureAtInflowSeamsIsLayoutFree)
         {"hill_on_inflow_xy", false, false, false, 0, 0, false, false, 0},
         {"hill_on_inflow_reverse", false, true, false, 0, 0, false, true, 900},
     };
-    gust::ClosureOptions opt;
+    steer::ClosureOptions opt;
     opt.nu_molecular = amrex::Real(1.5e-5);
     opt.realizability = amrex::Real(0.309);   // nu_t capped by C_r k / S: the strain enters nu_t
-    const gust::Closure closure(opt);
-    auto run = [&] (HillXY& h, gust::ResidualFields& R, amrex::MultiFab& dist) {
-        h.in.momentum.limiter = gust::Limiter::van_leer;
-        h.in.theta.limiter = gust::Limiter::van_leer;
+    const steer::Closure closure(opt);
+    auto run = [&] (HillXY& h, steer::ResidualFields& R, amrex::MultiFab& dist) {
+        h.in.momentum.limiter = steer::Limiter::van_leer;
+        h.in.theta.limiter = steer::Limiter::van_leer;
         h.in.nu = nullptr;
         h.in.gamma_theta = nullptr;
         h.in.gamma_tke = nullptr;
         h.in.closure = &closure;
-        gust::height_above_ground(h.q.z_phys_nd, dist);
+        steer::height_above_ground(h.q.z_phys_nd, dist);
         h.in.wall_distance = &dist;
-        gust::residual(h.q, h.in, h.c.mesh, h.c.geom, R);
+        steer::residual(h.q, h.in, h.c.mesh, h.c.geom, R);
     };
     for (const auto& cf : cfgs) {
         HillXY one_box(64, cf);
-        gust::ResidualFields R1;
+        steer::ResidualFields R1;
         amrex::MultiFab d1;
         run(one_box, R1, d1);
         for (const int mg : {4, 3}) {
             HillXY hc(mg, cf);
-            gust::ResidualFields R;
+            steer::ResidualFields R;
             amrex::MultiFab dd;
             run(hc, R, dd);
             for (int f = 0; f < 6; ++f) {

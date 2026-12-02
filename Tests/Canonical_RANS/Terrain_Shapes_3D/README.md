@@ -36,7 +36,7 @@ None: the terrain is analytic.
 ```bash
 python3 Tests/Canonical_RANS/Terrain_Shapes_3D/make_terrain.py out
 mkdir out/round_steep && cd out/round_steep && cp ../probes.txt .
-mpirun -np 8 ../../build-rel/gust ../../Tests/Canonical_RANS/Terrain_Shapes_3D/inputs_terrain_shapes \
+mpirun -np 8 ../../build-rel/steer ../../Tests/Canonical_RANS/Terrain_Shapes_3D/inputs_terrain_shapes \
     terrain.file=../round_steep.xyz mesh.dz0=8 mesh.stretch_ratio=1.119188 steady.max_iterations=1500 \
     steady.cfl_max=16
 python3 ../../tools/probe_settle.py .

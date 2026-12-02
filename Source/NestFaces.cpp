@@ -14,13 +14,13 @@
 #include <limits>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 using namespace bc_detail;
 
 namespace {
 
-constexpr const char* kNestMagic = "gust_nest_faces";
+constexpr const char* kNestMagic = "gust_nest_faces";  // kept from the GUST name: part of the restart hash and file header
 constexpr int kNestVersion = 1;
 const char* const kLateral[4] = {"xlo", "xhi", "ylo", "yhi"};
 
@@ -361,7 +361,7 @@ void check_joint_levels (const amrex::Geometry& geom, const amrex::MultiFab& z_p
     }
     char line[1400];
     std::snprintf(line, sizeof(line),
-                  "gust: %s: the levels that follow the outer domain's surfaces (nest.feedback other than none) invert: "
+                  "steer: %s: the levels that follow the outer domain's surfaces (nest.feedback other than none) invert: "
                   "the layer from level %d to %d %s. The levels stay increasing while "
                   "m - dh coth(H/s)/s > 0; here m = %.4g (the outer surfaces' smallest slope), dh = %.4g m "
                   "(max |h - h_outer|), H = %.4g m, s = %.4g m: %.4g. With s = 2 dh/m that needs dh below 0.91 m H "
@@ -383,7 +383,7 @@ void follow_parent_levels (const NestParent& parent, const amrex::Geometry& geom
     const int ilo = dom.smallEnd(0), ihi = dom.bigEnd(0) + 1, jlo = dom.smallEnd(1), jhi = dom.bigEnd(1) + 1;
     const int k0 = dom.smallEnd(2), kn = dom.bigEnd(2) + 1;
     if (static_cast<int>(zlevels.size()) != kn - k0 + 1) {
-        amrex::Abort("gust: follow_parent_levels: the z-levels do not match the nest's cells in z");
+        amrex::Abort("steer: follow_parent_levels: the z-levels do not match the nest's cells in z");
     }
     const int big = std::numeric_limits<int>::max() / 2;
     const int ci0 = geom.isPeriodic(0) ? -big : ilo, ci1 = geom.isPeriodic(0) ? big : ihi;
@@ -411,7 +411,7 @@ void follow_parent_levels (const NestParent& parent, const amrex::Geometry& geom
     amrex::Real m = amrex::get<1>(scan);
     amrex::ParallelDescriptor::ReduceRealMax(dh);
     amrex::ParallelDescriptor::ReduceRealMin(m);
-    if (!(m > 0)) { amrex::Abort("gust: follow_parent_levels: the parent's surfaces are not increasing at the nest"); }
+    if (!(m > 0)) { amrex::Abort("steer: follow_parent_levels: the parent's surfaces are not increasing at the nest"); }
     const auto dx = geom.CellSizeArray();
     const amrex::Real H = zlevels.back() - zlevels.front();
     const amrex::Real s = std::max(static_cast<amrex::Real>(parent.ratio()) * std::min(dx[0], dx[1]), amrex::Real(2) * dh / m);
@@ -443,7 +443,7 @@ void follow_parent_levels (const NestParent& parent, const amrex::Geometry& geom
     amrex::ParallelDescriptor::ReduceRealMax(moved);
     check_joint_levels(geom, z_phys_nd, hp, name, m, dh, H, s);
     char line[240];
-    std::snprintf(line, sizeof(line), "gust: nest levels follow the parent's: max |h - h_parent| %.3e m, decay height %.3e m; "
+    std::snprintf(line, sizeof(line), "steer: nest levels follow the parent's: max |h - h_parent| %.3e m, decay height %.3e m; "
                   "nodes moved by up to %.3e m\n", static_cast<double>(dh), static_cast<double>(s), static_cast<double>(moved));
     amrex::Print() << line;
 }
@@ -502,7 +502,7 @@ void blend_nest_ground (const NestParent& parent, const BoundaryInputs& bin, amr
     amrex::Real moved = amrex::get<0>(reduce_data.value(reduce_op));
     amrex::ParallelDescriptor::ReduceRealMax(moved);
     char line[200];
-    std::snprintf(line, sizeof(line), "gust: nest faces: terrain.nest_blend_width = %g m: the ground is the parent's on the nest "
+    std::snprintf(line, sizeof(line), "steer: nest faces: terrain.nest_blend_width = %g m: the ground is the parent's on the nest "
                   "faces; it moved by up to %.3e m\n", static_cast<double>(width), static_cast<double>(moved));
     amrex::Print() << line;
 }
@@ -511,7 +511,7 @@ NestFaces::NestFaces (const NestParent& parent, const BoundaryInputs& bin, const
     : m_nest(nest_faces_of(bin)), m_geom(geom), m_relax_width(bin.nest_relax_width), m_relax_factor(bin.nest_relax_factor)
 {
     if (!(m_nest[0] || m_nest[1] || m_nest[2] || m_nest[3])) {
-        amrex::Abort("gust: NestFaces: no lateral face is a nest face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = nest)");
+        amrex::Abort("steer: NestFaces: no lateral face is a nest face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = nest)");
     }
     for (const FaceType t : bin.face) { m_outflow = m_outflow || t == FaceType::outflow; }
     build(parent, mesh);
@@ -564,7 +564,7 @@ void NestFaces::build (const NestParent& parent, const Mesh& mesh)
     m_flux.applied = !m_outflow;
     if (m_flux.applied) {
         if (!(m_flux.weight > 0) || !std::isfinite(m_flux.net)) {
-            amrex::Abort("gust: bc.nest_parent = " + parent.dir() + ": the parent's velocity on the nest faces is not finite");
+            amrex::Abort("steer: bc.nest_parent = " + parent.dir() + ": the parent's velocity on the nest faces is not finite");
         }
         m_flux.delta = static_cast<amrex::Real>(m_flux.net / m_flux.weight);
         for (int d = 0; d < 2; ++d) {
@@ -596,7 +596,7 @@ void NestFaces::fill (State& q, int d, bool homogeneous) const
 {
     if (d > 1 || !(is_nest(d, true) || is_nest(d, false))) { return; }
     if (q.p.boxArray() != m_par.theta.boxArray() || q.p.DistributionMap() != m_par.theta.DistributionMap()) {
-        amrex::Abort("gust: NestFaces::fill: the state is not on the layout the parent was read for");
+        amrex::Abort("steer: NestFaces::fill: the state is not on the layout the parent was read for");
     }
     const amrex::Box& dom = m_geom.Domain();
     amrex::MultiFab* dst[5] = {&q.u, &q.v, &q.w, &q.theta, &q.tke};
@@ -678,7 +678,7 @@ const amrex::MultiFab& NestFaces::rate (Loc loc) const { return m_rate[static_ca
 std::string NestFaces::summary () const
 {
     std::ostringstream os;
-    os << "gust: nest faces:";
+    os << "steer: nest faces:";
     for (int n = 0; n < 4; ++n) { if (m_nest[static_cast<std::size_t>(n)]) { os << " " << kLateral[n]; } }
     os << " take the parent's u, v, w, theta and k\n";
     char line[384];
@@ -690,20 +690,20 @@ std::string NestFaces::summary () const
         std::snprintf(what, sizeof(what), "no flux enters; mean outward velocity %.3e m/s", m_flux.net / m_flux.weight);
     }
     if (m_flux.applied) {
-        std::snprintf(line, sizeof(line), "gust: nest faces: %s; removed before the pressure solve: every nest face's outward "
+        std::snprintf(line, sizeof(line), "steer: nest faces: %s; removed before the pressure solve: every nest face's outward "
                       "velocity changed by %.3e m/s\n", what, -static_cast<double>(m_flux.delta));
     } else {
-        std::snprintf(line, sizeof(line), "gust: nest faces: %s; not removed (an outflow face carries it)\n", what);
+        std::snprintf(line, sizeof(line), "steer: nest faces: %s; not removed (an outflow face carries it)\n", what);
     }
     os << line;
     const bool large = std::abs(m_flux.net) > kNestNetWarning * m_flux.inflow;
     if (m_flux.applied && m_flux.inflow > 0 && large) {
-        os << "gust: WARNING: nest faces: the net flux removed is above " << kNestNetWarning << " of the flux entering: the "
+        os << "steer: WARNING: nest faces: the net flux removed is above " << kNestNetWarning << " of the flux entering: the "
            << "parent's flow on the nest faces is changed by that much. The usual cause is a patch ground that differs from the "
            << "parent's on the nest faces (terrain.nest_blend_width blends the two)\n";
     }
     if (relax_on()) {
-        os << "gust: nest faces: relaxation zone of " << m_relax_width << " cells (bc.nest_relax_factor = " << m_relax_factor
+        os << "steer: nest faces: relaxation zone of " << m_relax_width << " cells (bc.nest_relax_factor = " << m_relax_factor
            << ") where the parent's flow enters\n";
     }
     return os.str();
@@ -759,7 +759,7 @@ void NestFaces::check_restart (const std::string& dir, const std::string& hash)
         }
     }
     bcast(rec);
-    const std::string where = "gust: io.restart = " + dir + ": ";
+    const std::string where = "steer: io.restart = " + dir + ": ";
     if (rec == "?") { amrex::Abort(where + "its NestFaces file cannot be read"); }
     if (active && rec.empty()) {
         amrex::Abort(where + "the checkpoint was written without nest faces; a restart cannot add them (bc.xlo, bc.xhi, "
@@ -777,4 +777,4 @@ void NestFaces::check_restart (const std::string& dir, const std::string& hash)
     }
 }
 
-} // namespace gust
+} // namespace steer

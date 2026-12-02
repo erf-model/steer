@@ -36,7 +36,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-using gust::ptest::PCase;
+using steer::ptest::PCase;
 
 constexpr bool kDouble = std::is_same_v<amrex::Real, double>;
 
@@ -62,7 +62,7 @@ PCase make_case (int mgs)
 
 std::string write_file (const std::string& name, const std::function<void(std::ofstream&)>& body)
 {
-    const fs::path dir = fs::temp_directory_path() / ("gust_canopy_heat_" + std::to_string(amrex::ParallelDescriptor::NProcs()));
+    const fs::path dir = fs::temp_directory_path() / ("steer_canopy_heat_" + std::to_string(amrex::ParallelDescriptor::NProcs()));
     const std::string file = (dir / name).string();
     if (amrex::ParallelDescriptor::IOProcessor()) {
         fs::create_directories(dir);
@@ -73,23 +73,23 @@ std::string write_file (const std::string& name, const std::function<void(std::o
     return file;
 }
 
-gust::CanopyOptions patch_options (bool heat, gust::CanopyFrozenHeat frozen = gust::CanopyFrozenHeat::skip)
+steer::CanopyOptions patch_options (bool heat, steer::CanopyFrozenHeat frozen = steer::CanopyFrozenHeat::skip)
 {
     const std::string file = write_file("patches.txt", [] (std::ofstream& os) {
         os << "1 200 200 " << kH << " 300 " << kCd << " " << kLai << " 0.8\n";
         os << "2 60 340 9 80 0 3 0.7\n";
     });
-    gust::CanopyOptions o;
-    o.type = gust::CanopyType::patches;
+    steer::CanopyOptions o;
+    o.type = steer::CanopyType::patches;
     o.type_name = "patches";
     o.file = file;
     o.given = {"type", "file"};
     if (heat) {
         o.heat.name = "fixed";
-        o.heat.mode = gust::CanopyHeatMode::fixed;
+        o.heat.mode = steer::CanopyHeatMode::fixed;
         o.heat.leaf_theta = kThetaLeaf;
         o.heat.frozen = frozen;
-        o.heat.frozen_name = (frozen == gust::CanopyFrozenHeat::blend) ? "blend" : "skip";
+        o.heat.frozen_name = (frozen == steer::CanopyFrozenHeat::blend) ? "blend" : "skip";
         o.given.insert(o.given.end(), {"heat", "leaf_theta"});
     }
     return o;
@@ -122,7 +122,7 @@ constexpr double kw = 2 * M_PI / 16;
 
 // A periodic, sheared, stably stratified state; the wind is below the 0.01
 // m/s floor of the leaf resistance in a band of x.
-void fill_state (gust::State& q, const PCase& c)
+void fill_state (steer::State& q, const PCase& c)
 {
     q.define(c.ba, c.dm);
     amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
@@ -152,16 +152,16 @@ double cell_wind (const amrex::FArrayBox& u, const amrex::FArrayBox& v, const am
 struct HeatSetup
 {
     PCase c;
-    gust::Canopy canopy;
-    gust::CanopyHeat heat;
-    gust::State q;
+    steer::Canopy canopy;
+    steer::CanopyHeat heat;
+    steer::State q;
     amrex::MultiFab dist;
-    explicit HeatSetup (int mgs = 8, gust::CanopyFrozenHeat frozen = gust::CanopyFrozenHeat::skip) : c(make_case(mgs))
+    explicit HeatSetup (int mgs = 8, steer::CanopyFrozenHeat frozen = steer::CanopyFrozenHeat::skip) : c(make_case(mgs))
     {
         canopy.build(patch_options(true, frozen), c.geom, c.z, c.ba, c.dm);
         heat.build(canopy);
         fill_state(q, c);
-        gust::height_above_ground(q.z_phys_nd, dist);
+        steer::height_above_ground(q.z_phys_nd, dist);
     }
 };
 
@@ -190,12 +190,12 @@ std::vector<double> layer_integrals (const amrex::MultiFab& f, const amrex::Mult
 TEST(CanopyHeat, LeafAreaDensityIsTheDragWithUnitCd)
 {
     PCase c = make_case(8);
-    gust::Canopy with, without;
+    steer::Canopy with, without;
     with.build(patch_options(true), c.geom, c.z, c.ba, c.dm);
     without.build(patch_options(false), c.geom, c.z, c.ba, c.dm);
     EXPECT_TRUE(without.lad().empty());
     ASSERT_FALSE(with.lad().empty());
-    EXPECT_EQ(gust::count_bit_differences(with.drag(), without.drag(), amrex::IntVect(0)), 0);
+    EXPECT_EQ(steer::count_bit_differences(with.drag(), without.drag(), amrex::IntVect(0)), 0);
     double worst = 0;
     amrex::Long leaves_no_drag = 0, crowns = 0, wrong_above = 0;
     for (amrex::MFIter mfi(with.lad(), false); mfi.isValid(); ++mfi) {
@@ -232,21 +232,21 @@ TEST(CanopyHeat, LeafAreaDensityOfAMap)
             }
         });
     };
-    gust::CanopyOptions o;
-    o.type = gust::CanopyType::map;
+    steer::CanopyOptions o;
+    o.type = steer::CanopyType::map;
     o.type_name = "map";
     o.height_file = points("h.xyz", [] (int i, int j) { return 10.0 + i + 0.5 * j; });
     o.lai_file = points("lai.xyz", [] (int i, int) { return 2.0 + 0.25 * i; });
     o.cd_file = points("cd.xyz", [] (int, int j) { return 0.1 + 0.02 * j; });
-    o.profile = gust::CanopyProfile::lalic_mihailovic;
+    o.profile = steer::CanopyProfile::lalic_mihailovic;
     o.profile_name = "lalic_mihailovic";
     o.laimax = 0.7;
     o.idw_neighbors = 4;
     o.given = {"type", "height_file", "lai_file", "cd_file", "profile", "laimax", "heat", "leaf_theta"};
     o.heat.name = "fixed";
-    o.heat.mode = gust::CanopyHeatMode::fixed;
+    o.heat.mode = steer::CanopyHeatMode::fixed;
     o.heat.leaf_theta = kThetaLeaf;
-    gust::Canopy cn;
+    steer::Canopy cn;
     cn.build(o, c.geom, c.z, c.ba, c.dm);
     // The column's Cd by the same IDW: f / a in the canopy cells of one column is one value, and it varies over y.
     double spread = 0, cd_lo = 1e30, cd_hi = 0;
@@ -302,25 +302,25 @@ TEST(CanopyHeat, RestrictionKeepsLayerIntegralsOfTheLeafArea)
     c.in.terrain.hill_half_width = 80;
     c.in.terrain.smoothing = 1;
     c.in.terrain.hierarchy_passes = 2;
-    c.geom = gust::make_geometry(c.in.mesh);
-    c.ba = gust::hierarchy_box_array(c.in.mesh);
+    c.geom = steer::make_geometry(c.in.mesh);
+    c.ba = steer::hierarchy_box_array(c.in.mesh);
     c.dm = amrex::DistributionMapping(c.ba);
-    c.z.define(amrex::convert(c.ba, amrex::IntVect(1)), c.dm, 1, gust::ngrow_nodal);
+    c.z.define(amrex::convert(c.ba, amrex::IntVect(1)), c.dm, 1, steer::ngrow_nodal);
     c.z.setVal(0.0);
     c.mesh.define(c.ba, c.dm);
     c.mesh.build(c.in, c.geom, c.z);
-    gust::MeshHierarchy h(c.in, c.geom, c.z, c.mesh, 0);
-    gust::Canopy fine;
-    fine.build(patch_options(true, gust::CanopyFrozenHeat::blend), c.geom, c.z, c.ba, c.dm);
+    steer::MeshHierarchy h(c.in, c.geom, c.z, c.mesh, 0);
+    steer::Canopy fine;
+    fine.build(patch_options(true, steer::CanopyFrozenHeat::blend), c.geom, c.z, c.ba, c.dm);
     const std::vector<double> want = layer_integrals(fine.lad(), c.mesh.detJ, c.geom);
     double total = 0;
     for (const double v : want) { total += v; }
     ASSERT_GT(total, 0.0);
     for (int l = 1; l < 3; ++l) {
-        gust::Canopy coarse;
+        steer::Canopy coarse;
         coarse.restrict_from(fine, c.mesh.detJ, h.geom(l), h.mesh(l), h.boxArray(l), h.DistributionMap(l));
         EXPECT_TRUE(coarse.heat().on());
-        EXPECT_EQ(coarse.heat().frozen, gust::CanopyFrozenHeat::blend);
+        EXPECT_EQ(coarse.heat().frozen, steer::CanopyFrozenHeat::blend);
         EXPECT_EQ(coarse.heat().leaf_theta, kThetaLeaf);
         const std::vector<double> got = layer_integrals(coarse.lad(), h.mesh(l).detJ, h.geom(l));
         ASSERT_EQ(got.size(), want.size());
@@ -335,9 +335,9 @@ TEST(CanopyHeat, RestrictionKeepsLayerIntegralsOfTheLeafArea)
 TEST(CanopyHeat, ExchangeRatePinnedValues)
 {
     const double t = kDouble ? 1e-15 : 1e-6;
-    EXPECT_NEAR(static_cast<double>(gust::leaf_exchange_rate(amrex::Real(0.4), amrex::Real(5))), 0.08, t);
-    EXPECT_NEAR(static_cast<double>(gust::leaf_exchange_rate(amrex::Real(0.4), amrex::Real(1e-4))), 0.8 / (100 * std::sqrt(5.0)), t);
-    EXPECT_EQ(static_cast<double>(gust::leaf_exchange_rate(amrex::Real(0), amrex::Real(3))), 0.0);
+    EXPECT_NEAR(static_cast<double>(steer::leaf_exchange_rate(amrex::Real(0.4), amrex::Real(5))), 0.08, t);
+    EXPECT_NEAR(static_cast<double>(steer::leaf_exchange_rate(amrex::Real(0.4), amrex::Real(1e-4))), 0.8 / (100 * std::sqrt(5.0)), t);
+    EXPECT_EQ(static_cast<double>(steer::leaf_exchange_rate(amrex::Real(0), amrex::Real(3))), 0.0);
 }
 
 // R_theta from add_canopy_heat alone is lambda (theta - theta_l),
@@ -349,7 +349,7 @@ TEST(CanopyHeat, SourceHasItsClosedForm)
         HeatSetup s(mgs);
         amrex::MultiFab R(s.c.ba, s.c.dm, 1, 0);
         R.setVal(0.0);
-        gust::add_canopy_heat(s.heat, s.q, R);
+        steer::add_canopy_heat(s.heat, s.q, R);
         double worst = 0, scale = 0;
         amrex::Long floored = 0, heated = 0;
         for (amrex::MFIter mfi(R, false); mfi.isValid(); ++mfi) {
@@ -384,27 +384,27 @@ TEST(CanopyHeat, SourceHasItsClosedForm)
 TEST(CanopyHeat, ResidualAndDiagonal)
 {
     HeatSetup s(8);
-    gust::Closure cl(gust::ClosureOptions{});
-    gust::CanopyFaceDrag faces;
+    steer::Closure cl(steer::ClosureOptions{});
+    steer::CanopyFaceDrag faces;
     faces.build(s.canopy, s.c.geom);
-    gust::ResidualInputs in0;
+    steer::ResidualInputs in0;
     in0.closure = &cl;
     in0.wall_distance = &s.dist;
     in0.theta_ref.z = {0};
     in0.theta_ref.theta = {300};
     in0.canopy = &faces;
-    gust::ResidualInputs in1 = in0;
+    steer::ResidualInputs in1 = in0;
     in1.canopy_heat = &s.heat;
-    gust::ResidualFields R0, R1;
-    gust::residual(s.q, in0, s.c.mesh, s.c.geom, R0);
-    gust::residual(s.q, in1, s.c.mesh, s.c.geom, R1);
+    steer::ResidualFields R0, R1;
+    steer::residual(s.q, in0, s.c.mesh, s.c.geom, R0);
+    steer::residual(s.q, in1, s.c.mesh, s.c.geom, R1);
     for (const auto& p : {std::make_pair(&R0.u, &R1.u), std::make_pair(&R0.v, &R1.v), std::make_pair(&R0.w, &R1.w),
                     std::make_pair(&R0.p, &R1.p), std::make_pair(&R0.tke, &R1.tke)}) {
-        EXPECT_EQ(gust::count_bit_differences(*p.first, *p.second, amrex::IntVect(0)), 0);
+        EXPECT_EQ(steer::count_bit_differences(*p.first, *p.second, amrex::IntVect(0)), 0);
     }
     amrex::MultiFab want(s.c.ba, s.c.dm, 1, 0);
     want.setVal(0.0);
-    gust::add_canopy_heat(s.heat, s.q, want);
+    steer::add_canopy_heat(s.heat, s.q, want);
     amrex::MultiFab diff(s.c.ba, s.c.dm, 1, 0);
     amrex::MultiFab::Copy(diff, R1.theta, 0, 0, 1, 0);
     amrex::MultiFab::Subtract(diff, R0.theta, 0, 0, 1, 0);
@@ -414,21 +414,21 @@ TEST(CanopyHeat, ResidualAndDiagonal)
 
     // The rows: implicit_rows' coef_P with the heat minus without is lambda.
     amrex::Array<amrex::MultiFab, AMREX_SPACEDIM> F;
-    gust::transport_fluxes(s.q.u, s.q.v, s.q.w, s.q.z_phys_nd, s.c.mesh, s.c.geom, F);
+    steer::transport_fluxes(s.q.u, s.q.v, s.q.w, s.q.z_phys_nd, s.c.mesh, s.c.geom, F);
     const amrex::Array<const amrex::MultiFab*, AMREX_SPACEDIM> Fp{&F[0], &F[1], &F[2]};
-    gust::ClosureFields cf;
-    cl.evaluate(s.q, s.dist, gust::Roughness{}, gust::BuoyancyOptions{}, s.c.mesh, s.c.geom, cf);
-    gust::CanopyRows rows;
-    gust::canopy_rows(faces, s.q.u, s.q.v, s.q.w, rows);
+    steer::ClosureFields cf;
+    cl.evaluate(s.q, s.dist, steer::Roughness{}, steer::BuoyancyOptions{}, s.c.mesh, s.c.geom, cf);
+    steer::CanopyRows rows;
+    steer::canopy_rows(faces, s.q.u, s.q.v, s.q.w, rows);
     amrex::MultiFab A0, A1;
-    gust::implicit_rows(Fp, s.q.z_phys_nd, in0, gust::Equation::theta, s.c.mesh, s.c.geom, A0, nullptr, &cf, &rows);
+    steer::implicit_rows(Fp, s.q.z_phys_nd, in0, steer::Equation::theta, s.c.mesh, s.c.geom, A0, nullptr, &cf, &rows);
     EXPECT_TRUE(rows.theta.empty());
-    gust::canopy_heat_rows(s.heat, s.q.u, s.q.v, s.q.w, rows);
-    gust::implicit_rows(Fp, s.q.z_phys_nd, in1, gust::Equation::theta, s.c.mesh, s.c.geom, A1, nullptr, &cf, &rows);
+    steer::canopy_heat_rows(s.heat, s.q.u, s.q.v, s.q.w, rows);
+    steer::implicit_rows(Fp, s.q.z_phys_nd, in1, steer::Equation::theta, s.c.mesh, s.c.geom, A1, nullptr, &cf, &rows);
     // Central differences of the leaf term in theta (it is linear in theta).
     const double h = 1e-3;
-    gust::State qp, qm;
-    for (gust::State* qq : {&qp, &qm}) {
+    steer::State qp, qm;
+    for (steer::State* qq : {&qp, &qm}) {
         qq->define(s.c.ba, s.c.dm);
         for (const auto& p : {std::make_pair(&qq->u, &s.q.u), std::make_pair(&qq->v, &s.q.v), std::make_pair(&qq->w, &s.q.w),
                         std::make_pair(&qq->theta, &s.q.theta), std::make_pair(&qq->tke, &s.q.tke),
@@ -441,8 +441,8 @@ TEST(CanopyHeat, ResidualAndDiagonal)
     amrex::MultiFab Sp(s.c.ba, s.c.dm, 1, 0), Sm(s.c.ba, s.c.dm, 1, 0);
     Sp.setVal(0.0);
     Sm.setVal(0.0);
-    gust::add_canopy_heat(s.heat, qp, Sp);
-    gust::add_canopy_heat(s.heat, qm, Sm);
+    steer::add_canopy_heat(s.heat, qp, Sp);
+    steer::add_canopy_heat(s.heat, qm, Sm);
     double worst_rows = 0, worst_fd = 0, lmax = 0;
     for (amrex::MFIter mfi(A0, false); mfi.isValid(); ++mfi) {
         const auto a0 = host(A0, mfi), a1 = host(A1, mfi), lam = host(rows.theta, mfi), sp = host(Sp, mfi), sm = host(Sm, mfi);
@@ -452,9 +452,9 @@ TEST(CanopyHeat, ResidualAndDiagonal)
             const amrex::IntVect iv(i, j, k);
             const double l = lambda_by_hand(a(iv), cell_wind(u, v, w, i, j, k));
             lmax = std::max(lmax, l);
-            worst_rows = std::max({worst_rows, std::abs((a1(iv, gust::coef_P) - a0(iv, gust::coef_P)) - l), std::abs(lam(iv) - l)});
-            for (int n = 0; n < gust::n_implicit_coefs; ++n) {
-                if (n != gust::coef_P && a1(iv, n) != a0(iv, n)) { worst_rows = std::max(worst_rows, 1.0); }
+            worst_rows = std::max({worst_rows, std::abs((a1(iv, steer::coef_P) - a0(iv, steer::coef_P)) - l), std::abs(lam(iv) - l)});
+            for (int n = 0; n < steer::n_implicit_coefs; ++n) {
+                if (n != steer::coef_P && a1(iv, n) != a0(iv, n)) { worst_rows = std::max(worst_rows, 1.0); }
             }
             worst_fd = std::max(worst_fd, std::abs((sp(iv) - sm(iv)) / (2 * h) - lam(iv)));
         });
@@ -467,8 +467,8 @@ TEST(CanopyHeat, ResidualAndDiagonal)
     EXPECT_LE(worst_fd, (kDouble ? 1e-9 : 1e-2) * lmax);
     // Without in.canopy_heat the rows ignore canopy->theta.
     amrex::MultiFab A2;
-    gust::implicit_rows(Fp, s.q.z_phys_nd, in0, gust::Equation::theta, s.c.mesh, s.c.geom, A2, nullptr, &cf, &rows);
-    EXPECT_EQ(gust::count_bit_differences(A0, A2, amrex::IntVect(0)), 0);
+    steer::implicit_rows(Fp, s.q.z_phys_nd, in0, steer::Equation::theta, s.c.mesh, s.c.geom, A2, nullptr, &cf, &rows);
+    EXPECT_EQ(steer::count_bit_differences(A0, A2, amrex::IntVect(0)), 0);
 }
 
 // canopy.heat_frozen = blend: theta = theta_f exactly where a = 0,
@@ -477,17 +477,17 @@ TEST(CanopyHeat, ResidualAndDiagonal)
 // fields changes nothing (it sets theta from theta_f, not from theta).
 TEST(CanopyHeat, FrozenBlend)
 {
-    EXPECT_EQ(static_cast<double>(gust::frozen_blend_weight(amrex::Real(0.2), amrex::Real(0.5), amrex::Real(0.1))), 0.5);
-    EXPECT_EQ(static_cast<double>(gust::frozen_blend_weight(amrex::Real(0), amrex::Real(0.5), amrex::Real(0.1))), 0.0);
-    EXPECT_EQ(static_cast<double>(gust::frozen_blend_weight(amrex::Real(0), amrex::Real(0), amrex::Real(0))), 0.0);
-    HeatSetup s(8, gust::CanopyFrozenHeat::blend);
-    EXPECT_EQ(s.heat.frozen(), gust::CanopyFrozenHeat::blend);
+    EXPECT_EQ(static_cast<double>(steer::frozen_blend_weight(amrex::Real(0.2), amrex::Real(0.5), amrex::Real(0.1))), 0.5);
+    EXPECT_EQ(static_cast<double>(steer::frozen_blend_weight(amrex::Real(0), amrex::Real(0.5), amrex::Real(0.1))), 0.0);
+    EXPECT_EQ(static_cast<double>(steer::frozen_blend_weight(amrex::Real(0), amrex::Real(0), amrex::Real(0))), 0.0);
+    HeatSetup s(8, steer::CanopyFrozenHeat::blend);
+    EXPECT_EQ(s.heat.frozen(), steer::CanopyFrozenHeat::blend);
     amrex::MultiFab theta_f(s.c.ba, s.c.dm, 1, 0), eps(s.c.ba, s.c.dm, 1, 0);
     amrex::MultiFab::Copy(theta_f, s.q.theta, 0, 0, 1, 0);
     fill_component(eps, 3, [] (double X, double, double Z) { return 0.01 * (1 + 0.5 * std::cos(kw * X)) / (1 + 0.1 * Z); });
     // k below the floor (0.3) in part of the field: the weight takes the floored k.
     const double kfloor = 0.3;
-    const amrex::Real moved = gust::blend_frozen_theta(s.heat, theta_f, eps, amrex::Real(kfloor), s.q);
+    const amrex::Real moved = steer::blend_frozen_theta(s.heat, theta_f, eps, amrex::Real(kfloor), s.q);
     EXPECT_GT(static_cast<double>(moved), 0.0);
     double worst = 0, wmax = 0;
     amrex::Long outside_changed = 0, inside = 0;
@@ -517,18 +517,18 @@ TEST(CanopyHeat, FrozenBlend)
     EXPECT_LE(worst, kDouble ? 1e-11 : 1e-3);
     EXPECT_GT(wmax, 0.05);
     EXPECT_LT(wmax, 1.0);
-    EXPECT_EQ(static_cast<double>(gust::blend_frozen_theta(s.heat, theta_f, eps, amrex::Real(kfloor), s.q)), 0.0);
+    EXPECT_EQ(static_cast<double>(steer::blend_frozen_theta(s.heat, theta_f, eps, amrex::Real(kfloor), s.q)), 0.0);
 }
 
 // The option checks name the input.
 TEST(CanopyHeat, OptionChecks)
 {
-    auto errors = [] (const gust::CanopyOptions& o) {
+    auto errors = [] (const steer::CanopyOptions& o) {
         std::string all;
-        for (const auto& e : gust::check_canopy_options(o)) { all += e + "\n"; }
+        for (const auto& e : steer::check_canopy_options(o)) { all += e + "\n"; }
         return all;
     };
-    gust::CanopyOptions o = patch_options(true);
+    steer::CanopyOptions o = patch_options(true);
     EXPECT_EQ(errors(o), "");
     for (const double bad : {-1.0, 25.0, 149.9, 400.1, HUGE_VAL}) {
         o.heat.leaf_theta = bad;
@@ -536,7 +536,7 @@ TEST(CanopyHeat, OptionChecks)
     }
     {
         // A NaN raises FE_INVALID in the check's comparisons; the CI builds trap it.
-        const gust::test::ScopedNoInvalidTrap no_trap;
+        const steer::test::ScopedNoInvalidTrap no_trap;
         o.heat.leaf_theta = std::nan("");
         EXPECT_NE(errors(o).find("canopy.leaf_theta must be in [150, 400] K"), std::string::npos);
     }

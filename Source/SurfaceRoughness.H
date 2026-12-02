@@ -1,5 +1,5 @@
-#ifndef GUST_SURFACE_ROUGHNESS_H_
-#define GUST_SURFACE_ROUGHNESS_H_
+#ifndef STEER_SURFACE_ROUGHNESS_H_
+#define STEER_SURFACE_ROUGHNESS_H_
 
 // The roughness length z0 of the ground: one value (bc.surface_z0) or a map
 // z0(x, y) read from a file (bc.surface_z0_file).
@@ -43,7 +43,7 @@
 
 #include <string>
 
-namespace gust {
+namespace steer {
 
 struct Roughness;
 
@@ -121,6 +121,6 @@ void image_ghost_columns (amrex::MultiFab& mf, const amrex::Geometry& geom);
 //! "min a, max b, geometric mean c m" over the valid columns (every rank).
 std::string roughness_summary (const amrex::MultiFab& z0);
 
-} // namespace gust
+} // namespace steer
 
 #endif

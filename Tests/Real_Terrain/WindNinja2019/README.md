@@ -1,10 +1,10 @@
 # WindNinja2019
 
 ## Purpose
-GUST on the three sites of Wagenbrenner, Forthofer, Page and Butler (2019), "Development and
+STEER on the three sites of Wagenbrenner, Forthofer, Page and Butler (2019), "Development and
 evaluation of a Reynolds-averaged Navier–Stokes solver in WindNinja for operational wildland fire applications",
-*Atmosphere* 10, 672. The transect plots of the paper (Figures 8, 12 and 15) are redrawn with GUST - Fast (mass
-consistent) and GUST - CFD (steady RANS) next to the observations and the paper's WindNinja curves.
+*Atmosphere* 10, 672. The transect plots of the paper (Figures 8, 12 and 15) are redrawn with STEER - Fast (mass
+consistent) and STEER - CFD (steady RANS) next to the observations and the paper's WindNinja curves.
 
 ## Files
 | File | Role |
@@ -15,16 +15,16 @@ consistent) and GUST - CFD (steady RANS) next to the observations and the paper'
 | `inputs_askervein_stable`, `inputs_bsb_wn_consistent`, `inputs_bsb`, `inputs_bsb_wn`, `inputs_bsb_wn_flat`, `inputs_bsb_wn_flat_consistent`, `inputs_bsb_wn_precursor` | Diagnostics, not part of the comparison: Askervein with a lapse rate; the Butte on the paper-like mesh (smoothed terrain `bsb_wn.xyz`, 68 m first layer: its lee does not separate, see Expected Results); the Butte on the SRTM terrain with 1 m first cells and a slip top; the paper-like Butte with a slip top (its inflow drifts by −18.5 %); the horizontal-homogeneity tests of the two Butte inflows on flat ground; a precursor column. |
 | `bolund_z0_map.py` | The Bolund roughness map for `bc.surface_z0_file` from `bolund.xyz`: 0.0003 m over water (terrain at or below the 0.75 m water level), 0.015 m over land, land for x > 327 m (the blind comparison's values and rules, Bolund_Validation.pdf). |
 | `windninja2019.py` | `prepare` (masts and terrain from windninja-tools), `smooth` (the paper-like Butte terrain), `sample` (speed-up at the masts and along the transects), `plot` (the paper's figures), `stats` (windward / ridge / lee RMSE, bias and MAPE). |
-| `run_all.sh` | Runs the cases one at a time (GUST - Fast and GUST - CFD), samples and plots them. |
+| `run_all.sh` | Runs the cases one at a time (STEER - Fast and STEER - CFD), samples and plots them. |
 | `timed_run.sh` | The timing helper both drivers source: `log.txt`, `err.txt`, `time.txt`, `done`. |
-| `test_timed_run.sh` | CTest `wn2019_timed_run`: the helper, and `sweep.sh` with stub `mpirun`, `gust` and `python3`. |
+| `test_timed_run.sh` | CTest `wn2019_timed_run`: the helper, and `sweep.sh` with stub `mpirun`, `steer` and `python3`. |
 | `sweep.sh`, `sweep_variants.txt` | One-change variants of a case (a file of `name key=value ...` lines). |
 | `wagenbrenner2019_digitized.csv` | The paper's Figures 8, 12 and 15, digitized (figure, panel, series, x, y). |
 | `bsb_observed_fig15.csv` | The Butte observations of Figure 15 (speed-up and error-bar ends along TSW and TWSW). |
 | `bsb_obs_1700.csv` | The 40 Butte sites at 17:00 local on 18 July 2010 (10-min mean speed and direction). |
 | `bsb_profiles_fig14.csv`, `bsb_transects_fig14.csv` | The paper's Figure 14 (terrain along the transects), used to fit the smoothed Butte terrain. |
 
-The comparison decks carry the recommended GUST - CFD setting for the lee: `turb.realizability = 0.309`,
+The comparison decks carry the recommended STEER - CFD setting for the lee: `turb.realizability = 0.309`,
 `turb.nut_relax = 0.5`, `turb.max_geom_lscale = 100` (the Butte: uncapped), `convection.hybrid_sigma_max = 0.1`
 and `convection.hybrid_height` = 2.5 terrain heights (`docs/turbulence_model.rst`). The mass-consistent runs
 drop the solver keys. All runs are truly neutral (the paper's CFD solver is neutral), use the log law with the
@@ -88,7 +88,7 @@ on a path with a space.
 ## Expected Results
 With the recommended setting, on 8 ranks of an Apple M2 Pro laptop (not idle; indicative):
 
-| Case | GUST - CFD iterations (finest level) | Time | RMSE all masts, Fast / CFD (m/s) |
+| Case | STEER - CFD iterations (finest level) | Time | RMSE all masts, Fast / CFD (m/s) |
 |---|---|---|---|
 | Askervein | 150 | 3.5 min | 1.71 / 0.97 |
 | Bolund case 1 | 448 | 2.9 min | 2.27 / 1.25 |

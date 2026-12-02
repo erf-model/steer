@@ -1,15 +1,15 @@
-# GUST
+# STEER
 
-[![CI](https://github.com/erf-model/gust-abl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/erf-model/gust-abl/actions/workflows/ci.yml)
-[![Docs](https://github.com/erf-model/gust-abl/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/erf-model/gust-abl/actions/workflows/docs.yml)
+[![CI](https://github.com/erf-model/steer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/erf-model/steer/actions/workflows/ci.yml)
+[![Docs](https://github.com/erf-model/steer/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/erf-model/steer/actions/workflows/docs.yml)
 
-**GUST** (Grid-sequenced Unified Steady Terrain solver) computes steady wind fields over complex terrain. It is a
+**STEER** (Steady Terrain-following and Embedded RANS) computes steady wind fields over complex terrain. It is a
 steady Reynolds-averaged Navier–Stokes (RANS) solver for the atmospheric boundary layer, built on
 [AMReX](https://github.com/AMReX-Codes/amrex), and one code base builds for CPUs and GPUs (CUDA, HIP, SYCL).
 The same code also runs unsteady RANS, for flows that have no steady state.
 
-Documentation of the GUST theory and implementation is available [here](https://erf-model.github.io/gust-abl/)
-(also as one [PDF](https://erf-model.github.io/gust-abl/gust.pdf)).
+Documentation of the STEER theory and implementation is available [here](https://erf-model.github.io/steer/)
+(also as one [PDF](https://erf-model.github.io/steer/steer.pdf)).
 
 ## What it does
 
@@ -35,22 +35,23 @@ Documentation of the GUST theory and implementation is available [here](https://
 - **A clear definition of steady.** Residuals must fall by a set number of orders and the monitored quantities
   must settle; the run says why it stopped. Restarts continue bit for bit on the same ranks and box layout.
 
-GUST reuses components of [ERF](https://github.com/erf-model/ERF) (the k–L closure, the terrain-following mesh and
+STEER reuses components of [ERF](https://github.com/erf-model/ERF) (the k–L closure, the terrain-following mesh and
 Poisson operator, the surface layer), and its initializer builds on
-[FastWindTerrain](https://github.com/hgopalan/FastWindTerrain). It was called ablsteady before October 2026.
+[FastWindTerrain](https://github.com/hgopalan/FastWindTerrain). It was called ablsteady before October 2026 and GUST
+until December 2026 (repository `erf-model/gust-abl`).
 
 ## Quick start
 
 ```bash
-git clone --recursive https://github.com/erf-model/gust-abl.git
-cd gust-abl
+git clone --recursive https://github.com/erf-model/steer.git
+cd steer
 cmake -S . -B build-rel -DCMAKE_BUILD_TYPE=Release
 cmake --build build-rel -j 8
 ctest --test-dir build-rel -L unit --output-on-failure
-mpirun -n 2 build-rel/gust Tests/Infrastructure/Smoke_Restart/inputs_smoke
+mpirun -n 2 build-rel/steer Tests/Infrastructure/Smoke_Restart/inputs_smoke
 ```
 
-The [tutorials](https://erf-model.github.io/gust-abl/) walk through a single column, a flat boundary layer, a hill
+The [tutorials](https://erf-model.github.io/steer/) walk through a single column, a flat boundary layer, a hill
 and Askervein Hill.
 
 ## Case set-up tools
@@ -60,17 +61,17 @@ Python scripts in [`tools/`](tools/) set up and check a case without editing dec
 
 | Script | What it does |
 |---|---|
-| `make_gust_case.py case.yaml` | writes a case folder (decks, terrain, `run.sh`) from one short YAML description |
-| `make_gust_library.py build CASE_DIR` | turns a sweep's finished runs into a wind library; `query` blends it for any direction and speed |
-| `check_gust_inputs.py inputs` | checks a deck: unknown keys, ranges, settings that do not go together |
+| `make_steer_case.py case.yaml` | writes a case folder (decks, terrain, `run.sh`) from one short YAML description |
+| `make_steer_library.py build CASE_DIR` | turns a sweep's finished runs into a wind library; `query` blends it for any direction and speed |
+| `check_steer_inputs.py inputs` | checks a deck: unknown keys, ranges, settings that do not go together |
 | `fetch_terrain.py case.yaml` | downloads SRTM-based elevation tiles (AWS Terrain Tiles) for the case's domain |
-| `gust_gui.py [case.yaml]` | a window over the three: a form that starts with the basic settings (every key on request), a map of the domain and nests, the checker's findings, and a Run button that plots the residuals |
+| `steer_gui.py [case.yaml]` | a window over the three: a form that starts with the basic settings (every key on request), a map of the domain and nests, the checker's findings, and a Run button that plots the residuals |
 
 ```bash
-python3 tools/gust_gui.py Tests/Infrastructure/Case_Setup/flat_nest.yaml
+python3 tools/steer_gui.py Tests/Infrastructure/Case_Setup/flat_nest.yaml
 ```
 
-The [case set-up page](https://erf-model.github.io/gust-abl/case_setup.html) describes the YAML keys, the window
+The [case set-up page](https://erf-model.github.io/steer/case_setup.html) describes the YAML keys, the window
 and the terrain data and its acknowledgements.
 
 ## Platforms
@@ -85,13 +86,13 @@ and the terrain data and its acknowledgements.
 | Intel SYCL (Linux) | compiled |
 
 Hosted CI runners have no GPUs, so the GPU builds are compiled but not yet run (see the
-[CI page](https://erf-model.github.io/gust-abl/ci.html)).
+[CI page](https://erf-model.github.io/steer/ci.html)).
 
 ## Performance
 
 Seconds per iteration on a Kestrel CPU node (104 Intel Xeon Sapphire Rapids cores) and on a Kestrel GPU node
-(4 × NVIDIA H100), the 3-D hill on power-of-2 meshes (GUST 12a81339f). The analysis, the minimum cells per rank
-and per GPU and the full tables are in the [scaling page](https://erf-model.github.io/gust-abl/scaling.html) of
+(4 × NVIDIA H100), the 3-D hill on power-of-2 meshes (STEER 12a81339f). The analysis, the minimum cells per rank
+and per GPU and the full tables are in the [scaling page](https://erf-model.github.io/steer/scaling.html) of
 the documentation.
 
 ![CPU seconds per iteration](docs/figures/scaling/cpu_seconds_per_iter.png)
@@ -100,10 +101,10 @@ the documentation.
 
 ## Documentation
 
-The full documentation is at <https://erf-model.github.io/gust-abl/>: building and running, every input with its
+The full documentation is at <https://erf-model.github.io/steer/>: building and running, every input with its
 range, the governing equations, discretization and solution algorithm (steady and unsteady), canopies, buildings
 and nests, test cases and results. The sources are
-in [`docs/`](docs/), and the same pages as one PDF at <https://erf-model.github.io/gust-abl/gust.pdf>. To
+in [`docs/`](docs/), and the same pages as one PDF at <https://erf-model.github.io/steer/steer.pdf>. To
 build them locally:
 
 ```bash

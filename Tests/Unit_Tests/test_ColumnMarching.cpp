@@ -25,21 +25,21 @@
 
 namespace {
 
-using gust::BoundaryInputs;
-using gust::FaceType;
-using gust::InitOptions;
-using CS = gust::InitOptions::ColumnStability;
-using gust::trtest::tol;
+using steer::BoundaryInputs;
+using steer::FaceType;
+using steer::InitOptions;
+using CS = steer::InitOptions::ColumnStability;
+using steer::trtest::tol;
 
 struct Column
 {
-    gust::Inputs in;
+    steer::Inputs in;
     InitOptions io;
-    gust::SteadyOptions so;
+    steer::SteadyOptions so;
     BoundaryInputs bin;
-    gust::SurfaceLayerOptions surf;
-    gust::ClosureOptions copt;
-    gust::ForcingOptions fopt;
+    steer::SurfaceLayerOptions surf;
+    steer::ClosureOptions copt;
+    steer::ForcingOptions fopt;
     Column ()
     {
         in.mesh.n_cell = amrex::IntVect(4, 4, 64);
@@ -49,10 +49,10 @@ struct Column
         in.mesh.max_grid_size = {4, 4};
         in.terrain.type = "flat";
         io.first_guess = InitOptions::FirstGuess::column;
-        so.stage = gust::StageKind::simplec;
+        so.stage = steer::StageKind::simplec;
         bin.face = {FaceType::periodic, FaceType::periodic, FaceType::surface_layer, FaceType::periodic,
                     FaceType::periodic, FaceType::slip_wall};
-        bin.inflow.kind = gust::InflowProfileOptions::Kind::log_law;
+        bin.inflow.kind = steer::InflowProfileOptions::Kind::log_law;
         bin.inflow.ustar = amrex::Real(0.4);
         bin.inflow.z0 = amrex::Real(0.1);
         bin.theta_ref.z = {0};
@@ -68,12 +68,12 @@ struct Column
     void heat_flux (double q, double t, double dt)
     {
         io.column_stability = CS::heat_flux;
-        surf.stability = gust::SurfaceLayerOptions::Stability::heat_flux;
+        surf.stability = steer::SurfaceLayerOptions::Stability::heat_flux;
         surf.heat_flux = static_cast<amrex::Real>(q);
         io.column_time = static_cast<amrex::Real>(t);
         io.column_dt = static_cast<amrex::Real>(dt);
     }
-    gust::ColumnGuessResult run () const { return gust::run_column_guess(in, io, so, bin, surf, true, copt, fopt); }
+    steer::ColumnGuessResult run () const { return steer::run_column_guess(in, io, so, bin, surf, true, copt, fopt); }
 };
 
 bool mentions (const std::vector<std::string>& err, const std::string& what)
@@ -85,7 +85,7 @@ bool mentions (const std::vector<std::string>& err, const std::string& what)
 constexpr double kappa = 0.41, g = 9.81, theta0 = 300;
 
 // The column's heat content above the sounding, sum((theta - 300) dz) over the 1 m layers (the table's centres).
-double heat_content (const gust::ColumnGuessResult& r)
+double heat_content (const steer::ColumnGuessResult& r)
 {
     double h = 0;
     for (std::size_t i = 1; i < static_cast<std::size_t>(r.theta.size()); ++i) {
@@ -205,17 +205,17 @@ TEST(ColumnMarching, SolvedWallK)
     m.io.column_dt = amrex::Real(200);
     m.io.column_wall_k = InitOptions::ColumnWallK::solved;
     const auto r = m.run();
-    const gust::ClosureConstants cc = gust::closure_constants(m.copt);
+    const steer::ClosureConstants cc = steer::closure_constants(m.copt);
     const double z0 = 0.1, us = static_cast<double>(r.ustar);
     auto at = [&] (std::size_t i) { return std::complex<double>(static_cast<double>(r.u[i]), static_cast<double>(r.v[i])); };
     // the closure at cells 1 and 2 of the table (centres 0.5 and 1.5 m): S^2 the mean of the cell's two faces
     const double s0 = std::pow(us / (kappa * (0.5 + z0)), 2), s1 = std::norm(at(2) - at(1)), s2 = std::norm(at(3) - at(2));
     auto point = [&] (std::size_t i, double S2) {
         const auto k = r.tke[i];
-        const amrex::Real lg = gust::closure::geom_length(static_cast<amrex::Real>(kappa * (static_cast<double>(r.z[i]) + z0)),
+        const amrex::Real lg = steer::closure::geom_length(static_cast<amrex::Real>(kappa * (static_cast<double>(r.z[i]) + z0)),
                                                           static_cast<amrex::Real>(m.copt.max_geom_lscale));
-        const auto sw = gust::closure::switches_for(k, 0, lg, cc);
-        return gust::closure::closure_point<amrex::Real>(k, 0, static_cast<amrex::Real>(S2), lg, cc, sw);
+        const auto sw = steer::closure::switches_for(k, 0, lg, cc);
+        return steer::closure::closure_point<amrex::Real>(k, 0, static_cast<amrex::Real>(S2), lg, cc, sw);
     };
     const auto p1 = point(1, 0.5 * (s0 + s1)), p2 = point(2, 0.5 * (s1 + s2));
     const double g1 = static_cast<double>(m.copt.nu_molecular + p1.nut / m.copt.sigma_k);
@@ -254,7 +254,7 @@ TEST(ColumnMarching, FluxSurfaceMatchesTheClosedForm)
     const double z1 = 7.8, z0 = 0.1, U1 = 3, lz = std::log((z1 + z0) / z0);
     for (const double q : {-0.005, 0.1}) {
         double us = 0, ts = 0, il = 0;
-        ASSERT_TRUE(gust::column_surface_most_flux(kappa, z0, z1, U1, q, g, theta0, 0, false, {}, us, ts, il)) << q;
+        ASSERT_TRUE(steer::column_surface_most_flux(kappa, z0, z1, U1, q, g, theta0, 0, false, {}, us, ts, il)) << q;
         const double zeta = z1 * il;
         const double pm = static_cast<double>(similarity_funs{}.calc_psi_m(static_cast<amrex::Real>(zeta)));
         const double ph = static_cast<double>(similarity_funs{}.calc_psi_h(static_cast<amrex::Real>(zeta)));
@@ -267,25 +267,25 @@ TEST(ColumnMarching, FluxSurfaceMatchesTheClosedForm)
         // back through the surface-temperature solve
         const double dth = ts * (lz - ph) / kappa;
         double us2 = 0, ts2 = 0, q2 = 0, il2 = 0, ch2 = 0;
-        ASSERT_TRUE(gust::column_surface_most(kappa, z0, z1, U1, 300 + dth, 300, g, theta0, 0, false, {}, -4, 4, us2, ts2,
+        ASSERT_TRUE(steer::column_surface_most(kappa, z0, z1, U1, 300 + dth, 300, g, theta0, 0, false, {}, -4, 4, us2, ts2,
                                               q2, il2, ch2)) << q;
         EXPECT_NEAR(q2, q, tol(1e-7, 1e-4) * std::abs(q)) << q;
     }
     double us = 0, ts = 0, il = 0;
     // a seed above the upper stable root (zeta = 20 at 3 m/s, q = -0.004 K m/s) still finds the root
     il = 20 / z1;
-    EXPECT_TRUE(gust::column_surface_most_flux(kappa, z0, z1, U1, -0.004, g, theta0, 0, false, {}, us, ts, il));
+    EXPECT_TRUE(steer::column_surface_most_flux(kappa, z0, z1, U1, -0.004, g, theta0, 0, false, {}, us, ts, il));
     EXPECT_LT(z1 * il, 1);
     il = 0;
-    EXPECT_FALSE(gust::column_surface_most_flux(kappa, z0, z1, 1.0, -0.5, g, theta0, 0, false, {}, us, ts, il));
+    EXPECT_FALSE(steer::column_surface_most_flux(kappa, z0, z1, 1.0, -0.5, g, theta0, 0, false, {}, us, ts, il));
     // Businger-Dyer's fold: the largest downward flux with a root, where the two stable roots merge at zeta = ln / 10,
     // is kappa g |q_c| z1 / theta0 = (kappa U1)^3 / (33.75 ln^2). Just past it there is no root: in single precision
     // the step stalls there without changing sign (not a float cycle), and the solve must still say so.
     const double qc = -std::pow(kappa * U1, 3) / (33.75 * lz * lz) * theta0 / (kappa * g * z1);
     il = 0;
-    EXPECT_FALSE(gust::column_surface_most_flux(kappa, z0, z1, U1, 1.00001 * qc, g, theta0, 0, false, {}, us, ts, il));
+    EXPECT_FALSE(steer::column_surface_most_flux(kappa, z0, z1, U1, 1.00001 * qc, g, theta0, 0, false, {}, us, ts, il));
     il = 0;
-    EXPECT_TRUE(gust::column_surface_most_flux(kappa, z0, z1, U1, 0.999 * qc, g, theta0, 0, false, {}, us, ts, il));
+    EXPECT_TRUE(steer::column_surface_most_flux(kappa, z0, z1, U1, 0.999 * qc, g, theta0, 0, false, {}, us, ts, il));
     // in the column: the run stops at the step where the first cell's wind has fallen below the flux's root (60 s
     // here, from the log-law start), naming the time and bc.surface_heat_flux
     Column c;
@@ -313,63 +313,63 @@ TEST(ColumnMarching, InputChecks)
     InitOptions io;
     io.first_guess = InitOptions::FirstGuess::column;
     io.column_time = -1;
-    EXPECT_TRUE(mentions(gust::check_init_options(io), "init.column_time"));
+    EXPECT_TRUE(mentions(steer::check_init_options(io), "init.column_time"));
     {
-        const gust::test::ScopedNoInvalidTrap no_trap;   // the checks test isnan first; a compiler may still compare
+        const steer::test::ScopedNoInvalidTrap no_trap;   // the checks test isnan first; a compiler may still compare
         io.column_time = std::numeric_limits<amrex::Real>::quiet_NaN();
-        EXPECT_TRUE(mentions(gust::check_init_options(io), "init.column_time"));
+        EXPECT_TRUE(mentions(steer::check_init_options(io), "init.column_time"));
     }
     io.column_time = 3600;
-    EXPECT_TRUE(gust::check_init_options(io).empty());
+    EXPECT_TRUE(steer::check_init_options(io).empty());
     io.column_dt = 0;
-    EXPECT_TRUE(mentions(gust::check_init_options(io), "init.column_dt"));
+    EXPECT_TRUE(mentions(steer::check_init_options(io), "init.column_dt"));
     io.column_dt = std::numeric_limits<amrex::Real>::infinity();
-    EXPECT_TRUE(mentions(gust::check_init_options(io), "init.column_dt"));
+    EXPECT_TRUE(mentions(steer::check_init_options(io), "init.column_dt"));
     io.column_dt = amrex::Real(1e-4);
-    EXPECT_TRUE(mentions(gust::check_init_options(io), "at most 1e7 steps"));
+    EXPECT_TRUE(mentions(steer::check_init_options(io), "at most 1e7 steps"));
     io.column_dt = 1;
     io.given = {"column_tol", "column_max_iterations"};
-    const auto e1 = gust::check_init_options(io);
+    const auto e1 = steer::check_init_options(io);
     EXPECT_TRUE(mentions(e1, "init.column_tol has no effect with init.column_time"));
     EXPECT_TRUE(mentions(e1, "init.column_max_iterations has no effect with init.column_time"));
     io.given = {};
     io.column_target_u = 5;
     io.column_target_height = 10;
-    EXPECT_TRUE(mentions(gust::check_init_options(io), "need the steady column"));
+    EXPECT_TRUE(mentions(steer::check_init_options(io), "need the steady column"));
     io.column_target_u = 0;
     io.column_target_height = 0;
     io.column_mol = 100;
-    EXPECT_TRUE(mentions(gust::check_init_options(io), "init.column_mol with init.column_time"));
+    EXPECT_TRUE(mentions(steer::check_init_options(io), "init.column_mol with init.column_time"));
     io.column_mol = 0;
     io.column_time = 0;
     io.given = {"column_dt"};
-    EXPECT_TRUE(mentions(gust::check_init_options(io), "init.column_dt has no effect"));
+    EXPECT_TRUE(mentions(steer::check_init_options(io), "init.column_dt has no effect"));
     io.given = {"column_wall_k"};
-    EXPECT_TRUE(mentions(gust::check_init_options(io), "init.column_wall_k has no effect without init.column_time > 0"));
+    EXPECT_TRUE(mentions(steer::check_init_options(io), "init.column_wall_k has no effect without init.column_time > 0"));
     io.column_time = 3600;
-    EXPECT_TRUE(gust::check_init_options(io).empty());
+    EXPECT_TRUE(steer::check_init_options(io).empty());
     io.column_time = 0;
     InitOptions none;
     none.given = {"column_wall_k"};
-    EXPECT_TRUE(mentions(gust::check_init_options(none), "init.column_wall_k has no effect"));
+    EXPECT_TRUE(mentions(steer::check_init_options(none), "init.column_wall_k has no effect"));
     InitOptions prof;
     prof.first_guess = InitOptions::FirstGuess::profile;
     prof.given = {"column_wall_k"};
-    EXPECT_TRUE(mentions(gust::check_init_options(prof), "init.column_wall_k has no effect without init.first_guess = column"));
+    EXPECT_TRUE(mentions(steer::check_init_options(prof), "init.column_wall_k has no effect without init.first_guess = column"));
     none.given = {"column_time"};
-    EXPECT_TRUE(mentions(gust::check_init_options(none), "init.column_time has no effect"));
+    EXPECT_TRUE(mentions(steer::check_init_options(none), "init.column_time has no effect"));
 
     Column r;   // the bulk Richardson bounds have no effect with the given flux
     r.heat_flux(0.01, 3600, 1);
     r.io.given = {"column_rib_max"};
-    EXPECT_TRUE(mentions(gust::check_column_guess(r.io, r.so, r.fopt, r.bin, r.surf, true), "init.column_rib_max has no effect"));
+    EXPECT_TRUE(mentions(steer::check_column_guess(r.io, r.so, r.fopt, r.bin, r.surf, true), "init.column_rib_max has no effect"));
     r.io.column_time = 0;
-    EXPECT_FALSE(mentions(gust::check_column_guess(r.io, r.so, r.fopt, r.bin, r.surf, true), "init.column_rib_max"));
+    EXPECT_FALSE(mentions(steer::check_column_guess(r.io, r.so, r.fopt, r.bin, r.surf, true), "init.column_rib_max"));
 
     Column c;
     c.heat_flux(0.01, 3600, 1);
     c.bin.rayleigh_zdamp = 0;
-    EXPECT_TRUE(gust::check_column_guess(c.io, c.so, c.fopt, c.bin, c.surf, true).empty());
+    EXPECT_TRUE(steer::check_column_guess(c.io, c.so, c.fopt, c.bin, c.surf, true).empty());
     c.io.column_time = 0;
-    EXPECT_TRUE(mentions(gust::check_column_guess(c.io, c.so, c.fopt, c.bin, c.surf, true), "a Rayleigh layer on theta"));
+    EXPECT_TRUE(mentions(steer::check_column_guess(c.io, c.so, c.fopt, c.bin, c.surf, true), "a Rayleigh layer on theta"));
 }

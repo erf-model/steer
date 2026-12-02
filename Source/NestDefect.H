@@ -1,5 +1,5 @@
-#ifndef GUST_NEST_DEFECT_H_
-#define GUST_NEST_DEFECT_H_
+#ifndef STEER_NEST_DEFECT_H_
+#define STEER_NEST_DEFECT_H_
 
 // The patches' feedback on the parent in the joint two-level run
 // (nest.feedback = defect; the relaxation of nest.feedback = relax, its
@@ -60,7 +60,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! Parent cells between the footprint's lateral faces and the defect source's region.
 inline constexpr int kDefectMargin = 2;
@@ -197,6 +197,6 @@ private:
     bool m_have_previous{false};
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

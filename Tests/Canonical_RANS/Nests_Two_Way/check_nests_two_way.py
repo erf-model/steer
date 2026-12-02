@@ -118,8 +118,8 @@ FLUX_OLD_RATIO = 2.0         # outer: joint nest error over the one-way one, mea
 FLUX_NEST_RATIO = 1.6        # nest: measured 1.22 (u)
 FLUX_OUTER_RATIO = 1.25      # nest: outer error outside the footprint over the one-way one, measured 0.96 (u)
 FLUX_GAIN = 0.6              # nest over outer, joint errors: measured 0.37 (nest) and 0.35 (outer), u
-FLUX_LOG = r"^gust: joint run: nest\.feedback_flux = nest: .*first max \|correction\|"
-FLUX_RING = r"^gust: joint +\d+: max \|S\| .*; ring max \|C\| u \S+ v \S+ w \S+ theta \S+ k \S+$"
+FLUX_LOG = r"^steer: joint run: nest\.feedback_flux = nest: .*first max \|correction\|"
+FLUX_RING = r"^steer: joint +\d+: max \|S\| .*; ring max \|C\| u \S+ v \S+ w \S+ theta \S+ k \S+$"
 RELAX_FACTORS = (1, 4, 16)
 RELAX_FALL = 0.35            # parent - restricted nest, u RMS at 16 over that at 1, measured 0.19
 RELAX_NEST_RATIO = 0.5       # factor 1: nest error over the one-way one (u), measured 0.41
@@ -181,11 +181,11 @@ def check(log, where, foots, r, nest_ratio, outer_ratio, factor=None, one_way=Fa
         start = r"nest\.feedback = %s, nest\.feedback_factor = %g" % (feedback, factor)
         line = (r"outer - injected nest under the nests: " if feedback == "inject"
                 else r"outer - nest under the nests: ")
-    for pat in (r"^gust: joint run \(%s\): the outer domain and %d nest" % (start, len(foots)),
-                r"^gust: joint +1: " + line, r"^gust: joint run: steady after \d+ exchanges"):
+    for pat in (r"^steer: joint run \(%s\): the outer domain and %d nest" % (start, len(foots)),
+                r"^steer: joint +1: " + line, r"^steer: joint run: steady after \d+ exchanges"):
         if not re.search(pat, log, re.M):
             fail(f"{where}: the joint log has no line matching {pat!r}")
-    sums = re.findall(r"^gust: joint +\d+: .*?change \S+ \(window (\S+)\)", log, re.M)
+    sums = re.findall(r"^steer: joint +\d+: .*?change \S+ \(window (\S+)\)", log, re.M)
     if not sums or not float(sums[-1]) <= MONITOR_REL_TOL:
         fail(f"{where}: the last exchange's feedback change over the window is {sums[-1:] or 'missing'}, "
              f"not at most {MONITOR_REL_TOL}")
@@ -220,13 +220,13 @@ def check(log, where, foots, r, nest_ratio, outer_ratio, factor=None, one_way=Fa
     errors["outer"] = jt
     if one_way:
         errors["outer one way"] = ow
-    exchanges = int(re.search(r"^gust: joint run: steady after (\d+) exchanges", log, re.M).group(1))
+    exchanges = int(re.search(r"^steer: joint run: steady after (\d+) exchanges", log, re.M).group(1))
     return exchanges, errors
 
 
 def last_difference(log, where):
     """The last logged RMS of u of the parent minus the restricted nest (relax runs)."""
-    found = re.findall(r"^gust: joint +\d+: outer - nest under the nests: .*?RMS u (\S+)", log, re.M)
+    found = re.findall(r"^steer: joint +\d+: outer - nest under the nests: .*?RMS u (\S+)", log, re.M)
     if not found:
         fail(f"{where}: no 'outer - nest under the nests' line")
     return float(found[-1].rstrip(","))
@@ -283,7 +283,7 @@ def relax_consistent(cmd, r, n_def, e_def):
     for f in RC_FACTORS:
         where = f"rc{f}"
         log = run(cmd + NEST + ["nest.feedback=relax_consistent", f"nest.feedback_factor={f}"], where)
-        if not re.search(r"^gust: joint run \(nest\.feedback = relax_consistent, .*with the weighted residual of "
+        if not re.search(r"^steer: joint run \(nest\.feedback = relax_consistent, .*with the weighted residual of "
                          r"the target$", log, re.M):
             fail(f"{where}: the start line does not name the weighted residual of the target")
         bound = f == 1
@@ -328,7 +328,7 @@ def main():
         fh.write(text + "\nio.plot_file = ref_plt\nio.chk_file = ref_chk\n")
     i = cmd.index(os.path.abspath(deck))
     log_ref = run(cmd[:i] + [ref_deck] + cmd[i + 1:], "ref")
-    if not re.search(r"^gust: steady after \d+ iterations", log_ref, re.M):
+    if not re.search(r"^steer: steady after \d+ iterations", log_ref, re.M):
         fail("the reference did not reach the steady verdict")
     ref = plotfiles("ref", "ref_plt")
     if not ref:

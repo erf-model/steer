@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Profile drift in the empty-domain ABL test (Section 5.1 of the paper), from a GUST turbulence plotfile.
+"""Profile drift in the empty-domain ABL test (Section 5.1 of the paper), from a STEER turbulence plotfile.
 
     python3 -I hhabl_drift.py <turb plotfile> <reader dir> --law power_law --speed 8.7502 --zref 10 --alpha 0.2113
     python3 -I hhabl_drift.py <turb plotfile> <reader dir> --law log_law --ustar 0.6278

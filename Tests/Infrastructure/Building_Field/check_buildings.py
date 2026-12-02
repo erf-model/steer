@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The building fractions in a GUST plotfile against the height map.
+"""The building fractions in a STEER plotfile against the height map.
 
     check_buildings.py PLOTFILE MAP [--rtol R]
 

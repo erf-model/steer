@@ -13,7 +13,7 @@
 #include <type_traits>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 amrex::Real deterministic_sum (const amrex::MultiFab& mf, int comp)
 {
@@ -209,7 +209,7 @@ void require_positive (const char* op, const std::vector<std::string>& names,
         total += n[i];
     }
     if (total != 0) {
-        amrex::Abort(std::string("gust: ") + op + ": " + bad + " must be finite and " + (allow_zero ? ">= 0" : "> 0")
+        amrex::Abort(std::string("steer: ") + op + ": " + bad + " must be finite and " + (allow_zero ? ">= 0" : "> 0")
                      + " everywhere (" + std::to_string(total) + " points are not)");
     }
 }
@@ -304,4 +304,4 @@ amrex::Real global_max (const amrex::MultiFab& mf, int comp)
     return (m == amrex::Real(0)) ? amrex::Real(0) : m;
 }
 
-} // namespace gust
+} // namespace steer

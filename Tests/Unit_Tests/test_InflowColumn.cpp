@@ -31,11 +31,11 @@
 
 namespace {
 
-using gust::BoundaryInputs;
-using gust::FaceType;
-using gust::InflowColumnRecord;
-using gust::InitOptions;
-using K = gust::InflowProfileOptions::Kind;
+using steer::BoundaryInputs;
+using steer::FaceType;
+using steer::InflowColumnRecord;
+using steer::InitOptions;
+using K = steer::InflowProfileOptions::Kind;
 
 // The message of the abort f raises ("" if none).
 std::string abort_message (const std::function<void()>& f)
@@ -55,9 +55,9 @@ bool mentions (const std::vector<std::string>& err, const std::string& what)
 }
 
 // A column table: values with no short decimal form, so a lossy record would show.
-gust::InflowTable sample_table ()
+steer::InflowTable sample_table ()
 {
-    gust::InflowTable t;
+    steer::InflowTable t;
     for (int i = 0; i < 6; ++i) {
         const amrex::Real z = (i == 0) ? amrex::Real(0) : amrex::Real(10) * static_cast<amrex::Real>(i * i) / amrex::Real(3);
         t.z.push_back(z);
@@ -130,16 +130,16 @@ struct Deck
 // (between rows, beyond the top, at the ground), k from the table; an empty table aborts naming the kind.
 TEST(InflowColumn, ColumnKindIsTheTable)
 {
-    const gust::InflowTable t = sample_table();
-    gust::ReferenceProfile ref;
+    const steer::InflowTable t = sample_table();
+    steer::ReferenceProfile ref;
     ref.z = {0};
     ref.theta = {300};
-    gust::InflowProfileOptions opt;
+    steer::InflowProfileOptions opt;
     opt.kind = K::column;
     opt.table = t;
     opt.z0 = amrex::Real(0.398);
-    const gust::InflowProfile col(opt, ref);
-    const gust::InflowProfile mem(t.z, t.u, t.v, t.theta, t.k, ref);
+    const steer::InflowProfile col(opt, ref);
+    const steer::InflowProfile mem(t.z, t.u, t.v, t.theta, t.k, ref);
     EXPECT_EQ(col.table_size(), 6);
     EXPECT_TRUE(col.has_k());
     const auto a = col.host_view();
@@ -158,19 +158,19 @@ TEST(InflowColumn, ColumnKindIsTheTable)
     a.eval(amrex::Real(10) / amrex::Real(3), u, v, th, k, nut);   // the second row exactly
     EXPECT_EQ(u, t.u[1]);
     EXPECT_EQ(k, t.k[1]);
-    gust::InflowProfileOptions empty;
+    steer::InflowProfileOptions empty;
     empty.kind = K::column;
-    EXPECT_NE(abort_message([&] { gust::InflowProfile p(empty, ref); }).find("bc.inflow_profile = column: the column's table is not set"),
+    EXPECT_NE(abort_message([&] { steer::InflowProfile p(empty, ref); }).find("bc.inflow_profile = column: the column's table is not set"),
               std::string::npos);
-    gust::InflowProfileOptions bad = opt;
+    steer::InflowProfileOptions bad = opt;
     bad.table.z[0] = 1;   // not from the ground: the in-memory table's check, named after the kind
-    EXPECT_NE(abort_message([&] { gust::InflowProfile p(bad, ref); }).find("gust: bc.inflow_profile = column: the first height must be 0"),
+    EXPECT_NE(abort_message([&] { steer::InflowProfile p(bad, ref); }).find("steer: bc.inflow_profile = column: the first height must be 0"),
               std::string::npos);
     // The column kind needs no bc.inflow_file (the file kind does).
-    EXPECT_TRUE(gust::check_inflow_profile_options(opt).empty());
-    gust::InflowProfileOptions file;
+    EXPECT_TRUE(steer::check_inflow_profile_options(opt).empty());
+    steer::InflowProfileOptions file;
     file.kind = K::file;
-    EXPECT_TRUE(mentions(gust::check_inflow_profile_options(file), "bc.inflow_file must be given"));
+    EXPECT_TRUE(mentions(steer::check_inflow_profile_options(file), "bc.inflow_file must be given"));
 }
 
 // check_inflow_column: the column kind needs the column guess (or a restart) and an inflow face; a Rayleigh layer on
@@ -179,17 +179,17 @@ TEST(InflowColumn, Checks)
 {
     {
         Deck d;
-        EXPECT_TRUE(gust::check_inflow_column(d.bin, d.iopt, false, false).empty());
+        EXPECT_TRUE(steer::check_inflow_column(d.bin, d.iopt, false, false).empty());
         d.bin.rayleigh_zdamp = 1000;
         d.bin.rayleigh_fields = {false, false, true, false, false};   // w only
-        EXPECT_TRUE(gust::check_inflow_column(d.bin, d.iopt, false, false).empty());
+        EXPECT_TRUE(steer::check_inflow_column(d.bin, d.iopt, false, false).empty());
     }
     {
         Deck d;
         d.iopt.first_guess = InitOptions::FirstGuess::profile;
-        EXPECT_TRUE(mentions(gust::check_inflow_column(d.bin, d.iopt, false, false),
+        EXPECT_TRUE(mentions(steer::check_inflow_column(d.bin, d.iopt, false, false),
                              "bc.inflow_profile = column needs init.first_guess = column"));
-        EXPECT_TRUE(gust::check_inflow_column(d.bin, d.iopt, true, false).empty());   // a restart: the checkpoint's column
+        EXPECT_TRUE(steer::check_inflow_column(d.bin, d.iopt, true, false).empty());   // a restart: the checkpoint's column
     }
     {
         Deck d;
@@ -197,23 +197,23 @@ TEST(InflowColumn, Checks)
         d.bin.face[3] = FaceType::periodic;
         d.bin.face[1] = FaceType::slip_wall;
         d.bin.face[4] = FaceType::slip_wall;
-        EXPECT_TRUE(mentions(gust::check_inflow_column(d.bin, d.iopt, false, false), "bc.inflow_profile = column needs an inflow face"));
+        EXPECT_TRUE(mentions(steer::check_inflow_column(d.bin, d.iopt, false, false), "bc.inflow_profile = column needs an inflow face"));
     }
     for (int f : {0, 1, 4}) {   // u, v, tke
         Deck d;
         d.bin.rayleigh_zdamp = 1000;
         d.bin.rayleigh_fields = {false, false, false, false, false};
         d.bin.rayleigh_fields[f] = true;
-        EXPECT_TRUE(mentions(gust::check_inflow_column(d.bin, d.iopt, false, false), "with a Rayleigh layer on u, v or tke")) << f;
+        EXPECT_TRUE(mentions(steer::check_inflow_column(d.bin, d.iopt, false, false), "with a Rayleigh layer on u, v or tke")) << f;
         d.bin.rayleigh_zdamp = 0;   // no layer: the fields do nothing
-        EXPECT_TRUE(gust::check_inflow_column(d.bin, d.iopt, false, false).empty()) << f;
+        EXPECT_TRUE(steer::check_inflow_column(d.bin, d.iopt, false, false).empty()) << f;
     }
     {
         Deck d;
-        EXPECT_TRUE(mentions(gust::check_inflow_column(d.bin, d.iopt, false, true), "is not supported with nest.names"));
+        EXPECT_TRUE(mentions(steer::check_inflow_column(d.bin, d.iopt, false, true), "is not supported with nest.names"));
         d.bin.inflow.kind = K::log_law;   // another kind: nothing to check here
         d.iopt.first_guess = InitOptions::FirstGuess::none;
-        EXPECT_TRUE(gust::check_inflow_column(d.bin, d.iopt, false, true).empty());
+        EXPECT_TRUE(steer::check_inflow_column(d.bin, d.iopt, false, true).empty());
     }
 }
 
@@ -224,11 +224,11 @@ TEST(InflowColumn, BoundaryKeysRefused)
     const amrex::Box dom(amrex::IntVect(0), amrex::IntVect(7, 7, 7));
     const amrex::RealBox rb({0., 0., 0.}, {800., 800., 800.});
     const amrex::Geometry geom(dom, rb, 0, {0, 0, 0});
-    gust::CoriolisOptions cor;
+    steer::CoriolisOptions cor;
     Deck d;
     d.bin.theta_ref.z = {0};
     d.bin.theta_ref.theta = {300};
-    EXPECT_TRUE(gust::check_boundary_inputs(d.bin, geom, cor).empty());
+    EXPECT_TRUE(steer::check_boundary_inputs(d.bin, geom, cor).empty());
     const char* const keys[][2] = {
         {"inflow_z0", "bc.inflow_z0 has no effect with bc.inflow_profile = column (the faces take the column's roughness"},
         {"inflow_tke_length", "bc.inflow_tke_length has no effect with bc.inflow_profile = column (the column's table has k)"},
@@ -239,18 +239,18 @@ TEST(InflowColumn, BoundaryKeysRefused)
     for (const auto& kv : keys) {
         BoundaryInputs b = d.bin;
         b.given = {"inflow_profile", kv[0]};
-        EXPECT_TRUE(mentions(gust::check_boundary_inputs(b, geom, cor), kv[1])) << kv[0];
+        EXPECT_TRUE(mentions(steer::check_boundary_inputs(b, geom, cor), kv[1])) << kv[0];
         b.inflow.kind = K::log_law;   // the log law reads bc.inflow_z0, bc.inflow_tke_length and bc.inflow_direction
         const bool read = std::string(kv[0]) != "inflow_file";
-        EXPECT_EQ(gust::check_boundary_inputs(b, geom, cor).empty(), read) << kv[0];
+        EXPECT_EQ(steer::check_boundary_inputs(b, geom, cor).empty(), read) << kv[0];
     }
     // The reader takes the name.
     amrex::ParmParse pp("bc");
     pp.add("inflow_profile", std::string("column"));
-    EXPECT_EQ(gust::read_boundary_inputs().inflow.kind, K::column);
+    EXPECT_EQ(steer::read_boundary_inputs().inflow.kind, K::column);
     while (pp.remove("inflow_profile") > 0) {}
     pp.add("inflow_profile", std::string("columns"));
-    EXPECT_NE(abort_message([] { (void) gust::read_boundary_inputs(); }).find("must be log_law, power_law, file or column"),
+    EXPECT_NE(abort_message([] { (void) steer::read_boundary_inputs(); }).find("must be log_law, power_law, file or column"),
               std::string::npos);
     while (pp.remove("inflow_profile") > 0) {}
 }
@@ -263,45 +263,50 @@ TEST(InflowColumn, TargetWithInflowFace)
     o.first_guess = InitOptions::FirstGuess::column;
     o.column_target_u = 6;
     o.column_target_height = 10;
-    gust::SteadyOptions so;
-    so.stage = gust::StageKind::simplec;
-    gust::ForcingOptions fopt;
+    steer::SteadyOptions so;
+    so.stage = steer::StageKind::simplec;
+    steer::ForcingOptions fopt;
     fopt.pressure_gradient = {amrex::Real(1e-4), 0, 0};
-    gust::SurfaceLayerOptions cs;
+    steer::SurfaceLayerOptions cs;
     Deck d;
     d.bin.inflow.kind = K::log_law;
-    auto err = gust::check_column_guess(o, so, fopt, d.bin, cs, true);
+    auto err = steer::check_column_guess(o, so, fopt, d.bin, cs, true);
     EXPECT_TRUE(mentions(err, "with an inflow face: the face keeps the deck's inflow profile; set bc.inflow_profile = column"));
     d.bin.inflow.kind = K::column;
-    EXPECT_TRUE(gust::check_column_guess(o, so, fopt, d.bin, cs, true).empty());
+    EXPECT_TRUE(steer::check_column_guess(o, so, fopt, d.bin, cs, true).empty());
     d.bin.sponge_width = 100;
     d.bin.sponge_strength = amrex::Real(0.1);
-    EXPECT_TRUE(gust::check_column_guess(o, so, fopt, d.bin, cs, true).empty());
+    EXPECT_TRUE(steer::check_column_guess(o, so, fopt, d.bin, cs, true).empty());
     d.bin.inflow.kind = K::file;
-    err = gust::check_column_guess(o, so, fopt, d.bin, cs, true);
+    err = steer::check_column_guess(o, so, fopt, d.bin, cs, true);
     EXPECT_TRUE(mentions(err, "with a sponge (bc.sponge_width)"));
     EXPECT_TRUE(mentions(err, "with an inflow face"));
     // The Rayleigh layer on u and v stays refused with a target under the column kind too.
     d.bin.inflow.kind = K::column;
     d.bin.rayleigh_zdamp = 500;
-    EXPECT_TRUE(mentions(gust::check_column_guess(o, so, fopt, d.bin, cs, true), "with a Rayleigh layer on u and v"));
+    EXPECT_TRUE(mentions(steer::check_column_guess(o, so, fopt, d.bin, cs, true), "with a Rayleigh layer on u and v"));
 }
 
 // The record as text reads back to the last bit (%.17g), and a bad or truncated record aborts with its source named.
 TEST(InflowColumn, RecordRoundTrip)
 {
     const InflowColumnRecord r = sample_record();
-    const std::string text = gust::format_inflow_column_record(r);
-    expect_same_record(r, gust::parse_inflow_column_record(text, "test"));
+    const std::string text = steer::format_inflow_column_record(r);
+    expect_same_record(r, steer::parse_inflow_column_record(text, "test"));
     InflowColumnRecord none = r;
     none.target = false;
-    EXPECT_FALSE(gust::parse_inflow_column_record(gust::format_inflow_column_record(none), "test").target);
+    EXPECT_FALSE(steer::parse_inflow_column_record(steer::format_inflow_column_record(none), "test").target);
     auto aborts = [] (const std::string& t, const std::string& what) {
-        const std::string m = abort_message([&] { (void) gust::parse_inflow_column_record(t, "src"); });
-        EXPECT_NE(m.find("gust: src: " + what), std::string::npos) << m;
+        const std::string m = abort_message([&] { (void) steer::parse_inflow_column_record(t, "src"); });
+        EXPECT_NE(m.find("steer: src: " + what), std::string::npos) << m;
     };
-    aborts("GustInflowColumn 2\n", "not a GustInflowColumn record of version 1");
-    aborts("Something 1\n", "not a GustInflowColumn record of version 1");
+    // A record written while the solver was called GUST reads the same.
+    std::string old = text;
+    old.replace(0, std::string("SteerInflowColumn").size(), "GustInflowColumn");
+    expect_same_record(r, steer::parse_inflow_column_record(old, "test"));
+    aborts("SteerInflowColumn 2\n", "not a SteerInflowColumn record of version 1");
+    aborts("GustInflowColumn 2\n", "not a SteerInflowColumn record of version 1");
+    aborts("Something 1\n", "not a SteerInflowColumn record of version 1");
     aborts(text.substr(0, text.rfind("\n", text.size() / 2) + 1), "the record ends before");   // at a line end
     aborts(text + "1 2 3\n", "unexpected text after the last row");
     std::string flag = text;
@@ -316,7 +321,7 @@ TEST(InflowColumn, RecordRoundTrip)
     InflowColumnRecord flat = r;
     flat.z0_map = false;
     flat.coriolis = false;
-    const InflowColumnRecord fr = gust::parse_inflow_column_record(gust::format_inflow_column_record(flat), "test");
+    const InflowColumnRecord fr = steer::parse_inflow_column_record(steer::format_inflow_column_record(flat), "test");
     EXPECT_FALSE(fr.z0_map);
     EXPECT_FALSE(fr.coriolis);
     std::string rows = text;
@@ -342,7 +347,7 @@ TEST(InflowColumn, RecordRoundTrip)
         InflowColumnRecord b = sample_record();
         std::vector<amrex::Real>* cols[] = {&b.table.z, nullptr, nullptr, &b.table.theta, &b.table.k};
         (*cols[col])[row] = static_cast<amrex::Real>(std::strtod(value, nullptr));
-        aborts(gust::format_inflow_column_record(b), "row " + std::to_string(row + 1) + ": " + what);
+        aborts(steer::format_inflow_column_record(b), "row " + std::to_string(row + 1) + ": " + what);
     };
     row_aborts(0, 0, "1", "the first height must be 0");
     row_aborts(3, 0, "1", "the heights must increase");
@@ -368,19 +373,19 @@ TEST(InflowColumn, CheckpointRecord)
     }
     amrex::ParallelDescriptor::Barrier();
     const InflowColumnRecord r = sample_record();
-    gust::write_inflow_column_checkpoint(dir, r);
-    EXPECT_EQ(gust::inflow_column_checkpoint_file(dir), dir + "/InflowColumn");
-    expect_same_record(r, gust::read_inflow_column_checkpoint(dir, true));
-    EXPECT_NE(abort_message([&] { (void) gust::read_inflow_column_checkpoint(dir, false); })
+    steer::write_inflow_column_checkpoint(dir, r);
+    EXPECT_EQ(steer::inflow_column_checkpoint_file(dir), dir + "/InflowColumn");
+    expect_same_record(r, steer::read_inflow_column_checkpoint(dir, true));
+    EXPECT_NE(abort_message([&] { (void) steer::read_inflow_column_checkpoint(dir, false); })
                   .find("io.restart = " + dir + ": the checkpoint was written with bc.inflow_profile = column"),
               std::string::npos);
-    EXPECT_NE(abort_message([&] { (void) gust::read_inflow_column_checkpoint(bare, true); })
+    EXPECT_NE(abort_message([&] { (void) steer::read_inflow_column_checkpoint(bare, true); })
                   .find("io.restart = " + bare + ": the checkpoint was written without bc.inflow_profile = column"),
               std::string::npos);
-    EXPECT_TRUE(gust::read_inflow_column_checkpoint(bare, false).table.z.empty());
+    EXPECT_TRUE(steer::read_inflow_column_checkpoint(bare, false).table.z.empty());
     // A restart with no stage: the record if there is one, nothing otherwise.
-    expect_same_record(r, gust::read_inflow_column_checkpoint_if_present(dir));
-    EXPECT_TRUE(gust::read_inflow_column_checkpoint_if_present(bare).table.z.empty());
+    expect_same_record(r, steer::read_inflow_column_checkpoint_if_present(dir));
+    EXPECT_TRUE(steer::read_inflow_column_checkpoint_if_present(bare).table.z.empty());
     // A record that exists but cannot be opened is a read error, not a checkpoint without the record.
     const std::string locked = "ut_inflow_column_locked";
     if (amrex::ParallelDescriptor::IOProcessor()) {
@@ -390,7 +395,7 @@ TEST(InflowColumn, CheckpointRecord)
     }
     amrex::ParallelDescriptor::Barrier();
     if (amrex::ParallelDescriptor::IOProcessor() && !std::ifstream(locked + "/InflowColumn")) {   // not as root
-        EXPECT_NE(abort_message([&] { (void) gust::read_inflow_column_checkpoint_if_present(locked); })
+        EXPECT_NE(abort_message([&] { (void) steer::read_inflow_column_checkpoint_if_present(locked); })
                       .find("InflowColumn exists but could not be opened"),
                   std::string::npos);
     }
@@ -400,13 +405,13 @@ TEST(InflowColumn, CheckpointRecord)
         amrex::FileSystem::RemoveAll(locked);
     }
     // An empty record is not written.
-    EXPECT_NE(abort_message([&] { gust::write_inflow_column_checkpoint(bare, InflowColumnRecord{}); })
+    EXPECT_NE(abort_message([&] { steer::write_inflow_column_checkpoint(bare, InflowColumnRecord{}); })
                   .find("the inflow column record is not set"),
               std::string::npos);
     // use_inflow_column: the column kind with the record's table and z0, the other options kept.
-    gust::InflowProfileOptions opt;
+    steer::InflowProfileOptions opt;
     opt.l_max = 77;
-    gust::use_inflow_column(r, opt);
+    steer::use_inflow_column(r, opt);
     EXPECT_EQ(opt.kind, K::column);
     EXPECT_EQ(opt.z0, r.z0);
     EXPECT_EQ(opt.l_max, 77);
@@ -424,11 +429,11 @@ TEST(InflowColumn, Roughness)
 {
     InitOptions io;
     io.column_z0 = amrex::Real(0.398);
-    gust::SurfaceLayerOptions s;
+    steer::SurfaceLayerOptions s;
     s.z0 = amrex::Real(0.05);
-    EXPECT_EQ(gust::column_roughness(io, s), amrex::Real(0.05));
+    EXPECT_EQ(steer::column_roughness(io, s), amrex::Real(0.05));
     s.z0_file = "z0.xyz";
-    EXPECT_EQ(gust::column_roughness(io, s), amrex::Real(0.398));
+    EXPECT_EQ(steer::column_roughness(io, s), amrex::Real(0.398));
 }
 
 // The column starts from the analytic defaults under the column kind (as a periodic column deck without bc.inflow_*
@@ -436,7 +441,7 @@ TEST(InflowColumn, Roughness)
 // started from another profile converges to another column within the tolerance, so the comparison would show it.
 TEST(InflowColumn, ColumnStartsFromTheDefaults)
 {
-    gust::Inputs in;
+    steer::Inputs in;
     in.mesh.n_cell = amrex::IntVect(4, 4, 32);
     in.mesh.prob_lo = {0, 0, 0};
     in.mesh.prob_hi = {256, 256, 640};
@@ -448,12 +453,12 @@ TEST(InflowColumn, ColumnStartsFromTheDefaults)
     io.column_target_u = 5;
     io.column_target_v = 2;
     io.column_target_height = 30;
-    gust::SteadyOptions so;
-    so.stage = gust::StageKind::simplec;
-    gust::SurfaceLayerOptions surf;
+    steer::SteadyOptions so;
+    so.stage = steer::StageKind::simplec;
+    steer::SurfaceLayerOptions surf;
     surf.z0 = amrex::Real(0.1);
-    gust::ClosureOptions copt;
-    gust::ForcingOptions fopt;
+    steer::ClosureOptions copt;
+    steer::ForcingOptions fopt;
     fopt.coriolis.enabled = true;
     fopt.coriolis.latitude = 45;
     fopt.coriolis.three_d = false;
@@ -465,7 +470,7 @@ TEST(InflowColumn, ColumnStartsFromTheDefaults)
     plain.theta_ref.z = {0};
     plain.theta_ref.theta = {300};
     plain.inflow.l_max = copt.max_geom_lscale;
-    const auto a = gust::run_column_guess(in, io, so, plain, surf, true, copt, fopt);
+    const auto a = steer::run_column_guess(in, io, so, plain, surf, true, copt, fopt);
     ASSERT_TRUE(a.steady);
     BoundaryInputs own = plain;
     own.inflow.kind = K::column;
@@ -473,7 +478,7 @@ TEST(InflowColumn, ColumnStartsFromTheDefaults)
     own.inflow.ustar = amrex::Real(0.9);
     own.inflow.z0 = amrex::Real(0.5);
     own.inflow.direction = 30;
-    const auto b = gust::run_column_guess(in, io, so, own, surf, true, copt, fopt);
+    const auto b = steer::run_column_guess(in, io, so, own, surf, true, copt, fopt);
     ASSERT_TRUE(b.steady);
     ASSERT_EQ(a.z.size(), b.z.size());
     for (amrex::Long i = 0; i < a.z.size(); ++i) {
@@ -488,8 +493,8 @@ TEST(InflowColumn, ColumnStartsFromTheDefaults)
     // the comparisons above can fail.
     BoundaryInputs other = own;
     other.inflow.kind = K::log_law;
-    other.inflow.table = gust::InflowTable{};
-    const auto c = gust::run_column_guess(in, io, so, other, surf, true, copt, fopt);
+    other.inflow.table = steer::InflowTable{};
+    const auto c = steer::run_column_guess(in, io, so, other, surf, true, copt, fopt);
     ASSERT_TRUE(c.steady);
     bool differs = c.ug != a.ug;
     for (amrex::Long i = 0; i < a.z.size(); ++i) {
@@ -504,17 +509,17 @@ TEST(InflowColumn, RestartChecks)
 {
     InflowColumnRecord r = sample_record();
     r.z0_map = false;
-    gust::ForcingOptions f;
+    steer::ForcingOptions f;
     f.coriolis.enabled = true;
     f.coriolis.geostrophic = true;
     f.coriolis.latitude = r.latitude;
     f.coriolis.rotation_period = r.rotation_period;
     f.coriolis.ug = 10;
-    gust::SurfaceLayerOptions surf;
+    steer::SurfaceLayerOptions surf;
     surf.z0 = r.z0;
-    auto msg = [&] (const InflowColumnRecord& rec, const gust::ForcingOptions& fopt, const gust::SurfaceLayerOptions& sopt) {
+    auto msg = [&] (const InflowColumnRecord& rec, const steer::ForcingOptions& fopt, const steer::SurfaceLayerOptions& sopt) {
         std::string m;
-        for (const auto& e : gust::check_inflow_column_restart(rec, fopt, sopt, "chk9")) { m += e + "\n"; }
+        for (const auto& e : steer::check_inflow_column_restart(rec, fopt, sopt, "chk9")) { m += e + "\n"; }
         return m;
     };
     EXPECT_EQ(msg(r, f, surf), "");   // a target wind: the deck's ug, vg are replaced
@@ -548,17 +553,17 @@ TEST(InflowColumn, RestartChecks)
         h = g; h.pressure_gradient[0] = 0; has(msg(n, h, surf), "the checkpoint's column ran with forcing.ug");
         h = g; h.pressure_gradient[1] = 0; has(msg(n, h, surf), "the checkpoint's column ran with forcing.ug");
         // apply: nothing replaced without a target
-        auto a = h; gust::apply_inflow_column_forcing(n, a); EXPECT_EQ(a.pressure_gradient[1], amrex::Real(0));
+        auto a = h; steer::apply_inflow_column_forcing(n, a); EXPECT_EQ(a.pressure_gradient[1], amrex::Real(0));
     }
     // With a target the record's forcing replaces the deck's.
     auto a = f;
-    gust::apply_inflow_column_forcing(r, a);
+    steer::apply_inflow_column_forcing(r, a);
     EXPECT_EQ(a.coriolis.ug, r.ug);
     EXPECT_EQ(a.coriolis.vg, r.vg);
     EXPECT_EQ(a.pressure_gradient[0], r.pressure_gradient_x);
     EXPECT_EQ(a.pressure_gradient[1], r.pressure_gradient_y);
     auto p = f; p.coriolis.geostrophic = false; p.coriolis.ug = 3;
-    gust::apply_inflow_column_forcing(r, p);
+    steer::apply_inflow_column_forcing(r, p);
     EXPECT_EQ(p.coriolis.ug, amrex::Real(3));   // no geostrophic forcing: ug left alone
     EXPECT_EQ(p.pressure_gradient[0], r.pressure_gradient_x);
 }
@@ -566,27 +571,27 @@ TEST(InflowColumn, RestartChecks)
 // A wind that leaves through an inflow face is reported per face, with the rows and heights; the ground row is skipped.
 TEST(InflowColumn, OutflowRowsWarned)
 {
-    gust::InflowTable t;
+    steer::InflowTable t;
     t.ncol = 5;
     t.z = {0, 10, 100, 1000};
     t.u = {0, 5, 3, -2};    // turns westward aloft
     t.v = {0, 1, 2, 4};
     t.theta = {300, 300, 300, 300};
     t.k = {1, 1, 1, 1};
-    gust::BoundaryInputs bin;
+    steer::BoundaryInputs bin;
     using O = amrex::Orientation;
-    bin.face[O(0, O::low)] = gust::FaceType::inflow;
-    bin.face[O(1, O::low)] = gust::FaceType::inflow;
-    bin.face[O(0, O::high)] = gust::FaceType::outflow;
-    bin.face[O(1, O::high)] = gust::FaceType::outflow;
-    auto w = gust::inflow_column_outflow_rows(t, bin);
+    bin.face[O(0, O::low)] = steer::FaceType::inflow;
+    bin.face[O(1, O::low)] = steer::FaceType::inflow;
+    bin.face[O(0, O::high)] = steer::FaceType::outflow;
+    bin.face[O(1, O::high)] = steer::FaceType::outflow;
+    auto w = steer::inflow_column_outflow_rows(t, bin);
     ASSERT_EQ(w.size(), 1u);
     EXPECT_EQ(w[0], "bc.xlo = inflow: the column's wind leaves through this face in 1 of 3 rows (z 1000 to 1000 m)");
-    bin.face[O(1, O::high)] = gust::FaceType::inflow;   // v > 0 leaves through yhi in every row
-    w = gust::inflow_column_outflow_rows(t, bin);
+    bin.face[O(1, O::high)] = steer::FaceType::inflow;   // v > 0 leaves through yhi in every row
+    w = steer::inflow_column_outflow_rows(t, bin);
     ASSERT_EQ(w.size(), 2u);
     EXPECT_EQ(w[1], "bc.yhi = inflow: the column's wind leaves through this face in 3 of 3 rows (z 10 to 1000 m)");
     t.u[3] = 1;
-    bin.face[O(1, O::high)] = gust::FaceType::outflow;
-    EXPECT_TRUE(gust::inflow_column_outflow_rows(t, bin).empty());
+    bin.face[O(1, O::high)] = steer::FaceType::outflow;
+    EXPECT_TRUE(steer::inflow_column_outflow_rows(t, bin).empty());
 }

@@ -2157,7 +2157,7 @@ Current tests
        ``Tests/Discretization/Terrain_Mesh/Gold/hill2d_plt00000`` at relative tolerance 1e-12 (1e-5 in single precision). The plotfile holds
        cell fields only, so the nodal heights are not compared here; ``Mesh.MetricsEqualErf`` compares them with ERF.
 
-       The golds of the three mesh tests above were written by GUST itself (``Tests/Supporting_Files/check_mesh.py --write``):
+       The golds of the three mesh tests above were written by STEER itself (``Tests/Supporting_Files/check_mesh.py --write``):
        they detect changes, they do not show correctness. Correctness of the same code paths comes from ``Mesh.MetricsEqualErf``
        (ERF's own output) and the closed-form unit tests.
    * - ``rt_askervein_hierarchy``, ``rt_askervein_hierarchy_level1_matches``, ``rt_askervein_hierarchy_level2_matches``
@@ -2167,17 +2167,17 @@ Current tests
        ``Tests/Discretization/Grid_Hierarchy/Gold/askervein_hierarchy_mesh.json`` (the per-level headers and the summary table included); in both
        precisions, ``z`` and ``detJ`` of levels 1 and 2 against
        ``Tests/Discretization/Grid_Hierarchy/Gold/askervein_hierarchy_level{1,2}_plt00000`` (relative 1e-12; 1e-5 in single precision). The golds
-       were written by gust: they detect changes. The coarse grounds were checked against an independent
+       were written by steer: they detect changes. The coarse grounds were checked against an independent
        rebuild (``MeshHierarchy.GroundSmoothingPasses``).
    * - ``rt_steep_ridge_hierarchy_quality``
      - The steep ridge of ``rt_steep_ridge_quality`` on 32 × 4 × 16 cells with three levels: the report
        of every level against ``Tests/Discretization/Grid_Hierarchy/Gold/steep_ridge_hierarchy_mesh.json``, with the STF and top warnings (no
        coarse-level hint: levels 1 and 2 cap no more than level 0), and the per-level headers and summary table. Double precision only. The gold was written
-       by gust: it detects changes.
+       by steer: it detects changes.
    * - ``rt_askervein_hierarchy_hint``
      - The Askervein hierarchy with unsmoothed coarse grounds (``terrain.hierarchy_passes = 0``): levels 1
        and 2 cap STF at 9 and 10 z-levels against level 0's 8, so the report gives the coarse-level hint; against
-       ``Tests/Discretization/Grid_Hierarchy/Gold/askervein_hierarchy_p0_mesh.json`` (written by GUST). Double precision only.
+       ``Tests/Discretization/Grid_Hierarchy/Gold/askervein_hierarchy_p0_mesh.json`` (written by STEER). Double precision only.
    * - ``rt_hierarchy_restart_first``, ``rt_hierarchy_restart``, ``rt_hierarchy_restart_level{1,2}_matches``
      - A checkpoint of the Askervein mesh written without a hierarchy (2 ranks), restarted with three levels on 3
        ranks: the rebuilt levels 1 and 2 against the golds of ``rt_askervein_hierarchy``.
@@ -2222,16 +2222,16 @@ Current tests
        most 10 % above ``Tests/Discretization/Poisson_Askervein/Gold/poisson_askervein.json``, divergence after below 10 × the printed tolerance of
        before, and
        :math:`\phi` against ``Tests/Discretization/Poisson_Askervein/Gold/poisson_askervein_plt00000`` at relative 1e-8. Double precision only (the
-       golds are double-precision runs); the gold was written by GUST, so it detects changes.
+       golds are double-precision runs); the gold was written by STEER, so it detects changes.
    * - ``rt_poisson_askervein_mlmg``, ``rt_poisson_askervein_mlmg_matches``
      - The same projection with back end B (MLMG, 6 iterations): iterations at most 10 % above
-       ``Tests/Discretization/Poisson_Askervein/Gold/poisson_askervein_mlmg.json`` (written by GUST's first run) and the divergence check, and
+       ``Tests/Discretization/Poisson_Askervein/Gold/poisson_askervein_mlmg.json`` (written by STEER's first run) and the divergence check, and
        :math:`\phi` against back end A's gold
        ``Tests/Discretization/Poisson_Askervein/Gold/poisson_askervein_plt00000`` at relative 1e-8, since both solve the same operator.
    * - ``rt_walldist_hill2d``, ``rt_walldist_hill2d_matches``
      - ``wall_distance`` on ERF's Neutral_Hill_2D mesh: ERF's wall-distance checks (``Tests/Discretization/Wall_Distance/check_walldist.py``:
        max relative ≤ 0.15, mean ≤ 0.03, ≤ 0.2 cells below 100 m, all finite), and the field against
-       ``Tests/Discretization/Wall_Distance/Gold/walldist_hill2d_plt00000`` at relative 1e-8 (a gold written by GUST). Double precision only.
+       ``Tests/Discretization/Wall_Distance/Gold/walldist_hill2d_plt00000`` at relative 1e-8 (a gold written by STEER). Double precision only.
    * - ``rt_init_askervein``, ``rt_init_askervein_matches``
      - The gold's ``tke`` is for the 100 m default of ``turb.max_geom_lscale`` (a run without the SIMPLEC stage
        refuses ``turb.*``, so the deck cannot give 30; the other fields did not change with the default).
@@ -2250,7 +2250,7 @@ Current tests
        648f8f1 (``Tests/Initialization/Bump_Speedup_Trend/Gold/init_bump_trend.json``, written from its plotfiles by ``Tests/Initialization/Bump_Speedup_Trend/fwt_bump_speedup.py``): the
        same ranking of the five values at 40, 80 and 150 m above the ground (at 20 m two values tie within 0.002 in
        both codes), every speed-up above 1 at 20, 40, 80 and 150 m, the two codes within 0.02, 0.01, 0.005 and 0.003
-       of each other at those heights (measured 0.011, 0.0057, 0.0020, 0.0008), and GUST's own values and
+       of each other at those heights (measured 0.011, 0.0057, 0.0020, 0.0008), and STEER's own values and
        iterations pinned (1e-6, 10 %). Double precision only (:doc:`initial_conditions`).
    * - ``rt_nest_patch_hill`` (fixtures ``rt_nest_patch_hill_clean``, ``rt_nest_patch_hill_parent``)
      - A nested patch at 2 2 1 over a 60 m round Agnesi hill (``Tests/Initialization/Nest_Patch_Hill``): the parent
@@ -2390,11 +2390,11 @@ Current tests
        and a nest whose narrowest box is narrower than ``steady.line_overlap``: each stops
        the run before the outer domain starts, naming the key.
    * - ``abort_nests_outer_not_steady``
-     - The outer domain stopped at ``steady.max_iterations = 3``: GUST stops after the outer run, names its last
+     - The outer domain stopped at ``steady.max_iterations = 3``: STEER stops after the outer run, names its last
        checkpoint, and runs no nest.
    * - ``abort_nests_nest_not_steady``
      - At ``steady.max_iterations = 90`` the outer domain (84 iterations) and the ``edge`` nest (73) reach steady and
-       the ``hill`` nest (96) does not: both nests run, then GUST stops naming ``nest.hill`` and its last checkpoint.
+       the ``hill`` nest (96) does not: both nests run, then STEER stops naming ``nest.hill`` and its last checkpoint.
    * - ``abort_nests_stf``
      - ``Steep_Ridge_Thin_Cell`` (an Agnesi ridge, ``terrain.smoothing`` at its default 1) with a nest: stops before
        the run, naming ``terrain.smoothing``.
@@ -2526,7 +2526,7 @@ Current tests
        v (1e-13 measured) and 1e-9 K/s for θ (the sounding's diffusion with the top gradient), with the first cell's
        truncation −0.0971 and the top cell's lost flux +1.000 of :math:`u_*^2\cos/\Delta z` pinned; R_k and R_w zero;
        every field finite. The plotfile against ``Tests/Discretization/Boundary_Fluxes/Gold/bc_neutral_flat_plt00000`` at relative 1e-10 (a gold
-       written by GUST). Double precision only.
+       written by STEER). Double precision only.
    * - ``rt_closure_column``, ``rt_closure_column_matches``
      - ``closure_column`` on ERF's Neutral_ABL_Flat mesh (8 × 8 × 64, neutral) with the wall law's
        equilibrium state (u* = 0.35 m/s, z₀ = 0.1 m, k = u*²/C_μ0²), the uncapped geometric length and the
@@ -2534,7 +2534,7 @@ Current tests
        (1e-9), u* recovered (1e-10), R_u and R_v zero below the top cell (1e-10 of u*²/Δz; the top cell loses
        u*²/Δz through the slip top, 1e-8), P_s, ε and R_k = −(P_s − ε) equal to their closed forms from the discrete
        strain (1e-9 of ε; the second cell's P_s/ε = 1.45 is the centred difference of ln over 2Δz), R_θ and R_w zero.
-       The plotfile against ``Tests/Discretization/Closure_Column/Gold/closure_column_plt00000`` at relative 1e-10 (a gold written by GUST).
+       The plotfile against ``Tests/Discretization/Closure_Column/Gold/closure_column_plt00000`` at relative 1e-10 (a gold written by STEER).
        Double precision only.
    * - ``rt_steady_column``
      - The application on the 1-D neutral column (``Tests/Canonical_RANS/Neutral_Column/inputs_steady_column``: 4 × 4 × 64,
@@ -2907,9 +2907,9 @@ Current tests
        1e-4 %). Label ``nightly``; double only.
    * - ``drift_check_selftest``
      - The ``extern_erf`` drift check on a throw-away ERF repository (:doc:`extraction`).
-   * - ``cmake_gust_omp_refused``
-     - A configure with ``-DGUST_OMP=ON`` (with the parent build's generator and compilers) stops at the top-level
-       check with "GUST_OMP was removed": GUST runs MPI and GPUs, not OpenMP. Label ``unit``.
+   * - ``cmake_steer_omp_refused``
+     - A configure with ``-DSTEER_OMP=ON`` (with the parent build's generator and compilers) stops at the top-level
+       check with "STEER_OMP was removed": STEER runs MPI and GPUs, not OpenMP. Label ``unit``.
    * - ``input_reference_current``, ``input_reference_selftest``
      - ``tools/input_reference.py --check``: ``Tests/inputs_reference`` is what ``--write`` gives from the
        detailed tables of :doc:`inputs`; every table row names a key and no key appears twice; the quick-reference
@@ -2952,7 +2952,7 @@ Current tests
        accepted. Dropping the final minimum with the terrain survives: the mean of the minima is never above the
        terrain, so that minimum only removes round-off (`Hybrid mesh`, :doc:`immersed_terrain`).
    * - ``rt_bolund_files_converter``
-     - ``Tests/Real_Terrain/Bolund_Terrain_Files/to_gust_xyz.py selftest`` on small made-up grids: a 3 × 2 grid of
+     - ``Tests/Real_Terrain/Bolund_Terrain_Files/to_steer_xyz.py selftest`` on small made-up grids: a 3 × 2 grid of
        heights as an ESRI ASCII grid, a Surfer grid and a point file gives the same points (1e-9); a shift with
        a crop; the roughness modes (a water level with ``--land-x-min``, land-cover classes); a class without a
        roughness length and a zero roughness length are refused. Needs NumPy. Label ``unit``.
@@ -2961,7 +2961,7 @@ Current tests
        and float, little- and big-endian: every value read back exactly. The upstream reader fails the two float
        cases. Label ``unit``.
    * - ``refavg_snapshots``, ``refavg_build``, ``refavg_verify``, ``refavg_matches``
-     - ``gust_refavg`` end to end: three copies of the smoke plotfile at 0, 5 and 10 s are archived on 2
+     - ``steer_refavg`` end to end: three copies of the smoke plotfile at 0, 5 and 10 s are archived on 2
        ranks with two inputs files; the archive verifies on 3 ranks with the expected metadata, AU and a zero
        half-window change; the average equals the smoke plotfile at zero tolerance. This checks the round trip;
        identical snapshots cannot check the weights, which ``Reference.TrapezoidWeights`` and
@@ -2981,16 +2981,16 @@ Current tests
      - Not registered on Windows. ``tools/kestrel/nightly_gpu.sh`` with stub ``git``, ``module``, ``sbatch``,
        ``srun``, ``cmake`` and ``ctest``: refused outside an allocation; a passing run builds with ``build_kestrel.sh
        gpu``, sets ``--gpus-per-task=1;--gpu-bind=none``, runs ``ctest -L smoke`` with a JUnit file, writes ``pass``
-       and keeps the newest ``GUST_NIGHTLY_KEEP`` logs; a smoke run of ``gust`` without the GPU runtime flags stops the
+       and keeps the newest ``STEER_NIGHTLY_KEEP`` logs; a smoke run of ``steer`` without the GPU runtime flags stops the
        job before the tests; failing tests give ``fail: tests`` and exit 1; a failed fetch gives ``fail: fetch`` in a
-       new log, pruned as well; a second run while one holds the lock is refused; ``submit`` needs ``GUST_ACCOUNT``
-       and writes a singleton login-shell job that requests the GPUs; a ``GUST_NIGHTLY_GPUS`` other than 3 or 4 is
+       new log, pruned as well; a second run while one holds the lock is refused; ``submit`` needs ``STEER_ACCOUNT``
+       and writes a singleton login-shell job that requests the GPUs; a ``STEER_NIGHTLY_GPUS`` other than 3 or 4 is
        refused. Twelve one-line mutants each fail it. Label ``unit``.
    * - ``wn2019_timed_run``
      - Not registered on Windows. The WindNinja2019 drivers' ``timed_run.sh`` writes one line
        ``real <seconds>`` to ``time.txt``, the command's error output to ``err.txt``, returns its exit status and
        writes ``done`` only on success; an argument with spaces stays whole; ``sweep.sh`` run with stub
-       ``mpirun``, ``gust`` and ``python3`` on a run directory with a space passes the terrain file whole and
+       ``mpirun``, ``steer`` and ``python3`` on a run directory with a space passes the terrain file whole and
        reports the time; ``run_all.sh`` with the same stubs runs an mc case (no extra argument, the empty array
        bash 3.2 calls unbound unless spelled ``${extra[@]+…}``) and a rans case with exactly the expected
        arguments, and skips an unknown case; neither driver calls ``/usr/bin/time``. Eight one-line mutants each
@@ -3060,7 +3060,7 @@ Current tests
    * - ``rt_case_setup_flat_sweep``, ``rt_case_setup_flat_nest``, ``rt_case_setup_column_target``,
        ``rt_case_setup_column_axis``, ``rt_case_setup_hill``, ``rt_case_setup_upstream``
      - The case set-up tool end to end (``Tests/Infrastructure/Case_Setup``, :doc:`case_setup`): a YAML file
-       becomes a case folder, its decks pass the deck checker, ``run.sh`` runs GUST on 2 ranks, and the result
+       becomes a case folder, its decks pass the deck checker, ``run.sh`` runs STEER on 2 ranks, and the result
        meets the closed forms the YAML file asks for. Not on Windows; registered only when the configure's Python
        has PyYAML and numpy.
    * - ``rt_library_hill``
@@ -3078,13 +3078,13 @@ Current tests
        and values, the ``.prj`` (UTM zone 13N), the CSV at the hilltop, and the ground grid's centroid at the
        hill's top (1 m). Label ``regression``, about 16 s. Not on Windows; registered only when the configure's
        Python has PyYAML and numpy.
-   * - ``gust_input_checker_selftest``, ``gust_case_selftest``, ``gust_dem_selftest``, ``gust_window_selftest``,
-       ``gust_library_selftest``, ``gust_ensemble_selftest``, ``gust_resume_selftest``, ``gust_fetch_selftest``
+   * - ``steer_input_checker_selftest``, ``steer_case_selftest``, ``steer_dem_selftest``, ``steer_window_selftest``,
+       ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``
      - The Python unit tests of the deck checker (standard library only), the case set-up tool, the terrain
        download (on tiles made in the test, no network), the case set-up window (offscreen; its window tests
        skip without PySide6 and pyqtgraph) and the wind library (on plotfiles written in the test: several boxes,
        single and double precision, ghost cells, a sloping ground; log lines, refused runs and library files), and
-       resumable sweeps (``run.sh`` with a fake gust: finished directions skipped; unfinished, not steady, changed
+       resumable sweeps (``run.sh`` with a fake steer: finished directions skipped; unfinished, not steady, changed
        decks, data files or arguments, a missing patch plotfile and ``RESUME=0`` run again; the ``run.sh`` tests
        skip on Windows), and the upstream roughness from a regional map (``wind.upstream_roughness = auto``: a
        half-plane map, a uniform map, the closed form of the weight on a step map, two inflow faces, coverage, the
@@ -3093,15 +3093,15 @@ Current tests
        header, corner, ``.prj`` and a round trip; the command line's refusals). The last seven need PyYAML and
        numpy. Label
        ``unit``.
-       ``gust_case_selftest`` also checks that ``Tests/inputs_yaml_reference`` is what
-       ``tools/make_gust_case.py --write-yaml-reference`` writes and that, uncommented, it is YAML holding every key
+       ``steer_case_selftest`` also checks that ``Tests/inputs_yaml_reference`` is what
+       ``tools/make_steer_case.py --write-yaml-reference`` writes and that, uncommented, it is YAML holding every key
        with its default.
    * - ``rt_coriolis_repeat_clean``, ``rt_askervein_210_clean``, ``buildings_defaults_fraction_stress_clean``,
        ``buildings_defaults_roof_stress_clean``, ``buildings_defaults_drag_clean``
      - Fixtures: they empty the run directories of the tests they are set up for, so no check reads an earlier run's
        output.
 
-In a build without MPI (``GUST_MPI=OFF``, as in the Windows CI job) every test runs on one rank, so
+In a build without MPI (``STEER_MPI=OFF``, as in the Windows CI job) every test runs on one rank, so
 ``unit_np2`` and ``unit_np4`` repeat ``unit_np1`` and ``smoke_restart_matches`` does not change the rank count.
 MSVC does not trap floating-point exceptions, so ``amrex.fpe_trap_invalid=1`` has no effect there; the Linux GCC
 jobs keep that check.
@@ -3213,7 +3213,7 @@ GoogleTest suite
        refused.
    * - ``Mesh.MetricsEqualErf``
      - ``z_phys``, ``detJ`` and nodal heights equal ERF's own output for the same 2-D hill deck (BTF, STF,
-       Sullivan; STF and Sullivan bit for bit on macOS, BTF to rounding because GUST keeps the ground layer as
+       Sullivan; STF and Sullivan bit for bit on macOS, BTF to rounding because STEER keeps the ground layer as
        given, ``z_phys`` and ``detJ`` within 1e-13 and the nodal heights within 1e-12 elsewhere); STF capped at 2 of 16 levels, as ERF reports.
    * - ``Mesh.IdwMirrorTiesAreTheLowerIndex``
      - The two mirror images of a query on the diagonal of a 0.1-spaced grid tie exactly,
@@ -3557,7 +3557,7 @@ GoogleTest suite
    * - ``Closure.WallDistanceIsCheckedOnce``
      - :math:`d + z_0 > 0` is checked once per level, where the wall distance is made, the ghost cells
        included: a zero ghost distance is refused with :math:`z_0 = 0` and accepted with 0.1, −0.1 with 0.1 is
-       refused. ``evaluate`` repeats the check only with ``GUST_DEBUG_CHECKS`` (Debug builds and ``GUST_TESTING`` builds).
+       refused. ``evaluate`` repeats the check only with ``STEER_DEBUG_CHECKS`` (Debug builds and ``STEER_TESTING`` builds).
    * - ``Closure.FaceMeanIsLogarithmicAcrossVerticalPairsOnly``, ``Closure.LogarithmicFaceMeanReproducesTheLogLawFlux``, ``Closure.ResidualWithClosureIsTheResidualWithItsFields``, ``Closure.RelaxationCheckpointAndFrozenSwitches``
      - The logarithmic mean against (a − b)/ln(a/b) on random pairs (1e-13; single 1e-5), equal values, zero,
        continuity across its series switch; on a log-law column the logarithmic face mean gives the wall flux u*² at
@@ -4682,8 +4682,9 @@ GoogleTest suite
      - A checkpoint of frozen closure decisions records the canopy's length cap: a restart with another
        ``canopy.length_alpha``, or without the canopy terms, is refused.
    * - ``IO.CheckpointWithTheOldMagicRestarts``, ``IO.FileMagicTakesTheNewAndTheOldName``
-     - A checkpoint written before the rename to GUST (``ablsteady-checkpoint``) restarts bit for bit; the
-       readers take ``gust-<kind>`` and ``ablsteady-<kind>`` of the same kind and nothing else.
+     - A checkpoint written before the renames (``ablsteady-checkpoint``, ``gust-checkpoint``) restarts bit for
+       bit; the readers take ``steer-<kind>``, ``gust-<kind>`` and ``ablsteady-<kind>`` of the same kind and nothing
+       else.
    * - ``Simplec.HybridBlendReadsTheGroundDistance``, ``Simplec.ResidualScalesUseTheDepthOfTheLayers``
      - The upwind blend reads the distance to the ground, not to the nearest building wall; the residual scales
        use the depth of the stretched layers, not ``mesh.prob_hi``.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Flat ground with an inflow and an outflow face, immersed against body-fitted (README.md).
 
-    sweep_flat.py GUST OUTDIR [--limits DU DK] [--fresh] [key=value ...] [F ...]
+    sweep_flat.py STEER OUTDIR [--limits DU DK] [--fresh] [key=value ...] [F ...]
 
 Runs inputs_body_fitted_flat once and inputs_immersed_flat with terrain.flat_height = (2 + F) dz for every
 solid fraction F of the cut cell (default 0, 0.1, ..., 0.9, 0.99, 1), one rank each, and prints for each run:
@@ -35,7 +35,7 @@ Z0, KAPPA, USTAR = 0.1, 0.41, 0.35
 FRESH = False
 
 
-def run(gust, deck, cwd, extra, prefix):
+def run(steer, deck, cwd, extra, prefix):
     os.makedirs(cwd, exist_ok=True)
     log = os.path.join(cwd, "log")
     if FRESH or not os.path.exists(os.path.join(cwd, "done")):
@@ -53,12 +53,12 @@ def run(gust, deck, cwd, extra, prefix):
                 lines.append(kv)
         open(os.path.join(cwd, "deck"), "w").write("\n".join(lines) + "\n")
         with open(log, "w") as f:
-            code = subprocess.run([gust, "deck"], cwd=cwd, stdout=f, stderr=subprocess.STDOUT).returncode
+            code = subprocess.run([steer, "deck"], cwd=cwd, stdout=f, stderr=subprocess.STDOUT).returncode
         open(os.path.join(cwd, "done"), "w").write(str(code))
     text = open(log).read()
-    m = re.search(r"gust: steady after (\d+)", text)
+    m = re.search(r"steer: steady after (\d+)", text)
     its = int(m.group(1)) if m else None
-    wrote = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("gust: wrote " + prefix + "_plt")]
+    wrote = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("steer: wrote " + prefix + "_plt")]
     return its, (os.path.join(cwd, wrote[-1]) if wrote else None), text
 
 
@@ -69,7 +69,7 @@ def fields(plt):
 
 def main(argv):
     global FRESH
-    gust, out = os.path.abspath(argv[1]), os.path.abspath(argv[2])
+    steer, out = os.path.abspath(argv[1]), os.path.abspath(argv[2])
     rest, limits, keys, fs, bad = argv[3:], None, [], [], []
     while rest:
         a = rest.pop(0)
@@ -82,7 +82,7 @@ def main(argv):
         else:
             fs.append(float(a))
     fs = fs or [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.99, 1.0]
-    its, plt, _ = run(gust, "inputs_body_fitted_flat", os.path.join(out, "body_fitted"),
+    its, plt, _ = run(steer, "inputs_body_fitted_flat", os.path.join(out, "body_fitted"),
                       [k for k in keys if not k.startswith("terrain.")], "body_fitted_flat")
     if its is None or plt is None:
         print("body-fitted: no steady verdict")
@@ -100,7 +100,7 @@ def main(argv):
         "F", "iter", "flux in", "flux out", "out-in %", "max|w|", "max|p| out", "cut", "c+1", "c+2", "c+3", "du max%", "dk max%"))
     for f in fs:
         h = (2 + f) * DZ
-        its, plt, text = run(gust, "inputs_immersed_flat", os.path.join(out, "f%04.2f" % f), ["terrain.flat_height=%.10g" % h] + keys, "immersed_flat")
+        its, plt, text = run(steer, "inputs_immersed_flat", os.path.join(out, "f%04.2f" % f), ["terrain.flat_height=%.10g" % h] + keys, "immersed_flat")
         if plt is None:
             print("%5.2f  no plotfile: %s" % (f, text.strip().splitlines()[-1][:150] if text.strip() else "no output"))
             bad.append("F = %g: no plotfile" % f)

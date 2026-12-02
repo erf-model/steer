@@ -118,7 +118,7 @@ def main(argv):
 
     # 1. The interpolated parent, without the correction.
     out = run(cmd + ["init.projection=0", "io.write_checkpoint=0"])
-    w = re.search(r"gust: wrote (\S+)", out)
+    w = re.search(r"steer: wrote (\S+)", out)
     if not w:
         raise SystemExit("check_nest: the first run wrote no plotfile")
     shutil.rmtree("nest_noproj_plt00000", ignore_errors=True)
@@ -149,10 +149,10 @@ def main(argv):
 
     # 2. With the correction.
     out = run(cmd)
-    if not re.search(rf"gust: nest: parent \S+ \(step \d+, .*cover parent cells {ox} to \d+ in x and {oy} to \d+ in y, "
+    if not re.search(rf"steer: nest: parent \S+ \(step \d+, .*cover parent cells {ox} to \d+ in x and {oy} to \d+ in y, "
                      r"refinement 2 2 1", out):
         fails.append("the log has no nest line naming the parent cells covered")
-    m = re.search(r"gust: initializer: (\d+) Poisson iterations \((?:\w+, )?reltol (\S+)\), divergence (\S+) before, "
+    m = re.search(r"steer: initializer: (\d+) Poisson iterations \((?:\w+, )?reltol (\S+)\), divergence (\S+) before, "
                   r"(\S+) after", out)
     if not m:
         fails.append("the log has no initializer line")

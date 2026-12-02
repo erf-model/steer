@@ -2,9 +2,9 @@
 # Nightly GPU job on NLR Kestrel (H100): build main for CUDA and run every
 # smoke test on the GPUs. The smoke tests include the 2-D hill restart chain
 # (rt_steady_hill2d_restart_*) and the Coriolis case run twice
-# (rt_coriolis_repeat_*). Every smoke run of gust carries
+# (rt_coriolis_repeat_*). Every smoke run of steer carries
 # amrex.the_arena_init_size=0 amrex.init_snan=1 amrex.fpe_trap_invalid=1
-# (GUST_TEST_AMREX_FLAGS in Tests/CMakeLists.txt); the job checks that before
+# (STEER_TEST_AMREX_FLAGS in Tests/CMakeLists.txt); the job checks that before
 # it runs them.
 #
 #   nightly_gpu.sh run              build and test here (inside a GPU allocation)
@@ -12,14 +12,14 @@
 #   nightly_gpu.sh status           print the result of the latest run
 #
 # Environment:
-#   GUST_ACCOUNT        Kestrel allocation (required for submit)
-#   GUST_NIGHTLY_WORK   work directory (default /scratch/$USER/gust-nightly)
-#   GUST_NIGHTLY_REPO   repository to test (default https://github.com/erf-model/gust-abl.git)
-#   GUST_NIGHTLY_REF    branch or commit (default main)
-#   GUST_NIGHTLY_GPUS   GPUs to request, 3 or 4 (default 4; the smoke tests use up to 3 ranks, two use 4)
-#   GUST_NIGHTLY_MAIL   mail address for a failed job (submit only; optional)
-#   GUST_NIGHTLY_KEEP   number of run logs kept, failed runs included (default 30)
-#   GUST_BUILD_JOBS     parallel build jobs (default SLURM_CPUS_ON_NODE, else 16)
+#   STEER_ACCOUNT        Kestrel allocation (required for submit)
+#   STEER_NIGHTLY_WORK   work directory (default /scratch/$USER/steer-nightly)
+#   STEER_NIGHTLY_REPO   repository to test (default https://github.com/erf-model/steer.git)
+#   STEER_NIGHTLY_REF    branch or commit (default main)
+#   STEER_NIGHTLY_GPUS   GPUs to request, 3 or 4 (default 4; the smoke tests use up to 3 ranks, two use 4)
+#   STEER_NIGHTLY_MAIL   mail address for a failed job (submit only; optional)
+#   STEER_NIGHTLY_KEEP   number of run logs kept, failed runs included (default 30)
+#   STEER_BUILD_JOBS     parallel build jobs (default SLURM_CPUS_ON_NODE, else 16)
 #
 # The job clones the repository into its work directory and builds with the
 # build scripts of that checkout; the copy this script is started from is not
@@ -31,35 +31,41 @@
 # points to it. Exit status 0 only when every smoke test passed.
 #
 # One rank per GPU: the tests launch srun with --gpus-per-task=1
-# --gpu-bind=none (GUST_MPIEXEC_PREFLAGS), one test at a time. Every rank sees
+# --gpu-bind=none (STEER_MPIEXEC_PREFLAGS), one test at a time. Every rank sees
 # every GPU and AMReX picks one per rank: with each rank confined to its own
 # GPU, Cray MPICH's GPU IPC fails between ranks (cuIpcOpenMemHandle, then
 # "MPI_Waitall: Invalid count").
 #
 # Scheduling: cron on a login node (scrontab is disabled on Kestrel); a login
 # shell, so that sbatch and module are defined:
-#   0 1 * * * bash -lc 'GUST_ACCOUNT=<account> /path/to/nightly_gpu.sh submit'
+#   0 1 * * * bash -lc 'STEER_ACCOUNT=<account> /path/to/nightly_gpu.sh submit'
 #
 # Partition and GPU request syntax follow Kestrel's documentation as of
 # October 2026 and may need adjusting after the system update.
 set -euo pipefail
+# The solver was called GUST until December 2026: a GUST_* variable that is set
+# still sets its STEER_* variable, unless that one is set too.
+for _old in $(env | sed -n 's/^GUST_\([A-Z0-9_]*\)=.*/\1/p'); do
+    eval "[ -n \"\${STEER_${_old}+x}\" ] || export STEER_${_old}=\"\$GUST_${_old}\""
+done
+unset _old
 
-work=${GUST_NIGHTLY_WORK:-/scratch/$USER/gust-nightly}
-repo=${GUST_NIGHTLY_REPO:-https://github.com/erf-model/gust-abl.git}
-ref=${GUST_NIGHTLY_REF:-main}
-gpus=${GUST_NIGHTLY_GPUS:-4}
-keep=${GUST_NIGHTLY_KEEP:-30}
-src="$work/gust-abl"
+work=${STEER_NIGHTLY_WORK:-/scratch/$USER/steer-nightly}
+repo=${STEER_NIGHTLY_REPO:-https://github.com/erf-model/steer.git}
+ref=${STEER_NIGHTLY_REF:-main}
+gpus=${STEER_NIGHTLY_GPUS:-4}
+keep=${STEER_NIGHTLY_KEEP:-30}
+src="$work/steer"
 self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 
 usage () { sed -n '2,44p' "$0" >&2; exit 2; }
 
-case "$gpus" in ''|*[!0-9]*|0) echo "GUST_NIGHTLY_GPUS must be a positive integer (got $gpus)" >&2; exit 2 ;; esac
+case "$gpus" in ''|*[!0-9]*|0) echo "STEER_NIGHTLY_GPUS must be a positive integer (got $gpus)" >&2; exit 2 ;; esac
 if [ "$gpus" -lt 3 ] || [ "$gpus" -gt 4 ]; then
-    echo "GUST_NIGHTLY_GPUS must be 3 or 4: the smoke tests use up to 3 ranks (two use 4), one H100 node has 4 (got $gpus)" >&2
+    echo "STEER_NIGHTLY_GPUS must be 3 or 4: the smoke tests use up to 3 ranks (two use 4), one H100 node has 4 (got $gpus)" >&2
     exit 2
 fi
-case "$keep" in ''|*[!0-9]*|0) echo "GUST_NIGHTLY_KEEP must be a positive integer (got $keep)" >&2; exit 2 ;; esac
+case "$keep" in ''|*[!0-9]*|0) echo "STEER_NIGHTLY_KEEP must be a positive integer (got $keep)" >&2; exit 2 ;; esac
 
 stamp () { date '+%Y-%m-%dT%H:%M:%S%z'; }
 
@@ -85,7 +91,7 @@ case "$cmd" in
 
 run)
     if [ -z "${SLURM_JOB_ID:-}" ]; then
-        echo "run inside a GPU allocation, e.g. salloc -A \$GUST_ACCOUNT --nodes=1 --gpus=$gpus --ntasks=$gpus" \
+        echo "run inside a GPU allocation, e.g. salloc -A \$STEER_ACCOUNT --nodes=1 --gpus=$gpus --ntasks=$gpus" \
              "--cpus-per-task=8 --mem=240G -t 03:00:00" >&2
         exit 2
     fi
@@ -110,7 +116,7 @@ run)
     if [ ! -d "$src/.git" ]; then
         git clone "$repo" "$src" || fetch_failed
     fi
-    # GUST_NIGHTLY_REPO may change between nights.
+    # STEER_NIGHTLY_REPO may change between nights.
     git -C "$src" remote set-url origin "$repo" || fetch_failed
     git -C "$src" fetch --prune origin || fetch_failed
     git -C "$src" checkout --detach -q "origin/$ref" 2>/dev/null || git -C "$src" checkout --detach -q "$ref" \
@@ -128,32 +134,32 @@ run)
     } > "$log/info"
 
     build="$src/build-kestrel-gpu"
-    GUST_BUILD_JOBS=${GUST_BUILD_JOBS:-${SLURM_CPUS_ON_NODE:-16}} \
+    STEER_BUILD_JOBS=${STEER_BUILD_JOBS:-${SLURM_CPUS_ON_NODE:-16}} \
         "$src/tools/kestrel/build_kestrel.sh" gpu > "$log/build.log" 2>&1 || finish "fail: build"
     # One rank per GPU for every test.
     # shellcheck source=kestrel_env.sh
     source "$src/tools/kestrel/kestrel_env.sh" gpu >> "$log/build.log" 2>&1 || finish "fail: configure"
-    cmake "$build" -DGUST_MPIEXEC_PREFLAGS="--gpus-per-task=1;--gpu-bind=none" >> "$log/build.log" 2>&1 \
+    cmake "$build" -DSTEER_MPIEXEC_PREFLAGS="--gpus-per-task=1;--gpu-bind=none" >> "$log/build.log" 2>&1 \
         || finish "fail: configure"
-    cmake --build "$build" -j "${GUST_BUILD_JOBS:-${SLURM_CPUS_ON_NODE:-16}}" >> "$log/build.log" 2>&1 \
+    cmake --build "$build" -j "${STEER_BUILD_JOBS:-${SLURM_CPUS_ON_NODE:-16}}" >> "$log/build.log" 2>&1 \
         || finish "fail: build"
 
-    # Every smoke run of gust must carry the GPU runtime flags.
+    # Every smoke run of steer must carry the GPU runtime flags.
     ctest --test-dir "$build" -L smoke --show-only=json-v1 > "$log/tests.json" || finish "fail: configure"
     python3 -I - "$log/tests.json" > "$log/flags_check.log" 2>&1 <<'PY' || finish "fail: arena flags"
 import json, os, sys
 tests = json.load(open(sys.argv[1]))["tests"]
 need = ("amrex.the_arena_init_size=0", "amrex.init_snan=1", "amrex.fpe_trap_invalid=1")
-runs = [t for t in tests if any(os.path.basename(a) == "gust" for a in t.get("command", []))]
+runs = [t for t in tests if any(os.path.basename(a) == "steer" for a in t.get("command", []))]
 bad = [t["name"] for t in runs if not all(f in t["command"] for f in need)]
-print(f"{len(runs)} smoke runs of gust, {len(bad)} without the GPU flags")
+print(f"{len(runs)} smoke runs of steer, {len(bad)} without the GPU flags")
 for name in bad:
     print("  missing:", name)
 sys.exit(1 if bad or not runs else 0)
 PY
 
     echo "ctest      $(stamp)" >> "$log/info"
-    # kestrel_dryrun (erf_references.sh with stubs) runs gust_refavg without
+    # kestrel_dryrun (erf_references.sh with stubs) runs steer_refavg without
     # srun, which Cray MPICH refuses inside an allocation (PMI2_Job_GetId); it
     # tests a CPU script and runs in CI.
     ctest --test-dir "$build" -L smoke --output-on-failure --output-junit "$log/junit.xml" -E '^kestrel_dryrun$' \
@@ -163,18 +169,18 @@ PY
     ;;
 
 submit)
-    : "${GUST_ACCOUNT:?set GUST_ACCOUNT to the Kestrel allocation}"
+    : "${STEER_ACCOUNT:?set STEER_ACCOUNT to the Kestrel allocation}"
     mkdir -p "$work/jobs"
     job="$work/jobs/nightly_gpu_$(date +%Y-%m-%d_%H%M).sh"
     mail=""
-    if [ -n "${GUST_NIGHTLY_MAIL:-}" ]; then
+    if [ -n "${STEER_NIGHTLY_MAIL:-}" ]; then
         mail="#SBATCH --mail-type=FAIL
-#SBATCH --mail-user=$GUST_NIGHTLY_MAIL"
+#SBATCH --mail-user=$STEER_NIGHTLY_MAIL"
     fi
     cat > "$job" <<JOB
 #!/bin/bash -l
-#SBATCH --account=$GUST_ACCOUNT
-#SBATCH --job-name=gust-nightly-gpu
+#SBATCH --account=$STEER_ACCOUNT
+#SBATCH --job-name=steer-nightly-gpu
 #SBATCH --dependency=singleton
 #SBATCH --time=03:00:00
 #SBATCH --nodes=1
@@ -185,8 +191,8 @@ submit)
 #SBATCH --output=$work/jobs/%x-%j.log
 $mail
 set -euo pipefail
-export GUST_NIGHTLY_WORK="$work" GUST_NIGHTLY_REPO="$repo" GUST_NIGHTLY_REF="$ref"
-export GUST_NIGHTLY_GPUS="$gpus" GUST_NIGHTLY_KEEP="$keep"
+export STEER_NIGHTLY_WORK="$work" STEER_NIGHTLY_REPO="$repo" STEER_NIGHTLY_REF="$ref"
+export STEER_NIGHTLY_GPUS="$gpus" STEER_NIGHTLY_KEEP="$keep"
 "$self" run
 JOB
     (cd "$work/jobs" && sbatch "$job")

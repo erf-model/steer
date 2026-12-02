@@ -45,17 +45,17 @@ constexpr double kTol = kDouble ? 1.0e-10 : 2.0e-3;
 
 struct Domain
 {
-    gust::Inputs in;
+    steer::Inputs in;
     amrex::Geometry geom{};
     amrex::BoxArray ba{};
     amrex::DistributionMapping dm{};
-    gust::Mesh mesh{};
-    gust::State q{};
+    steer::Mesh mesh{};
+    steer::State q{};
 
     void make ()
     {
-        geom = gust::make_geometry(in.mesh);
-        ba = gust::make_box_array(in.mesh);
+        geom = steer::make_geometry(in.mesh);
+        ba = steer::make_box_array(in.mesh);
         dm = amrex::DistributionMapping(ba);
         q.define(ba, dm);
         mesh.define(ba, dm);
@@ -63,9 +63,9 @@ struct Domain
     }
 };
 
-gust::Inputs parent_inputs ()
+steer::Inputs parent_inputs ()
 {
-    gust::Inputs in;
+    steer::Inputs in;
     in.mesh.n_cell = amrex::IntVect(20, 16, 8);
     in.mesh.prob_lo = {-1000, 500, 0};
     in.mesh.prob_hi = {1000, 2100, 800};
@@ -76,9 +76,9 @@ gust::Inputs parent_inputs ()
 }
 
 // Parent cells 3 to 14 in x and 2 to 11 in y at ratio 2.
-gust::Inputs nest_inputs (const gust::Inputs& parent)
+steer::Inputs nest_inputs (const steer::Inputs& parent)
 {
-    gust::Inputs in = parent;
+    steer::Inputs in = parent;
     in.mesh.n_cell = amrex::IntVect(24, 20, 8);
     in.mesh.prob_lo = {-700, 700, 0};
     in.mesh.prob_hi = {500, 1700, 800};
@@ -150,7 +150,7 @@ double jac (const std::vector<double>& J, const amrex::Box& dom, int t, int i, i
 }
 
 // Which ring a parent point of type t is on: 0 none, else (d, side) packed as 1 + 2 d + side.
-int ring_of (const gust::DefectRegion& g, int t, const amrex::IntVect& p)
+int ring_of (const steer::DefectRegion& g, int t, const amrex::IntVect& p)
 {
     const amrex::Box base = amrex::convert(g.inner, amrex::IntVect(t & 1, (t >> 1) & 1, (t >> 2) & 1));
     for (int d = 0; d < 2; ++d) {
@@ -188,7 +188,7 @@ double rule_error (const Quad& q, int tg, int d, double hx, double hy)
 void make_fluxes (const Domain& D, int t, const Quad& q, bool all_points,
                   amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>& G)
 {
-    gust::define_cv_fluxes(static_cast<gust::Loc>(t), D.ba, D.dm, G);
+    steer::define_cv_fluxes(static_cast<steer::Loc>(t), D.ba, D.dm, G);
     for (int d = 0; d < 3; ++d) {
         G[d].setVal(amrex::Real(1.0e30));
         const amrex::MultiFab* m = &G[d];
@@ -205,18 +205,18 @@ struct GivenFluxes
     Quad conv, up, diff;
     const amrex::MultiFab* sigma{nullptr};
     bool all_points{true};
-    void run (gust::FluxProbe& p) const
+    void run (steer::FluxProbe& p) const
     {
         for (int eq = 0; eq < 5; ++eq) {
             amrex::Array<amrex::MultiFab, AMREX_SPACEDIM> G;
             make_fluxes(*D, kLoc[eq], conv, all_points, G);
-            p.take(eq, gust::FluxPart::convective, G, nullptr);
+            p.take(eq, steer::FluxPart::convective, G, nullptr);
             if (sigma != nullptr && eq < 4) {
                 make_fluxes(*D, kLoc[eq], up, all_points, G);
-                p.take(eq, gust::FluxPart::convective_upwind, G, sigma);
+                p.take(eq, steer::FluxPart::convective_upwind, G, sigma);
             }
             make_fluxes(*D, kLoc[eq], diff, all_points, G);
-            p.take(eq, gust::FluxPart::diffusive, G, nullptr);
+            p.take(eq, steer::FluxPart::diffusive, G, nullptr);
         }
     }
 };
@@ -228,7 +228,7 @@ void summed_fluxes_case (double w)
     Domain n{nest_inputs(p.in)};
     n.make();
     const amrex::Box dom = p.geom.Domain();
-    const gust::DefectRegion g = gust::defect_region("nest.a", n.geom.Domain().size(), kR, kOffset, dom);
+    const steer::DefectRegion g = steer::defect_region("nest.a", n.geom.Domain().size(), kR, kOffset, dom);
     amrex::MultiFab sig_c(p.ba, p.dm, 1, 1), sig_f(n.ba, n.dm, 1, 1);
     sig_c.setVal(amrex::Real(w));
     sig_f.setVal(amrex::Real(0.9));   // the nest's weight is not used
@@ -237,9 +237,9 @@ void summed_fluxes_case (double w)
     const Quad diff{-1.0, 0.02, 0.01, 0.7e-4, -1.1e-4};
     GivenFluxes gc{&p, conv, up, diff, w > 0 ? &sig_c : nullptr, true};
     GivenFluxes gf{&n, conv, up, diff, w > 0 ? &sig_f : nullptr, false};
-    gust::NestFaceFlux ff(p.ba, p.dm, p.mesh, p.geom);
-    ff.compute([&] (gust::FluxProbe& pr) { gc.run(pr); },
-               {gust::FaceFluxNest{&g, &n.geom, kR, kOffset, [&] (gust::FluxProbe& pr) { gf.run(pr); }}});
+    steer::NestFaceFlux ff(p.ba, p.dm, p.mesh, p.geom);
+    ff.compute([&] (steer::FluxProbe& pr) { gc.run(pr); },
+               {steer::FaceFluxNest{&g, &n.geom, kR, kOffset, [&] (steer::FluxProbe& pr) { gf.run(pr); }}});
     const std::vector<double> J = gather(p.mesh.detJ, dom);
     const double hx = n.geom.CellSize(0), hy = n.geom.CellSize(1);
     const amrex::MultiFab* C[5] = {&ff.correction().u, &ff.correction().v, &ff.correction().w,
@@ -297,30 +297,30 @@ void linear_theta_case (bool blend)
         fill_on(D->q.theta, true, [&] (int i, int, int) { return 300.0 + kS * pos(D->geom, *m, i, 0); });
     }
     const amrex::Box dom = p.geom.Domain();
-    const gust::DefectRegion g = gust::defect_region("nest.a", n.geom.Domain().size(), kR, kOffset, dom);
+    const steer::DefectRegion g = steer::defect_region("nest.a", n.geom.Domain().size(), kR, kOffset, dom);
     amrex::MultiFab nu_c(p.ba, p.dm, 1, 1), nu_f(n.ba, n.dm, 1, 1), sig_c(p.ba, p.dm, 1, 1), sig_f(n.ba, n.dm, 1, 1);
     nu_c.setVal(2.0);
     nu_f.setVal(2.0);
     sig_c.setVal(amrex::Real(kW));
     sig_f.setVal(amrex::Real(kW));
     auto inputs = [&] (const amrex::MultiFab& nu, const amrex::MultiFab& sig) {
-        gust::ResidualInputs in;
+        steer::ResidualInputs in;
         in.nu = &nu;
         in.gamma_theta = &nu;
         in.gamma_tke = &nu;
         in.theta_ref.z = {0};
         in.theta_ref.theta = {300};
         if (blend) { in.hybrid_sigma = &sig; }
-        else { in.theta.limiter = gust::Limiter::upwind; in.momentum.limiter = gust::Limiter::upwind; }
+        else { in.theta.limiter = steer::Limiter::upwind; in.momentum.limiter = steer::Limiter::upwind; }
         return in;
     };
-    gust::ResidualInputs in_c = inputs(nu_c, sig_c), in_f = inputs(nu_f, sig_f);
-    gust::ResidualFields Rc, Rf;
-    gust::NestFaceFlux ff(p.ba, p.dm, p.mesh, p.geom);
-    ff.compute([&] (gust::FluxProbe& pr) { in_c.flux_probe = &pr; gust::residual(p.q, in_c, p.mesh, p.geom, Rc); },
-               {gust::FaceFluxNest{&g, &n.geom, kR, kOffset, [&] (gust::FluxProbe& pr) {
+    steer::ResidualInputs in_c = inputs(nu_c, sig_c), in_f = inputs(nu_f, sig_f);
+    steer::ResidualFields Rc, Rf;
+    steer::NestFaceFlux ff(p.ba, p.dm, p.mesh, p.geom);
+    ff.compute([&] (steer::FluxProbe& pr) { in_c.flux_probe = &pr; steer::residual(p.q, in_c, p.mesh, p.geom, Rc); },
+               {steer::FaceFluxNest{&g, &n.geom, kR, kOffset, [&] (steer::FluxProbe& pr) {
                    in_f.flux_probe = &pr;
-                   gust::residual(n.q, in_f, n.mesh, n.geom, Rf);
+                   steer::residual(n.q, in_f, n.mesh, n.geom, Rf);
                }}});
     const double scale = blend ? kW : 1.0;
     const amrex::MultiFab* C[5] = {&ff.correction().u, &ff.correction().v, &ff.correction().w,
@@ -355,13 +355,13 @@ TEST(NestFaceFlux, DefectAddsTheCorrection)
 {
     Domain p{parent_inputs()};
     p.make();
-    const gust::DefectRegion g = gust::defect_region("nest.a", amrex::IntVect(24, 20, 8), kR, kOffset, p.geom.Domain());
-    gust::ResidualFields R, C;
+    const steer::DefectRegion g = steer::defect_region("nest.a", amrex::IntVect(24, 20, 8), kR, kOffset, p.geom.Domain());
+    steer::ResidualFields R, C;
     R.define(p.ba, p.dm);
     C.define(p.ba, p.dm);
     for (auto& f : R.fields()) { f.mf->setVal(1.0); }
     for (auto& f : C.fields()) { f.mf->setVal(0.25); }
-    gust::NestDefect S(p.ba, p.dm);
+    steer::NestDefect S(p.ba, p.dm);
     S.set(R, {g});
     S.add(C);
     const std::vector<double> s = gather(S.source().theta, p.geom.Domain());

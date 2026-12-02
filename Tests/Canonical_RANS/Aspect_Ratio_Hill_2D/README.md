@@ -19,7 +19,7 @@ No external data.
 
 ## How to run
 ```bash
-python3 Tests/Canonical_RANS/Aspect_Ratio_Hill_2D/aspect_ratio_sweep.py --gust build-rel/gust --out ar-runs --np 2 \
+python3 Tests/Canonical_RANS/Aspect_Ratio_Hill_2D/aspect_ratio_sweep.py --steer build-rel/steer --out ar-runs --np 2 \
     --ratios 10 25 50 100 200 500 1000 2000 5000 --max-iterations 8000
 ```
 On 2 ranks the ratios up to 200 take a few seconds each; 1000 to 5000 take minutes to an hour each.

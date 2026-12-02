@@ -10,7 +10,7 @@
 #include <limits>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -187,7 +187,7 @@ void add_diagonal (const std::vector<amrex::Box>& fps, const amrex::MultiFab& ra
 void require_layout (const char* op, const amrex::MultiFab& a, const amrex::MultiFab& ref)
 {
     if (a.boxArray() != ref.boxArray() || a.DistributionMap() != ref.DistributionMap()) {
-        amrex::Abort(std::string("gust: NestRelax::") + op + ": the field is not on the parent's layout");
+        amrex::Abort(std::string("steer: NestRelax::") + op + ": the field is not on the parent's layout");
     }
 }
 
@@ -208,7 +208,7 @@ NestRelax::NestRelax (const amrex::BoxArray& ba, const amrex::DistributionMappin
     : m_geom(geom), m_factor(factor), m_consistent(consistent)
 {
     const std::string err = check_feedback_factor(factor);
-    if (!err.empty()) { amrex::Abort("gust: " + err); }
+    if (!err.empty()) { amrex::Abort("steer: " + err); }
     const amrex::IntVect types[4] = {amrex::IntVect(1, 0, 0), amrex::IntVect(0, 1, 0), amrex::IntVect(0, 0, 1), amrex::IntVect(0)};
     for (int n = 0; n < 4; ++n) {
         m_rate[static_cast<std::size_t>(n)].define(amrex::convert(ba, types[n]), dm, 1, 0);
@@ -227,13 +227,13 @@ NestRelax::NestRelax (const amrex::BoxArray& ba, const amrex::DistributionMappin
 
 void NestRelax::set (const State& qstar, const std::vector<DefectRegion>& regions)
 {
-    if (m_consistent) { amrex::Abort("gust: NestRelax::set: nest.feedback = relax_consistent needs the residual at q*"); }
+    if (m_consistent) { amrex::Abort("steer: NestRelax::set: nest.feedback = relax_consistent needs the residual at q*"); }
     set_target(qstar, regions);
 }
 
 void NestRelax::set (const State& qstar, const std::vector<DefectRegion>& regions, const ResidualFields& Rstar)
 {
-    if (!m_consistent) { amrex::Abort("gust: NestRelax::set: the residual at q* is for nest.feedback = relax_consistent"); }
+    if (!m_consistent) { amrex::Abort("steer: NestRelax::set: the residual at q* is for nest.feedback = relax_consistent"); }
     set_target(qstar, regions);
     const amrex::MultiFab* r[5] = {&Rstar.u, &Rstar.v, &Rstar.w, &Rstar.theta, &Rstar.tke};
     const int ri[5] = {0, 1, 2, 3, 3};
@@ -251,7 +251,7 @@ void NestRelax::set (const State& qstar, const std::vector<DefectRegion>& region
         }
         m_weight_footprints = m_footprints;
     } else if (m_weight_footprints != m_footprints) {
-        amrex::Abort("gust: NestRelax::set: the footprints changed during the joint run");
+        amrex::Abort("steer: NestRelax::set: the footprints changed during the joint run");
     }
     for (int n = 0; n < 5; ++n) {
         amrex::MultiFab& a = m_added[static_cast<std::size_t>(n)];
@@ -278,7 +278,7 @@ void NestRelax::set_target (const State& qstar, const std::vector<DefectRegion>&
         n.name = g.name;
         n.speed = deterministic_sum(spd, 0) / static_cast<amrex::Real>(g.footprint.numPts());
         if (!std::isfinite(static_cast<double>(n.speed))) {
-            amrex::Abort(std::string("gust: nest.feedback = ") + (m_consistent ? "relax_consistent: " : "relax: ") + g.name
+            amrex::Abort(std::string("steer: nest.feedback = ") + (m_consistent ? "relax_consistent: " : "relax: ") + g.name
                          + ": the restricted nest's speed is not finite");
         }
         n.rate = m_factor * n.speed / dxh;
@@ -339,7 +339,7 @@ void NestRelax::add_to_implicit (Equation eq, amrex::MultiFab& A) const
     if (!m_active) { return; }
     const amrex::MultiFab& t = target(eq);
     require_layout("add_to_implicit", A, t);
-    if (A.nComp() != n_implicit_coefs) { amrex::Abort("gust: NestRelax::add_to_implicit: A must hold the implicit coefficients"); }
+    if (A.nComp() != n_implicit_coefs) { amrex::Abort("steer: NestRelax::add_to_implicit: A must hold the implicit coefficients"); }
     const Loc loc[5] = {Loc::xface, Loc::yface, Loc::zface, Loc::cell, Loc::cell};
     add_diagonal(m_footprints, rate(loc[target_index(eq)]), A);
 }
@@ -348,7 +348,7 @@ const amrex::MultiFab& NestRelax::rate (Loc loc) const { return m_rate[static_ca
 
 const amrex::MultiFab& NestRelax::added (Equation eq) const
 {
-    if (!m_consistent) { amrex::Abort("gust: NestRelax::added: only with nest.feedback = relax_consistent"); }
+    if (!m_consistent) { amrex::Abort("steer: NestRelax::added: only with nest.feedback = relax_consistent"); }
     return m_added[static_cast<std::size_t>(target_index(eq))];
 }
 
@@ -388,4 +388,4 @@ std::vector<amrex::Real> NestRelax::differences (const State& q) const
     return out;
 }
 
-} // namespace gust
+} // namespace steer

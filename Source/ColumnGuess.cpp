@@ -18,7 +18,7 @@
 #include <limits>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 namespace {
 // The fixed points' stopping test. psi_m and psi_h are evaluated in amrex::Real, so in single precision the map is
@@ -352,7 +352,7 @@ std::vector<double> column_flat_levels (const Inputs& in, double& ztop)
 ColumnCanopy column_canopy (const Canopy& canopy, const amrex::Geometry& geom, bool flat_terrain)
 {
     if (!flat_terrain) {
-        amrex::Abort("gust: column guess: init.first_guess = column with a canopy needs flat terrain (terrain.type = flat): "
+        amrex::Abort("steer: column guess: init.first_guess = column with a canopy needs flat terrain (terrain.type = flat): "
                      "the column sits on the flat levels, and on a terrain-following mesh each column has its own layer "
                      "profile of the canopy; use init.first_guess = profile, or an inflow table");
     }
@@ -362,7 +362,7 @@ ColumnCanopy column_canopy (const Canopy& canopy, const amrex::Geometry& geom, b
     c.tke = canopy.tke();
     if (spread > kColumnCanopySpread) {
         char msg[320];
-        std::snprintf(msg, sizeof(msg), "gust: column guess: init.first_guess = column needs a horizontally uniform canopy, and "
+        std::snprintf(msg, sizeof(msg), "steer: column guess: init.first_guess = column needs a horizontally uniform canopy, and "
                       "this one (canopy.type) differs between columns by %.3g of its largest layer mean; use "
                       "init.first_guess = profile, or a canopy that covers every column alike", spread);
         amrex::Abort(msg);
@@ -377,7 +377,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
 {
     {
         const auto err = check_column_guess(iopt, sopt, fopt, bin, surf, surface_layer);
-        if (!err.empty()) { amrex::Abort("gust: column guess: " + err.front()); }
+        if (!err.empty()) { amrex::Abort("steer: column guess: " + err.front()); }
     }
     const double t0 = amrex::second();
     double ztop = 0;
@@ -386,7 +386,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     // The canopy (the header): f per layer, the k terms and the length cap when canopy.tke is on.
     const bool has_canopy = !canopy.f.empty();
     if (has_canopy && static_cast<int>(canopy.f.size()) != nz) {
-        amrex::Abort("gust: column guess: the canopy's column profile is not one value per layer of the column");
+        amrex::Abort("steer: column guess: the canopy's column profile is not one value per layer of the column");
     }
     const bool canopy_k = has_canopy && canopy.tke.on;
     const double beta_p = canopy_k ? canopy.tke.beta_p : 0.0, beta_d = canopy_k ? canopy.tke.beta_d : 0.0;
@@ -484,7 +484,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         const double slack = std::max(1.0e-9, 64.0 * static_cast<double>(std::numeric_limits<amrex::Real>::epsilon()) * r);
         n_steps = std::max(1, static_cast<int>(std::ceil(r - slack)));
         if (!(t_end - static_cast<double>(n_steps - 1) * dt_fixed > 0)) {
-            amrex::Abort("gust: column guess: init.column_time / init.column_dt leaves no last step (rounding); change "
+            amrex::Abort("steer: column guess: init.column_time / init.column_dt leaves no last step (rounding); change "
                          "init.column_dt");
         }
     }
@@ -526,7 +526,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
                                                invL);
             if (!most_ok) {
                 char msg[320];
-                std::snprintf(msg, sizeof(msg), "gust: column guess: at t = %.6g s the surface flux %.4e K m/s "
+                std::snprintf(msg, sizeof(msg), "steer: column guess: at t = %.6g s the surface flux %.4e K m/s "
                               "(bc.surface_heat_flux) has no Monin-Obukhov solution for the first cell's wind %.4g m/s: a "
                               "smaller flux (downward or upward) or a stronger wind", static_cast<double>(it) * dt_fixed, qs, U1);
                 amrex::Abort(msg);
@@ -537,7 +537,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
                                           ustar, thstar, qs, invL, ch);
             if (marching && !most_ok) {   // the time-marching column stops at the first step without a MOST solution
                 char msg[320];
-                std::snprintf(msg, sizeof(msg), "gust: column guess: at t = %.6g s the surface (init.column_surface_theta = %.4f K) "
+                std::snprintf(msg, sizeof(msg), "steer: column guess: at t = %.6g s the surface (init.column_surface_theta = %.4f K) "
                               "has no Monin-Obukhov solution for the first cell's wind %.4g m/s: a warmer "
                               "init.column_surface_theta or a stronger wind", static_cast<double>(it) * dt_fixed, theta_s, U1);
                 amrex::Abort(msg);
@@ -682,8 +682,8 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         steps = it + 1;
         last_change = change;
         if (!(change == change)) {
-            amrex::Abort(marching ? "gust: column guess: the time-marching column produced a NaN (init.column_dt, the deck's forcing)"
-                                  : "gust: column guess: the column produced a NaN (init.column_tol, the deck's forcing)");
+            amrex::Abort(marching ? "steer: column guess: the time-marching column produced a NaN (init.column_dt, the deck's forcing)"
+                                  : "steer: column guess: the column produced a NaN (init.column_tol, the deck's forcing)");
         }
         if (marching) {
             if (it == n_steps - 1) { converged = true; }
@@ -695,7 +695,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         if (change < best_change) { best_change = change; best_at = it; }
         else if (dt >= dt_max && it - best_at > 200) {
             char msg[256];
-            std::snprintf(msg, sizeof(msg), "gust: column guess: the column is not converging (the change %.3e has not decreased "
+            std::snprintf(msg, sizeof(msg), "steer: column guess: the column is not converging (the change %.3e has not decreased "
                           "over 200 steps): the deck's forcing has no steady column", change);
             if (flux_mode) { return Outcome::stall; }
             amrex::Abort(msg);
@@ -705,14 +705,14 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     res.steady = converged && !marching;
     if (!converged) {
         char msg[256];
-        std::snprintf(msg, sizeof(msg), "gust: column guess: the column did not converge to the tolerance %.3e (init.column_tol) in %d "
+        std::snprintf(msg, sizeof(msg), "steer: column guess: the column did not converge to the tolerance %.3e (init.column_tol) in %d "
                       "iterations (the last step's scaled change %.3e; init.column_max_iterations, per column)", tol, steps,
                       last_change);
         amrex::Abort(msg);
     }
     if (!most_ok) {
         if (flux_mode) { return Outcome::no_most; }
-        amrex::Abort("gust: column guess: the surface has no Monin-Obukhov solution (the first cell's bulk Richardson number is "
+        amrex::Abort("steer: column guess: the surface has no Monin-Obukhov solution (the first cell's bulk Richardson number is "
                      "beyond the stable functions' limit): a warmer init.column_surface_theta or a stronger wind");
     }
     return Outcome::ok;
@@ -745,7 +745,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     };
     if (target && iopt.column_target_height > zc[nz - 1]) {
         char msg[256];
-        std::snprintf(msg, sizeof(msg), "gust: column guess: init.column_target_height = %g m is above the column's top cell centre "
+        std::snprintf(msg, sizeof(msg), "steer: column guess: init.column_target_height = %g m is above the column's top cell centre "
                       "(%g m)", static_cast<double>(iopt.column_target_height), zc[nz - 1]);
         amrex::Abort(msg);
     }
@@ -771,13 +771,13 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     auto too_stable = [&] () {
         char msg[640];
         if (mol_mode) {
-            std::snprintf(msg, sizeof(msg), "gust: column guess: init.column_mol = %.4g m is more stable than this column reaches: "
+            std::snprintf(msg, sizeof(msg), "steer: column guess: init.column_mol = %.4g m is more stable than this column reaches: "
                           "its smallest Obukhov length is about %.4g m (set by the wind, the Rayleigh layer on theta, "
                           "bc.rayleigh_zdamp and bc.rayleigh_dampcoef, the length cap turb.max_geom_lscale, and the surface's bulk "
                           "Richardson number bound, init.column_rib_max); a larger L or a stronger wind",
                           static_cast<double>(iopt.column_mol), extreme > 0 ? 1.0 / extreme : 0.0);
         } else {
-            std::snprintf(msg, sizeof(msg), "gust: column guess: the surface flux %.4e K m/s (bc.surface_heat_flux) is beyond the largest "
+            std::snprintf(msg, sizeof(msg), "steer: column guess: the surface flux %.4e K m/s (bc.surface_heat_flux) is beyond the largest "
                           "downward flux this column carries, about %.4e K m/s (set by the wind and the Rayleigh layer on theta, "
                           "bc.rayleigh_zdamp and bc.rayleigh_dampcoef)", q_t, extreme);
         }
@@ -785,7 +785,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     };
     auto no_column = [&] () {
         char msg[384];
-        std::snprintf(msg, sizeof(msg), "gust: column guess: no steady column for the surface (init.column_stability) at a surface "
+        std::snprintf(msg, sizeof(msg), "steer: column guess: no steady column for the surface (init.column_stability) at a surface "
                       "theta of %.4f K (it stalls or has no Monin-Obukhov solution): a weaker stability, a stronger wind or a "
                       "deeper Rayleigh layer on theta (bc.rayleigh_zdamp)", theta_s);
         amrex::Abort(msg);
@@ -828,7 +828,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             ts_prev = theta_s; r_prev = r; have_prev = true;
             theta_s += step;
             if (pass >= 99) {
-                amrex::Abort("gust: column guess: the surface (init.column_stability) is not reached in 100 columns");
+                amrex::Abort("steer: column guess: the surface (init.column_stability) is not reached in 100 columns");
             }
         }
     };
@@ -837,14 +837,14 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         if (!target) { break; }
         const cplx Wz = wind_at(static_cast<double>(iopt.column_target_height));
         if (!(std::abs(Wz) > 1.0e-6) || !std::isfinite(std::abs(Wz))) {
-            amrex::Abort("gust: column guess: the column's wind at init.column_target_height is zero or not finite: the target "
+            amrex::Abort("steer: column guess: the column's wind at init.column_target_height is zero or not finite: the target "
                          "cannot scale it");
         }
         const cplx R = Wtarget / Wz;
         res.target_iterations = outer + 1;
         if (std::abs(R - 1.0) < 1.0e-4) { break; }
         if (outer >= 49) {
-            amrex::Abort("gust: column guess: the target wind (init.column_target_u, init.column_target_v) is not reached in 50 "
+            amrex::Abort("steer: column guess: the target wind (init.column_target_u, init.column_target_v) is not reached in 50 "
                          "adjustments of the forcing");
         }
         Wg *= R;
@@ -869,7 +869,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
                                       ustar, thstar, qs, invL, ch);
             if (!ok) {
                 char msg[320];
-                std::snprintf(msg, sizeof(msg), "gust: column guess: at t = %.6g s (the end) the first cell's wind %.4g m/s has "
+                std::snprintf(msg, sizeof(msg), "steer: column guess: at t = %.6g s (the end) the first cell's wind %.4g m/s has "
                               "no Monin-Obukhov solution for the surface (%s): a smaller init.column_dt, or a smaller flux "
                               "or a stronger wind", t_end, U1, fixed_flux ? "bc.surface_heat_flux" : "init.column_surface_theta");
                 amrex::Abort(msg);
@@ -934,4 +934,4 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     return res;
 }
 
-} // namespace gust
+} // namespace steer

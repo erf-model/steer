@@ -1,5 +1,5 @@
-#ifndef GUST_CONVECTION_H_
-#define GUST_CONVECTION_H_
+#ifndef STEER_CONVECTION_H_
+#define STEER_CONVECTION_H_
 
 // Convection operator on the terrain-following C-grid:
 //   C(q) = (1/J) [ d_xi (F_x q) + d_eta (F_y q) + d_zeta (F_z q) ]
@@ -33,7 +33,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 struct ConvectionOptions
 {
@@ -93,6 +93,6 @@ void subtract_transport_divergence (Loc loc, const amrex::MultiFab& q,
                                     const amrex::Array<const amrex::MultiFab*, AMREX_SPACEDIM>& F, const Mesh& mesh,
                                     const amrex::Geometry& geom, amrex::MultiFab& out);
 
-} // namespace gust
+} // namespace steer
 
 #endif

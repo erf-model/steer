@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Flat ground with an inflow and an outflow face on layers with a fine band, immersed against body-fitted.
 
-    sweep_band.py GUST OUTDIR [key=value ...]
+    sweep_band.py STEER OUTDIR [key=value ...]
 
 The immersed mesh has coarse layers at z = 0, a fine band and stretched layers above it (band_levels). The
 ground is placed in one layer of a zone at solid fraction F of that layer (0, 0.1, ..., 0.9, 0.99, 1):
@@ -60,7 +60,7 @@ def loglaw(z):
     return USTAR / KAPPA * np.log((z + Z0) / Z0)
 
 
-def run(gust, cwd, base, lev, keys, prefix):
+def run(steer, cwd, base, lev, keys, prefix):
     os.makedirs(cwd, exist_ok=True)
     keys = dict(keys)
     keys.update({"mesh.n_cell": "64 4 %d" % (len(lev) - 1), "mesh.prob_hi": "2560. 160. %.10g" % lev[-1],
@@ -73,11 +73,11 @@ def run(gust, cwd, base, lev, keys, prefix):
     log = os.path.join(cwd, "log")
     if not os.path.exists(os.path.join(cwd, "done")):
         with open(log, "w") as f:
-            code = subprocess.run([gust, "deck"], cwd=cwd, stdout=f, stderr=subprocess.STDOUT).returncode
+            code = subprocess.run([steer, "deck"], cwd=cwd, stdout=f, stderr=subprocess.STDOUT).returncode
         open(os.path.join(cwd, "done"), "w").write(str(code))
     text = open(log).read()
-    m = re.search(r"gust: steady after (\d+)", text)
-    wrote = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("gust: wrote " + prefix + "_plt")]
+    m = re.search(r"steer: steady after (\d+)", text)
+    wrote = [ln.split()[-1] for ln in text.splitlines() if ln.startswith("steer: wrote " + prefix + "_plt")]
     if not wrote:
         return None, None, (text.strip().splitlines() or ["no output"])[-1][:160]
     _, d = erf_plotfile.read_fields(os.path.join(cwd, wrote[-1]), ["u", "w", "p", "tke"])
@@ -85,11 +85,11 @@ def run(gust, cwd, base, lev, keys, prefix):
 
 
 def main(argv):
-    gust, out = os.path.abspath(argv[1]), os.path.abspath(argv[2])
+    steer, out = os.path.abspath(argv[1]), os.path.abspath(argv[2])
     keys = dict(a.split("=", 1) for a in argv[3:])
     for name, (lev, c) in ZONES.items():
         blev = lev[c:] - lev[c]
-        its, b, msg = run(gust, os.path.join(out, name, "body_fitted"), "inputs_body_fitted_flat", blev, keys, "body_fitted_flat")
+        its, b, msg = run(steer, os.path.join(out, name, "body_fitted"), "inputs_body_fitted_flat", blev, keys, "body_fitted_flat")
         if b is None:
             print("%s: body-fitted: %s" % (name, msg))
             continue
@@ -105,7 +105,7 @@ def main(argv):
             h = lev[c] + f * (lev[c + 1] - lev[c])
             k2 = dict(keys)
             k2["terrain.flat_height"] = "%.10g" % h
-            its, d, msg = run(gust, os.path.join(out, name, "f%04.2f" % f), "inputs_immersed_flat", lev, k2, "immersed_flat")
+            its, d, msg = run(steer, os.path.join(out, name, "f%04.2f" % f), "inputs_immersed_flat", lev, k2, "immersed_flat")
             if d is None:
                 print("  %5.2f  no plotfile: %s" % (f, msg))
                 continue

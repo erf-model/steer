@@ -42,7 +42,7 @@ def run(cmd, deck_text, where, extra):
     if out.returncode != 0:
         sys.stdout.write(out.stdout[-4000:] + out.stderr[-4000:])
         raise SystemExit("check_default_cap: the command failed with code %d in %s/" % (out.returncode, where))
-    wrote = [ln.split()[-1] for ln in out.stdout.splitlines() if ln.startswith("gust: wrote ") and "_plt" in ln]
+    wrote = [ln.split()[-1] for ln in out.stdout.splitlines() if ln.startswith("steer: wrote ") and "_plt" in ln]
     if not wrote:
         raise SystemExit("check_default_cap: no plotfile written in %s/" % where)
     return ep.read_fields(os.path.join(where, wrote[-1]), FIELDS)[1]

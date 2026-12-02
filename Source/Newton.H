@@ -1,5 +1,5 @@
-#ifndef GUST_NEWTON_H_
-#define GUST_NEWTON_H_
+#ifndef STEER_NEWTON_H_
+#define STEER_NEWTON_H_
 
 // The Newton–Krylov core: one Newton step
 //
@@ -80,7 +80,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! The Newton–Krylov inputs. The defaults are provisional
 //! (docs/solution_algorithm.rst).
@@ -340,6 +340,6 @@ private:
     mutable ResidualWorkspace m_ws;
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

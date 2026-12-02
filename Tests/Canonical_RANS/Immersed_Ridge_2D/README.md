@@ -49,7 +49,7 @@ ctest --test-dir <build> -R "^rt_immersed_hill"
 ```
 By hand, in an empty folder:
 ```bash
-python3 check_immersed_ridge.py --wind along --max 2 --rms 1.5 --body-fitted inputs_body_fitted_along -- mpirun -np 4 <build>/gust inputs_immersed_along
+python3 check_immersed_ridge.py --wind along --max 2 --rms 1.5 --body-fitted inputs_body_fitted_along -- mpirun -np 4 <build>/steer inputs_immersed_along
 ```
 The body-fitted run goes to the sub-folder `body_fitted/`. `--reuse` (by hand; no CTest uses it) reads the plotfile already there.
 

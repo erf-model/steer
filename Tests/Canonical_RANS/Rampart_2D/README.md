@@ -27,7 +27,7 @@ None: the terrain is analytic.
 ```bash
 python3 Tests/Canonical_RANS/Rampart_2D/make_terrain.py out
 cd out
-mpirun -np 2 ../build-rel/gust ../Tests/Canonical_RANS/Rampart_2D/inputs_rampart terrain.file=rampart_steep.xyz \
+mpirun -np 2 ../build-rel/steer ../Tests/Canonical_RANS/Rampart_2D/inputs_rampart terrain.file=rampart_steep.xyz \
     mesh.dz0=2 mesh.stretch_ratio=1.111114 steady.max_iterations=20000
 ```
 The other rows of the table: `rampart_gentle.xyz`, and `mesh.dz0=8 mesh.stretch_ratio=1.079941`.

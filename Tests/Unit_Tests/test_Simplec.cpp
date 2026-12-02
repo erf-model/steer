@@ -42,14 +42,14 @@
 
 namespace {
 
-using gust::Equation;
-using gust::FaceType;
-using gust::Loc;
-using gust::ptest::PCase;
-using gust::trtest::tol;
-using gust::lamtest::define_state;
-using gust::lamtest::flat_case;
-using gust::lamtest::Laminar;
+using steer::Equation;
+using steer::FaceType;
+using steer::Loc;
+using steer::ptest::PCase;
+using steer::trtest::tol;
+using steer::lamtest::define_state;
+using steer::lamtest::flat_case;
+using steer::lamtest::Laminar;
 
 // Random values on every point of mf, periodic in x and y also in the
 // vertical ghost rows (test_Predictor.cpp).
@@ -95,7 +95,7 @@ double max_abs_diff (const amrex::MultiFab& a, const amrex::MultiFab& b)
     return max_abs(d);
 }
 
-void copy_state (gust::State& to, const gust::State& from)
+void copy_state (steer::State& to, const steer::State& from)
 {
     amrex::MultiFab::Copy(to.u, from.u, 0, 0, 1, 2);
     amrex::MultiFab::Copy(to.v, from.v, 0, 0, 1, 2);
@@ -106,18 +106,18 @@ void copy_state (gust::State& to, const gust::State& from)
 }
 
 // The predictor's d fields of a state (one predictor step on a copy).
-void predictor_fields (const gust::State& q, const gust::ResidualInputs& in, const PCase& c,
-                       const amrex::MultiFab& dtau, gust::PredictorFields& pf, gust::State* out = nullptr)
+void predictor_fields (const steer::State& q, const steer::ResidualInputs& in, const PCase& c,
+                       const amrex::MultiFab& dtau, steer::PredictorFields& pf, steer::State* out = nullptr)
 {
-    gust::State q1;
+    steer::State q1;
     define_state(q1, c);
     copy_state(q1, q);
-    gust::ResidualFields R;
-    gust::residual(q1, in, c.mesh, c.geom, R);
+    steer::ResidualFields R;
+    steer::residual(q1, in, c.mesh, c.geom, R);
     amrex::Array<amrex::MultiFab, 3> F, df;
-    gust::transport_fluxes(q1.u, q1.v, q1.w, q1.z_phys_nd, c.mesh, c.geom, F);
-    gust::face_dtau(dtau, c.mesh, c.geom, df);
-    gust::momentum_predictor(q1, R, {&F[0], &F[1], &F[2]}, in, df, c.mesh, c.geom, 2, pf);
+    steer::transport_fluxes(q1.u, q1.v, q1.w, q1.z_phys_nd, c.mesh, c.geom, F);
+    steer::face_dtau(dtau, c.mesh, c.geom, df);
+    steer::momentum_predictor(q1, R, {&F[0], &F[1], &F[2]}, in, df, c.mesh, c.geom, 2, pf);
     if (out != nullptr) { copy_state(*out, q1); }
 }
 
@@ -127,7 +127,7 @@ double distinct_rms (const amrex::MultiFab& f, const amrex::Geometry& geom)
 {
     const auto own = f.OwnerMask(geom.periodicity());
     const double n = static_cast<double>(own->sum(0));
-    return std::sqrt(gust::deterministic_dot(f, 0, f, 0, own.get()) / n);
+    return std::sqrt(steer::deterministic_dot(f, 0, f, 0, own.get()) / n);
 }
 
 } // namespace
@@ -142,7 +142,7 @@ TEST (Simplec, OneCorrectionRemovesTheDivergence)
     PCase c = flat_case(8, 4, 6, 1000, 800, 500, true, true);
     Laminar lam;
     lam.make(c, 1.0, FaceType::slip_wall, FaceType::slip_wall);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_random(q.u, 5, 10, 11, c);
     fill_random(q.v, -2, 2, 12, c);
@@ -153,25 +153,25 @@ TEST (Simplec, OneCorrectionRemovesTheDivergence)
     lam.bc->fill_ghosts(q, nullptr, lam.in.buoyancy);
     amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
     fill_random(dtau, 20, 60, 17, c);
-    gust::PredictorFields pf;
-    gust::State qs;   // u*
+    steer::PredictorFields pf;
+    steer::State qs;   // u*
     define_state(qs, c);
     predictor_fields(q, lam.in, c, dtau, pf, &qs);
     lam.bc->fill_ghosts(qs, nullptr, lam.in.buoyancy);
-    const gust::PoissonBC pbc = gust::poisson_bc_from_faces(lam.bin, c.geom);
+    const steer::PoissonBC pbc = steer::poisson_bc_from_faces(lam.bin, c.geom);
     for (const double reltol : {0.1, tol(1e-10, 1e-5)}) {
         const double alpha_p = (reltol == 0.1) ? 1.0 : 0.7;
-        gust::PoissonOptions popt;
+        steer::PoissonOptions popt;
         popt.reltol = static_cast<amrex::Real>(reltol);
-        gust::PoissonSolver solver(c.mesh, c.geom, c.z, popt);
-        gust::State q1;
+        steer::PoissonSolver solver(c.mesh, c.geom, c.z, popt);
+        steer::State q1;
         define_state(q1, c);
         copy_state(q1, qs);
         amrex::MultiFab div0(c.ba, c.dm, 1, 0), div1(c.ba, c.dm, 1, 0);
-        gust::velocity_divergence(q1.u, q1.v, q1.w, q1.z_phys_nd, c.mesh, c.geom, div0);
-        gust::SimplecWorkspace w;
-        const auto res = gust::pressure_correction(q1, pf, solver, pbc, alpha_p, c.mesh, c.geom, w);
-        gust::velocity_divergence(q1.u, q1.v, q1.w, q1.z_phys_nd, c.mesh, c.geom, div1);
+        steer::velocity_divergence(q1.u, q1.v, q1.w, q1.z_phys_nd, c.mesh, c.geom, div0);
+        steer::SimplecWorkspace w;
+        const auto res = steer::pressure_correction(q1, pf, solver, pbc, alpha_p, c.mesh, c.geom, w);
+        steer::velocity_divergence(q1.u, q1.v, q1.w, q1.z_phys_nd, c.mesh, c.geom, div1);
         EXPECT_GT(div0.norm2(), 0);
         EXPECT_LE(div1.norm2(), reltol * div0.norm2() * (1 + 1e-6)) << reltol;
         EXPECT_EQ(res.divergence_before, div0.norm0());
@@ -205,9 +205,9 @@ TEST (Simplec, OneCorrectionRemovesTheDivergence)
         }
     }
     // The stage's iterate on the same state reports the same divergences.
-    gust::SimplecOptions opt;
-    gust::SimplecStage stage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
-    gust::State q2;
+    steer::SimplecOptions opt;
+    steer::SimplecStage stage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
+    steer::State q2;
     define_state(q2, c);
     copy_state(q2, q);
     stage.init(q2);
@@ -217,7 +217,7 @@ TEST (Simplec, OneCorrectionRemovesTheDivergence)
     EXPECT_LT(info.pressure.divergence_after, info.pressure.divergence_before);
     amrex::MultiFab div(c.ba, c.dm, 1, 0);
     lam.bc->fill_ghosts(q2, nullptr, lam.in.buoyancy);
-    gust::velocity_divergence(q2.u, q2.v, q2.w, q2.z_phys_nd, c.mesh, c.geom, div);
+    steer::velocity_divergence(q2.u, q2.v, q2.w, q2.z_phys_nd, c.mesh, c.geom, div);
     EXPECT_EQ(div.norm0(), info.pressure.divergence_after);
     // The norms the stage reports: RMS per unit volume over the field's
     // points, scaled by U^2/H (momentum), U/H (continuity), U theta_s/H and
@@ -225,12 +225,12 @@ TEST (Simplec, OneCorrectionRemovesTheDivergence)
     EXPECT_EQ(stage.residual_names().size(), 6u);
     EXPECT_GT(stage.residual_norms()[3], 0);
     {
-        gust::State q3;
+        steer::State q3;
         define_state(q3, c);
         copy_state(q3, q);
         lam.bc->fill_ghosts(q3, nullptr, lam.in.buoyancy);
-        gust::ResidualFields R3;
-        gust::residual(q3, lam.in, c.mesh, c.geom, R3);
+        steer::ResidualFields R3;
+        steer::residual(q3, lam.in, c.mesh, c.geom, R3);
         const double U = lam.in.jvp_scales.velocity, H = 500, ts = lam.in.jvp_scales.theta, ks = lam.in.jvp_scales.tke;
         const amrex::MultiFab* fields[6] = {&R3.u, &R3.v, &R3.w, &R3.p, &R3.theta, &R3.tke};
         const double scale[6] = {U * U / H, U * U / H, U * U / H, U / H, U * ts / H, U * ks / H};
@@ -261,12 +261,12 @@ TEST (Simplec, ResidualScalesUseTheDepthOfTheLayers)
     c.make([] (double, double) { return 0.0; });
     c.z.FillBoundary(c.geom.periodicity());
     c.mesh.build_from_ground(c.in, c.geom, c.z);
-    gust::trtest::smooth_vertical_ghost_nodes(c);
+    steer::trtest::smooth_vertical_ghost_nodes(c);
     const double H = 20 * (std::pow(1.08, 16) - 1) / 0.08;
     ASSERT_NEAR(static_cast<double>(c.mesh.zlevels().back()), H, tol(1e-9, 1e-3) * H);
     Laminar lam;
     lam.make(c, 1.0, FaceType::slip_wall, FaceType::slip_wall);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_random(q.u, 5, 10, 21, c);
     fill_random(q.v, -2, 2, 22, c);
@@ -277,19 +277,19 @@ TEST (Simplec, ResidualScalesUseTheDepthOfTheLayers)
     lam.bc->fill_ghosts(q, nullptr, lam.in.buoyancy);
     amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
     fill_random(dtau, 20, 60, 27, c);
-    gust::SimplecOptions opt;
-    gust::SimplecStage stage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
-    gust::State q2;
+    steer::SimplecOptions opt;
+    steer::SimplecStage stage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
+    steer::State q2;
     define_state(q2, c);
     copy_state(q2, q);
     stage.init(q2);
     stage.iterate(q2, dtau);
-    gust::State q3;
+    steer::State q3;
     define_state(q3, c);
     copy_state(q3, q);
     lam.bc->fill_ghosts(q3, nullptr, lam.in.buoyancy);
-    gust::ResidualFields R3;
-    gust::residual(q3, lam.in, c.mesh, c.geom, R3);
+    steer::ResidualFields R3;
+    steer::residual(q3, lam.in, c.mesh, c.geom, R3);
     const double U = lam.in.jvp_scales.velocity, ts = lam.in.jvp_scales.theta, ks = lam.in.jvp_scales.tke;
     const amrex::MultiFab* fields[6] = {&R3.u, &R3.v, &R3.w, &R3.p, &R3.theta, &R3.tke};
     const double scale[6] = {U * U / H, U * U / H, U * U / H, U / H, U * ts / H, U * ks / H};
@@ -317,18 +317,18 @@ TEST (Simplec, PoiseuilleToMachinePrecision)
     Laminar lam;
     lam.make(c, nu, FaceType::no_slip_wall, FaceType::no_slip_wall);
     lam.in.pressure_gradient = {static_cast<amrex::Real>(F), 0, 0};
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     q.theta.setVal(300.0);
     q.tke.setVal(0.5);
-    gust::SimplecOptions opt;
-    gust::SimplecStage stage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
+    steer::SimplecOptions opt;
+    steer::SimplecStage stage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
     stage.init(q);
     amrex::MultiFab dtau;
     int its = 0;
     const double umax = F * H * H / (8 * nu);
     for (; its < 400; ++its) {
-        gust::local_dtau(q, &lam.nu, c.mesh, c.geom, amrex::Real(10), dtau);
+        steer::local_dtau(q, &lam.nu, c.mesh, c.geom, amrex::Real(10), dtau);
         stage.iterate(q, dtau);
         if (its > 5 && stage.last().predictor.max_du < tol(1e-15, 1e-7) * umax) { break; }
     }
@@ -353,10 +353,10 @@ TEST (Simplec, PoiseuilleToMachinePrecision)
     EXPECT_EQ(q.tke.min(0), amrex::Real(0.5));
     EXPECT_EQ(q.tke.max(0), amrex::Real(0.5));
     // The converged state is a fixed point of one more iteration.
-    gust::State q0;
+    steer::State q0;
     define_state(q0, c);
     copy_state(q0, q);
-    gust::local_dtau(q, &lam.nu, c.mesh, c.geom, amrex::Real(10), dtau);
+    steer::local_dtau(q, &lam.nu, c.mesh, c.geom, amrex::Real(10), dtau);
     stage.iterate(q, dtau);
     EXPECT_LT(max_abs_diff(q.u, q0.u), tol(1e-14, 1e-6) * umax);
     EXPECT_EQ(max_abs_diff(q.w, q0.w), 0);
@@ -376,41 +376,41 @@ TEST (Simplec, CorrectionTendsToTheProjectionAsDtauGrows)
     PCase c = flat_case(8, 4, 6, 1000, 800, 500, true, true);
     Laminar lam;
     lam.make(c, 1.0, FaceType::slip_wall, FaceType::slip_wall);
-    gust::State qs;
+    steer::State qs;
     define_state(qs, c);
     fill_random(qs.u, 5, 10, 21, c);
     fill_random(qs.v, -2, 2, 22, c);
     fill_random(qs.w, -0.5, 0.5, 23, c);
     qs.theta.setVal(300.0);
     lam.bc->fill_ghosts(qs, nullptr, lam.in.buoyancy);   // w = 0 on the ground and top faces
-    const gust::PoissonBC pbc = gust::poisson_bc_from_faces(lam.bin, c.geom);
-    gust::PoissonOptions popt;
+    const steer::PoissonBC pbc = steer::poisson_bc_from_faces(lam.bin, c.geom);
+    steer::PoissonOptions popt;
     popt.reltol = static_cast<amrex::Real>(tol(1e-12, 1e-5));
-    gust::PoissonSolver solver(c.mesh, c.geom, c.z, popt);
+    steer::PoissonSolver solver(c.mesh, c.geom, c.z, popt);
     // The plain projection.
-    gust::State qp;
+    steer::State qp;
     define_state(qp, c);
     copy_state(qp, qs);
     amrex::MultiFab lambda(c.ba, c.dm, 1, 1), rhs(c.ba, c.dm, 1, 0);
     {
-        gust::velocity_divergence(qp.u, qp.v, qp.w, qp.z_phys_nd, c.mesh, c.geom, rhs);
+        steer::velocity_divergence(qp.u, qp.v, qp.w, qp.z_phys_nd, c.mesh, c.geom, rhs);
         lambda.setVal(0.0);
         amrex::Array<amrex::MultiFab, 3> F;
         const amrex::MultiFab* areas[3] = {&c.mesh.ax, &c.mesh.ay, &c.mesh.az};
         for (int d = 0; d < 3; ++d) { F[d].define(areas[d]->boxArray(), c.dm, 1, 0); }
-        solver.solve(rhs, lambda, gust::FaceCoeffs{}, pbc, &F);
+        solver.solve(rhs, lambda, steer::FaceCoeffs{}, pbc, &F);
         amrex::MultiFab omega(c.mesh.az.boxArray(), c.dm, 1, 0);
-        gust::omega_from_w(qp.u, qp.v, qp.w, qp.z_phys_nd, c.mesh, c.geom, omega, 0);
+        steer::omega_from_w(qp.u, qp.v, qp.w, qp.z_phys_nd, c.mesh, c.geom, omega, 0);
         amrex::MultiFab::Add(qp.u, F[0], 0, 0, 1, 0);
         amrex::MultiFab::Add(qp.v, F[1], 0, 0, 1, 0);
         amrex::MultiFab::Add(omega, F[2], 0, 0, 1, 0);
         qp.u.FillBoundary(c.geom.periodicity());
         qp.v.FillBoundary(c.geom.periodicity());
-        gust::w_from_omega(qp.u, qp.v, omega, qp.z_phys_nd, c.mesh, c.geom, qp.w);
+        steer::w_from_omega(qp.u, qp.v, omega, qp.z_phys_nd, c.mesh, c.geom, qp.w);
     }
     const double U = max_abs(qs.u), lam_max = max_abs(lambda);
     for (const double dtau : {1e3, 1e6, 1e9}) {
-        gust::PredictorFields pf;
+        steer::PredictorFields pf;
         pf.d_u.define(c.mesh.ax.boxArray(), c.dm, 1, 0);
         pf.d_v.define(c.mesh.ay.boxArray(), c.dm, 1, 0);
         pf.d_w.define(c.mesh.az.boxArray(), c.dm, 1, 0);
@@ -424,11 +424,11 @@ TEST (Simplec, CorrectionTendsToTheProjectionAsDtauGrows)
         keep.setVal(1);
         amrex::MultiFab::Subtract(keep, mask, 0, 0, 1, 0);
         amrex::MultiFab::Multiply(pf.d_w, keep, 0, 0, 1, 0);
-        gust::State q1;
+        steer::State q1;
         define_state(q1, c);
         copy_state(q1, qs);
-        gust::SimplecWorkspace w;
-        const auto res = gust::pressure_correction(q1, pf, solver, pbc, 1.0, c.mesh, c.geom, w);
+        steer::SimplecWorkspace w;
+        const auto res = steer::pressure_correction(q1, pf, solver, pbc, 1.0, c.mesh, c.geom, w);
         EXPECT_TRUE(std::isfinite(double(res.max_du)));
         EXPECT_LT(max_abs_diff(q1.u, qp.u), tol(1e-9, 1e-4) * U) << dtau;
         EXPECT_LT(max_abs_diff(q1.v, qp.v), tol(1e-9, 1e-4) * U) << dtau;
@@ -453,7 +453,7 @@ TEST (Simplec, AUniformStateIsAFixedPoint)
     PCase c = flat_case(8, 4, 6, 1000, 800, 500, true, true, 4);
     Laminar lam;
     lam.make(c, 2.0, FaceType::slip_wall, FaceType::slip_wall);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     q.u.setVal(5.0);
     q.v.setVal(-2.0);
@@ -461,14 +461,14 @@ TEST (Simplec, AUniformStateIsAFixedPoint)
     q.p.setVal(0.0);
     q.theta.setVal(300.0);
     q.tke.setVal(1.0);
-    gust::State q0;
+    steer::State q0;
     define_state(q0, c);
     copy_state(q0, q);
-    gust::SimplecOptions opt;
-    gust::SimplecStage stage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
+    steer::SimplecOptions opt;
+    steer::SimplecStage stage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm);
     stage.init(q);
     amrex::MultiFab dtau;
-    gust::local_dtau(q, &lam.nu, c.mesh, c.geom, amrex::Real(1), dtau);
+    steer::local_dtau(q, &lam.nu, c.mesh, c.geom, amrex::Real(1), dtau);
     stage.iterate(q, dtau);
     const double eps = tol(1e-14, 1e-6);
     EXPECT_LT(max_abs_diff(q.u, q0.u), eps * 5);
@@ -494,23 +494,23 @@ TEST (Simplec, AUniformStateIsAFixedPoint)
 TEST (Simplec, KStaysAboveTheFloor)
 {
     PCase c = flat_case(8, 4, 8, 1000, 800, 400, true, true);
-    gust::ClosureOptions copt;
-    gust::Closure closure(copt);
+    steer::ClosureOptions copt;
+    steer::Closure closure(copt);
     amrex::MultiFab dist;
-    gust::height_above_ground(c.z, dist);
-    gust::BoundaryInputs bin;
+    steer::height_above_ground(c.z, dist);
+    steer::BoundaryInputs bin;
     bin.face = {FaceType::periodic, FaceType::periodic, FaceType::slip_wall, FaceType::periodic, FaceType::periodic, FaceType::slip_wall};
-    gust::ResidualInputs in;
+    steer::ResidualInputs in;
     in.closure = &closure;
     in.wall_distance = &dist;
     in.theta_ref.z = {-1000, 5000};
     in.theta_ref.theta = {300, 300};
-    const gust::BoundaryConditions bc(bin, c.geom, c.mesh, in.coriolis);
+    const steer::BoundaryConditions bc(bin, c.geom, c.mesh, in.coriolis);
     in.bc = &bc;
-    gust::PoissonOptions popt;
+    steer::PoissonOptions popt;
     struct Case { double floor, klo, khi; bool expect_clip; };
     for (const Case cs : {Case{1.5, 0.5, 2.0, true}, Case{1e-6, 1e-3, 2.0, false}}) {
-        gust::State q;
+        steer::State q;
         define_state(q, c);
         fill_random(q.u, 10, 20, 31, c);
         fill_random(q.v, -5, 5, 32, c);
@@ -518,14 +518,14 @@ TEST (Simplec, KStaysAboveTheFloor)
         q.p.setVal(0.0);
         q.theta.setVal(300.0);
         fill_random(q.tke, cs.klo, cs.khi, 34, c);
-        gust::SimplecOptions opt;
-        gust::SimplecStage stage(opt, 2, in, &closure, popt, c.mesh, c.geom, c.z, static_cast<amrex::Real>(cs.floor), c.ba, c.dm);
+        steer::SimplecOptions opt;
+        steer::SimplecStage stage(opt, 2, in, &closure, popt, c.mesh, c.geom, c.z, static_cast<amrex::Real>(cs.floor), c.ba, c.dm);
         stage.init(q);
         amrex::MultiFab dtau;
         amrex::Long clipped = 0;
         for (int it = 0; it < 5; ++it) {
             bc.fill_ghosts(q, nullptr, in.buoyancy);
-            gust::local_dtau(q, &stage.nu(), c.mesh, c.geom, amrex::Real(1), dtau);
+            steer::local_dtau(q, &stage.nu(), c.mesh, c.geom, amrex::Real(1), dtau);
             stage.iterate(q, dtau);
             clipped += stage.last().tke.clipped;
             EXPECT_GE(q.tke.min(0), static_cast<amrex::Real>(cs.floor)) << cs.floor << " it " << it;
@@ -549,16 +549,16 @@ TEST (Simplec, KStaysAboveTheFloor)
 TEST (Simplec, HybridBlendReadsTheGroundDistance)
 {
     PCase c = flat_case(8, 4, 8, 1000, 800, 400, true, true);
-    gust::ClosureOptions copt;
+    steer::ClosureOptions copt;
     copt.realizability = amrex::Real(0.3);
-    gust::Closure closure(copt);
+    steer::Closure closure(copt);
     amrex::MultiFab dist, far;
-    gust::height_above_ground(c.z, dist);
+    steer::height_above_ground(c.z, dist);
     far.define(dist.boxArray(), dist.DistributionMap(), 1, 1);
     far.setVal(amrex::Real(1.0e6));
-    gust::BoundaryInputs bin;
+    steer::BoundaryInputs bin;
     bin.face = {FaceType::periodic, FaceType::periodic, FaceType::slip_wall, FaceType::periodic, FaceType::periodic, FaceType::slip_wall};
-    gust::ResidualInputs in;
+    steer::ResidualInputs in;
     in.closure = &closure;
     in.wall_distance = &dist;
     in.theta_ref.z = {-1000, 5000};
@@ -567,13 +567,13 @@ TEST (Simplec, HybridBlendReadsTheGroundDistance)
     in.hybrid.height = 1000;   // above the domain's 400 m: h = 1 at every height above the ground
     in.hybrid.relax = amrex::Real(0.5);
     in.hybrid.freeze = 0;
-    const gust::BoundaryConditions bc(bin, c.geom, c.mesh, in.coriolis);
+    const steer::BoundaryConditions bc(bin, c.geom, c.mesh, in.coriolis);
     in.bc = &bc;
-    gust::PoissonOptions popt;
+    steer::PoissonOptions popt;
     for (const bool with_ground : {false, true}) {
-        gust::ResidualInputs run = in;
+        steer::ResidualInputs run = in;
         if (with_ground) { run.ground_distance = &far; }
-        gust::State q;
+        steer::State q;
         define_state(q, c);
         fill_random(q.u, 10, 20, 31, c);
         fill_random(q.v, -5, 5, 32, c);
@@ -581,13 +581,13 @@ TEST (Simplec, HybridBlendReadsTheGroundDistance)
         q.p.setVal(0.0);
         q.theta.setVal(300.0);
         fill_random(q.tke, 0.5, 2.0, 34, c);
-        gust::SimplecOptions opt;
-        gust::SimplecStage stage(opt, 2, run, &closure, popt, c.mesh, c.geom, c.z, amrex::Real(1e-6), c.ba, c.dm);
+        steer::SimplecOptions opt;
+        steer::SimplecStage stage(opt, 2, run, &closure, popt, c.mesh, c.geom, c.z, amrex::Real(1e-6), c.ba, c.dm);
         stage.init(q);
         amrex::MultiFab dtau;
         for (int it = 0; it < 2; ++it) {
             bc.fill_ghosts(q, nullptr, run.buoyancy);
-            gust::local_dtau(q, &stage.nu(), c.mesh, c.geom, amrex::Real(1), dtau);
+            steer::local_dtau(q, &stage.nu(), c.mesh, c.geom, amrex::Real(1), dtau);
             stage.iterate(q, dtau);
         }
         ASSERT_FALSE(stage.hybrid_sigma().empty());
@@ -611,11 +611,11 @@ TEST (Simplec, LidDrivenCavityRe100)
     lam.make(c, 0.01, FaceType::no_slip_wall, FaceType::no_slip_wall, FaceType::no_slip_wall, FaceType::no_slip_wall);
     lam.in.jvp_scales.velocity = 1;
     lam.in.jvp_scales.pressure = 1;
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     q.theta.setVal(300.0);
     q.tke.setVal(1.0);
-    gust::SteadyOptions so;
+    steer::SteadyOptions so;
     so.cfl0 = 1;
     so.cfl_max = 4;
     so.zline_sweeps = 4;
@@ -627,16 +627,16 @@ TEST (Simplec, LidDrivenCavityRe100)
     // Single precision does not reach a verdict (its residual floor); it runs
     // a fixed 3000 iterations and the profiles are checked the same way.
     so.max_iterations = static_cast<int>(tol(40000, 3000));
-    gust::SimplecOptions opt;
-    auto stage = std::make_unique<gust::SimplecStage>(opt, so.zline_sweeps, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z,
+    steer::SimplecOptions opt;
+    auto stage = std::make_unique<steer::SimplecStage>(opt, so.zline_sweeps, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z,
                                                            0, c.ba, c.dm);
-    const gust::SimplecStage& simplec = *stage;
-    std::vector<std::unique_ptr<gust::Stage>> stages;
+    const steer::SimplecStage& simplec = *stage;
+    std::vector<std::unique_ptr<steer::Stage>> stages;
     stages.push_back(std::move(stage));
-    gust::Driver driver(so, std::move(stages), c.mesh, c.geom, &simplec.nu());
-    const gust::DriverResult r = driver.run(q);
-    if (std::is_same_v<amrex::Real, double>) { EXPECT_EQ(r.verdict.status, gust::SteadyStatus::Steady) << r.iterations; }
-    EXPECT_NE(r.verdict.status, gust::SteadyStatus::Diverged);
+    steer::Driver driver(so, std::move(stages), c.mesh, c.geom, &simplec.nu());
+    const steer::DriverResult r = driver.run(q);
+    if (std::is_same_v<amrex::Real, double>) { EXPECT_EQ(r.verdict.status, steer::SteadyStatus::Steady) << r.iterations; }
+    EXPECT_NE(r.verdict.status, steer::SteadyStatus::Diverged);
     // Ghia Re 100: u(x = 0.5, y) and v(x, y = 0.5).
     const double gy[] = {0.9766, 0.9688, 0.9609, 0.9531, 0.8516, 0.7344, 0.6172, 0.5000,
                          0.4531, 0.2813, 0.1719, 0.1016, 0.0703, 0.0625, 0.0547};
@@ -708,9 +708,9 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
     lam.in.coriolis.latitude = 45;
     lam.in.coriolis.three_d = false;
     const amrex::Real gt = lam.in.buoyancy.gravity / lam.in.buoyancy.theta0;
-    const amrex::Real fs = gust::coriolis_parameter(lam.in.coriolis);
+    const amrex::Real fs = steer::coriolis_parameter(lam.in.coriolis);
     EXPECT_GT(fs, 0);
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     fill_random(q.u, 5, 10, 51, c);
     fill_random(q.v, -2, 2, 52, c);
@@ -719,10 +719,10 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
     fill_random(q.theta, 300, 303, 55, c);   // random: both signs of dtheta/dz
     q.tke.setVal(1.0);
     lam.bc->fill_ghosts(q, nullptr, lam.in.buoyancy);
-    gust::ResidualFields R;
-    gust::residual(q, lam.in, c.mesh, c.geom, R);
+    steer::ResidualFields R;
+    steer::residual(q, lam.in, c.mesh, c.geom, R);
     amrex::Array<amrex::MultiFab, 3> F, df;
-    gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
+    steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
     const amrex::Array<const amrex::MultiFab*, 3> Fp{&F[0], &F[1], &F[2]};
     amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
     // dtau of 20-60 s (tau_c = r/|f| >> dtau, the runs) and of 8000-24000 s
@@ -730,18 +730,18 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
     // diagonal's max(tau_c, tau_own) is exercised).
     for (const double dt_scale : {1.0, 400.0}) {
     fill_random(dtau, 20 * dt_scale, 60 * dt_scale, 57, c);
-    gust::face_dtau(dtau, c.mesh, c.geom, df);
+    steer::face_dtau(dtau, c.mesh, c.geom, df);
     for (const double relax : {1.0, 0.3}) {
-    gust::State q1;
+    steer::State q1;
     define_state(q1, c);
     copy_state(q1, q);
-    gust::PredictorFields pf;
-    gust::momentum_predictor(q1, R, Fp, lam.in, df, c.mesh, c.geom, 3, pf, nullptr, nullptr, static_cast<amrex::Real>(relax));
+    steer::PredictorFields pf;
+    steer::momentum_predictor(q1, R, Fp, lam.in, df, c.mesh, c.geom, 3, pf, nullptr, nullptr, static_cast<amrex::Real>(relax));
     amrex::MultiFab Au, Av, Aw, At;
-    gust::implicit_rows(Fp, q.z_phys_nd, lam.in, Equation::u, c.mesh, c.geom, Au);
-    gust::implicit_rows(Fp, q.z_phys_nd, lam.in, Equation::v, c.mesh, c.geom, Av);
-    gust::implicit_rows(Fp, q.z_phys_nd, lam.in, Equation::w, c.mesh, c.geom, Aw);
-    gust::implicit_rows(Fp, q.z_phys_nd, lam.in, Equation::theta, c.mesh, c.geom, At);
+    steer::implicit_rows(Fp, q.z_phys_nd, lam.in, Equation::u, c.mesh, c.geom, Au);
+    steer::implicit_rows(Fp, q.z_phys_nd, lam.in, Equation::v, c.mesh, c.geom, Av);
+    steer::implicit_rows(Fp, q.z_phys_nd, lam.in, Equation::w, c.mesh, c.geom, Aw);
+    steer::implicit_rows(Fp, q.z_phys_nd, lam.in, Equation::theta, c.mesh, c.geom, At);
     amrex::MultiFab mw;
     lam.bc->dirichlet_rows(Equation::w, Loc::zface, c.mesh, mw);
     // Ghosted residual copies for the four-face means.
@@ -791,11 +791,11 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
         amrex::LoopOnCpu(apu[mfi].box(), [&] (int i, int j, int k) {
             const amrex::IntVect iv(i, j, k);
             double nbu = 0;
-            for (int n = 1; n < gust::n_implicit_coefs; ++n) { nbu += au(iv, n); }
-            const double net = std::max(double(au(iv, gust::coef_P)) - nbu, 0.0);
+            for (int n = 1; n < steer::n_implicit_coefs; ++n) { nbu += au(iv, n); }
+            const double net = std::max(double(au(iv, steer::coef_P)) - nbu, 0.0);
             const double tau_c = 1.0 / std::max(double(fs) / relax, net);
             const double tau_own = 1.0 / (1.0 / dtu(iv) + net);
-            eu(iv) = 1.0 / dtu(iv) + au(iv, gust::coef_P) + fs * fs * std::max(tau_c, tau_own);
+            eu(iv) = 1.0 / dtu(iv) + au(iv, steer::coef_P) + fs * fs * std::max(tau_c, tau_own);
             const double avg = 0.25 * (rv(amrex::IntVect(i - 1, j, k)) + rv(iv) + rv(amrex::IntVect(i - 1, j + 1, k))
                                        + rv(amrex::IntVect(i, j + 1, k)));
             xu(iv) = -ru(iv) - fs * (tau_c * mean_v[k] + tau_own * (avg - mean_v[k]));
@@ -803,11 +803,11 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
         amrex::LoopOnCpu(apv[mfi].box(), [&] (int i, int j, int k) {
             const amrex::IntVect iv(i, j, k);
             double nbv = 0;
-            for (int n = 1; n < gust::n_implicit_coefs; ++n) { nbv += av(iv, n); }
-            const double net = std::max(double(av(iv, gust::coef_P)) - nbv, 0.0);
+            for (int n = 1; n < steer::n_implicit_coefs; ++n) { nbv += av(iv, n); }
+            const double net = std::max(double(av(iv, steer::coef_P)) - nbv, 0.0);
             const double tau_c = 1.0 / std::max(double(fs) / relax, net);
             const double tau_own = 1.0 / (1.0 / dtv(iv) + net);
-            ev(iv) = 1.0 / dtv(iv) + av(iv, gust::coef_P) + fs * fs * std::max(tau_c, tau_own);
+            ev(iv) = 1.0 / dtv(iv) + av(iv, steer::coef_P) + fs * fs * std::max(tau_c, tau_own);
             const double avg = 0.25 * (ru(amrex::IntVect(i, j - 1, k)) + ru(amrex::IntVect(i + 1, j - 1, k)) + ru(iv)
                                        + ru(amrex::IntVect(i + 1, j, k)));
             xv(iv) = -rv(iv) + fs * (tau_c * mean_u[k] + tau_own * (avg - mean_u[k]));
@@ -825,11 +825,11 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
                 return s / 8;
             };
             const double gamma = (th(iv) - th(amrex::IntVect(i, j, k - 1))) / (zc(k) - zc(k - 1));
-            const double apt = 0.5 * (at(amrex::IntVect(i, j, k - 1), gust::coef_P) + at(iv, gust::coef_P));
+            const double apt = 0.5 * (at(amrex::IntVect(i, j, k - 1), steer::coef_P) + at(iv, steer::coef_P));
             const double tau = 1.0 / (1.0 / dtw(iv) + apt);
             const double stiff = gt * std::max(gamma, 0.0) * tau;
             if (stiff > 0) { ++stiff_rows; }
-            ew(iv) = 1.0 / dtw(iv) + aw(iv, gust::coef_P) + stiff;
+            ew(iv) = 1.0 / dtw(iv) + aw(iv, steer::coef_P) + stiff;
             xw(iv) = -rw(iv) - gt * tau * 0.5 * (rt(amrex::IntVect(i, j, k - 1)) + rt(iv));
         });
         using Pair = std::pair<amrex::MultiFab*, amrex::FArrayBox*>;   // every element typed: nvcc does not deduce bare braces
@@ -843,13 +843,13 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
     // Without boundary conditions the couplings are refused (they skip the
     // Dirichlet rows the conditions define).
     {
-        gust::ResidualInputs no_bc = lam.in;
+        steer::ResidualInputs no_bc = lam.in;
         no_bc.bc = nullptr;
-        gust::State q2;
+        steer::State q2;
         define_state(q2, c);
         copy_state(q2, q);
-        gust::PredictorFields pf2;
-        EXPECT_THROW(gust::momentum_predictor(q2, R, Fp, no_bc, df, c.mesh, c.geom, 3, pf2), std::runtime_error);
+        steer::PredictorFields pf2;
+        EXPECT_THROW(steer::momentum_predictor(q2, R, Fp, no_bc, df, c.mesh, c.geom, 3, pf2), std::runtime_error);
     }
     // An outflow face (its normal-velocity row is an even mirror, not
     // Dirichlet) with Coriolis on: the rows on that face get no coupling and
@@ -858,7 +858,7 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
     {
         PCase co = flat_case(8, 4, 8, 1000, 800, 400, false, true);
         Laminar lo;
-        lo.bin.inflow.kind = gust::InflowProfileOptions::Kind::log_law;
+        lo.bin.inflow.kind = steer::InflowProfileOptions::Kind::log_law;
         lo.bin.inflow.ustar = amrex::Real(0.5);
         lo.bin.inflow.z0 = amrex::Real(0.1);
         lo.make(co, 2.0, FaceType::slip_wall, FaceType::slip_wall, FaceType::inflow, FaceType::outflow);
@@ -866,7 +866,7 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
         lo.in.coriolis.enabled = true;
         lo.in.coriolis.latitude = 45;
         lo.in.coriolis.three_d = false;
-        gust::State qo;
+        steer::State qo;
         define_state(qo, co);
         fill_random(qo.u, 5, 10, 61, co);
         fill_random(qo.v, -2, 2, 62, co);
@@ -874,22 +874,22 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
         fill_random(qo.theta, 300, 303, 64, co);
         qo.tke.setVal(1.0);
         lo.bc->fill_ghosts(qo, nullptr, lo.in.buoyancy);
-        gust::ResidualFields Ro;
-        gust::residual(qo, lo.in, co.mesh, co.geom, Ro);
+        steer::ResidualFields Ro;
+        steer::residual(qo, lo.in, co.mesh, co.geom, Ro);
         amrex::Array<amrex::MultiFab, 3> Fout, dfo;
-        gust::transport_fluxes(qo.u, qo.v, qo.w, qo.z_phys_nd, co.mesh, co.geom, Fout);
+        steer::transport_fluxes(qo.u, qo.v, qo.w, qo.z_phys_nd, co.mesh, co.geom, Fout);
         amrex::MultiFab dto(co.ba, co.dm, 1, 0);
         fill_random(dto, 20, 60, 67, co);
-        gust::face_dtau(dto, co.mesh, co.geom, dfo);
-        gust::PredictorFields pfo;
-        gust::momentum_predictor(qo, Ro, {&Fout[0], &Fout[1], &Fout[2]}, lo.in, dfo, co.mesh, co.geom, 3, pfo);
+        steer::face_dtau(dto, co.mesh, co.geom, dfo);
+        steer::PredictorFields pfo;
+        steer::momentum_predictor(qo, Ro, {&Fout[0], &Fout[1], &Fout[2]}, lo.in, dfo, co.mesh, co.geom, 3, pfo);
         for (const amrex::MultiFab* f : {&qo.u, &qo.v, &qo.w, &pfo.ap_u, &pfo.ap_v, &pfo.d_u, &pfo.d_v}) {
             EXPECT_TRUE(std::isfinite(double(f->norm0()))) << "outflow";
             EXPECT_TRUE(std::isfinite(double(f->sum(0, false))));
         }
         // the u rows on the outflow face (i = 8) carry no rotation term: a_P = 1/dtau + A_P there
         amrex::MultiFab Auo;
-        gust::implicit_rows({&Fout[0], &Fout[1], &Fout[2]}, qo.z_phys_nd, lo.in, Equation::u, co.mesh, co.geom, Auo);
+        steer::implicit_rows({&Fout[0], &Fout[1], &Fout[2]}, qo.z_phys_nd, lo.in, Equation::u, co.mesh, co.geom, Auo);
         int seen = 0;
         for (amrex::MFIter mfi(pfo.ap_u, false); mfi.isValid(); ++mfi) {
             if (mfi.validbox().bigEnd(0) != 8) { continue; }
@@ -898,7 +898,7 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
             fb.setSmall(0, 8);
             amrex::LoopOnCpu(fb, [&] (int i, int j, int k) {
                 const amrex::IntVect iv(i, j, k);
-                EXPECT_NEAR(p(iv), 1 / dt(iv) + a(iv, gust::coef_P), tol(1e-14, 1e-5) * p(iv));
+                EXPECT_NEAR(p(iv), 1 / dt(iv) + a(iv, steer::coef_P), tol(1e-14, 1e-5) * p(iv));
                 ++seen;
             });
         }
@@ -916,7 +916,7 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
             amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k) {
                 const amrex::IntVect iv(i, j, k);
                 double nb = 0;
-                for (int n = 1; n < gust::n_implicit_coefs; ++n) { nb += a(iv, n); }
+                for (int n = 1; n < steer::n_implicit_coefs; ++n) { nb += a(iv, n); }
                 const bool dirichlet = (std::get<3>(pr) != nullptr) && (host_copy(*std::get<3>(pr), mfi)(iv) == 1);
                 if (dirichlet) { EXPECT_EQ(d(iv), 0); }
                 else { EXPECT_NEAR(d(iv), p(iv) - nb, tol(1e-13, 1e-4) * p(iv)); }
@@ -928,7 +928,7 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
     for (const Row row : {Row{&Au, &apu, &rhsu, &q1.u, &q.u, Loc::xface, "u"}, Row{&Av, &apv, &rhsv, &q1.v, &q.v, Loc::yface, "v"},
                           Row{&Aw, &apw, &rhsw, &q1.w, &q.w, Loc::zface, "w"}}) {
         amrex::MultiFab delta;
-        gust::zline_jacobi(row.loc, *row.A, *row.ap, *row.rhs, 3, c.mesh, c.geom, delta);
+        steer::zline_jacobi(row.loc, *row.A, *row.ap, *row.rhs, 3, c.mesh, c.geom, delta);
         amrex::MultiFab dq(row.A->boxArray(), c.dm, 1, 0);
         amrex::MultiFab::Copy(dq, *row.q1, 0, 0, 1, 0);
         amrex::MultiFab::Subtract(dq, *row.q0, 0, 0, 1, 0);
@@ -950,50 +950,50 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
 TEST (Simplec, WallKRowsAreFolded)
 {
     PCase c = flat_case(8, 4, 8, 1000, 800, 400, true, true);
-    gust::ClosureOptions copt;
-    gust::Closure closure(copt);
+    steer::ClosureOptions copt;
+    steer::Closure closure(copt);
     amrex::MultiFab dist;
-    gust::height_above_ground(c.z, dist);
-    gust::BoundaryInputs bin;
+    steer::height_above_ground(c.z, dist);
+    steer::BoundaryInputs bin;
     bin.face = {FaceType::periodic, FaceType::periodic, FaceType::surface_layer, FaceType::periodic, FaceType::periodic,
                 FaceType::slip_wall};
-    gust::SurfaceLayerOptions sopt;
+    steer::SurfaceLayerOptions sopt;
     sopt.z0 = amrex::Real(0.1);
-    for (const auto mode : {gust::SurfaceLayerOptions::WallK::dirichlet, gust::SurfaceLayerOptions::WallK::source}) {
+    for (const auto mode : {steer::SurfaceLayerOptions::WallK::dirichlet, steer::SurfaceLayerOptions::WallK::source}) {
         sopt.wall_k = mode;
-        gust::ResidualInputs in;
+        steer::ResidualInputs in;
         in.closure = &closure;
         in.wall_distance = &dist;
         in.theta_ref.z = {-1000, 5000};
         in.theta_ref.theta = {300, 300};
         in.surface = &sopt;
-        const gust::BoundaryConditions bc(bin, c.geom, c.mesh, in.coriolis);
+        const steer::BoundaryConditions bc(bin, c.geom, c.mesh, in.coriolis);
         in.bc = &bc;
-        gust::State q;
+        steer::State q;
         define_state(q, c);
         fill_random(q.u, 5, 10, 71, c);
         fill_random(q.v, -2, 2, 72, c);
         q.w.setVal(0.0);
         q.theta.setVal(300.0);
         fill_random(q.tke, 0.2, 0.6, 74, c);
-        gust::SurfaceState ss;
+        steer::SurfaceState ss;
         bc.fill_ghosts(q, &sopt, in.buoyancy, false, &ss);
-        gust::ResidualFields R;
-        gust::ClosureFields cf;
-        gust::residual(q, in, c.mesh, c.geom, R, &cf);
+        steer::ResidualFields R;
+        steer::ClosureFields cf;
+        steer::residual(q, in, c.mesh, c.geom, R, &cf);
         amrex::Array<amrex::MultiFab, 3> F;
-        gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
+        steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
         amrex::MultiFab A;
-        gust::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, in, Equation::tke, c.mesh, c.geom, A, &ss, &cf);
+        steer::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, in, Equation::tke, c.mesh, c.geom, A, &ss, &cf);
         // The plain rows (no wall model) for the source mode's comparison.
-        gust::ResidualInputs plain = in;
+        steer::ResidualInputs plain = in;
         plain.surface = nullptr;
-        gust::BoundaryInputs bslip = bin;
+        steer::BoundaryInputs bslip = bin;
         bslip.face[2] = FaceType::slip_wall;
-        const gust::BoundaryConditions bc2(bslip, c.geom, c.mesh, in.coriolis);
+        const steer::BoundaryConditions bc2(bslip, c.geom, c.mesh, in.coriolis);
         plain.bc = &bc2;
         amrex::MultiFab A0;
-        gust::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, plain, Equation::tke, c.mesh, c.geom, A0, nullptr, &cf);
+        steer::implicit_rows({&F[0], &F[1], &F[2]}, q.z_phys_nd, plain, Equation::tke, c.mesh, c.geom, A0, nullptr, &cf);
         int seen = 0;
         for (amrex::MFIter mfi(A, false); mfi.isValid(); ++mfi) {
             const auto a = host_copy(A, mfi), a0 = host_copy(A0, mfi), us = host_copy(ss.ustar, mfi), d0 = host_copy(ss.d0, mfi);
@@ -1002,19 +1002,19 @@ TEST (Simplec, WallKRowsAreFolded)
             amrex::LoopOnCpu(b, [&] (int i, int j, int k) {
                 const amrex::IntVect iv(i, j, k), g(i, j, 0);
                 const double aw = std::max(double(us(g)), 0.01) / double(d0(g));   // u*_min = 0.01 m/s (SurfaceLayer.cpp)
-                if (mode == gust::SurfaceLayerOptions::WallK::dirichlet) {
-                    for (int n = 1; n < gust::n_implicit_coefs; ++n) { EXPECT_EQ(a(iv, n), 0) << n; }
-                    EXPECT_NEAR(a(iv, gust::coef_P), aw, tol(1e-14, 1e-5) * aw);
+                if (mode == steer::SurfaceLayerOptions::WallK::dirichlet) {
+                    for (int n = 1; n < steer::n_implicit_coefs; ++n) { EXPECT_EQ(a(iv, n), 0) << n; }
+                    EXPECT_NEAR(a(iv, steer::coef_P), aw, tol(1e-14, 1e-5) * aw);
                 } else {
                     // the ground neighbour left the row (the wall flux), the others stay
-                    EXPECT_EQ(a(iv, gust::coef_ZM), 0);
-                    for (const int n : {gust::coef_XM, gust::coef_XP, gust::coef_YM, gust::coef_YP, gust::coef_ZP}) {
+                    EXPECT_EQ(a(iv, steer::coef_ZM), 0);
+                    for (const int n : {steer::coef_XM, steer::coef_XP, steer::coef_YM, steer::coef_YP, steer::coef_ZP}) {
                         EXPECT_EQ(a(iv, n), a0(iv, n)) << n;
                     }
-                    EXPECT_GT(a(iv, gust::coef_P), aw);
+                    EXPECT_GT(a(iv, steer::coef_P), aw);
                     // the diagonal: the plain one less the ground neighbour's weight, plus a
-                    const double diag = double(a0(iv, gust::coef_P)) - double(a0(iv, gust::coef_ZM)) + aw;
-                    EXPECT_NEAR(a(iv, gust::coef_P), diag, tol(1e-14, 1e-5) * diag);
+                    const double diag = double(a0(iv, steer::coef_P)) - double(a0(iv, steer::coef_ZM)) + aw;
+                    EXPECT_NEAR(a(iv, steer::coef_P), diag, tol(1e-14, 1e-5) * diag);
                 }
                 ++seen;
             });
@@ -1023,21 +1023,21 @@ TEST (Simplec, WallKRowsAreFolded)
         EXPECT_EQ(seen, 8 * 4);
         // The scalar sweep of k is the z-line solve of (1/dtau + A1) dk = -R_k
         // with these rows (a pinned assembly of its diagonal), then the clip.
-        if (mode == gust::SurfaceLayerOptions::WallK::dirichlet) {
+        if (mode == steer::SurfaceLayerOptions::WallK::dirichlet) {
             amrex::MultiFab dtau(c.ba, c.dm, 1, 0);
             fill_random(dtau, 20, 60, 77, c);
             amrex::MultiFab ap(c.ba, c.dm, 1, 0), rhs(c.ba, c.dm, 1, 0), delta;
             // ap = 1/dtau + A_P with MultiFab operations (no device lambda in a TestBody)
             ap.setVal(1);
             amrex::MultiFab::Divide(ap, dtau, 0, 0, 1, 0);
-            amrex::MultiFab::Add(ap, A, gust::coef_P, 0, 1, 0);
+            amrex::MultiFab::Add(ap, A, steer::coef_P, 0, 1, 0);
             amrex::MultiFab::Copy(rhs, R.tke, 0, 0, 1, 0);
             rhs.mult(amrex::Real(-1), 0, 1, 0);
-            gust::zline_jacobi(Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, delta);
+            steer::zline_jacobi(Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, delta);
             amrex::MultiFab k1(c.ba, c.dm, 1, 2);
             amrex::MultiFab::Copy(k1, q.tke, 0, 0, 1, 2);
-            gust::SimplecWorkspace w;
-            const auto res = gust::scalar_sweep(Equation::tke, k1, R.tke, {&F[0], &F[1], &F[2]}, q.z_phys_nd, in, dtau,
+            steer::SimplecWorkspace w;
+            const auto res = steer::scalar_sweep(Equation::tke, k1, R.tke, {&F[0], &F[1], &F[2]}, q.z_phys_nd, in, dtau,
                                                      c.mesh, c.geom, 2, 0, &ss, &cf, w);
             amrex::MultiFab dk(c.ba, c.dm, 1, 0);
             amrex::MultiFab::Copy(dk, k1, 0, 0, 1, 0);
@@ -1050,12 +1050,12 @@ TEST (Simplec, WallKRowsAreFolded)
             // clip holds k >= floor everywhere.
             {
                 amrex::MultiFab dl;
-                gust::zline_lusgs(Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, dl);
+                steer::zline_lusgs(Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, dl);
                 amrex::MultiFab k2(c.ba, c.dm, 1, 2);
                 amrex::MultiFab::Copy(k2, q.tke, 0, 0, 1, 2);
-                gust::SimplecWorkspace w2;
-                const auto rl = gust::scalar_sweep(Equation::tke, k2, R.tke, {&F[0], &F[1], &F[2]}, q.z_phys_nd, in, dtau,
-                                                        c.mesh, c.geom, 2, 0, &ss, &cf, w2, gust::LineSweepOptions(gust::SweepKind::lusgs));
+                steer::SimplecWorkspace w2;
+                const auto rl = steer::scalar_sweep(Equation::tke, k2, R.tke, {&F[0], &F[1], &F[2]}, q.z_phys_nd, in, dtau,
+                                                        c.mesh, c.geom, 2, 0, &ss, &cf, w2, steer::LineSweepOptions(steer::SweepKind::lusgs));
                 amrex::MultiFab dk2(c.ba, c.dm, 1, 0);
                 amrex::MultiFab::Copy(dk2, k2, 0, 0, 1, 0);
                 amrex::MultiFab::Subtract(dk2, q.tke, 0, 0, 1, 0);
@@ -1065,30 +1065,30 @@ TEST (Simplec, WallKRowsAreFolded)
                 const amrex::Real floor_v = amrex::Real(0.5) * (k2.min(0) + k2.max(0));   // a floor above the smallest result
                 amrex::MultiFab k3(c.ba, c.dm, 1, 2);
                 amrex::MultiFab::Copy(k3, q.tke, 0, 0, 1, 2);
-                gust::SimplecWorkspace w3;
-                const auto rf = gust::scalar_sweep(Equation::tke, k3, R.tke, {&F[0], &F[1], &F[2]}, q.z_phys_nd, in, dtau,
-                                                        c.mesh, c.geom, 2, floor_v, &ss, &cf, w3, gust::LineSweepOptions(gust::SweepKind::lusgs));
+                steer::SimplecWorkspace w3;
+                const auto rf = steer::scalar_sweep(Equation::tke, k3, R.tke, {&F[0], &F[1], &F[2]}, q.z_phys_nd, in, dtau,
+                                                        c.mesh, c.geom, 2, floor_v, &ss, &cf, w3, steer::LineSweepOptions(steer::SweepKind::lusgs));
                 EXPECT_GT(rf.clipped, 0);
                 EXPECT_GE(k3.min(0), floor_v);
                 // The line options reach the sweep (the zero
                 // ghosts and the diagonal ordering: zline_lusgs's result with the
                 // same options, one launch per wavefront plane).
-                gust::LineSweepOptions opt(gust::SweepKind::lusgs);
-                opt.ghosts = gust::LineGhosts::zero;
-                opt.order = gust::LineOrder::diagonal;
+                steer::LineSweepOptions opt(steer::SweepKind::lusgs);
+                opt.ghosts = steer::LineGhosts::zero;
+                opt.order = steer::LineOrder::diagonal;
                 amrex::MultiFab dz;
-                gust::zline_lusgs(Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, dz, opt);
+                steer::zline_lusgs(Loc::cell, A, ap, rhs, 2, c.mesh, c.geom, dz, opt);
                 std::uint64_t planes = 0;
                 for (amrex::MFIter mfi(dz, false); mfi.isValid(); ++mfi) {
                     planes += static_cast<std::uint64_t>(mfi.validbox().length(0) + mfi.validbox().length(1) - 1);
                 }
                 amrex::MultiFab k4(c.ba, c.dm, 1, 2);
                 amrex::MultiFab::Copy(k4, q.tke, 0, 0, 1, 2);
-                gust::SimplecWorkspace w4;
-                const auto n0 = gust::line_sweep_launches();
-                gust::scalar_sweep(Equation::tke, k4, R.tke, {&F[0], &F[1], &F[2]}, q.z_phys_nd, in, dtau, c.mesh, c.geom, 2, 0, &ss,
+                steer::SimplecWorkspace w4;
+                const auto n0 = steer::line_sweep_launches();
+                steer::scalar_sweep(Equation::tke, k4, R.tke, {&F[0], &F[1], &F[2]}, q.z_phys_nd, in, dtau, c.mesh, c.geom, 2, 0, &ss,
                                         &cf, w4, opt);
-                EXPECT_EQ(gust::line_sweep_launches() - n0, 2u * 2u * planes);
+                EXPECT_EQ(steer::line_sweep_launches() - n0, 2u * 2u * planes);
                 amrex::MultiFab dk4(c.ba, c.dm, 1, 0);
                 amrex::MultiFab::Copy(dk4, k4, 0, 0, 1, 0);
                 amrex::MultiFab::Subtract(dk4, q.tke, 0, 0, 1, 0);
@@ -1108,21 +1108,21 @@ TEST (Simplec, WallKRowsAreFolded)
 TEST (Simplec, MovingLidAndLateralWalls)
 {
     PCase c = flat_case(8, 4, 6, 1000, 800, 500, false, true);
-    gust::BoundaryInputs bin;
+    steer::BoundaryInputs bin;
     bin.face = {FaceType::no_slip_wall, FaceType::periodic, FaceType::no_slip_wall, FaceType::no_slip_wall, FaceType::periodic,
                 FaceType::no_slip_wall};
     bin.wall_velocity[5] = {amrex::Real(1.5), 0, 0};
     bin.given = {"zhi_wall_velocity"};
-    const gust::CoriolisOptions cor;
-    EXPECT_TRUE(gust::check_boundary_inputs(bin, c.geom, cor).empty());
-    const gust::BoundaryConditions bc(bin, c.geom, c.mesh, cor);
-    gust::State q;
+    const steer::CoriolisOptions cor;
+    EXPECT_TRUE(steer::check_boundary_inputs(bin, c.geom, cor).empty());
+    const steer::BoundaryConditions bc(bin, c.geom, c.mesh, cor);
+    steer::State q;
     define_state(q, c);
     fill_random(q.u, 1, 2, 41, c);
     fill_random(q.v, -1, 1, 42, c);
     fill_random(q.w, -1, 1, 43, c);
     q.theta.setVal(300.0);
-    gust::BuoyancyOptions buoy;
+    steer::BuoyancyOptions buoy;
     bc.fill_ghosts(q, nullptr, buoy);
     int seen = 0;
     for (amrex::MFIter mfi(q.u, false); mfi.isValid(); ++mfi) {
@@ -1149,32 +1149,32 @@ TEST (Simplec, MovingLidAndLateralWalls)
     EXPECT_EQ(mu.sum(0), 2.0 * 4 * 6);
     // Refusals.
     {
-        gust::BoundaryInputs b2 = bin;
+        steer::BoundaryInputs b2 = bin;
         b2.face[5] = FaceType::slip_wall;
-        const auto err = gust::check_boundary_inputs(b2, c.geom, cor);
+        const auto err = steer::check_boundary_inputs(b2, c.geom, cor);
         ASSERT_FALSE(err.empty());
         EXPECT_NE(err.front().find("bc.zhi_wall_velocity has no effect"), std::string::npos) << err.front();
     }
     {
-        gust::BoundaryInputs b2 = bin;
+        steer::BoundaryInputs b2 = bin;
         b2.wall_velocity[5] = {1, 0, amrex::Real(0.5)};
-        const auto err = gust::check_boundary_inputs(b2, c.geom, cor);
+        const auto err = steer::check_boundary_inputs(b2, c.geom, cor);
         ASSERT_FALSE(err.empty());
         EXPECT_NE(err.front().find("normal component must be 0"), std::string::npos) << err.front();
     }
     {
-        gust::BoundaryInputs b2 = bin;
+        steer::BoundaryInputs b2 = bin;
         b2.wall_velocity[5] = {std::numeric_limits<amrex::Real>::infinity(), 0, 0};
-        const auto err = gust::check_boundary_inputs(b2, c.geom, cor);
+        const auto err = steer::check_boundary_inputs(b2, c.geom, cor);
         ASSERT_FALSE(err.empty());
         EXPECT_NE(err.front().find("finite"), std::string::npos) << err.front();
     }
     // a lateral surface_layer is still refused
     {
-        gust::BoundaryInputs b2 = bin;
+        steer::BoundaryInputs b2 = bin;
         b2.given.clear();
         b2.face[0] = FaceType::surface_layer;
-        EXPECT_FALSE(gust::check_boundary_inputs(b2, c.geom, cor).empty());
+        EXPECT_FALSE(steer::check_boundary_inputs(b2, c.geom, cor).empty());
     }
 }
 
@@ -1188,7 +1188,7 @@ TEST (Simplec, InputReadersAndRefusals)
         amrex::ParmParse pp("simplec");
         auto clear = [&] { for (const char* k : {"pressure_reltol", "alpha_p", "rotation_relax", "w_vnn_cap"}) { while (pp.remove(k) > 0) {} } };
         clear();
-        gust::SimplecOptions o = gust::read_simplec_options();
+        steer::SimplecOptions o = steer::read_simplec_options();
         EXPECT_EQ(o.pressure_reltol, amrex::Real(1.0e-3));
         EXPECT_EQ(o.alpha_p, 1);
         EXPECT_TRUE(o.given.empty());
@@ -1198,50 +1198,50 @@ TEST (Simplec, InputReadersAndRefusals)
         pp.add("alpha_p", amrex::Real(0.7));
         pp.add("rotation_relax", amrex::Real(0.5));
         pp.add("w_vnn_cap", amrex::Real(16));
-        o = gust::read_simplec_options();
+        o = steer::read_simplec_options();
         EXPECT_EQ(o.pressure_reltol, amrex::Real(0.05));
         EXPECT_EQ(o.alpha_p, amrex::Real(0.7));
         EXPECT_EQ(o.rotation_relax, amrex::Real(0.5));
         EXPECT_EQ(o.w_vnn_cap, amrex::Real(16));
         EXPECT_EQ(o.given.size(), 4u);
         pp.add("alpha_p", amrex::Real(0.8));   // repeated
-        EXPECT_THROW(gust::read_simplec_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_simplec_options(), std::runtime_error);
         clear();
         pp.add("alpha_p", amrex::Real(1.5));
-        EXPECT_THROW(gust::read_simplec_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_simplec_options(), std::runtime_error);
         clear();
         pp.add("pressure_reltol", amrex::Real(1));
-        EXPECT_THROW(gust::read_simplec_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_simplec_options(), std::runtime_error);
         clear();
         pp.add("rotation_relax", amrex::Real(1.5));
-        EXPECT_THROW(gust::read_simplec_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_simplec_options(), std::runtime_error);
         clear();
         pp.add("rotation_relax", amrex::Real(0));
-        EXPECT_THROW(gust::read_simplec_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_simplec_options(), std::runtime_error);
         clear();
         pp.add("w_vnn_cap", amrex::Real(-1));
-        EXPECT_THROW(gust::read_simplec_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_simplec_options(), std::runtime_error);
         clear();
         pp.add("w_vnn_cap", amrex::Real(15.9));   // below the floor of 16
-        EXPECT_THROW(gust::read_simplec_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_simplec_options(), std::runtime_error);
         clear();
         pp.add("w_vnn_cap", amrex::Real(16));
-        EXPECT_EQ(gust::read_simplec_options().w_vnn_cap, amrex::Real(16));
+        EXPECT_EQ(steer::read_simplec_options().w_vnn_cap, amrex::Real(16));
         clear();
         pp.add("w_vnn_cap", std::numeric_limits<amrex::Real>::infinity());
-        EXPECT_THROW(gust::read_simplec_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_simplec_options(), std::runtime_error);
         clear();
         {
-            gust::SimplecOptions tiny;
+            steer::SimplecOptions tiny;
             tiny.w_vnn_cap = std::numeric_limits<amrex::Real>::denorm_min();   // > 0, below the floor
-            ASSERT_EQ(gust::check_simplec_options(tiny).size(), 1u);
+            ASSERT_EQ(steer::check_simplec_options(tiny).size(), 1u);
         }
-        gust::SimplecOptions bad;
+        steer::SimplecOptions bad;
         bad.pressure_reltol = 0;
         bad.alpha_p = 0;
         bad.rotation_relax = 2;
         bad.w_vnn_cap = std::numeric_limits<amrex::Real>::quiet_NaN();
-        const auto err = gust::check_simplec_options(bad);
+        const auto err = steer::check_simplec_options(bad);
         ASSERT_EQ(err.size(), 4u);
         EXPECT_NE(err[0].find("simplec.pressure_reltol"), std::string::npos);
         EXPECT_NE(err[1].find("simplec.alpha_p"), std::string::npos);
@@ -1254,7 +1254,7 @@ TEST (Simplec, InputReadersAndRefusals)
                               "pressure_gradient"};
         auto clear = [&] { for (const char* k : keys) { while (pp.remove(k) > 0) {} } };
         clear();
-        gust::ForcingOptions f = gust::read_forcing_options();
+        steer::ForcingOptions f = steer::read_forcing_options();
         EXPECT_EQ(f.buoyancy.gravity, amrex::Real(9.81));
         EXPECT_FALSE(f.coriolis.enabled);
         EXPECT_EQ(f.pressure_gradient[0], 0);
@@ -1267,47 +1267,47 @@ TEST (Simplec, InputReadersAndRefusals)
         pp.add("ug", amrex::Real(10));
         pp.add("vg", amrex::Real(0));
         pp.addarr("pressure_gradient", std::vector<amrex::Real>{amrex::Real(1e-4), 0, 0});
-        f = gust::read_forcing_options();
+        f = steer::read_forcing_options();
         EXPECT_EQ(f.buoyancy.gravity, 0);
         EXPECT_TRUE(f.coriolis.enabled);
         EXPECT_FALSE(f.coriolis.three_d);
         EXPECT_TRUE(f.coriolis.geostrophic);
         EXPECT_EQ(f.coriolis.ug, 10);
-        EXPECT_NEAR(gust::coriolis_parameter(f.coriolis), 1e-4, tol(1e-12, 1e-10));
+        EXPECT_NEAR(steer::coriolis_parameter(f.coriolis), 1e-4, tol(1e-12, 1e-10));
         EXPECT_EQ(f.pressure_gradient[0], amrex::Real(1e-4));
         EXPECT_EQ(f.given.size(), 9u);
         pp.add("ug", amrex::Real(5));   // repeated
-        EXPECT_THROW(gust::read_forcing_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_forcing_options(), std::runtime_error);
         clear();
         pp.add("ug", amrex::Real(5));   // no effect without geostrophic
-        EXPECT_THROW(gust::read_forcing_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_forcing_options(), std::runtime_error);
         clear();
         pp.add("coriolis", 2);
-        EXPECT_THROW(gust::read_forcing_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_forcing_options(), std::runtime_error);
         clear();
         pp.addarr("pressure_gradient", std::vector<amrex::Real>{1, 2});
-        EXPECT_THROW(gust::read_forcing_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_forcing_options(), std::runtime_error);
         clear();
         pp.add("latitude", amrex::Real(95));
         pp.add("coriolis", 1);
-        EXPECT_THROW(gust::read_forcing_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_forcing_options(), std::runtime_error);
         clear();
         pp.add("coriolis", 1);
         pp.add("latitude", amrex::Real(30));
         pp.add("ug", amrex::Real(5));   // no effect without geostrophic forcing
-        EXPECT_THROW(gust::read_forcing_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_forcing_options(), std::runtime_error);
         clear();
         pp.add("gravity", amrex::Real(0));
         pp.add("theta0", amrex::Real(290));   // no effect without gravity
-        EXPECT_THROW(gust::read_forcing_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_forcing_options(), std::runtime_error);
         clear();
         pp.addarr("gravity", std::vector<amrex::Real>{1, 2});   // one value
-        EXPECT_THROW(gust::read_forcing_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_forcing_options(), std::runtime_error);
         clear();
-        gust::ForcingOptions bad;
+        steer::ForcingOptions bad;
         bad.pressure_gradient[1] = std::numeric_limits<amrex::Real>::quiet_NaN();
         bad.buoyancy.theta0 = 0;
-        const auto err = gust::check_forcing_options(bad);
+        const auto err = steer::check_forcing_options(bad);
         ASSERT_EQ(err.size(), 2u);
         EXPECT_NE(err[0].find("forcing.theta0"), std::string::npos) << err[0];
         EXPECT_NE(err[1].find("forcing.pressure_gradient"), std::string::npos) << err[1];
@@ -1316,79 +1316,79 @@ TEST (Simplec, InputReadersAndRefusals)
         amrex::ParmParse pp("convection");
         auto clear = [&] { for (const char* k : {"limiter", "smooth_eps_velocity", "smooth_eps_theta"}) { while (pp.remove(k) > 0) {} } };
         clear();
-        gust::ConvectionInputs ci = gust::read_convection_options();
-        EXPECT_EQ(ci.momentum.limiter, gust::Limiter::van_leer);
+        steer::ConvectionInputs ci = steer::read_convection_options();
+        EXPECT_EQ(ci.momentum.limiter, steer::Limiter::van_leer);
         EXPECT_FALSE(ci.momentum.bounded);
         pp.add("limiter", std::string("van_albada"));
         pp.add("smooth_eps_velocity", amrex::Real(1e-3));
         pp.add("smooth_eps_theta", amrex::Real(1e-2));
-        ci = gust::read_convection_options();
-        EXPECT_EQ(ci.theta.limiter, gust::Limiter::van_albada);
+        ci = steer::read_convection_options();
+        EXPECT_EQ(ci.theta.limiter, steer::Limiter::van_albada);
         EXPECT_EQ(ci.momentum.smooth_eps, amrex::Real(1e-3));
         EXPECT_EQ(ci.theta.smooth_eps, amrex::Real(1e-2));
         clear();
         pp.add("limiter", std::string("upwind"));
         pp.add("smooth_eps_theta", amrex::Real(1e-2));   // no effect
-        EXPECT_THROW(gust::read_convection_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_convection_options(), std::runtime_error);
         clear();
         pp.add("limiter", std::string("minmod"));
-        EXPECT_THROW(gust::read_convection_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_convection_options(), std::runtime_error);
         clear();
         pp.addarr("smooth_eps_theta", std::vector<amrex::Real>{1, 2});   // one value
-        EXPECT_THROW(gust::read_convection_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_convection_options(), std::runtime_error);
         clear();
     }
     {
         amrex::ParmParse pp("simplec");
         pp.addarr("alpha_p", std::vector<amrex::Real>{amrex::Real(0.5), amrex::Real(0.5)});   // one value
-        EXPECT_THROW(gust::read_simplec_options(), std::runtime_error);
+        EXPECT_THROW(steer::read_simplec_options(), std::runtime_error);
         while (pp.remove("alpha_p") > 0) {}
     }
     // The stage's refusals.
     PCase c = flat_case(4, 4, 4, 1000, 800, 500, true, true);
     Laminar lam;
     lam.make(c, 1.0, FaceType::slip_wall, FaceType::slip_wall);
-    gust::SimplecOptions opt;
-    EXPECT_THROW(gust::SimplecStage(opt, 0, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
-    EXPECT_THROW(gust::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, -1, c.ba, c.dm), std::runtime_error);
+    steer::SimplecOptions opt;
+    EXPECT_THROW(steer::SimplecStage(opt, 0, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
+    EXPECT_THROW(steer::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, -1, c.ba, c.dm), std::runtime_error);
     {
-        gust::ResidualInputs no_bc = lam.in;
+        steer::ResidualInputs no_bc = lam.in;
         no_bc.bc = nullptr;
-        EXPECT_THROW(gust::SimplecStage(opt, 2, no_bc, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
+        EXPECT_THROW(steer::SimplecStage(opt, 2, no_bc, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
     }
     {
-        gust::ClosureOptions copt;
-        gust::Closure closure(copt);
-        EXPECT_THROW(gust::SimplecStage(opt, 2, lam.in, &closure, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
+        steer::ClosureOptions copt;
+        steer::Closure closure(copt);
+        EXPECT_THROW(steer::SimplecStage(opt, 2, lam.in, &closure, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
     }
     {
-        gust::SimplecOptions bad;
+        steer::SimplecOptions bad;
         bad.alpha_p = 2;
-        EXPECT_THROW(gust::SimplecStage(bad, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
+        EXPECT_THROW(steer::SimplecStage(bad, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
     }
     {
         // a negative SIMPLEC denominator is refused by the correction
-        gust::State q;
+        steer::State q;
         define_state(q, c);
         q.theta.setVal(300.0);
         lam.bc->fill_ghosts(q, nullptr, lam.in.buoyancy);
-        gust::PredictorFields pf;
+        steer::PredictorFields pf;
         pf.d_u.define(c.mesh.ax.boxArray(), c.dm, 1, 0);
         pf.d_v.define(c.mesh.ay.boxArray(), c.dm, 1, 0);
         pf.d_w.define(c.mesh.az.boxArray(), c.dm, 1, 0);
         pf.d_u.setVal(-1.0);
         pf.d_v.setVal(1.0);
         pf.d_w.setVal(1.0);
-        gust::PoissonSolver solver(c.mesh, c.geom, c.z, lam.popt);
-        const gust::PoissonBC pbc = gust::poisson_bc_from_faces(lam.bin, c.geom);
-        gust::SimplecWorkspace w;
-        EXPECT_THROW(gust::pressure_correction(q, pf, solver, pbc, 1.0, c.mesh, c.geom, w), std::runtime_error);
+        steer::PoissonSolver solver(c.mesh, c.geom, c.z, lam.popt);
+        const steer::PoissonBC pbc = steer::poisson_bc_from_faces(lam.bin, c.geom);
+        steer::SimplecWorkspace w;
+        EXPECT_THROW(steer::pressure_correction(q, pf, solver, pbc, 1.0, c.mesh, c.geom, w), std::runtime_error);
         pf.d_u.setVal(1.0);
         // each of the three is checked, and the message names the one that fails
         for (amrex::MultiFab* bad : {&pf.d_v, &pf.d_w}) {
             bad->setVal(std::numeric_limits<amrex::Real>::infinity());
             try {
-                gust::pressure_correction(q, pf, solver, pbc, 1.0, c.mesh, c.geom, w);
+                steer::pressure_correction(q, pf, solver, pbc, 1.0, c.mesh, c.geom, w);
                 ADD_FAILURE() << "an infinite SIMPLEC denominator was accepted";
             } catch (const std::runtime_error& e) {
                 const std::string name = (bad == &pf.d_v) ? "denominator d_v must" : "denominator d_w must";
@@ -1396,22 +1396,22 @@ TEST (Simplec, InputReadersAndRefusals)
             }
             bad->setVal(1.0);
         }
-        EXPECT_THROW(gust::pressure_correction(q, pf, solver, pbc, 0.0, c.mesh, c.geom, w), std::runtime_error);
+        EXPECT_THROW(steer::pressure_correction(q, pf, solver, pbc, 0.0, c.mesh, c.geom, w), std::runtime_error);
         amrex::MultiFab dtau(c.ba, c.dm, 1, 0), R(c.ba, c.dm, 1, 0);
         R.setVal(0.0);
         amrex::Array<amrex::MultiFab, 3> F;
-        gust::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
-#ifdef GUST_DEBUG_CHECKS
+        steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
+#ifdef STEER_DEBUG_CHECKS
         // a non-positive dtau is refused by the scalar sweep in debug builds (the
         // stage checks it once per iteration in face_dtau; Reductions.H)
         dtau.setVal(0.0);
-        EXPECT_THROW(gust::scalar_sweep(Equation::theta, q.theta, R, {&F[0], &F[1], &F[2]}, q.z_phys_nd, lam.in, dtau, c.mesh,
+        EXPECT_THROW(steer::scalar_sweep(Equation::theta, q.theta, R, {&F[0], &F[1], &F[2]}, q.z_phys_nd, lam.in, dtau, c.mesh,
                                              c.geom, 2, 0, nullptr, nullptr, w), std::runtime_error);
 #endif
         dtau.setVal(1.0);
-        EXPECT_THROW(gust::scalar_sweep(Equation::u, q.theta, R, {&F[0], &F[1], &F[2]}, q.z_phys_nd, lam.in, dtau, c.mesh,
+        EXPECT_THROW(steer::scalar_sweep(Equation::u, q.theta, R, {&F[0], &F[1], &F[2]}, q.z_phys_nd, lam.in, dtau, c.mesh,
                                              c.geom, 2, 0, nullptr, nullptr, w), std::runtime_error);
-        EXPECT_THROW(gust::scalar_sweep(Equation::tke, q.tke, R, {&F[0], &F[1], &F[2]}, q.z_phys_nd, lam.in, dtau, c.mesh,
+        EXPECT_THROW(steer::scalar_sweep(Equation::tke, q.tke, R, {&F[0], &F[1], &F[2]}, q.z_phys_nd, lam.in, dtau, c.mesh,
                                              c.geom, 2, -1, nullptr, nullptr, w), std::runtime_error);
     }
 }

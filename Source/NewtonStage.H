@@ -1,5 +1,5 @@
-#ifndef GUST_NEWTON_STAGE_H_
-#define GUST_NEWTON_STAGE_H_
+#ifndef STEER_NEWTON_STAGE_H_
+#define STEER_NEWTON_STAGE_H_
 
 // The Newton stage: the driver's second stage with
 // steady.stage = simplec_newton (Driver.H). The driver switches to it from
@@ -82,7 +82,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! The stage's inputs: the Newton and continuation keys (steady.newton_*)
 //! and the smoothness options (turb.frozen_switch).
@@ -183,6 +183,6 @@ private:
     int m_verbose;
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

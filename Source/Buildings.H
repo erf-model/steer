@@ -1,5 +1,5 @@
-#ifndef GUST_BUILDINGS_H_
-#define GUST_BUILDINGS_H_
+#ifndef STEER_BUILDINGS_H_
+#define STEER_BUILDINGS_H_
 
 // The geometry of buildings on the terrain, from the buildings.* inputs
 // (docs/buildings.rst): solid fractions and the wall cells of the form 7
@@ -59,7 +59,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 //! The components of Buildings::wall().
 enum BuildingWallComp { kWallMask = 0, kWallD1x, kWallD2x, kWallD1y, kWallD2y, kWallD1z, kWallD2z, kNumWallComps };
@@ -258,6 +258,6 @@ private:
 //! The buildings file name in a checkpoint directory.
 inline std::string buildings_checkpoint_file (const std::string& dir) { return dir + "/Buildings"; }
 
-} // namespace gust
+} // namespace steer
 
 #endif

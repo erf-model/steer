@@ -13,7 +13,7 @@
 #include <cmath>
 #include <sstream>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -311,4 +311,4 @@ void take_outer_forcing (const OuterOutcome& out, ForcingOptions& fopt, SurfaceL
     surf.heat_flux = out.surface_heat_flux;
 }
 
-} // namespace gust
+} // namespace steer

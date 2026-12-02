@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""GUST's time-marching column (init.column_time) against ERF's near-1-D columns with a stratified inflow.
+"""STEER's time-marching column (init.column_time) against ERF's near-1-D columns with a stratified inflow.
 
 For each case, the ERF run folder (inputs, input_sounding, plt00000 ... and history.txt)
 gives the forcing, the surface flux, the sounding and the initial state (the plotfile at t = 0, the horizontal mean of
-its 2 x 2 columns). This script writes that state as the GUST deck's bc.inflow_file, runs a copy of inputs_column_marching
+its 2 x 2 columns). This script writes that state as the STEER deck's bc.inflow_file, runs a copy of inputs_column_marching
 with the case's values, and compares the column at 9 h with ERF's: the bulk Richardson number between
 --za and --zb and the speed at 300 m (as in the ERF runs), plus theta at 10 and 100 m.
 """
@@ -49,7 +49,7 @@ def rib(z, u, v, th, za, zb, theta0=300.0):
 
 
 def erf_inputs(folder):
-    """The keys of ERF's deck the GUST run needs."""
+    """The keys of ERF's deck the STEER run needs."""
     keys = {}
     with open(os.path.join(folder, "inputs")) as f:
         for line in f:
@@ -89,14 +89,14 @@ def summary(z, u, v, th, za, zb, theta0):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--gust", required=True, help="the gust executable")
+    p.add_argument("--steer", required=True, help="the steer executable")
     p.add_argument("--erf-root", required=True, help="the folder of ERF's column runs (the case paths below it)")
     p.add_argument("--out", required=True, help="a run folder per case is made below it")
     p.add_argument("--cases", nargs="+", default=CASES)
     p.add_argument("--dt", type=float, default=1.0, help="init.column_dt (s)")
     p.add_argument("--za", type=float, default=46.0)
     p.add_argument("--zb", type=float, default=73.0)
-    p.add_argument("--extra", nargs="*", default=[], help="further GUST inputs (key=value)")
+    p.add_argument("--extra", nargs="*", default=[], help="further STEER inputs (key=value)")
     a = p.parse_args()
 
     rows = []
@@ -124,11 +124,11 @@ def main():
                      "bc.theta_profile": " ".join(f"{x:g}" for x in thetas),
                      "init.column_time": keys["stop_time"], "init.column_dt": f"{a.dt:g}"}
         write_deck(os.path.join(run, "inputs"), case_keys)
-        cmd = [a.gust, "inputs"] + a.extra
+        cmd = [a.steer, "inputs"] + a.extra
         with open(os.path.join(run, "run.log"), "w") as log:
             rc = subprocess.run(cmd, cwd=run, stdout=log, stderr=subprocess.STDOUT).returncode
         if rc != 0:
-            sys.exit(f"{run}: gust failed (rc {rc}); see run.log")
+            sys.exit(f"{run}: steer failed (rc {rc}); see run.log")
         g = np.loadtxt(os.path.join(run, "column_marching_table.dat"))
         theta0 = float(keys["erf.theta_ref"])
         gs = summary(g[1:, 0], g[1:, 1], g[1:, 2], g[1:, 3], a.za, a.zb, theta0)
@@ -143,8 +143,8 @@ def main():
 
     print(f"R_B between {a.za:g} and {a.zb:g} m, speed at 300 m and theta at 10/100 m after the run "
           f"(init.column_dt = {a.dt:g} s)")
-    print(f"{'case':30s} {'q (K m/s)':>9s} | {'R_B ERF':>8s} {'GUST':>8s} | {'U300 ERF':>8s} {'GUST':>6s} | "
-          f"{'th10 ERF':>8s} {'GUST':>8s} | {'th100 ERF':>9s} {'GUST':>8s}")
+    print(f"{'case':30s} {'q (K m/s)':>9s} | {'R_B ERF':>8s} {'STEER':>8s} | {'U300 ERF':>8s} {'STEER':>6s} | "
+          f"{'th10 ERF':>8s} {'STEER':>8s} | {'th100 ERF':>9s} {'STEER':>8s}")
     for case, q, e, g in rows:
         print(f"{case:30s} {float(q):9.4f} | {e[0]:+8.4f} {g[0]:+8.4f} | {e[1]:8.2f} {g[1]:6.2f} | "
               f"{e[2]:8.3f} {g[2]:8.3f} | {e[3]:9.3f} {g[3]:8.3f}")

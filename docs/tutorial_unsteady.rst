@@ -43,7 +43,7 @@ From a scratch directory:
 
 .. code-block:: bash
 
-   mpirun -n 2 ../../build-rel/gust ../../Tests/Canonical_RANS/Unsteady_Hill_2D/inputs_unsteady_hill2d \
+   mpirun -n 2 ../../build-rel/steer ../../Tests/Canonical_RANS/Unsteady_Hill_2D/inputs_unsteady_hill2d \
        init.first_guess=profile \
        unsteady.stop_time=600. unsteady.dt=60. unsteady.average_start=300. \
        unsteady.probes_file=../../Tests/Canonical_RANS/Unsteady_Hill_2D/probes_hill2d.txt \
@@ -63,17 +63,17 @@ The log
 
 .. code-block:: text
 
-   gust: unsteady: physical steps to t = 600 s, dt 60.000000 s; each step to 2 orders below its first residual (floor steady.residual_tol 5e-05) or 60 inner iterations
-   gust: unsteady: 4 probes to unsteady_hill2d_plt_probes.csv
-   gust: step 1: t = 60 s, dt = 60 s, 48 inner iterations, inner residual 0.0153223
-   gust: step 2: t = 120 s, dt = 60 s, 48 inner iterations, inner residual 0.0157439
-   gust: step 3: t = 180 s, dt = 60 s, 21 inner iterations, inner residual 0.016622
+   steer: unsteady: physical steps to t = 600 s, dt 60.000000 s; each step to 2 orders below its first residual (floor steady.residual_tol 5e-05) or 60 inner iterations
+   steer: unsteady: 4 probes to unsteady_hill2d_plt_probes.csv
+   steer: step 1: t = 60 s, dt = 60 s, 48 inner iterations, inner residual 0.0153223
+   steer: step 2: t = 120 s, dt = 60 s, 48 inner iterations, inner residual 0.0157439
+   steer: step 3: t = 180 s, dt = 60 s, 21 inner iterations, inner residual 0.016622
    ...
-   gust: step 10: t = 600 s, dt = 60 s, 19 inner iterations, inner residual 0.0178188
-   gust: unsteady: 10 physical steps to t = 600 s, 248 inner iterations (24.8 per step), 0 steps stopped at unsteady.max_inner
-   gust: unsteady run ended after 248 iterations (248 over the run)
-   gust: wrote unsteady_hill2d_plt00248
-   gust: wrote chk00248
+   steer: step 10: t = 600 s, dt = 60 s, 19 inner iterations, inner residual 0.0178188
+   steer: unsteady: 10 physical steps to t = 600 s, 248 inner iterations (24.8 per step), 0 steps stopped at unsteady.max_inner
+   steer: unsteady run ended after 248 iterations (248 over the run)
+   steer: wrote unsteady_hill2d_plt00248
+   steer: wrote chk00248
 
 There is one line per physical step. The first two steps need 48 inner iterations and the later ones about 19:
 the pseudo-time CFL is held at ``steady.cfl0`` for the first ``steady.residual_ref_iterations`` (100 in this deck)

@@ -1,12 +1,12 @@
-#ifndef GUST_STATE_H_
-#define GUST_STATE_H_
+#ifndef STEER_STATE_H_
+#define STEER_STATE_H_
 
 #include "Inputs.H"
 
 #include <AMReX_Geometry.H>
 #include <AMReX_MultiFab.H>
 
-namespace gust {
+namespace steer {
 
 //! Ghost cells on the solution fields (the MUSCL reconstruction of
 //! Convection.H reads two cells upwind of a face) and on the nodal heights.
@@ -53,6 +53,6 @@ void init_flat_z_phys_nd (amrex::MultiFab& z_phys_nd, const amrex::Geometry& geo
 amrex::Geometry make_geometry (const MeshInputs& mesh);
 amrex::BoxArray make_box_array (const MeshInputs& mesh);
 
-} // namespace gust
+} // namespace steer
 
 #endif

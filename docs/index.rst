@@ -1,25 +1,26 @@
-GUST
-====
+STEER
+=====
 
-**GUST** computes steady-state wind fields in the atmospheric boundary layer (ABL) over complex terrain. It
+**STEER** computes steady-state wind fields in the atmospheric boundary layer (ABL) over complex terrain. It
 solves the steady Reynolds-averaged Navier–Stokes (RANS) equations with a one-equation k–L turbulence model on a
 terrain-following mesh. It is a stand-alone `AMReX <https://github.com/AMReX-Codes/amrex>`__ application and runs on
-CPUs and GPUs. GUST stands for Grid-sequenced Unified Steady Terrain solver; it was called ablsteady until
-October 2026.
+CPUs and GPUs. STEER stands for Steady Terrain-following and Embedded RANS: the terrain enters either through a
+terrain-following mesh or embedded (immersed) in a flat mesh. It was called ablsteady until October 2026 and GUST
+until December 2026.
 
 A transient ABL code such as `ERF <https://github.com/erf-model/ERF>`__ reaches a steady wind field by integrating in
-time for many hours of simulated flow. GUST solves for the steady state directly. It drives the residual of the
+time for many hours of simulated flow. STEER solves for the steady state directly. It drives the residual of the
 steady equations to zero with a pseudo-time iteration, and accelerates the iteration with line solvers, a good
 initial field and coarse grids.
 
-Some flows have no steady state, such as the wake of a bluff body that sheds vortices. For these GUST also runs
+Some flows have no steady state, such as the wake of a bluff body that sheds vortices. For these STEER also runs
 unsteady RANS (``steady.stage = unsteady``): it marches physical time in backward-Euler steps and converges each
 step with the same pseudo-time iteration (:ref:`time-driver`).
 
-Beyond bare terrain, GUST models forest canopies (:doc:`canopy`) and buildings (:doc:`buildings`), and refines
+Beyond bare terrain, STEER models forest canopies (:doc:`canopy`) and buildings (:doc:`buildings`), and refines
 parts of the domain with nests (:ref:`nests-one-run`).
 
-GUST reuses ERF components where they fit:
+STEER reuses ERF components where they fit:
 
 - the Axell–Liungman k–L turbulence model;
 - the stretched terrain-following mesh with terrain smoothing;
@@ -31,7 +32,7 @@ The initial field comes from a mass-consistent model in the style of WindNinja, 
 
 .. only:: html
 
-   This documentation is also available as a single PDF: `gust.pdf <gust.pdf>`__.
+   This documentation is also available as a single PDF: `steer.pdf <steer.pdf>`__.
 
 Development status
 ------------------

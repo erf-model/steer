@@ -6,7 +6,7 @@ Requirements
 
 - CMake 3.25 or newer and a C++20 compiler (GCC, Clang, AppleClang, MSVC; nvcc for CUDA, ROCm ``clang++`` for HIP,
   ``icpx`` for SYCL).
-- MPI (Open MPI, MPICH or Cray MPICH), unless ``GUST_MPI=OFF``.
+- MPI (Open MPI, MPICH or Cray MPICH), unless ``STEER_MPI=OFF``.
 - An FFT library for AMReX's FFT module: FFTW on the CPU, cuFFT (CUDA), rocFFT (HIP) or oneMKL (SYCL).
 - Python 3, for the test scripts. Some tests also need numpy, PyYAML or scipy; they are not registered when the
   module is missing (the configure step lists them).
@@ -18,13 +18,13 @@ Quick start
 
 .. code-block:: bash
 
-   git clone --recursive https://github.com/erf-model/gust-abl.git
-   cd gust-abl
+   git clone --recursive https://github.com/erf-model/steer.git
+   cd steer
    cmake -S . -B build-rel -DCMAKE_BUILD_TYPE=Release
    cmake --build build-rel -j 8
    ctest --test-dir build-rel --output-on-failure
 
-The executable is ``build-rel/gust``. On a case-insensitive file system, name the build directory something
+The executable is ``build-rel/steer``. On a case-insensitive file system, name the build directory something
 other than ``build``.
 
 CMake options
@@ -39,44 +39,44 @@ An option outside its allowed values stops the configuration.
    * - Option
      - Default
      - Effect
-   * - ``GUST_MPI``
+   * - ``STEER_MPI``
      - ``ON``
      - Build with MPI.
-   * - ``GUST_PRECISION``
+   * - ``STEER_PRECISION``
      - ``DOUBLE``
      - ``DOUBLE`` or ``SINGLE``. The steady stop needs double precision; single precision is kept compiling only.
-   * - ``GUST_GPU_BACKEND``
+   * - ``STEER_GPU_BACKEND``
      - ``NONE``
      - ``NONE``, ``CUDA``, ``HIP`` or ``SYCL``. For an H100 add ``-DCMAKE_CUDA_ARCHITECTURES=90``; HIP needs
        ``-DAMReX_AMD_ARCH`` (for example ``gfx90a``) and ROCm's ``clang++`` as the C++ compiler; SYCL needs ``icpx``.
-   * - ``GUST_FFT``
+   * - ``STEER_FFT``
      - ``ON``
      - AMReX FFT. Required: the Poisson solver uses its FFT preconditioner. Configuring with ``OFF`` stops
        with an error, and an external AMReX must have been built with FFT (``find_package`` asks for it).
-   * - ``GUST_HYPRE``
+   * - ``STEER_HYPRE``
      - ``OFF``
      - AMReX with hypre. No solver in the current sources uses it.
-   * - ``GUST_TESTING``
+   * - ``STEER_TESTING``
      - ``OFF``
      - ``AMReX_TESTING`` and assertions on, as in GPU CI. With assertions (or in a ``Debug`` build) the inner
        operators also re-check inputs that the solver has already checked once per iteration or per setup (the
        pseudo-time step at the faces and in the scalar sweeps, the wall distance in every closure evaluation).
        A ``Release`` build skips these repeated checks and their all-reduces.
-   * - ``GUST_ENABLE_TESTS``
+   * - ``STEER_ENABLE_TESTS``
      - ``ON``
      - Build the unit tests and register all tests with CTest.
-   * - ``GUST_MPIEXEC_PREFLAGS``
+   * - ``STEER_MPIEXEC_PREFLAGS``
      - empty
      - Extra ``mpiexec`` flags for the tests. CI passes ``--oversubscribe`` to Open MPI.
-   * - ``GUST_USE_INTERNAL_AMREX``
+   * - ``STEER_USE_INTERNAL_AMREX``
      - ``ON``
      - Use the AMReX submodule. ``OFF`` uses an installed AMReX found through ``AMReX_ROOT``.
 
-The options were called ``ABLSTEADY_*`` before the rename to GUST (October 2026). The old names still work: each
-sets its ``GUST_*`` option and prints a warning.
+The options were called ``GUST_*`` before the rename to STEER (December 2026) and ``ABLSTEADY_*`` before the rename
+to GUST (October 2026). The old names still work: each sets its ``STEER_*`` option and prints a warning.
 
-GUST runs MPI (and GPUs), not OpenMP. The ``GUST_OMP`` option was removed (October 2026): ``-DGUST_OMP=ON`` (or
-``ABLSTEADY_OMP=ON``) stops the configuration and drops the option from the build directory, so the next configure
+STEER runs MPI (and GPUs), not OpenMP. The ``STEER_OMP`` option was removed (October 2026): ``-DSTEER_OMP=ON`` (or
+``GUST_OMP=ON`` or ``ABLSTEADY_OMP=ON``) stops the configuration and drops the option from the build directory, so the next configure
 without it goes through; ``OFF`` is ignored. An external AMReX built with OpenMP is refused.
 
 Do not build with fast-math flags (``-ffast-math``, ``-Ofast``, MSVC ``/fp:fast``, Intel ``icpx``'s default
@@ -99,11 +99,11 @@ clone. From a "Developer PowerShell for VS":
    $env:VCPKG_ROOT = "$HOME/vcpkg"
    & $env:VCPKG_ROOT/vcpkg install fftw3:x64-windows
 
-   git clone --recursive https://github.com/erf-model/gust-abl.git
-   cd gust-abl
+   git clone --recursive https://github.com/erf-model/steer.git
+   cd steer
    cmake -S . -B build-rel -G Ninja -DCMAKE_BUILD_TYPE=Release `
      -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
-     -DVCPKG_TARGET_TRIPLET=x64-windows -DGUST_MPI=OFF
+     -DVCPKG_TARGET_TRIPLET=x64-windows -DSTEER_MPI=OFF
    cmake --build build-rel
    $env:PATH = "$env:VCPKG_ROOT/installed/x64-windows/bin;$env:PATH"
    ctest --test-dir build-rel -L "unit|smoke" --output-on-failure
@@ -145,4 +145,4 @@ The same pages as one PDF need a TeX distribution with XeLaTeX and ``latexmk`` (
 
    make -C docs latexpdf
 
-The PDF is written to ``docs/_build/latex/gust.pdf``.
+The PDF is written to ``docs/_build/latex/steer.pdf``.

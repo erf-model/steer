@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The forested escarpment with a prescribed stable theta (simplec.theta = frozen).
 
-    check_frozen_theta.py --max-iterations N -- LAUNCHER... GUST [ARGS ...]
+    check_frozen_theta.py --max-iterations N -- LAUNCHER... STEER [ARGS ...]
 
-LAUNCHER... GUST is the application with its launcher, ending with the
+LAUNCHER... STEER is the application with its launcher, ending with the
 application (the script replaces the number after "-n" or "-np" for the
 4-rank run). ARGS are the deck (inputs_frozen_theta: the forested escarpment with a stable
 sounding, 300 K to 1000 m, an 8 K inversion to 1100 m, 3 K/km above; its
@@ -128,7 +128,7 @@ def run(cmd, where, extra, table=False):
 
 def verdict(stdout):
     for ln in stdout.splitlines():
-        if ln.startswith("gust: steady after "):
+        if ln.startswith("steer: steady after "):
             return int(ln.split()[3])
     return None
 
@@ -143,7 +143,7 @@ def theta_residuals(stdout):
 
 def plotfiles(stdout, where):
     """Every plotfile the run wrote (the coarse levels' and the final one), last of each prefix."""
-    wrote = [ln.split()[-1] for ln in stdout.splitlines() if ln.startswith("gust: wrote ") and "_plt" in ln]
+    wrote = [ln.split()[-1] for ln in stdout.splitlines() if ln.startswith("steer: wrote ") and "_plt" in ln]
     last = {}
     for w in wrote:
         last[re.sub(r"\d+$", "", w)] = w
@@ -201,7 +201,7 @@ def sounding_at_cells(plt, theta_of=sounding):
     return out
 
 
-LOGGED = re.compile(r"^gust: level (\d+): theta frozen at the inflow profile's theta by height above the ground: "
+LOGGED = re.compile(r"^steer: level (\d+): theta frozen at the inflow profile's theta by height above the ground: "
                     r"min (\S+), max (\S+), mean (\S+) K$", re.M)
 
 
@@ -265,7 +265,7 @@ def main(argv):
     print("  frozen, 4 ranks: steady after %s iterations, max relative difference to 2 ranks %.2e (<= 1e-9): %s"
           % (verdict(four), worst, "pass" if good else "FAIL"))
 
-    turb = [ln.split()[-1] for ln in frozen.splitlines() if ln.startswith("gust: wrote ") and "_turb" in ln]
+    turb = [ln.split()[-1] for ln in frozen.splitlines() if ln.startswith("steer: wrote ") and "_turb" in ln]
     if turb:
         _, t = ep.read_fields(os.path.join("frozen", turb[-1]), ["R_theta"])
         rmax = max(abs(x) for x in values(t, "R_theta"))
@@ -302,7 +302,7 @@ def main(argv):
 
     # The first cell sees the table's stable gradient (theta's ground ghosts extend the first two cells; the
     # neutral wall's mirror would give d theta/dz = 0 there, so Rt = 0): Rt > 0 in every first cell.
-    tf = [ln.split()[-1] for ln in table.splitlines() if ln.startswith("gust: wrote ") and "_turb" in ln]
+    tf = [ln.split()[-1] for ln in table.splitlines() if ln.startswith("steer: wrote ") and "_turb" in ln]
     if tf:
         _, rt = ep.read_fields(os.path.join("file", tf[-1]), ["Rt"])
         first = [col[0] for plane in rt["Rt"] for col in plane]

@@ -10,7 +10,7 @@
 #include <sstream>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 std::vector<std::string> check_inflow_profile_options (const InflowProfileOptions& opt)
 {
@@ -49,7 +49,7 @@ std::vector<std::string> check_inflow_profile_options (const InflowProfileOption
 
 InflowTable parse_inflow_table (const std::string& text, const std::string& file)
 {
-    const std::string where = "gust: bc.inflow_file = " + file + ": ";
+    const std::string where = "steer: bc.inflow_file = " + file + ": ";
     InflowTable tab;
     // A UTF-8 byte-order mark (Windows editors) is not part of the table.
     const std::size_t start = (text.compare(0, 3, "\xEF\xBB\xBF") == 0) ? 3 : 0;
@@ -68,7 +68,7 @@ InflowTable parse_inflow_table (const std::string& text, const std::string& file
             const std::size_t end = line.find_first_of(ws, pos);
             const std::string tok = line.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
             char* stop = nullptr;
-            // strtod reads in the C locale (nothing in GUST calls setlocale).
+            // strtod reads in the C locale (nothing in STEER calls setlocale).
             const double x = std::strtod(tok.c_str(), &stop);
             if (stop == tok.c_str() || *stop != '\0') {
                 amrex::Abort(where + "line " + std::to_string(lineno) + ": '" + tok + "' is not a number");
@@ -134,7 +134,7 @@ InflowTable read_inflow_table (const std::string& file)
     }
     const int root = amrex::ParallelDescriptor::IOProcessorNumber();
     amrex::ParallelDescriptor::Bcast(&readable, 1, root);
-    if (readable == 0) { amrex::Abort("gust: bc.inflow_file = " + file + ": cannot be opened"); }
+    if (readable == 0) { amrex::Abort("steer: bc.inflow_file = " + file + ": cannot be opened"); }
     amrex::Long n = static_cast<amrex::Long>(text.size());
     amrex::ParallelDescriptor::Bcast(&n, 1, root);
     text.resize(static_cast<std::size_t>(n));
@@ -147,7 +147,7 @@ InflowProfile::InflowProfile (const InflowProfileOptions& opt, const ReferencePr
 {
     auto err = check_inflow_profile_options(opt);
     for (const auto& e : check_reference_profile(theta_ref)) { err.push_back(e); }
-    if (!err.empty()) { amrex::Abort("gust: InflowProfile: " + err.front()); }
+    if (!err.empty()) { amrex::Abort("steer: InflowProfile: " + err.front()); }
     m_hrz = theta_ref.z;
     m_hrt = theta_ref.theta;
     m_rz.resize(theta_ref.z.size());
@@ -156,7 +156,7 @@ InflowProfile::InflowProfile (const InflowProfileOptions& opt, const ReferencePr
     amrex::Gpu::copy(amrex::Gpu::hostToDevice, theta_ref.theta.begin(), theta_ref.theta.end(), m_rt.begin());
     using K = InflowProfileOptions::Kind;
     if (opt.kind == K::column) {
-        if (opt.table.ncol != 5) { amrex::Abort("gust: bc.inflow_profile = column: the column's table is not set (with k)"); }
+        if (opt.table.ncol != 5) { amrex::Abort("steer: bc.inflow_profile = column: the column's table is not set (with k)"); }
         set_table(opt.table.z, opt.table.u, opt.table.v, opt.table.theta, opt.table.k, "bc.inflow_profile = column");
         return;
     }
@@ -188,7 +188,7 @@ InflowProfile::InflowProfile (const amrex::Vector<amrex::Real>& z, const amrex::
     // m_opt keeps the default Cmu0, kappa, z0, length and l_max: the table
     // always has k, and its users (the initializer) do not read nu_t, so
     // they are not used.
-    for (const auto& e : check_reference_profile(theta_ref)) { amrex::Abort("gust: InflowProfile: " + e); }
+    for (const auto& e : check_reference_profile(theta_ref)) { amrex::Abort("steer: InflowProfile: " + e); }
     m_hrz = theta_ref.z;
     m_hrt = theta_ref.theta;
     m_rz.resize(theta_ref.z.size());
@@ -202,7 +202,7 @@ void InflowProfile::set_table (const amrex::Vector<amrex::Real>& z, const amrex:
                                const amrex::Vector<amrex::Real>& v, const amrex::Vector<amrex::Real>& theta,
                                const amrex::Vector<amrex::Real>& k, const std::string& where)
 {
-    const std::string pre = "gust: " + where + ": ";
+    const std::string pre = "steer: " + where + ": ";
     const amrex::Long n = z.size();
     if (n < 2 || u.size() != n || v.size() != n || theta.size() != n || k.size() != n) {
         amrex::Abort(pre + "the table needs at least two rows of equal length");
@@ -267,4 +267,4 @@ InflowProfile::View InflowProfile::view_with (const amrex::Real* tz, const amrex
     return p;
 }
 
-} // namespace gust
+} // namespace steer

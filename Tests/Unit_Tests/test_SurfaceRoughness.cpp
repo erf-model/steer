@@ -26,19 +26,19 @@ namespace fs = std::filesystem;
 
 namespace {
 
-using gust::Loc;
-using gust::SurfaceLayerOptions;
-using gust::ptest::PCase;
-using gust::trtest::tol;
+using steer::Loc;
+using steer::SurfaceLayerOptions;
+using steer::ptest::PCase;
+using steer::trtest::tol;
 
-const gust::BuoyancyOptions kBuoy{};
-const gust::CoriolisOptions kNoCoriolis{};
+const steer::BuoyancyOptions kBuoy{};
+const steer::CoriolisOptions kNoCoriolis{};
 
 // The cosine hill of the transport tests, 16 x 12 x 8 cells on 2 x 3 uneven
 // boxes (8 x 4 cells), periodic sides.
 PCase hill_case ()
 {
-    gust::ptest::Manufactured ms;
+    steer::ptest::Manufactured ms;
     ms.Lx = 1000;
     ms.Ly = 800;
     ms.H0 = 120;
@@ -72,30 +72,30 @@ PCase flat_case (int nx, int mgs, bool periodic = true)
     return c;
 }
 
-void define_state (gust::State& q, const PCase& c)
+void define_state (steer::State& q, const PCase& c)
 {
     q.define(c.ba, c.dm);
     amrex::MultiFab::Copy(q.z_phys_nd, c.z, 0, 0, 1, c.z.nGrow());
 }
 
 // The manufactured flow on the hill, theta and k varying.
-void hill_state (gust::State& q, const PCase& c)
+void hill_state (steer::State& q, const PCase& c)
 {
     define_state(q, c);
-    const auto fl = gust::trtest::make_flow(c, 120);
+    const auto fl = steer::trtest::make_flow(c, 120);
     const amrex::Array<amrex::MultiFab*, 3> vel{&q.u, &q.v, &q.w};
     for (int d = 0; d < 3; ++d) {
-        gust::trtest::fill_loc(*vel[d], gust::velocity_loc(d), c, [&] (double x, double y, double z) { return fl.vel(d, x, y, z); });
+        steer::trtest::fill_loc(*vel[d], steer::velocity_loc(d), c, [&] (double x, double y, double z) { return fl.vel(d, x, y, z); });
     }
-    gust::trtest::fill_loc(q.theta, Loc::cell, c, [&] (double x, double y, double z) { return 300 + fl.q(x, y, z); });
-    gust::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double z) { return 0.3 + 0.1 * fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.theta, Loc::cell, c, [&] (double x, double y, double z) { return 300 + fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double z) { return 0.3 + 0.1 * fl.q(x, y, z); });
     q.p.setVal(0.0);
 }
 
 // A map on c's ground slab (one ghost column), every column v.
 void uniform_map (const PCase& c, amrex::Real v, amrex::MultiFab& m)
 {
-    m.define(gust::ground_slab(c.ba), c.dm, 1, amrex::IntVect(1, 1, 0));
+    m.define(steer::ground_slab(c.ba), c.dm, 1, amrex::IntVect(1, 1, 0));
     m.setVal(v);
 }
 
@@ -134,7 +134,7 @@ amrex::FArrayBox host_copy (const amrex::MultiFab& mf, const amrex::MFIter& mfi)
 // Write "x y z0" points on the I/O rank (precision 17); every rank waits.
 std::string write_points (const std::string& name, const std::function<void(std::ofstream&)>& body)
 {
-    const fs::path dir = fs::temp_directory_path() / ("gust_z0_" + std::to_string(amrex::ParallelDescriptor::NProcs()));
+    const fs::path dir = fs::temp_directory_path() / ("steer_z0_" + std::to_string(amrex::ParallelDescriptor::NProcs()));
     const std::string file = (dir / name).string();
     if (amrex::ParallelDescriptor::IOProcessor()) {
         fs::create_directories(dir);
@@ -183,11 +183,11 @@ TEST(SurfaceRoughness, UniformMapIsTheScalarBitForBit)
         SurfaceLayerOptions mapped = scalar;
         mapped.z0 = amrex::Real(0.1);   // not read with a map
         mapped.z0_map = &map;
-        gust::State q;
+        steer::State q;
         hill_state(q, c);
-        gust::SurfaceState s1, s2;
-        gust::compute_surface_state(q, scalar, kBuoy, c.mesh, c.geom, s1);
-        gust::compute_surface_state(q, mapped, kBuoy, c.mesh, c.geom, s2);
+        steer::SurfaceState s1, s2;
+        steer::compute_surface_state(q, scalar, kBuoy, c.mesh, c.geom, s1);
+        steer::compute_surface_state(q, mapped, kBuoy, c.mesh, c.geom, s2);
         const amrex::IntVect g1(1, 1, 0);
         EXPECT_EQ(count_differ(s1.ustar, s2.ustar, g1), 0);
         EXPECT_EQ(count_differ(s1.inv_L, s2.inv_L, g1), 0);
@@ -197,14 +197,14 @@ TEST(SurfaceRoughness, UniformMapIsTheScalarBitForBit)
         // A wrong z0 shows (the comparison is not vacuous).
         SurfaceLayerOptions other = scalar;
         other.z0 = amrex::Real(0.051);
-        gust::SurfaceState s3;
-        gust::compute_surface_state(q, other, kBuoy, c.mesh, c.geom, s3);
+        steer::SurfaceState s3;
+        steer::compute_surface_state(q, other, kBuoy, c.mesh, c.geom, s3);
         EXPECT_GT(count_differ(s1.ustar, s3.ustar, g1), 0);
 
         // The ground fill (the wall law's gradient into the ghosts).
-        const gust::BoundaryInputs bin;
-        const gust::BoundaryConditions bc(bin, c.geom, c.mesh, kNoCoriolis);
-        gust::State qa, qb;
+        const steer::BoundaryInputs bin;
+        const steer::BoundaryConditions bc(bin, c.geom, c.mesh, kNoCoriolis);
+        steer::State qa, qb;
         hill_state(qa, c);
         hill_state(qb, c);
         bc.fill_ghosts(qa, &scalar, kBuoy);
@@ -218,35 +218,35 @@ TEST(SurfaceRoughness, UniformMapIsTheScalarBitForBit)
 
         // The closure on the filled state.
         amrex::MultiFab dist;
-        gust::height_above_ground(qa.z_phys_nd, dist);
-        gust::ClosureOptions copt;
+        steer::height_above_ground(qa.z_phys_nd, dist);
+        steer::ClosureOptions copt;
         copt.realizability = amrex::Real(0.309);
-        gust::Closure closure(copt);
-        gust::ClosureFields f1, f2;
-        closure.evaluate(qa, dist, gust::ground_roughness(&scalar), kBuoy, c.mesh, c.geom, f1);
-        closure.evaluate(qa, dist, gust::ground_roughness(&mapped), kBuoy, c.mesh, c.geom, f2);
+        steer::Closure closure(copt);
+        steer::ClosureFields f1, f2;
+        closure.evaluate(qa, dist, steer::ground_roughness(&scalar), kBuoy, c.mesh, c.geom, f1);
+        closure.evaluate(qa, dist, steer::ground_roughness(&mapped), kBuoy, c.mesh, c.geom, f2);
         EXPECT_EQ(count_differ(f1.nu, f2.nu, g1), 0);
         EXPECT_EQ(count_differ(f1.nut, f2.nut, g1), 0);
         EXPECT_EQ(count_differ(f1.gamma_theta, f2.gamma_theta, g1), 0);
         EXPECT_EQ(count_differ(f1.gamma_tke, f2.gamma_tke, g1), 0);
         EXPECT_EQ(count_differ(f1.length, f2.length, amrex::IntVect(0)), 0);
         EXPECT_EQ(count_differ(f1.dSdk, f2.dSdk, amrex::IntVect(0)), 0);
-        closure.freeze_switches(qa, dist, gust::ground_roughness(&mapped), kBuoy, c.mesh, c.geom);
-        EXPECT_EQ(closure.changed_switches(qa, dist, gust::ground_roughness(&scalar), kBuoy, c.mesh, c.geom), 0);
+        closure.freeze_switches(qa, dist, steer::ground_roughness(&mapped), kBuoy, c.mesh, c.geom);
+        EXPECT_EQ(closure.changed_switches(qa, dist, steer::ground_roughness(&scalar), kBuoy, c.mesh, c.geom), 0);
         closure.thaw();
 
         // The residual with the closure, the wall model and the boundary conditions.
-        gust::ResidualInputs in;
+        steer::ResidualInputs in;
         in.closure = &closure;
         in.wall_distance = &dist;
         in.theta_ref.z = {0};
         in.theta_ref.theta = {300};
         in.bc = &bc;
-        gust::ResidualFields R1, R2;
+        steer::ResidualFields R1, R2;
         in.surface = &scalar;
-        gust::residual(qa, in, c.mesh, c.geom, R1);
+        steer::residual(qa, in, c.mesh, c.geom, R1);
         in.surface = &mapped;
-        gust::residual(qb, in, c.mesh, c.geom, R2);
+        steer::residual(qb, in, c.mesh, c.geom, R2);
         for (int n = 0; n < 6; ++n) {
             EXPECT_EQ(count_differ(*R1.fields()[n].mf, *R2.fields()[n].mf, amrex::IntVect(0)), 0) << R1.fields()[n].name;
         }
@@ -260,14 +260,14 @@ TEST(SurfaceRoughness, UniformMapIsTheScalarBitForBit)
         }
     });
     amrex::MultiFab m0, m1;
-    gust::read_roughness_map(file, "bc.surface_z0_file", 6, 2.0, c.geom, c.ba, c.dm, m0);
+    steer::read_roughness_map(file, "bc.surface_z0_file", 6, 2.0, c.geom, c.ba, c.dm, m0);
     amrex::MultiFab ref;
     uniform_map(c, static_cast<amrex::Real>(v), ref);
     EXPECT_EQ(count_differ(m0, ref, amrex::IntVect(1, 1, 0)), 0);
     const amrex::IntVect r2(2, 2, 1);
     const amrex::Geometry g1(amrex::coarsen(c.geom.Domain(), r2), c.geom.ProbDomain(), 0, {1, 1, 0});
     const amrex::BoxArray ba1 = amrex::coarsen(c.ba, r2);
-    gust::average_roughness_map(m0, g1, ba1, c.dm, m1);
+    steer::average_roughness_map(m0, g1, ba1, c.dm, m1);
     amrex::MultiFab ref1(m1.boxArray(), m1.DistributionMap(), 1, amrex::IntVect(1, 1, 0));
     ref1.setVal(static_cast<amrex::Real>(v));
     EXPECT_EQ(count_differ(m1, ref1, amrex::IntVect(1, 1, 0)), 0);
@@ -293,16 +293,16 @@ TEST(SurfaceRoughness, WaterAndLandFollowTheirOwnLogLaw)
     });
     PCase c = flat_case(8, 4);   // 50 m cells on 4 boxes; columns at x = 25 ... 375 m
     amrex::MultiFab map;
-    gust::read_roughness_map(file, "bc.surface_z0_file", 6, 2.0, c.geom, c.ba, c.dm, map);
+    steer::read_roughness_map(file, "bc.surface_z0_file", 6, 2.0, c.geom, c.ba, c.dm, map);
     EXPECT_NEAR(map.min(0), zw, tol(1e-15, 1e-7));
     EXPECT_NEAR(map.max(0), zl, tol(1e-15, 1e-7));
     auto side_z0 = [&] (double x) { return x < 200 ? zw : zl; };
     auto side_us = [&] (double x) { return x < 200 ? uw : ul; };
-    gust::State q;
+    steer::State q;
     define_state(q, c);
     q.u.setVal(0.0);
     q.w.setVal(0.0);
-    gust::trtest::fill_loc(q.v, Loc::yface, c, [&] (double x, double, double z) {
+    steer::trtest::fill_loc(q.v, Loc::yface, c, [&] (double x, double, double z) {
         return side_us(x) / kappa * std::log((std::max(z, 0.0) + side_z0(x)) / side_z0(x));
     });
     q.theta.setVal(300.0);
@@ -310,11 +310,11 @@ TEST(SurfaceRoughness, WaterAndLandFollowTheirOwnLogLaw)
     q.p.setVal(0.0);
     SurfaceLayerOptions opt;
     opt.z0_map = &map;
-    const gust::BoundaryInputs bin;
-    const gust::BoundaryConditions bc(bin, c.geom, c.mesh, kNoCoriolis);
+    const steer::BoundaryInputs bin;
+    const steer::BoundaryConditions bc(bin, c.geom, c.mesh, kNoCoriolis);
     bc.fill_ghosts(q, &opt, kBuoy);
-    gust::SurfaceState s;
-    gust::compute_surface_state(q, opt, kBuoy, c.mesh, c.geom, s);
+    steer::SurfaceState s;
+    steer::compute_surface_state(q, opt, kBuoy, c.mesh, c.geom, s);
     const auto dx = c.geom.CellSizeArray();
     int cols = 0;
     for (amrex::MFIter mfi(s.ustar, false); mfi.isValid(); ++mfi) {
@@ -331,8 +331,8 @@ TEST(SurfaceRoughness, WaterAndLandFollowTheirOwnLogLaw)
     // The ground fill: the ghosts below each column (the wall law's gradient
     // u*/(kappa (d0 + z0))) as with its side's z0.
     {
-        gust::State qw, ql;
-        for (gust::State* qs : {&qw, &ql}) {
+        steer::State qw, ql;
+        for (steer::State* qs : {&qw, &ql}) {
             define_state(*qs, c);
             amrex::MultiFab* const dst[6] = {&qs->u, &qs->v, &qs->w, &qs->p, &qs->theta, &qs->tke};
             const amrex::MultiFab* const src[6] = {&q.u, &q.v, &q.w, &q.p, &q.theta, &q.tke};
@@ -362,10 +362,10 @@ TEST(SurfaceRoughness, WaterAndLandFollowTheirOwnLogLaw)
 
     // The closure: each column as with its side's z0.
     amrex::MultiFab dist;
-    gust::height_above_ground(q.z_phys_nd, dist);
-    gust::Closure closure{gust::ClosureOptions{}};
-    gust::ClosureFields fm, fw, fl;
-    closure.evaluate(q, dist, gust::Roughness(amrex::Real(0.1), &map), kBuoy, c.mesh, c.geom, fm);
+    steer::height_above_ground(q.z_phys_nd, dist);
+    steer::Closure closure{steer::ClosureOptions{}};
+    steer::ClosureFields fm, fw, fl;
+    closure.evaluate(q, dist, steer::Roughness(amrex::Real(0.1), &map), kBuoy, c.mesh, c.geom, fm);
     closure.evaluate(q, dist, static_cast<amrex::Real>(zw), kBuoy, c.mesh, c.geom, fw);
     closure.evaluate(q, dist, static_cast<amrex::Real>(zl), kBuoy, c.mesh, c.geom, fl);
     amrex::Long wrong = 0, cells = 0;
@@ -395,7 +395,7 @@ TEST(SurfaceRoughness, FileIsInterpolatedInLnZ0)
     const std::string file = write_points("pair.xyz", [] (std::ofstream& os) { os << "150 175 0.0003\n200 175 0.015\n"; });
     PCase c = flat_case(8, 4);
     amrex::MultiFab m;
-    gust::read_roughness_map(file, "bc.surface_z0_file", 2, 2.0, c.geom, c.ba, c.dm, m);
+    steer::read_roughness_map(file, "bc.surface_z0_file", 2, 2.0, c.geom, c.ba, c.dm, m);
     double v = 0;
     for (amrex::MFIter mfi(m, false); mfi.isValid(); ++mfi) {
         if (mfi.validbox().contains(amrex::IntVect(3, 3, 0))) { v = host_copy(m, mfi)(amrex::IntVect(3, 3, 0)); }
@@ -414,7 +414,7 @@ TEST(SurfaceRoughness, CoarseLevelsTakeTheGeometricMean)
 {
     for (const bool periodic : {false, true}) {
         PCase c = flat_case(8, 2, periodic);   // 16 fine boxes
-        amrex::MultiFab fine(gust::ground_slab(c.ba), c.dm, 1, amrex::IntVect(1, 1, 0));
+        amrex::MultiFab fine(steer::ground_slab(c.ba), c.dm, 1, amrex::IntVect(1, 1, 0));
         fine.setVal(-1.0);
         for (amrex::MFIter mfi(fine, false); mfi.isValid(); ++mfi) {
             amrex::FArrayBox h(mfi.validbox(), 1, amrex::The_Pinned_Arena());
@@ -433,7 +433,7 @@ TEST(SurfaceRoughness, CoarseLevelsTakeTheGeometricMean)
             const amrex::BoxArray ba1 = layout == 0 ? amrex::coarsen(c.ba, r2) : gathered;
             const amrex::DistributionMapping dm1 = layout == 0 ? c.dm : one;
             amrex::MultiFab m1;
-            gust::average_roughness_map(fine, g1, ba1, dm1, m1);
+            steer::average_roughness_map(fine, g1, ba1, dm1, m1);
             double worst = 0;
             for (amrex::MFIter mfi(m1, false); mfi.isValid(); ++mfi) {
                 const auto a = host_copy(m1, mfi);
@@ -461,7 +461,7 @@ TEST(SurfaceRoughness, InputsAreChecked)
         amrex::ParmParse pp("bc");
         pp.add("surface_z0", amrex::Real(0.01));
         pp.add("surface_z0_file", std::string("z0.xyz"));
-        const std::string what = abort_message([] { (void)gust::read_surface_layer_options(); });
+        const std::string what = abort_message([] { (void)steer::read_surface_layer_options(); });
         while (pp.remove("surface_z0") > 0) {}
         while (pp.remove("surface_z0_file") > 0) {}
         EXPECT_NE(what.find("bc.surface_z0 and bc.surface_z0_file cannot both be given"), std::string::npos) << what;
@@ -471,36 +471,36 @@ TEST(SurfaceRoughness, InputsAreChecked)
         amrex::ParmParse pp("bc");
         pp.add("surface_z0_file", ok);
         SurfaceLayerOptions opt;
-        EXPECT_EQ(abort_message([&] { opt = gust::read_surface_layer_options(); }), "");
+        EXPECT_EQ(abort_message([&] { opt = steer::read_surface_layer_options(); }), "");
         while (pp.remove("surface_z0_file") > 0) {}
         EXPECT_EQ(opt.z0_file, ok);
         // A file that cannot be read stops the run when the keys are read (also without a stage).
         pp.add("surface_z0_file", std::string("no_such_z0.xyz"));
-        const std::string what = abort_message([] { (void)gust::read_surface_layer_options(); });
+        const std::string what = abort_message([] { (void)steer::read_surface_layer_options(); });
         while (pp.remove("surface_z0_file") > 0) {}
         EXPECT_NE(what.find("bc.surface_z0_file = no_such_z0.xyz: cannot be read"), std::string::npos) << what;
         // The column guess needs one roughness.
-        gust::InitOptions iopt;
-        iopt.first_guess = gust::InitOptions::FirstGuess::column;
-        gust::SteadyOptions sopt;
-        sopt.stage = gust::StageKind::simplec;
-        gust::ForcingOptions fopt;
+        steer::InitOptions iopt;
+        iopt.first_guess = steer::InitOptions::FirstGuess::column;
+        steer::SteadyOptions sopt;
+        sopt.stage = steer::StageKind::simplec;
+        steer::ForcingOptions fopt;
         fopt.pressure_gradient = {amrex::Real(1e-4), 0, 0};
-        gust::BoundaryInputs bin;
+        steer::BoundaryInputs bin;
         SurfaceLayerOptions with_map;
         with_map.z0_file = ok;
         const auto has = [] (const std::vector<std::string>& err) {
             for (const auto& e : err) { if (e.find("bc.surface_z0_file") != std::string::npos) { return true; } }
             return false;
         };
-        EXPECT_TRUE(has(gust::check_column_guess(iopt, sopt, fopt, bin, with_map, true)));
-        EXPECT_FALSE(has(gust::check_column_guess(iopt, sopt, fopt, bin, SurfaceLayerOptions{}, true)));
+        EXPECT_TRUE(has(steer::check_column_guess(iopt, sopt, fopt, bin, with_map, true)));
+        EXPECT_FALSE(has(steer::check_column_guess(iopt, sopt, fopt, bin, SurfaceLayerOptions{}, true)));
     }
     PCase c = flat_case(8, 4);
     auto read = [&] (const std::string& file, int k) {
         return abort_message([&] {
             amrex::MultiFab m;
-            gust::read_roughness_map(file, "bc.surface_z0_file", k, 2.0, c.geom, c.ba, c.dm, m);
+            steer::read_roughness_map(file, "bc.surface_z0_file", k, 2.0, c.geom, c.ba, c.dm, m);
         });
     };
     const std::string neg = write_points("negative.xyz", [] (std::ofstream& os) { os << "0 0 0.01\n10 0 -0.01\n0 10 0.01\n"; });

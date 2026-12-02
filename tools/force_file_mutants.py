@@ -7,8 +7,8 @@ inputs_cube_unsteady). The table is in docs/testing.rst.
 
     python3 tools/force_file_mutants.py BUILD_DIR [FF1 FF3 ...]
 
-Each mutant is applied to the source, gust is rebuilt and the CTests run; the
-source is restored and gust rebuilt at the end.
+Each mutant is applied to the source, steer is rebuilt and the CTests run; the
+source is restored and steer rebuilt at the end.
 """
 import os
 import subprocess
@@ -31,7 +31,7 @@ M = [
 
 
 def build(b):
-    return subprocess.run(["cmake", "--build", b, "-j", "4", "--target", "gust"], capture_output=True, text=True).returncode == 0
+    return subprocess.run(["cmake", "--build", b, "-j", "4", "--target", "steer"], capture_output=True, text=True).returncode == 0
 
 
 def main():

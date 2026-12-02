@@ -1,5 +1,5 @@
-#ifndef GUST_CANOPY_DRAG_H_
-#define GUST_CANOPY_DRAG_H_
+#ifndef STEER_CANOPY_DRAG_H_
+#define STEER_CANOPY_DRAG_H_
 
 // The canopy's drag on the momentum equations (docs/canopy.rst).
 //
@@ -31,7 +31,7 @@
 
 #include <string>
 
-namespace gust {
+namespace steer {
 
 //! The name of a diagonal option ("derivative", "picard", "none").
 std::string canopy_diagonal_name (CanopyDiagonal d);
@@ -85,6 +85,6 @@ struct CanopyRows
 void canopy_rows (const CanopyFaceDrag& drag, const amrex::MultiFab& u, const amrex::MultiFab& v,
                   const amrex::MultiFab& w, CanopyRows& rows);
 
-} // namespace gust
+} // namespace steer
 
 #endif

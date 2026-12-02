@@ -1,5 +1,5 @@
-#ifndef GUST_ABLSETUP_H_
-#define GUST_ABLSETUP_H_
+#ifndef STEER_ABLSETUP_H_
+#define STEER_ABLSETUP_H_
 
 // Named atmospheric boundary layer set-ups: abl.drive (what pushes the flow)
 // and abl.theta (how theta is treated). Neither key adds physics. Each name
@@ -35,7 +35,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 struct AblSetupOptions
 {
@@ -84,5 +84,5 @@ void apply_abl_setup_defaults (const AblSetupOptions& opt);
 //! naming abl.drive or abl.theta and the input.
 std::vector<std::string> check_abl_setup (const AblSetupOptions& opt, const AblSetupFacts& facts);
 
-} // namespace gust
+} // namespace steer
 #endif

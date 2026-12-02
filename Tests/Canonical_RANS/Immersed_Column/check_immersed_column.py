@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run GUST on the immersed column and check the steady state (rt_immersed_column_*).
+"""Run STEER on the immersed column and check the steady state (rt_immersed_column_*).
 
     check_immersed_column.py --f F --cut-max PCT [--body-fitted DECK] [--log-shear] -- COMMAND [ARGS ...]
 
@@ -60,8 +60,8 @@ def run(cmd, cwd):
 
 
 def written_plotfile(cwd, log, prefix):
-    """The plotfile this run wrote ("gust: wrote <name>"): an earlier run's may lie in the folder."""
-    wrote = [ln.split()[-1] for ln in log.splitlines() if ln.startswith("gust: wrote " + prefix)]
+    """The plotfile this run wrote ("steer: wrote <name>"): an earlier run's may lie in the folder."""
+    wrote = [ln.split()[-1] for ln in log.splitlines() if ln.startswith("steer: wrote " + prefix)]
     if not wrote:
         raise SystemExit("check_immersed_column: the run wrote no " + prefix + "*")
     return os.path.join(cwd, wrote[-1])
@@ -105,7 +105,7 @@ def main(argv):
         print(("PASS " if good else "FAIL ") + name + ": " + detail)
 
     code, log = run(cmd, os.getcwd())
-    check("steady verdict", code == 0 and "gust: steady after" in log, "exit " + str(code))
+    check("steady verdict", code == 0 and "steer: steady after" in log, "exit " + str(code))
     if not ok:
         return 1
     plt = written_plotfile(os.getcwd(), log, "immersed_column_plt")
@@ -153,7 +153,7 @@ def main(argv):
         bf_cmd[deck[0]] = os.path.abspath(body_fitted)
         sub = os.path.join(os.getcwd(), "body_fitted")
         code, log = run(bf_cmd, sub)
-        check("body-fitted steady verdict", code == 0 and "gust: steady after" in log, "exit " + str(code))
+        check("body-fitted steady verdict", code == 0 and "steer: steady after" in log, "exit " + str(code))
         if code == 0:
             _, bprof, _ = erf_plotfile.planar_averages(written_plotfile(sub, log, "body_fitted_column_plt"), ["u", "tke"])
             for name in ("u", "tke"):

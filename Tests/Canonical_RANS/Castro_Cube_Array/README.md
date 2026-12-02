@@ -6,7 +6,7 @@ measurements of Castro et al. (2006) as Muñoz-Esparza et al. (2020, section 3) 
 immersed body force: profiles of the mean streamwise velocity u above a cube (P0), one h behind it (P1), one h
 beside it (P2) and one h behind and beside it (P3), and of the momentum flux -<u'w'> at P1 and P3. The set-up
 follows Muñoz-Esparza et al.: one 4h x 4h tile of the array, periodic in x and y, 10h deep, driven by a constant
-pressure gradient. GUST solves the steady RANS equations; the paper time-averages LES. This is the array validation
+pressure gradient. STEER solves the steady RANS equations; the paper time-averages LES. This is the array validation
 of the building terms (`docs/buildings.rst`, Validation).
 
 ## Files
@@ -50,7 +50,7 @@ under a licence, the file should be replaced by theirs.
 ## How to run
 From this folder (the z levels and the building map go on the command line):
 ```bash
-mpiexec -n 4 <build>/gust inputs_cube_array buildings.file=array_tile.xyz mesh.zlevels_file=zlevels_1mm.txt io.turb_plot_file=turb
+mpiexec -n 4 <build>/steer inputs_cube_array buildings.file=array_tile.xyz mesh.zlevels_file=zlevels_1mm.txt io.turb_plot_file=turb
 ```
 ```bash
 python3 compare_array.py --latest array_plt turb castro2006_fig3.csv
@@ -103,16 +103,16 @@ layers):
   u is small and the 25 % band narrow; P2 beside the cube rms 0.056, u too slow by 0.054 on average; P3 rms 0.031.
 - The momentum flux has the measured shape. Its peak just above the roof is 23 % high at P1 and 3 % high at P3.
 - With F set from the tunnel's u_τ, u at P0's top point (2.2 h) comes out 5 % low (the scale is 1.054).
-  Muñoz-Esparza et al. adjusted their pressure gradient to match that point. Scaled the same way, GUST's rms is
+  Muñoz-Esparza et al. adjusted their pressure gradient to match that point. Scaled the same way, STEER's rms is
   0.033 and q 0.764.
 - Their force is 36 % larger (3.875 Pa/m, 3.34 m/s²), but their no-slip lid carries part of it: a smooth-wall log
   law at 10 m/s near the lid takes 0.18 to 0.19 m²/s², which leaves 0.47 to 0.49 m²/s² on the floor and the array,
-  u_τ 0.69 to 0.70 m/s, as in GUST (0.49 m²/s²). The two floor stresses agree, so the 5 % comes from GUST, not
+  u_τ 0.69 to 0.70 m/s, as in STEER (0.49 m²/s²). The two floor stresses agree, so the 5 % comes from STEER, not
   from the forcing. With the slip lid the total stress at the roof level is F (L_z - h), u_* = 0.664 m/s there; if
   the tunnel's 0.7 m/s is a roof-level value, F = 0.49 / (L_z - h) = 2.72 m/s² would match it. With F = 2.72
   (3000 iterations) the u rms is 0.039, q 0.732, the scale 1.042 and the stress peaks 10.70 and 6.10: the
   free-stream deficit shrinks from 5 % to 4 % and the peaks rise. The deck keeps FastEddy's F = u_τ²/L_z.
-- FastEddy's set-up has no-slip walls at the floor and the top, a 1 mm grid and the viscous terms. GUST's
+- FastEddy's set-up has no-slip walls at the floor and the top, a 1 mm grid and the viscous terms. STEER's
   pressure-driven set-up needs a slip lid; the force F = u_τ²/L_z is that of a half channel of depth L_z.
 - With buildings in a doubly periodic domain the pressure correction is singular and the unmasked multigrid
   preconditioner of `gmres_mlmg` needs about 300 GMRES iterations per solve; the deck uses `gmres_fft`, which gives
@@ -120,5 +120,5 @@ layers):
 
 ## CTest
 `castro_cube_array_clean`, `castro_cube_array_run`, `castro_cube_array_compare` (about 12 minutes on 4 ranks; label
-`regression`, not `smoke`). The run test expects "gust: not steady after 3000 iterations"; the compare test pins
+`regression`, not `smoke`). The run test expects "steer: not steady after 3000 iterations"; the compare test pins
 the u rms (0.042), q (0.724), the -<u'w'> rms (1.707) and the peaks at P1 (10.45) and P3 (5.97), each to 2 %.

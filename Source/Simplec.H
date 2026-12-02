@@ -1,5 +1,5 @@
-#ifndef GUST_SIMPLEC_H_
-#define GUST_SIMPLEC_H_
+#ifndef STEER_SIMPLEC_H_
+#define STEER_SIMPLEC_H_
 
 // The SIMPLEC stage: one pseudo-time iteration of the
 // segregated solver, run by the driver (Driver.H).
@@ -77,7 +77,7 @@
 #include <string>
 #include <vector>
 
-namespace gust {
+namespace steer {
 
 struct SimplecOptions
 {
@@ -298,6 +298,6 @@ private:
     mutable amrex::MultiFab m_agl; //!< the height above the ground (confidence), formed once
 };
 
-} // namespace gust
+} // namespace steer
 
 #endif

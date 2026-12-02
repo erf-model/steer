@@ -12,7 +12,7 @@
 #include <memory>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 namespace {
 
@@ -155,7 +155,7 @@ public:
     void take (int eq, FluxPart part, const amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>& G,
                const amrex::MultiFab* upwind_sigma) override
     {
-        if (eq < 0 || eq >= kEq) { amrex::Abort("gust: NestFaceFlux: flux of an unknown equation " + std::to_string(eq)); }
+        if (eq < 0 || eq >= kEq) { amrex::Abort("steer: NestFaceFlux: flux of an unknown equation " + std::to_string(eq)); }
         const int pi = part_index(part);
         if (part == FluxPart::convective_upwind) {
             upwind[eq] = true;
@@ -302,10 +302,10 @@ void NestFaceFlux::compute (const std::function<void(FluxProbe&)>& coarse, const
     std::vector<const DefectRegion*> all;
     for (const FaceFluxNest& n : nests) {
         if (n.region == nullptr || n.geom == nullptr || !n.residual) {
-            amrex::Abort("gust: NestFaceFlux::compute: a nest without its region, geometry or residual");
+            amrex::Abort("steer: NestFaceFlux::compute: a nest without its region, geometry or residual");
         }
         if (n.ratio < 2 || n.ratio % 2 != 0) {
-            amrex::Abort("gust: " + n.region->name + ": nest.feedback_flux = nest needs an even refinement ratio, not "
+            amrex::Abort("steer: " + n.region->name + ": nest.feedback_flux = nest needs an even refinement ratio, not "
                          + std::to_string(n.ratio));
         }
         all.push_back(n.region);
@@ -331,7 +331,7 @@ void NestFaceFlux::compute (const std::function<void(FluxProbe&)>& coarse, const
                 if (!probe) {
                     amrex::BoxArray ba = amrex::convert(G[0].boxArray(), amrex::IntVect(0));
                     if (!ba.coarsenable(amrex::IntVect(n->ratio, n->ratio, 1))) {
-                        amrex::Abort("gust: " + n->region->name + ": the nest's boxes do not coarsen by "
+                        amrex::Abort("steer: " + n->region->name + ": the nest's boxes do not coarsen by "
                                      + std::to_string(n->ratio));
                     }
                     ba.coarsen(amrex::IntVect(n->ratio, n->ratio, 1));
@@ -348,7 +348,7 @@ void NestFaceFlux::compute (const std::function<void(FluxProbe&)>& coarse, const
         lazy.dxinv = &dxinv;
         lazy.img = &img;
         n.residual(lazy);
-        if (!lazy.probe) { amrex::Abort("gust: " + n.region->name + ": its residual passed no fluxes to the probe"); }
+        if (!lazy.probe) { amrex::Abort("steer: " + n.region->name + ": its residual passed no fluxes to the probe"); }
         for (int eq = 0; eq < kEq; ++eq) {
             // A nest without the blend (or k, which has none): its upwind sum is its convective one.
             if (!lazy.probe->upwind[eq]) {
@@ -381,17 +381,17 @@ void NestFaceFlux::set_defect (const std::vector<JointMember*>& members, const S
 {
     JointMember& P = *members[0];
     if (P.defect == nullptr || !P.probed_residual) {
-        amrex::Abort("gust: NestFaceFlux::set_defect: the outer domain has no defect source or no probed residual");
+        amrex::Abort("steer: NestFaceFlux::set_defect: the outer domain has no defect source or no probed residual");
     }
     if (regions.size() + 1 != members.size()) {
-        amrex::Abort("gust: NestFaceFlux::set_defect: one region per nest");
+        amrex::Abort("steer: NestFaceFlux::set_defect: one region per nest");
     }
     m_Rf.resize(regions.size());
     std::vector<FaceFluxNest> nests;
     for (std::size_t n = 1; n < members.size(); ++n) {
         JointMember& N = *members[n];
         if (!N.probed_residual || N.parent == nullptr) {
-            amrex::Abort("gust: NestFaceFlux::set_defect: " + N.name + " has no probed residual or parent images");
+            amrex::Abort("steer: NestFaceFlux::set_defect: " + N.name + " has no probed residual or parent images");
         }
         ResidualFields& Rf = m_Rf[n - 1];
         if (Rf.u.empty()) { Rf.define(N.state->p.boxArray(), N.state->p.DistributionMap()); }
@@ -405,7 +405,7 @@ void NestFaceFlux::set_defect (const std::vector<JointMember*>& members, const S
         m_logged = true;
         const auto c = max_norms();
         char line[300];
-        std::snprintf(line, sizeof(line), "gust: joint run: nest.feedback_flux = nest: the outer row just outside each "
+        std::snprintf(line, sizeof(line), "steer: joint run: nest.feedback_flux = nest: the outer row just outside each "
                       "source region takes the nests' face fluxes; first max |correction| u %.3e v %.3e w %.3e theta %.3e "
                       "k %.3e\n", double(c[0]), double(c[1]), double(c[2]), double(c[3]), double(c[4]));
         amrex::Print() << line;
@@ -426,4 +426,4 @@ std::string NestFaceFlux::log_suffix () const
     return line;
 }
 
-} // namespace gust
+} // namespace steer

@@ -19,7 +19,7 @@
 #include <limits>
 #include <string>
 
-namespace gust {
+namespace steer {
 
 // NaN is tested with isnan before any ordered comparison (gcc's ordered
 // comparisons raise the invalid-operation trap on a NaN).
@@ -81,7 +81,7 @@ SimplecOptions read_simplec_options ()
         }
     }
     if (!err.empty()) {
-        std::string all = "gust: invalid inputs:";
+        std::string all = "steer: invalid inputs:";
         for (const auto& e : err) { all += "\n  " + e; }
         amrex::Abort(all);
     }
@@ -139,7 +139,7 @@ PressureCorrectionResult pressure_correction (State& q, const PredictorFields& d
 {
     const char* op = "pressure_correction";
     if (std::isnan(alpha_p) || !(alpha_p > 0 && alpha_p <= 1)) {
-        amrex::Abort("gust: pressure_correction: alpha_p must be > 0 and <= 1");
+        amrex::Abort("steer: pressure_correction: alpha_p must be > 0 and <= 1");
     }
     check_operator_field(op, "d_u", d.d_u, Loc::xface, mesh, 0);
     check_operator_field(op, "d_v", d.d_v, Loc::yface, mesh, 0);
@@ -191,7 +191,7 @@ PressureCorrectionResult pressure_correction (State& q, const PredictorFields& d
     w.phi.setVal(0.0);
     res.poisson = solver.solve(w.rhs, w.phi, coeffs, bc, &w.F);
     if (!project_net_source && res.poisson.singular && std::abs(res.poisson.removed_mean) > amrex::Real(1.0e-8) * speed * inv_h) {
-        amrex::Abort("gust: pressure_correction: the predicted velocity has a net source the boundaries cannot carry: "
+        amrex::Abort("steer: pressure_correction: the predicted velocity has a net source the boundaries cannot carry: "
                      "J-weighted mean divergence " + std::to_string(double(res.poisson.removed_mean)) + " 1/s against the scale "
                      + std::to_string(double(speed * inv_h)) + " 1/s (a boundary condition or the predictor is inconsistent)");
     }
@@ -236,12 +236,12 @@ ScalarSweepResult scalar_sweep (Equation eq, amrex::MultiFab& field, const amrex
                                 const CanopyRows* canopy)
 {
     const char* op = "scalar_sweep";
-    if (eq != Equation::theta && eq != Equation::tke) { amrex::Abort("gust: scalar_sweep: eq must be theta or tke"); }
+    if (eq != Equation::theta && eq != Equation::tke) { amrex::Abort("steer: scalar_sweep: eq must be theta or tke"); }
     check_operator_field(op, "field", field, Loc::cell, mesh, 1);
     check_operator_field(op, "R", R_eq, Loc::cell, mesh, 0);
     check_operator_field(op, "dtau", dtau, Loc::cell, mesh, 0);
-    if (std::isnan(floor) || !(floor >= 0)) { amrex::Abort("gust: scalar_sweep: the floor must be >= 0"); }
-#ifdef GUST_DEBUG_CHECKS
+    if (std::isnan(floor) || !(floor >= 0)) { amrex::Abort("steer: scalar_sweep: the floor must be >= 0"); }
+#ifdef STEER_DEBUG_CHECKS
     // The callers checked it once per iteration (face_dtau) or per setup (the preconditioner).
     require_positive(op, {"dtau"}, {&dtau}, false);
 #endif
@@ -307,40 +307,40 @@ SimplecStage::SimplecStage (const SimplecOptions& opt, int sweeps, const Residua
       m_pbc(in.bc != nullptr ? poisson_bc_from_faces(in.bc->inputs(), geom) : PoissonBC{}),
       m_solver(mesh, geom, z_nd, m_popt)
 {
-    for (const auto& e : check_simplec_options(opt)) { amrex::Abort("gust: SimplecStage: " + e); }
-    if (sweeps < 1) { amrex::Abort("gust: SimplecStage: sweeps must be >= 1 (steady.zline_sweeps)"); }
-    if (in.bc == nullptr) { amrex::Abort("gust: SimplecStage: the residual inputs need the boundary conditions (bc)"); }
+    for (const auto& e : check_simplec_options(opt)) { amrex::Abort("steer: SimplecStage: " + e); }
+    if (sweeps < 1) { amrex::Abort("steer: SimplecStage: sweeps must be >= 1 (steady.zline_sweeps)"); }
+    if (in.bc == nullptr) { amrex::Abort("steer: SimplecStage: the residual inputs need the boundary conditions (bc)"); }
     if (in.closure != closure) {
-        amrex::Abort("gust: SimplecStage: closure must be the object the residual inputs point to (or both null)");
+        amrex::Abort("steer: SimplecStage: closure must be the object the residual inputs point to (or both null)");
     }
     if (in.closure == nullptr && in.nu == nullptr) {
-        amrex::Abort("gust: SimplecStage: without a closure the residual inputs need the diffusivities");
+        amrex::Abort("steer: SimplecStage: without a closure the residual inputs need the diffusivities");
     }
     if (opt.theta_frozen == in.buoyancy_in_momentum) {
-        amrex::Abort("gust: SimplecStage: simplec.theta = frozen needs the residual inputs without buoyancy in momentum "
+        amrex::Abort("steer: SimplecStage: simplec.theta = frozen needs the residual inputs without buoyancy in momentum "
                      "(buoyancy_in_momentum = false), and only it turns that off");
     }
     if (opt.theta_frozen && in.canopy_heat != nullptr) {
         // The leaf heat with theta frozen is the blend (CanopyHeat.H); skip passes no canopy_heat.
         if (in.canopy_heat->frozen() != CanopyFrozenHeat::blend) {
-            amrex::Abort("gust: SimplecStage: simplec.theta = frozen takes the leaf heat only with canopy.heat_frozen = blend");
+            amrex::Abort("steer: SimplecStage: simplec.theta = frozen takes the leaf heat only with canopy.heat_frozen = blend");
         }
         if (closure == nullptr) {
-            amrex::Abort("gust: SimplecStage: canopy.heat_frozen = blend needs the k-L closure (its k and eps)");
+            amrex::Abort("steer: SimplecStage: canopy.heat_frozen = blend needs the k-L closure (its k and eps)");
         }
     }
-    if (std::isnan(tke_floor) || !(tke_floor >= 0)) { amrex::Abort("gust: SimplecStage: tke_floor must be >= 0 (turb.tke_floor)"); }
+    if (std::isnan(tke_floor) || !(tke_floor >= 0)) { amrex::Abort("steer: SimplecStage: tke_floor must be >= 0 (turb.tke_floor)"); }
     for (const amrex::Real sc : {in.jvp_scales.velocity, in.jvp_scales.theta, in.jvp_scales.tke}) {
         if (std::isnan(sc) || !(sc > 0 && std::isfinite(sc))) {
-            amrex::Abort("gust: SimplecStage: the residual scales (jvp_scales) must be finite and > 0");
+            amrex::Abort("steer: SimplecStage: the residual scales (jvp_scales) must be finite and > 0");
         }
     }
     m_R.define(ba, dm);
     m_cf.define(ba, dm);
     if (in.hybrid.active()) {
-        for (const auto& e : check_hybrid_options(in.hybrid)) { amrex::Abort("gust: SimplecStage: " + e); }
+        for (const auto& e : check_hybrid_options(in.hybrid)) { amrex::Abort("steer: SimplecStage: " + e); }
         if (closure == nullptr || !(closure->options().realizability > 0)) {
-            amrex::Abort("gust: SimplecStage: convection.hybrid_sigma_max needs the closure's cap (turb.realizability > 0)");
+            amrex::Abort("steer: SimplecStage: convection.hybrid_sigma_max needs the closure's cap (turb.realizability > 0)");
         }
         m_sigma.define(ba, dm, 1, 1);
         m_sigma.setVal(0);
@@ -389,7 +389,7 @@ void SimplecStage::note_relative_residual (amrex::Real r, bool replay)
     const ClosureOptions& o = m_closure->options();
     if (o.nut_relax_end > 0 && o.nut_relax < 1 && r < o.nut_relax_end) {
         m_closure->end_relaxation();
-        amrex::Print() << "gust: turb.nut_relax ended (relative residual " << double(r) << " < turb.nut_relax_end "
+        amrex::Print() << "steer: turb.nut_relax ended (relative residual " << double(r) << " < turb.nut_relax_end "
                        << double(o.nut_relax_end) << "): nu_t is no longer relaxed on this level"
                        << (replay ? " (replayed from the restart history)" : "") << "\n";
     }
@@ -438,14 +438,14 @@ void stage_norms (const ResidualFields& Rf, const State& q, const SurfaceState* 
     mon.assign(ss != nullptr ? 3 : 2, 0);
     const amrex::MultiFab* R[6] = {&Rf.u, &Rf.v, &Rf.w, &Rf.p, &Rf.theta, &Rf.tke};
     if (building_tke != nullptr) {
-        if (fluid_tke == nullptr) { amrex::Abort("gust: stage_norms: the buildings' closure terms need the field fluid_tke"); }
+        if (fluid_tke == nullptr) { amrex::Abort("steer: stage_norms: the buildings' closure terms need the field fluid_tke"); }
         if (fluid_tke->empty()) { fluid_tke->define(Rf.tke.boxArray(), Rf.tke.DistributionMap(), 1, 0); }
         amrex::MultiFab::Copy(*fluid_tke, Rf.tke, 0, 0, 1, 0);
         building_tke->zero_solid_cells(*fluid_tke);
         R[5] = fluid_tke;
     }
     if (building_theta != nullptr) {
-        if (fluid_theta == nullptr) { amrex::Abort("gust: stage_norms: the buildings' theta terms need the field fluid_theta"); }
+        if (fluid_theta == nullptr) { amrex::Abort("steer: stage_norms: the buildings' theta terms need the field fluid_theta"); }
         if (fluid_theta->empty()) { fluid_theta->define(Rf.theta.boxArray(), Rf.theta.DistributionMap(), 1, 0); }
         amrex::MultiFab::Copy(*fluid_theta, Rf.theta, 0, 0, 1, 0);
         building_theta->zero_solid_cells(*fluid_theta);
@@ -535,7 +535,7 @@ void SimplecStage::iterate (State& q, const amrex::MultiFab& dtau)
         const int min_updates = static_cast<int>(std::ceil(2 / m_in.hybrid.relax));
         if (m_in.hybrid.freeze > 0 && m_r < m_in.hybrid.freeze && m_sigma_updates >= min_updates) {
             m_sigma_frozen = true;
-            amrex::Print() << "gust: convection.hybrid_sigma frozen (relative residual " << double(m_r)
+            amrex::Print() << "steer: convection.hybrid_sigma frozen (relative residual " << double(m_r)
                            << " < convection.hybrid_freeze " << double(m_in.hybrid.freeze) << ")\n";
         } else {
             update_hybrid_sigma(m_in.hybrid, m_cf.cap_ratio, m_in.ground_distance != nullptr ? *m_in.ground_distance : *m_in.wall_distance,
@@ -611,4 +611,4 @@ void SimplecStage::iterate (State& q, const amrex::MultiFab& dtau)
     if (m_closure != nullptr) { m_closure->accept(m_cf); }
 }
 
-} // namespace gust
+} // namespace steer

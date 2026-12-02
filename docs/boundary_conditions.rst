@@ -286,7 +286,7 @@ and of the :math:`\theta` Rayleigh layer, and the run keeps the adjusted forcing
 
 .. code-block:: text
 
-   gust: inflow faces: the converged column (bc.inflow_profile = column), 33 rows, z0 0.05 m, with the target wind's forcing (kept in the checkpoint):
+   steer: inflow faces: the converged column (bc.inflow_profile = column), 33 rows, z0 0.05 m, with the target wind's forcing (kept in the checkpoint):
      forcing.ug = 9.26889497
      forcing.vg = 5.13447251
      forcing.pressure_gradient = 0 0 0
@@ -324,7 +324,7 @@ and of the :math:`\theta` Rayleigh layer, and the run keeps the adjusted forcing
   interpolation between cell centres, while the faces interpolate the table linearly: a face cell between the
   column's centres sees up to about 0.5 % less wind (50 m cells, target at 100 m). Nothing refuses a column whose
   wind, turned by Coriolis, leaves through a face set to ``inflow``; the log warns, per face, with the rows and
-  heights (``gust: warning: bc.ylo = inflow: the column's wind leaves through this face in ...``). A wind that leaves
+  heights (``steer: warning: bc.ylo = inflow: the column's wind leaves through this face in ...``). A wind that leaves
   aloft only can still converge; one that leaves through most of a face does not. A stratified column's surface heat
   flux is not in the record; a restart takes it from its deck.
 - **Drive.** With ``abl.drive = geostrophic_inflow`` (or ``geostrophic_column``), a target wind or a restart of a
@@ -883,7 +883,7 @@ window; the extrapolation keeps a slow drift from passing on a small change per 
 keeps a source below what the residual test resolves (:math:`\theta` in a neutral run) from holding the run. The run
 also stops when one domain diverges, or after ``steady.max_iterations`` exchanges; when every domain was steady at the
 last exchange but the feedback had not settled, the log says so. The joint run starts once the outer domain is steady,
-also when a nest's one-way run was not; GUST stops with an error after the joint run, naming every domain that is not
+also when a nest's one-way run was not; STEER stops with an error after the joint run, naming every domain that is not
 steady. The log gives, for the first ten exchanges and then every tenth, the largest :math:`|S|` per equation,
 :math:`\delta_n` (``S change``; ``target change`` with ``relax``) with the window's sum, and the largest change of a
 nest's face velocities. A domain name longer than 24 characters shows in these lines as its first 12 and last 9 characters
@@ -908,12 +908,12 @@ iterations. The log says ``joint run: restarted after exchange N``.
   ``nest.feedback`` and another factor the run goes on with the deck's value, the window starts empty and the log
   gives both values. With another ``nest.feedback`` the factor is the new one's, given or default (from ``relax`` to
   ``relax_consistent`` without the key, 0.5 becomes 1), and the log names the two feedbacks.
-- A record written before the factor was added (``GUST_JOINT 1`` or ``2``) holds none. With the same
+- A record written before the factor was added (``STEER_JOINT 1`` or ``2``) holds none. With the same
   ``nest.feedback``, other than ``defect``, the log says so. A record of version 2 then restores its window whatever
   the deck's factor: if that is not the recorded run's, the window holds another factor's changes and the run may
   stop early, so give the factor the run had. A ``relax`` run without the key from the time its default was 1 needs
   ``nest.feedback_factor = 1``.
-- A GUST build from before ``GUST_JOINT 3`` stops on a record of version 3, also with ``nest.feedback = none``.
+- A STEER build from before ``STEER_JOINT 3`` stops on a record of version 3, also with ``nest.feedback = none``.
 - A restart needs the precision the checkpoint was written in; the other one stops, naming ``io.restart``.
 - ``convection.hybrid_sigma_max`` (the blend) is refused with ``io.restart``, as for any restart: the blend is not
   in the checkpoint. A joint run with the blend therefore restarts without it, and its error message says so.
@@ -930,7 +930,7 @@ iterations. The log says ``joint run: restarted after exchange N``.
   the larger value only when the stop point is above every one-way run's iterations.
 - A restart restores the window and the last feedback, so its first exchange measures :math:`\delta_n` and tests
   the window as the run without the restart does, and it stops after the same exchange. A record written before the
-  window was added (``GUST_JOINT 1``) still restarts, as does a restart that changes ``nest.feedback`` or
+  window was added (``STEER_JOINT 1``) still restarts, as does a restart that changes ``nest.feedback`` or
   ``nest.feedback_factor``; there the window starts empty (the log notes it), so the restart cannot stop before it is
   full again, ``steady.monitor_window`` exchanges or more later. From a version 1 record, with nothing changed, it
   never stops earlier than the run it continues and may stop later. With another feedback or factor the iteration

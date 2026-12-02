@@ -54,16 +54,16 @@ All carry the labels `regression;smoke`.
   (same cells and 3 passes) matches the level-2 gold.
 - Each abort message names its input.
 
-The golds were written by gust: they detect changes. The coarse grounds were checked against an independent
+The golds were written by steer: they detect changes. The coarse grounds were checked against an independent
 rebuild in the unit tests (`MeshHierarchy.GroundSmoothingPasses`).
 
 ## Gold files
 | Gold | How it was made |
 |---|---|
-| `askervein_hierarchy_mesh.json` | `mpiexec -n 2 Supporting_Files/check_mesh.py Gold/askervein_hierarchy_mesh.json --write -- gust inputs_mesh_askervein_hierarchy terrain.file=extern_erf/askervein.txt` |
+| `askervein_hierarchy_mesh.json` | `mpiexec -n 2 Supporting_Files/check_mesh.py Gold/askervein_hierarchy_mesh.json --write -- steer inputs_mesh_askervein_hierarchy terrain.file=extern_erf/askervein.txt` |
 | `askervein_hierarchy_level1_plt00000/`, `askervein_hierarchy_level2_plt00000/` | The same run's `askervein_hier_plt_level{1,2}_00000`, without `Level_0/z_phys_nd*` |
-| `askervein_hierarchy_p0_mesh.json` | `mpiexec -n 2 Supporting_Files/check_mesh.py Gold/askervein_hierarchy_p0_mesh.json --write -- gust inputs_mesh_askervein_hierarchy_p0 terrain.file=extern_erf/askervein.txt` |
-| `steep_ridge_hierarchy_mesh.json` | `Supporting_Files/check_mesh.py Gold/steep_ridge_hierarchy_mesh.json --write -- gust inputs_mesh_steep_ridge_hierarchy` |
+| `askervein_hierarchy_p0_mesh.json` | `mpiexec -n 2 Supporting_Files/check_mesh.py Gold/askervein_hierarchy_p0_mesh.json --write -- steer inputs_mesh_askervein_hierarchy_p0 terrain.file=extern_erf/askervein.txt` |
+| `steep_ridge_hierarchy_mesh.json` | `Supporting_Files/check_mesh.py Gold/steep_ridge_hierarchy_mesh.json --write -- steer inputs_mesh_steep_ridge_hierarchy` |
 
 ## How to run
 ```bash

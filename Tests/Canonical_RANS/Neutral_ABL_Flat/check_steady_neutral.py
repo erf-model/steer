@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run GUST on the Neutral_ABL_Flat deck and apply ERF's checks (rt_steady_neutral_flat).
+"""Run STEER on the Neutral_ABL_Flat deck and apply ERF's checks (rt_steady_neutral_flat).
 
     check_steady_neutral.py -- COMMAND [ARGS ...]
 
@@ -33,9 +33,9 @@ def main(argv):
     if run.returncode != 0:
         sys.stdout.write(run.stderr)
         raise SystemExit("check_steady_neutral: the command failed with code %d" % run.returncode)
-    ok = "gust: steady after" in run.stdout
+    ok = "steer: steady after" in run.stdout
     print("  steady verdict reached: %s" % ("pass" if ok else "FAIL"))
-    wrote = [ln.split()[-1] for ln in run.stdout.splitlines() if ln.startswith("gust: wrote ")]
+    wrote = [ln.split()[-1] for ln in run.stdout.splitlines() if ln.startswith("steer: wrote ")]
     turb = [n for n in wrote if "_turb" in n]   # the files this run wrote, not earlier output
     if not turb:
         raise SystemExit("check_steady_neutral: no turbulence plotfile written")

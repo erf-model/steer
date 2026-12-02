@@ -1,7 +1,7 @@
 # Big Southern Butte, log-law inflow
 
 ## Purpose
-Big Southern Butte, Idaho (43.396 N, 113.022 W), an isolated volcanic dome 771 m above the plain, with a log-law inflow (`bc.inflow_profile = log_law`) from the west through `xlo`. The inflow has 8 m/s at 10 m over the geometric mean roughness of the inflow face, z0 = 0.0301 m: u* = 0.41 x 8 / ln(10 / 0.0301) = 0.5650 m/s. GUST's log law, u*/κ ln((z + z0)/z0), then gives 8.004 m/s at 10 m. `xhi` is an outflow, the sides and the top are slip walls, and `abl.drive = inflow_only` keeps the inflow profile without a pressure gradient.
+Big Southern Butte, Idaho (43.396 N, 113.022 W), an isolated volcanic dome 771 m above the plain, with a log-law inflow (`bc.inflow_profile = log_law`) from the west through `xlo`. The inflow has 8 m/s at 10 m over the geometric mean roughness of the inflow face, z0 = 0.0301 m: u* = 0.41 x 8 / ln(10 / 0.0301) = 0.5650 m/s. STEER's log law, u*/κ ln((z + z0)/z0), then gives 8.004 m/s at 10 m. `xhi` is an outflow, the sides and the top are slip walls, and `abl.drive = inflow_only` keeps the inflow profile without a pressure gradient.
 
 The mesh, the roughness map and the solver settings are those of the group (`../README.md`): 80 x 80 x 56 cells, 10.24 km x 10.24 km, the summit at the centre,
 128 m cells, the 56 layers of `../zlevels_128m.txt` (2 m first layers, top 3063 m), STF terrain-following
@@ -26,7 +26,7 @@ point files; `../prepare_sites.py` downloads the sources again to remake them.
 
 ## How to run
 ```bash
-mpirun -np 4 <build>/gust inputs_butte_log_law terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz mesh.zlevels_file=../zlevels_128m.txt
+mpirun -np 4 <build>/steer inputs_butte_log_law terrain.file=terrain.xyz bc.surface_z0_file=roughness.xyz mesh.zlevels_file=../zlevels_128m.txt
 ```
 
 ## Expected Results
@@ -36,4 +36,4 @@ Steady after 6111 iterations on 2 ranks: 209 on the 512 m level, 130 on the 256 
 
 ## CTest
 `rt_sites128_butte_log_law` (label `nightly`, 4 ranks) runs the deck to the steady verdict
-(`Supporting_Files/expect_abort.py --success "gust: steady after"`).
+(`Supporting_Files/expect_abort.py --success "steer: steady after"`).

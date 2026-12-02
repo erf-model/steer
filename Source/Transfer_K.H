@@ -1,5 +1,5 @@
-#ifndef GUST_TRANSFER_K_H_
-#define GUST_TRANSFER_K_H_
+#ifndef STEER_TRANSFER_K_H_
+#define STEER_TRANSFER_K_H_
 
 // The horizontal bilinear interpolation per zeta-level shared by the grid
 // hierarchy's prolongation (Transfer.H, prolong_fields) and the nested
@@ -12,7 +12,7 @@
 #include <AMReX_Box.H>
 #include <AMReX_MultiFab.H>
 
-namespace gust::transfer {
+namespace steer::transfer {
 
 //! Where a fine point sits among the coarse points along one direction:
 //! c = clamp(floor(m / den), imin, imax), t = (m - den c) / den and the
@@ -125,6 +125,6 @@ void interpolate (const amrex::MultiFab& c, amrex::MultiFab& fine, const Axis& a
     }
 }
 
-} // namespace gust::transfer
+} // namespace steer::transfer
 
 #endif
