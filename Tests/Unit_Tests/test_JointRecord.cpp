@@ -90,6 +90,16 @@ TEST(JointRecord, VersionOneReadsWithoutAWindow)
                              && r.nests.size() == 1 && r.nests[0].chk == "chk_a00010"));
 }
 
+TEST(JointRecord, RecordWrittenUnderTheOldNameReads)
+{
+    // A record written while the solver was called GUST starts GUST_JOINT and reads the same.
+    const ScopedDir d("ut_joint_record_gust");
+    write_text(d.name, "GUST_JOINT 1\nfeedback relax\nexchanges 7\nouter 0x1p-2\nnest a 0x0p+0 chk_a00010\n");
+    steer::JointRecord r;
+    EXPECT_TRUE(on_all_ranks(steer::read_joint_record(d.name, r) && r.exchanges == 7 && r.nests.size() == 1
+                             && r.nests[0].chk == "chk_a00010"));
+}
+
 TEST(JointRecord, VersionTwoReadsWithoutAFactor)
 {
     // A record from before the factor line (STEER_JOINT 2): it reads, with a window and no factor.
@@ -169,6 +179,7 @@ TEST(JointRecord, MalformedRecordsAbort)
     const std::string head3 = "STEER_JOINT 3\nfeedback relax\nexchanges 4\nouter 0x1p-2\nwindow 0\n";
     const std::string bad[] = {
         "STEER_JOINT 4\nfeedback defect\nexchanges 4\nouter 0x1p-2\nwindow 0\nfactor 0x0p+0\nnest a 0x0p+0 chk\n",  // another version
+        "GUST_JOINT 4\nfeedback defect\nexchanges 4\nouter 0x1p-2\nwindow 0\nfactor 0x0p+0\nnest a 0x0p+0 chk\n",   // the old name, another version
         head3 + "nest a 0x0p+0 chk\n",                                                    // version 3, no factor line
         head3 + "factor -0x1p-1\nnest a 0x0p+0 chk\n",                                   // a negative factor
         head3 + "factor nan\nnest a 0x0p+0 chk\n",                                       // not finite

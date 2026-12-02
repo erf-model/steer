@@ -197,7 +197,7 @@ def cmd_steady(a):
         verdict = "stopped"
         with open(log) as fh:
             for line in fh:
-                if re.match(r"^steer: (steady|not steady|diverged) after", line):
+                if re.match(r"^(?:steer|gust): (steady|not steady|diverged) after", line):
                     verdict = line[6:].split(" (")[0].strip()
         rows = finest_residuals(log)
         last = "%d %.1e" % rows[-1] if rows else "-"

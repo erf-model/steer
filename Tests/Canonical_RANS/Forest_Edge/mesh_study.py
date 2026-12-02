@@ -85,7 +85,7 @@ def score(name, c):
     i112 = min(range(nx), key=lambda i: abs(xs[i] - 112.0))
     log = open(os.path.join(name, "run.log")).read().splitlines()
     rows = [ln.split() for ln in log if ln[:1] == " " and ln.split()[:1] and ln.split()[0].isdigit()]
-    steady = any(ln.startswith("steer: steady after") for ln in log)
+    steady = any(ln.startswith(("steer: steady after", "gust: steady after")) for ln in log)
     print("%s: %s iterations, r %s, %s; u_ref %.3f; peak w/u_ref %.3f at %.0f m; adjustment %s m (%s h)"
           % (name, rows[-1][0], rows[-1][-1], "verdict" if steady else "no verdict", uref, wt[peak], xs[peak],
              "%.1f" % adj if adj else "none", "%.2f" % (adj / h) if adj else "-"))

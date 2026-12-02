@@ -309,5 +309,13 @@ def download(box, out_path, cache_dir, sea_floor="zero", opener=None, date="(not
 
 
 def default_cache_dir():
-    """Where tiles are kept between downloads: STEER_DEM_CACHE, else ~/.cache/steer/terrain_tiles."""
-    return os.environ.get("STEER_DEM_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "steer", "terrain_tiles")
+    """Where tiles are kept between downloads: STEER_DEM_CACHE, else ~/.cache/steer/terrain_tiles.
+
+    The names while the solver was called GUST (October to December 2026) are still used: GUST_DEM_CACHE when
+    STEER_DEM_CACHE is unset, and ~/.cache/gust/terrain_tiles when it exists and the new folder does not."""
+    given = os.environ.get("STEER_DEM_CACHE") or os.environ.get("GUST_DEM_CACHE")
+    if given:
+        return given
+    home = os.path.expanduser("~")
+    new, old = (os.path.join(home, ".cache", name, "terrain_tiles") for name in ("steer", "gust"))
+    return old if os.path.isdir(old) and not os.path.isdir(new) else new

@@ -165,8 +165,10 @@ def setup_text(rows):
     ok = [r for r in rows if r["ok"]] or rows
 
     def distinct(k):
-        return ", ".join(sorted({r[k] for r in ok if r[k]}))
-    return distinct("steer_sha"), distinct("node"), distinct("iters_short"), distinct("iters_long")
+        return ", ".join(sorted({r.get(k) for r in ok if r.get(k)}))
+    # gust_sha: the column's name in results written while the solver was called GUST (October to December 2026)
+    sha = distinct("steer_sha") or distinct("gust_sha")
+    return sha, distinct("node"), distinct("iters_short"), distinct("iters_long")
 
 
 def counts_text(rows):

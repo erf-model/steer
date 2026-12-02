@@ -294,7 +294,7 @@ def _scaled_dir(w, lib, site, direction, uref):
     return w["u"] * uref / s, w["v"] * uref / s
 
 
-COST_VERDICT = re.compile(r"^steer: (steady|not steady|diverged) after \d+ iterations \((\d+) over the run\)")
+COST_VERDICT = re.compile(r"^(?:steer|gust): (steady|not steady|diverged) after \d+ iterations \((\d+) over the run\)")
 
 
 def cost(a):
@@ -315,7 +315,7 @@ def cost(a):
                         m = COST_VERDICT.match(line)
                         if m:
                             n = int(m.group(2))
-                        elif line.startswith("steer: stage account:"):
+                        elif line.startswith(("steer: stage account:", "gust: stage account:")):
                             wall = (wall or 0.0) + float(line.split(",")[1].split()[0])
                         elif line.startswith("MPI initialized with ") and "processes" in line:
                             ranks.add(int(line.split()[3]))

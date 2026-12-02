@@ -194,7 +194,7 @@ def compare(work, plot=None):
         if os.path.exists(log):
             with open(log) as fh:
                 for line in fh:
-                    if re.match(r"steer: (stage account|joint run: steady)", line):
+                    if re.match(r"(?:steer|gust): (stage account|joint run: steady)", line):
                         print(f"{name}: {line.strip()}")
     if plot:
         import matplotlib

@@ -129,6 +129,12 @@ Kestrel, and ``--dependency=singleton`` for batch jobs).
      - ``SLURM_CPUS_ON_NODE``, else 16
      - Parallel build jobs
 
+Under the solver's old name (GUST, until December 2026) these variables were called ``GUST_*``; the Kestrel scripts
+(``nightly_gpu.sh``, ``build_kestrel.sh``, ``erf_references.sh``) still read a ``GUST_*`` variable when its
+``STEER_*`` one is unset. The default work directories moved from ``/scratch/$USER/gust-nightly`` and
+``gust-refs`` to ``steer-nightly`` and ``steer-refs``: set ``STEER_NIGHTLY_WORK`` or ``STEER_REF_WORK`` to keep using
+an existing one.
+
 The job is started by ``cron`` on a login node (``scrontab`` is disabled on Kestrel), not from GitHub Actions: a
 self-hosted runner on Kestrel would need the HPC center's approval. The cron line starts a login shell, so that
 ``sbatch`` and ``module`` are defined, and the job script is a login shell too:

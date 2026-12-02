@@ -550,6 +550,11 @@ CASES = [
     ("nests_joint_restart_ok", "inflow", NEST_A + "nest.feedback = defect\nio.restart = chk00010\n"
      "steady.max_iterations = 10\n", [], ["E nest.feedback", "E nest.names", "E steady.max_iterations", "E io.restart nests"],
      {"files": {"chk00010/Header": "x\n", "chk00010/Joint": JOINT % ("relax", 4, "a"), "chk_a/Header": "x\n"}}),
+    # Written while the solver was called GUST: the record starts GUST_JOINT and reads the same.
+    ("nests_joint_restart_gust", "inflow", NEST_A + "nest.feedback = defect\nio.restart = chk00010\n"
+     "steady.max_iterations = 10\n", [], ["E nest.feedback", "E nest.names", "E steady.max_iterations", "E io.restart nests"],
+     {"files": {"chk00010/Header": "x\n", "chk00010/Joint": (JOINT % ("relax", 4, "a")).replace("STEER_JOINT", "GUST_JOINT"),
+                "chk_a/Header": "x\n"}}),
     # Written on another system: \r\n line ends and trailing spaces are not part of the nest checkpoint's path.
     ("nests_joint_restart_crlf", "inflow", NEST_A + "nest.feedback = defect\nio.restart = chk00010\n", [],
      ["E io.restart nests", "E nest.names"],

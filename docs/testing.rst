@@ -2910,6 +2910,13 @@ Current tests
    * - ``cmake_steer_omp_refused``
      - A configure with ``-DSTEER_OMP=ON`` (with the parent build's generator and compilers) stops at the top-level
        check with "STEER_OMP was removed": STEER runs MPI and GPUs, not OpenMP. Label ``unit``.
+   * - ``cmake_gust_omp_refused``, ``cmake_gust_option_alias``, ``cmake_steer_option_wins``,
+       ``cmake_oldest_option_wins``
+     - The option names before the rename to STEER, each configure stopping before AMReX: ``-DGUST_OMP=ON`` is
+       refused like ``-DSTEER_OMP=ON``; ``-DGUST_FFT=OFF`` warns and sets ``STEER_FFT=OFF``; with
+       ``-DSTEER_FFT=OFF -DGUST_FFT=ON`` the new name wins and the old one is ignored with a warning; with
+       ``-DGUST_FFT=ON -DABLSTEADY_FFT=OFF`` the older name wins. Label ``unit``. Mutant: with the given ``STEER_*``
+       not taking precedence, ``cmake_steer_option_wins`` fails.
    * - ``input_reference_current``, ``input_reference_selftest``
      - ``tools/input_reference.py --check``: ``Tests/inputs_reference`` is what ``--write`` gives from the
        detailed tables of :doc:`inputs`; every table row names a key and no key appears twice; the quick-reference
@@ -2985,7 +2992,9 @@ Current tests
        job before the tests; failing tests give ``fail: tests`` and exit 1; a failed fetch gives ``fail: fetch`` in a
        new log, pruned as well; a second run while one holds the lock is refused; ``submit`` needs ``STEER_ACCOUNT``
        and writes a singleton login-shell job that requests the GPUs; a ``STEER_NIGHTLY_GPUS`` other than 3 or 4 is
-       refused. Twelve one-line mutants each fail it. Label ``unit``.
+       refused, and so is a bad ``GUST_NIGHTLY_GPUS`` (the old name) unless ``STEER_NIGHTLY_GPUS`` is set, which wins.
+       ``GUST_*`` variables of the caller are unset first. Twelve one-line mutants each fail it, and so does the
+       ``GUST_*`` mapping removed. Label ``unit``.
    * - ``wn2019_timed_run``
      - Not registered on Windows. The WindNinja2019 drivers' ``timed_run.sh`` writes one line
        ``real <seconds>`` to ``time.txt``, the command's error output to ``err.txt``, returns its exit status and
@@ -4698,4 +4707,5 @@ GoogleTest suite
    * - ``BoundaryFill.OutflowGhostCellsMirrorTheEdgeCells``, ``JointRecord.VersionOneReadsWithoutAWindow``,
        ``MeshHierarchy.GroundStepWarningIsLevelZerosOnly``
      - Outflow ghost cells over sloping ground, with periodic sides; a joint record of version 1 reads without a
-       window; the ground-step warning is level 0's only, and a coarse level's report keeps its number.
+       window (and one written as ``GUST_JOINT`` before the rename to STEER reads the same,
+       ``JointRecord.RecordWrittenUnderTheOldNameReads``; mutant: the old name refused); the ground-step warning is level 0's only, and a coarse level's report keeps its number.

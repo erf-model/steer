@@ -199,6 +199,14 @@ The test does not see:
 - an ``io.plot_file`` given as a ``run.sh`` argument, a run that writes no plotfile (``io.write_plotfile = 0``)
   and an unsteady run (``steer: unsteady run ended``): these always run again.
 
+A case folder written while the solver was called GUST (until December 2026) holds ``.gust_ran`` records and logs
+with the ``gust:`` prefix, which the test does not read: its directions run again. ``--overwrite`` on such a folder
+removes the files its ``.gust_case_files`` manifest lists and its ``.gust_ran`` and ``.gust_case_data`` records, as
+for a folder written under the new name. A case file that names the ``gust_inputs`` section (``--set gust_inputs.*``
+too) is read as ``steer_inputs``; the default case name is now ``steer_case``. Downloaded terrain tiles are kept in
+``STEER_DEM_CACHE`` (else ``GUST_DEM_CACHE``), else ``~/.cache/steer/terrain_tiles``, or
+``~/.cache/gust/terrain_tiles`` when only that folder exists.
+
 A joint run's verdict (``steer: joint run: <name> steady after N joint iterations``) counts like the run's own. The
 check is per direction: a patch that stopped part-way runs the direction's column and terrain runs again too.
 

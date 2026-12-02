@@ -88,9 +88,9 @@ def cmd_deck(a):
     print(f"wrote {a.out}")
 
 
-STEADY = re.compile(r"steer: (not steady|steady|diverged) after (\d+) iterations")
-COARSE = re.compile(r"steer: level (\d+): loose stop after (\d+) iterations")
-STEP = re.compile(r"steer: step (\d+): t = (\S+) s, dt = (\S+) s, (\d+) inner iterations")
+STEADY = re.compile(r"(?:steer|gust): (not steady|steady|diverged) after (\d+) iterations")
+COARSE = re.compile(r"(?:steer|gust): level (\d+): loose stop after (\d+) iterations")
+STEP = re.compile(r"(?:steer|gust): step (\d+): t = (\S+) s, dt = (\S+) s, (\d+) inner iterations")
 
 
 def cmd_cost(a):

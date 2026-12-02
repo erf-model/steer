@@ -1015,6 +1015,37 @@ class CommandLineTests(CaseDir):
         self.assertEqual(os.listdir(os.path.join(folder, "dir_090")), ["log.txt"])
         self.assertTrue(os.path.isfile(os.path.join(folder, "inputs")))
 
+    def test_overwrite_removes_a_write_made_under_the_old_name(self):
+        """A folder written while the solver was called GUST: --overwrite reads .gust_case_files and removes the
+        .gust_ran and .gust_case_data records; a run output stays."""
+        case = self.case_file()
+        self.assertEqual(self.run_tool(case, "--quiet", "--no-check", "--directions", "0", "90")[0], 0)
+        folder = os.path.join(self.dir, "flat_west")
+        os.rename(os.path.join(folder, ".steer_case_files"), os.path.join(folder, ".gust_case_files"))
+        os.rename(os.path.join(folder, ".steer_case_data"), os.path.join(folder, ".gust_case_data"))
+        for d in ("dir_000", "dir_090"):
+            with open(os.path.join(folder, d, ".gust_ran"), "w") as out:
+                out.write("record\n")
+        with open(os.path.join(folder, "dir_090", "log.txt"), "w") as out:
+            out.write("run\n")
+        self.assertEqual(self.run_tool(case, "--quiet", "--no-check", "--direction", "270", "--overwrite")[0], 0)
+        self.assertFalse(os.path.exists(os.path.join(folder, "dir_000")))
+        self.assertEqual(os.listdir(os.path.join(folder, "dir_090")), ["log.txt"])
+        for name in (".gust_case_files", ".gust_case_data"):
+            self.assertFalse(os.path.exists(os.path.join(folder, name)), name)
+        self.assertTrue(os.path.isfile(os.path.join(folder, ".steer_case_files")))
+
+    def test_old_steer_inputs_name_reads(self):
+        """gust_inputs, the section's name while the solver was called GUST, reads as steer_inputs; both at once
+        is refused; --set gust_inputs.<key> reaches steer_inputs."""
+        case, _ = validate(dict(base_case(), gust_inputs={"steady.max_iterations": 7}))
+        self.assertEqual(case["steer_inputs"], {"steady.max_iterations": 7})
+        with self.assertRaisesRegex(CaseError, "gust_inputs and steer_inputs"):
+            validate(dict(base_case(), gust_inputs={}, steer_inputs={}))
+        raw = {}
+        apply_override(raw, "gust_inputs.io.plot_file=flow")
+        self.assertEqual(raw, {"steer_inputs": {"io.plot_file": "flow"}})
+
     def test_refused_case_exits_2_and_writes_nothing(self):
         status, out, err = self.run_tool(self.case_file(), "--speed", "-3", "--set", "mesh.layer=4")
         self.assertEqual(status, 2)
@@ -1201,6 +1232,16 @@ class LibraryTests(CaseDir):
         self.assertTrue(text.startswith("Case t"))                     # the build's summary is kept
         with open(os.path.join(case_dir, "library.json"), encoding="utf-8") as fh:
             self.assertEqual(json.load(fh)["format_version"], 1)
+        # A section written while the solver was called GUST is replaced too, not followed by a second one.
+        with open(summary, encoding="utf-8") as fh:
+            text = fh.read().replace(library.SUMMARY_MARK + "\n", library.OLD_SUMMARY_MARK + "\n")
+        with open(summary, "w", encoding="utf-8") as out:
+            out.write(text)
+        library.write(case_dir, library.collect(case_dir))
+        with open(summary, encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertNotIn("\n" + library.OLD_SUMMARY_MARK + "\n", text)
+        self.assertEqual(text.count("\n" + library.SUMMARY_MARK + "\n"), 1)
 
     def test_refusals(self):
         case_dir = self.sweep(directions=[0.0])

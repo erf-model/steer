@@ -104,7 +104,7 @@ MAPE; wind tunnel: extent of reversed flow on the near-surface line and rms erro
   0.60a-1.42a (the fine limit-only run stops at a fixed state, r 2.6e-2; the sensor run converges). Bolund case 1 with
   the horizontal spacing doubled / halved: lee 46 / 36 / 35 %, all 19 / 14 / 13 %.
 
-Differences from the paper's first runs (made before STEER PR #57, the ghost fill over terrain as a fixed point): the
+Differences from the paper's first runs (made before erf-model/gust-abl#57, the ghost fill over terrain as a fixed point): the
 smooth ridge without the sensor converges (it stopped at r 1.6e-2 before), the extents of reversed flow change by at
 most 1 m or 0.01a, the RMSE at the field sites by at most 0.01 m/s and the MAPE by at most one percentage point.
 

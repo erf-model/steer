@@ -181,8 +181,9 @@ def print_faces(folder, out, cells):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("sites", nargs="*", help="site keys or folder names (default: all)")
-    p.add_argument("--cache", default=os.environ.get("STEER_DEM_CACHE",
-                                                     os.path.expanduser("~/.cache/steer/terrain_tiles")))
+    p.add_argument("--cache", default=os.environ.get("STEER_DEM_CACHE") or os.environ.get("GUST_DEM_CACHE")
+                   or next((d for d in map(os.path.expanduser, ("~/.cache/steer/terrain_tiles", "~/.cache/gust/terrain_tiles"))
+                            if os.path.isdir(d)), os.path.expanduser("~/.cache/steer/terrain_tiles")))
     p.add_argument("--faces", action="store_true", help="only print the inflow-face z0 of the committed roughness.xyz")
     a = p.parse_args(argv)
     keys = []

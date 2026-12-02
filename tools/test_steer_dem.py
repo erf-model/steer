@@ -340,5 +340,26 @@ class CommandLineTests(TmpDir):
         self.assertIn("domain.center_lat_lon", err)
 
 
+
+class CacheFolderTests(unittest.TestCase):
+    def test_cache_folder_and_the_old_names(self):
+        """STEER_DEM_CACHE, then GUST_DEM_CACHE (the name while the solver was called GUST), then
+        ~/.cache/steer/terrain_tiles, or ~/.cache/gust/terrain_tiles when only that one exists."""
+        with tempfile.TemporaryDirectory() as home:
+            new = os.path.join(home, ".cache", "steer", "terrain_tiles")
+            old = os.path.join(home, ".cache", "gust", "terrain_tiles")
+            with mock.patch.dict(os.environ, {"HOME": home}, clear=False):
+                for name in ("STEER_DEM_CACHE", "GUST_DEM_CACHE"):
+                    os.environ.pop(name, None)
+                self.assertEqual(dem.default_cache_dir(), new)
+                os.makedirs(old)
+                self.assertEqual(dem.default_cache_dir(), old)
+                os.makedirs(new)
+                self.assertEqual(dem.default_cache_dir(), new)
+                os.environ["GUST_DEM_CACHE"] = "/g"
+                self.assertEqual(dem.default_cache_dir(), "/g")
+                os.environ["STEER_DEM_CACHE"] = "/s"
+                self.assertEqual(dem.default_cache_dir(), "/s")
+
 if __name__ == "__main__":
     unittest.main()

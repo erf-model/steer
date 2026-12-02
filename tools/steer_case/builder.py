@@ -705,6 +705,10 @@ def _check(path, overrides, result, rel):
 
 
 MANIFEST = ".steer_case_files"
+# The manifest, run record and data list of a folder written while the solver was called GUST (October to December
+# 2026): --overwrite removes what they list and the files themselves.
+OLD_MANIFEST = ".gust_case_files"
+OLD_STATE = (".gust_ran", ".gust_case_data")
 
 
 def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
@@ -806,15 +810,28 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
 
 
 def _remove_previous_write(case_dir):
-    """Remove the files listed in the previous write's manifest, and the folders they leave empty.
+    """Remove the files listed in the previous write's manifest (also one written under the GUST name), and the
+    folders they leave empty.
 
     Only those files: plotfiles, checkpoints and logs of earlier runs stay, and a folder that holds them stays.
     Returns the number of files removed."""
-    path = os.path.join(case_dir, MANIFEST)
+    return _remove_listed(case_dir, MANIFEST) + _remove_listed(case_dir, OLD_MANIFEST)
+
+
+def _remove_listed(case_dir, manifest):
+    """Remove the files one manifest lists, the folders they leave empty and the manifest; the number removed."""
+    path = os.path.join(case_dir, manifest)
     if not os.path.isfile(path):
         return 0
     removed = 0
     folders = set()
+    if manifest == OLD_MANIFEST:                    # the GUST-era run records sit in each direction's folder
+        for root, dirs, files in os.walk(case_dir):
+            dirs[:] = [d for d in dirs if not os.path.isfile(os.path.join(root, d, "Header"))]   # not into plotfiles
+            for name in OLD_STATE:
+                if name in files:
+                    os.remove(os.path.join(root, name))
+                    removed += 1
     with open(path, encoding="utf-8") as handle:
         for line in handle:
             rel = line.strip()

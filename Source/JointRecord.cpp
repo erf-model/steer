@@ -20,6 +20,8 @@ namespace steer {
 namespace {
 
 constexpr const char* kJointMagic = "STEER_JOINT";
+//! The record's first word while the solver was called GUST (October to December 2026); still read.
+constexpr const char* kOldJointMagic = "GUST_JOINT";
 constexpr int kJointVersion = 3;
 constexpr const char* kFeedbackNames[5] = {"u", "v", "w", "theta", "tke"};
 
@@ -87,7 +89,7 @@ bool read_joint_record (const std::string& dir, JointRecord& r)
     std::string magic, key, floor;
     int version = 0;
     r = JointRecord{};
-    if (!(is >> magic >> version) || magic != kJointMagic || version < 1 || version > kJointVersion) {
+    if (!(is >> magic >> version) || (magic != kJointMagic && magic != kOldJointMagic) || version < 1 || version > kJointVersion) {
         amrex::Abort(bad + " (expected " + kJointMagic + " 1 to " + std::to_string(kJointVersion) + ")");
     }
     if (!(is >> key >> r.feedback) || key != "feedback"

@@ -13,8 +13,10 @@
 set -euo pipefail
 # The solver was called GUST until December 2026: a GUST_* variable that is set
 # still sets its STEER_* variable, unless that one is set too.
-for _old in $(env | sed -n 's/^GUST_\([A-Z0-9_]*\)=.*/\1/p'); do
-    eval "[ -n \"\${STEER_${_old}+x}\" ] || export STEER_${_old}=\"\$GUST_${_old}\""
+for _old in $(compgen -v GUST_); do
+    _old=${_old#GUST_}
+    case "$_old" in ''|[!A-Za-z_]*|*[!A-Za-z0-9_]*) continue ;; esac
+    eval "[ -n \"\${STEER_${_old}+x}\" ] || export STEER_${_old}=\"\${GUST_${_old}-}\""
 done
 unset _old
 

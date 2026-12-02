@@ -376,6 +376,8 @@ def apply_override(raw, assignment):
         value = yaml.safe_load(text)
     except yaml.YAMLError as err:
         raise CaseError("--set %s: the value is not valid YAML (%s)" % (assignment, " ".join(str(err).split()))) from None
+    if path.startswith("gust_inputs."):                 # the old name (GUST, October to December 2026)
+        path = "steer_inputs." + path[len("gust_inputs."):]
     if path.startswith("steer_inputs."):
         parts = ["steer_inputs", path[len("steer_inputs."):]]
     else:
@@ -531,6 +533,10 @@ def validate(raw):
     """
     problems = []
     given = set()
+    if "gust_inputs" in raw:          # the section's name while the solver was called GUST (October to December 2026)
+        if "steer_inputs" in raw:
+            raise CaseError(["gust_inputs and steer_inputs: give one (gust_inputs is the old name of steer_inputs)"])
+        raw = {("steer_inputs" if k == "gust_inputs" else k): v for k, v in raw.items()}
     case = _validate_section("", SPEC, raw, problems, given)
     if problems:
         raise CaseError(problems)

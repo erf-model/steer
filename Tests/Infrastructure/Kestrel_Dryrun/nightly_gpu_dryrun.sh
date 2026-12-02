@@ -79,6 +79,8 @@ unset -f module ml 2>/dev/null || true
 unset BASH_ENV
 # The job's own inputs from the caller's environment would change what it does.
 unset STEER_BUILD_JOBS STEER_NIGHTLY_REPO STEER_NIGHTLY_REF STEER_NIGHTLY_GPUS STEER_NIGHTLY_KEEP STEER_NIGHTLY_MAIL STEER_ACCOUNT
+# The same inputs under the solver's old name (GUST, until December 2026) are still read.
+for v in $(compgen -v GUST_); do unset "$v"; done
 export PATH="$bin:$PATH" STUB_LOG="$work/stublog" STEER_NIGHTLY_WORK="$work/nightly" SLURM_CPUS_ON_NODE=32
 mkdir -p "$STUB_LOG"
 fail () { echo "nightly dry run: $*"; exit 1; }
@@ -163,6 +165,12 @@ grep -q "nightly_gpu.sh\" run$" "$job" || fail "job script does not call run"
 set +e; STEER_NIGHTLY_GPUS=two "$script" run > "$work/out7" 2>&1; rc=$?; set -e
 [ "$rc" -eq 2 ] && grep -q "STEER_NIGHTLY_GPUS must be a positive integer (got two)" "$work/out7" \
     || fail "a bad STEER_NIGHTLY_GPUS was not refused"
+# The old name reaches the same check; the new name wins when both are set.
+set +e; GUST_NIGHTLY_GPUS=two "$script" run > "$work/out7g" 2>&1; rc=$?; set -e
+[ "$rc" -eq 2 ] && grep -q "STEER_NIGHTLY_GPUS must be a positive integer (got two)" "$work/out7g" \
+    || fail "GUST_NIGHTLY_GPUS did not reach STEER_NIGHTLY_GPUS"
+set +e; STEER_NIGHTLY_GPUS=five GUST_NIGHTLY_GPUS=two "$script" run > "$work/out7s" 2>&1; rc=$?; set -e
+[ "$rc" -eq 2 ] && grep -q "(got five)" "$work/out7s" || fail "GUST_NIGHTLY_GPUS won over STEER_NIGHTLY_GPUS"
 set +e; STEER_NIGHTLY_GPUS=2 "$script" run > "$work/out10" 2>&1; rc=$?; set -e
 [ "$rc" -eq 2 ] && grep -q "STEER_NIGHTLY_GPUS must be 3 or 4" "$work/out10" || fail "STEER_NIGHTLY_GPUS=2 was not refused"
 

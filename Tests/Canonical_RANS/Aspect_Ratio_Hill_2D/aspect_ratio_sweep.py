@@ -46,7 +46,7 @@ def first_below(log, target):
         # A table row (io.iteration_log = table): iteration, CFL, line solver, six residuals, r.
         m = re.match(r"\s*(\d+)\s+\S+\s+[a-z]+(?:\s+\S+){6}\s+(\S+)", line)
         # The "steer: it" line (io.iteration_log = full).
-        m = m or re.match(r"steer: it\s+(\d+)\s+cfl\s+\S+\s+r\s+(\S+)", line)
+        m = m or re.match(r"(?:steer|gust): it\s+(\d+)\s+cfl\s+\S+\s+r\s+(\S+)", line)
         if m and float(m.group(2)) < target:
             return int(m.group(1))
     return None
@@ -77,7 +77,7 @@ def main():
                                 stdin=subprocess.DEVNULL, stdout=lg, stderr=subprocess.STDOUT).returncode
         log = os.path.join(d, "log.txt")
         it = first_below(log, a.target)
-        verdict = next((l.split("steer: ")[1].strip() for l in open(log) if re.search(r"steady after|not steady", l)), "no verdict")
+        verdict = next((re.split(r"(?:steer|gust): ", l, maxsplit=1)[-1].strip() for l in open(log) if re.search(r"steady after|not steady", l)), "no verdict")
         print(f"| {ratio:g} | {dz:g} | {nz} | {it if it is not None else 'not reached'} | {verdict} |", flush=True)
         if ratio <= CHECKED_UP_TO and (it is None or rc != 0):
             ok = False

@@ -364,8 +364,8 @@
 #       # steady.cfl_max; at least steady.cfl0 (STEER's default 1, not written). Accepts a number ≥ 1.
 #
 #   sweep: lusgs
-#       # steady.sweep: lusgs (CPU), zjacobi (also GPU) or auto (STEER chooses by its build). Accepts lusgs, zjacobi,
-#       # auto.
+#       # steady.sweep: lusgs (CPU), zjacobi (also GPU) or auto (STEER chooses by its build). Accepts lusgs,
+#       # zjacobi, auto.
 #
 #   grid_sequencing:    # none
 #       # Start on the coarse levels (steady.sequencing). Default: on with two or more hierarchy levels. Accepts
@@ -399,8 +399,8 @@
 #
 # run:
 #   ranks: 1
-#       # MPI ranks of the run script (run.sh uses run.mpi_launcher even for 1; the window runs steer alone). Accepts
-#       # an integer ≥ 1.
+#       # MPI ranks of the run script (run.sh uses run.mpi_launcher even for 1; the window runs steer alone).
+#       # Accepts an integer ≥ 1.
 #
 #   executable: steer
 #       # The STEER executable: a name on PATH or a path. run.sh runs it from each step's folder (column/, nest_*/

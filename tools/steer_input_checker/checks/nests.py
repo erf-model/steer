@@ -67,6 +67,7 @@ def _floor(text):
 
 
 JOINT_VERSION = 3   # Source/JointRecord.cpp kJointVersion; versions 1 (no window line) and 2 (no factor line) still read
+# (GUST_JOINT: the record's first word while the solver was called GUST, October to December 2026; still read)
 
 
 def read_joint_record(text):
@@ -76,7 +77,7 @@ def read_joint_record(text):
     lines = [ln for ln in text.split("\n") if ln.strip()]
     head = " ".join(lines[:4]).split()
     try:
-        version = int(head[1]) if len(head) >= 2 and head[0] == "STEER_JOINT" else 0
+        version = int(head[1]) if len(head) >= 2 and head[0] in ("STEER_JOINT", "GUST_JOINT") else 0
     except ValueError:
         version = 0
     if not 1 <= version <= JOINT_VERSION:

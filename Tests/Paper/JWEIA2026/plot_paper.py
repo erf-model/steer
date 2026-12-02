@@ -46,7 +46,7 @@ SITES = {  # name: (site, case, title); samples R/samples/M_sensor_<name>.csv an
 
 def converged(tag):
     log = f"{R}/runs/{tag}/log.txt"
-    return os.path.exists(log) and re.search(r"^steer: steady after", open(log).read(), re.M) is not None
+    return os.path.exists(log) and re.search(r"^(?:steer|gust): steady after", open(log).read(), re.M) is not None
 
 
 def last_plt(d):

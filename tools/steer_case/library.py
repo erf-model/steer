@@ -53,6 +53,8 @@ from .errors import CaseError
 LIBRARY_FILE = "library.json"
 SUMMARY_FILE = "case_summary.txt"
 SUMMARY_MARK = "Library (tools/make_steer_case.py --collect)"
+# The heading in a summary written while the solver was called GUST (October to December 2026): also replaced.
+OLD_SUMMARY_MARK = "Library (tools/make_gust_case.py --collect)"
 FORMAT_VERSION = 1
 GEOSTROPHIC_DRIVES = ("geostrophic_column", "geostrophic_inflow")
 # The wind at wind.height must match the wind asked for to these: STEER stops adjusting at |R - 1| < 1e-4, which
@@ -345,12 +347,13 @@ def write(case_dir, lib):
     if os.path.isfile(summary):
         with open(summary, encoding="utf-8") as fh:
             text = fh.read()
-        if text.startswith(SUMMARY_MARK + "\n"):
-            text = ""
-        else:
-            n = text.rfind("\n" + SUMMARY_MARK + "\n")
-            if n >= 0:
-                text = text[:n + 1]
+        for mark in (SUMMARY_MARK, OLD_SUMMARY_MARK):
+            if text.startswith(mark + "\n"):
+                text = ""
+            else:
+                n = text.rfind("\n" + mark + "\n")
+                if n >= 0:
+                    text = text[:n + 1]
         if text and not text.endswith("\n\n"):
             text = text.rstrip("\n") + "\n\n"
     _replace(summary, text + summary_text(lib))

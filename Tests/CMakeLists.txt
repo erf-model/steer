@@ -3703,6 +3703,33 @@ add_test(NAME cmake_steer_omp_refused
                  "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}" -DSTEER_OMP=ON)
 set_tests_properties(cmake_steer_omp_refused PROPERTIES LABELS unit
                      PASS_REGULAR_EXPRESSION "STEER_OMP was removed")
+# The old option names (GUST_*, the solver's name until December 2026, and
+# ABLSTEADY_*) still reach the STEER_* options. Each case stops at a check that
+# comes before AMReX is configured: the OpenMP refusal, or STEER_FFT=OFF.
+set(_cmake_child -G "${CMAKE_GENERATOR}" "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
+                 "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}")
+add_test(NAME cmake_gust_omp_refused
+         COMMAND ${CMAKE_COMMAND} -S ${PROJECT_SOURCE_DIR} -B ${CMAKE_CURRENT_BINARY_DIR}/run/cmake_gust_omp_refused
+                 ${_cmake_child} -DGUST_OMP=ON)
+set_tests_properties(cmake_gust_omp_refused PROPERTIES LABELS unit
+                     PASS_REGULAR_EXPRESSION "STEER_OMP was removed")
+# GUST_FFT=OFF becomes STEER_FFT=OFF, with a warning.
+add_test(NAME cmake_gust_option_alias
+         COMMAND ${CMAKE_COMMAND} -S ${PROJECT_SOURCE_DIR} -B ${CMAKE_CURRENT_BINARY_DIR}/run/cmake_gust_option_alias
+                 ${_cmake_child} -DGUST_FFT=OFF)
+set_tests_properties(cmake_gust_option_alias PROPERTIES LABELS unit
+                     PASS_REGULAR_EXPRESSION "GUST_FFT is deprecated; use STEER_FFT.*STEER needs STEER_FFT=ON")
+# Given together, STEER_FFT wins over GUST_FFT, and ABLSTEADY_FFT over GUST_FFT.
+add_test(NAME cmake_steer_option_wins
+         COMMAND ${CMAKE_COMMAND} -S ${PROJECT_SOURCE_DIR} -B ${CMAKE_CURRENT_BINARY_DIR}/run/cmake_steer_option_wins
+                 ${_cmake_child} -DSTEER_FFT=OFF -DGUST_FFT=ON)
+set_tests_properties(cmake_steer_option_wins PROPERTIES LABELS unit
+                     PASS_REGULAR_EXPRESSION "GUST_FFT is deprecated and ignored: STEER_FFT is given.*STEER needs STEER_FFT=ON")
+add_test(NAME cmake_oldest_option_wins
+         COMMAND ${CMAKE_COMMAND} -S ${PROJECT_SOURCE_DIR} -B ${CMAKE_CURRENT_BINARY_DIR}/run/cmake_oldest_option_wins
+                 ${_cmake_child} -DGUST_FFT=ON -DABLSTEADY_FFT=OFF)
+set_tests_properties(cmake_oldest_option_wins PROPERTIES LABELS unit
+                     PASS_REGULAR_EXPRESSION "ABLSTEADY_FFT is deprecated; use STEER_FFT.*STEER needs STEER_FFT=ON")
 # The check's own tests, on a throw-away docs/ and Source/.
 add_test(NAME input_reference_selftest
          COMMAND ${Python3_EXECUTABLE} -m unittest -v test_input_reference

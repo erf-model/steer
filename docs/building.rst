@@ -73,7 +73,10 @@ An option outside its allowed values stops the configuration.
      - Use the AMReX submodule. ``OFF`` uses an installed AMReX found through ``AMReX_ROOT``.
 
 The options were called ``GUST_*`` before the rename to STEER (December 2026) and ``ABLSTEADY_*`` before the rename
-to GUST (October 2026). The old names still work: each sets its ``STEER_*`` option and prints a warning.
+to GUST (October 2026). The old names still work: each sets its ``STEER_*`` option and prints a warning. A
+``STEER_*`` option given on the command line or already in the cache wins over the old names, which are then ignored
+with a warning. A build directory configured under GUST carries its ``GUST_*`` values over on its first configure as
+STEER; it still holds the old ``gust`` executable, which is no longer rebuilt, next to the new ``steer``.
 
 STEER runs MPI (and GPUs), not OpenMP. The ``STEER_OMP`` option was removed (October 2026): ``-DSTEER_OMP=ON`` (or
 ``GUST_OMP=ON`` or ``ABLSTEADY_OMP=ON``) stops the configuration and drops the option from the build directory, so the next configure

@@ -29,6 +29,17 @@ endif()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
+# Which STEER_* options were given (on this command line or in the cache) before
+# the defaults below are set: those win over the old names (see the aliases).
+set(STEER_OPTION_SUFFIXES MPI FFT HYPRE TESTING USE_INTERNAL_AMREX ENABLE_TESTS
+                          PRECISION GPU_BACKEND MPIEXEC_PREFLAGS)
+foreach(opt IN LISTS STEER_OPTION_SUFFIXES)
+    set(_steer_given_${opt} OFF)
+    if(DEFINED CACHE{STEER_${opt}})
+        set(_steer_given_${opt} ON)
+    endif()
+endforeach()
+
 option(STEER_MPI                "Build with MPI"                                   ON)
 option(STEER_FFT                "Build AMReX FFT (required by the Poisson layer)"   ON)
 option(STEER_HYPRE              "Build AMReX with hypre (optional preconditioner)" OFF)
@@ -70,15 +81,21 @@ set(STEER_MPIEXEC_PREFLAGS "" CACHE STRING "Extra mpiexec flags for the tests")
 # The solver was called ablsteady until October 2026 and GUST until December
 # 2026. The old cache options (-DGUST_MPI=OFF, -DABLSTEADY_MPI=OFF and so on)
 # still work: each sets its STEER_* option, with a warning, and is then removed
-# from the cache. If more than one name is given, the oldest one's value is
-# used. (message(DEPRECATION) would be silent on a second configure: AMReX sets
+# from the cache. A STEER_* option that was given wins over the old names; else,
+# if both old names are given, ABLSTEADY_* (the older) is used. A build
+# directory configured under GUST holds every GUST_* option in its cache, so
+# its first configure as STEER carries those values over, with one warning
+# each. (message(DEPRECATION) would be silent on a second configure: AMReX sets
 # CMAKE_WARN_DEPRECATED=OFF in the cache.)
-foreach(opt MPI FFT HYPRE TESTING USE_INTERNAL_AMREX ENABLE_TESTS
-            PRECISION GPU_BACKEND MPIEXEC_PREFLAGS)
+foreach(opt IN LISTS STEER_OPTION_SUFFIXES)
     foreach(old GUST ABLSTEADY)
         if(DEFINED ${old}_${opt})
-            message(WARNING "${old}_${opt} is deprecated; use STEER_${opt}")
-            set_property(CACHE STEER_${opt} PROPERTY VALUE "${${old}_${opt}}")
+            if(_steer_given_${opt})
+                message(WARNING "${old}_${opt} is deprecated and ignored: STEER_${opt} is given")
+            else()
+                message(WARNING "${old}_${opt} is deprecated; use STEER_${opt}")
+                set_property(CACHE STEER_${opt} PROPERTY VALUE "${${old}_${opt}}")
+            endif()
             unset(${old}_${opt} CACHE)
         endif()
     endforeach()
