@@ -4,7 +4,7 @@
 
 project = "STEER"
 author = "STEER contributors"
-copyright = "2026, STEER contributors"
+copyright = "2026, Alliance for Energy Innovation, LLC"
 
 extensions = ["sphinx.ext.mathjax"]
 templates_path = []

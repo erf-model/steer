@@ -98,4 +98,6 @@ Licences and attribution
      - Cross-check of the Axell–Liungman closure in unit tests. No code is copied.
      - —
 
-STEER itself is distributed under the BSD 2-Clause licence (``LICENSE``).
+STEER itself is distributed under the BSD 3-Clause licence (``LICENSE``), copyright © 2026 Alliance for Energy
+Innovation, LLC. Parts of the code were generated with artificial intelligence; ``DISCLAIMER.md`` holds the
+disclaimer that goes with the software.
