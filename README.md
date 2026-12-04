@@ -119,5 +119,6 @@ Issues and pull requests are welcome. The development rules (tests, input checks
 
 ## Licence
 
-BSD 2-Clause ([`LICENSE`](LICENSE)). Code copied from ERF keeps ERF's licence; see
-[`docs/extraction.rst`](docs/extraction.rst).
+BSD 3-Clause ([`LICENSE`](LICENSE)), copyright © 2026 Alliance for Energy Innovation, LLC. Parts of this code were
+generated with artificial intelligence; see [`DISCLAIMER.md`](DISCLAIMER.md). Code copied from ERF keeps ERF's
+licence; see [`docs/extraction.rst`](docs/extraction.rst).
