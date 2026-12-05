@@ -433,10 +433,14 @@ TEST(NewtonPreconditioner, ConstantPressureShiftLeavesTheSolveUnchanged)
     pc->apply(b, rc);
     for (int f = 0; f < 6; ++f) {
         const double s = static_cast<double>(a.f[f].norm0(0, 0));
-        // theta (f = 4) in single: step 3's directional derivative of the
-        // convection about theta ~ 300 K keeps about two digits (3e-2: 2.26e-2
-        // measured on 4 ranks).
-        EXPECT_LE(max_diff(a.f[f], b.f[f]), tol(1e-8, f == 4 ? 3e-2 : 1e-3) * s) << "(a) " << f;
+        // theta (f = 4): step 3 takes a finite-difference directional
+        // derivative of the convection about theta ~ 300 K with a step of
+        // about sqrt(eps) relative, so rounding in du comes back amplified by
+        // about 1/sqrt(eps). Both limits are about 100 sqrt(eps): single 3e-2
+        // (2.26e-2 measured on 4 ranks), double 1e-6 (1.3e-7 measured on 4
+        // ranks with AMReX ac467bae, where the result depends on which tests ran
+        // before; 0 in other orders).
+        EXPECT_LE(max_diff(a.f[f], b.f[f]), (f == 4 ? tol(1e-6, 3e-2) : tol(1e-8, 1e-3)) * s) << "(a) " << f;
     }
     const double pa = static_cast<double>(a.f[3].norm0(0, 0));
     EXPECT_GT(pa, 0);
