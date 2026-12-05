@@ -31,6 +31,8 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <algorithm>
+#include <limits>
 #include <functional>
 #include <string>
 #include <vector>
@@ -104,11 +106,88 @@ TEST (Poisson, GroundNeumannIsSecondOrderOnSlopes)
             err[n++] = solve_ms(c, ms, make_bc(PoissonFace::periodic, PoissonFace::periodic, PoissonFace::dirichlet)).err;
         }
         fine[m++] = err[2];
+        amrex::Print() << "GroundNeumannIsSecondOrderOnSlopes: hill " << H0 << " m, orders " << order_of(err, 0) << " "
+                       << order_of(err, 1) << ", error on 256 cells " << err[2] << "\n";
         for (int a : {0, 1}) {
             EXPECT_GE(order_of(err, a), 1.9) << H0 << " m: " << err[a] << " " << err[a + 1];
         }
     }
+    amrex::Print() << "GroundNeumannIsSecondOrderOnSlopes: error ratio 120 m / 60 m " << fine[2] / fine[1] << "\n";
     EXPECT_LT(fine[2] / fine[1], 2.0) << fine[1] << " " << fine[2];
+}
+
+// PoissonSolver::fill_ghosts on a Neumann ground: the ghost below the ground
+// is extrapolated linearly from the two cells above, s (2 phi(0) - phi(1)),
+// with s = -1 for each Dirichlet lateral face crossed (the corner ghosts),
+// as ERF's TerrainPoisson::apply_bcs fills it; lateral ghosts are even
+// (Neumann), odd (Dirichlet) or periodic images, and the Dirichlet top odd.
+// Every lateral combination, 8 x 6 cells in 4 x 3 boxes, a field that varies
+// in i, j and k, so a mirrored ground (phi(0)) fails. A domain one cell tall
+// keeps the even copy. Expected values come from the cell indices, not from
+// the code under test.
+TEST (Poisson, NeumannGroundGhostIsExtrapolated)
+{
+    auto v = [] (int i, int j, int k) {
+        return 1 + 0.3 * i + 0.17 * j + 0.011 * i * j + 0.7 * (k + 1) * (k + 1) + 0.05 * k * i;
+    };
+    for (const int nz : {4, 1}) {
+        for (const auto kx : kLateral) {
+            for (const auto ky : kLateral) {
+                PCase c;
+                c.in.mesh.n_cell = amrex::IntVect(8, 6, nz);
+                c.in.mesh.prob_hi = {800, 600, static_cast<amrex::Real>(100 * nz)};
+                c.in.mesh.max_grid_size = {4, 3};
+                c.in.mesh.is_periodic = {kx == PoissonFace::periodic, ky == PoissonFace::periodic, 0};
+                c.make([] (double x, double y) { return 0.02 * x + 0.01 * y; });
+                const int n[3] = {8, 6, nz};
+                amrex::MultiFab phi(c.ba, c.dm, 1, 1);
+                phi.setVal(std::numeric_limits<amrex::Real>::quiet_NaN());
+                for (amrex::MFIter mfi(phi, false); mfi.isValid(); ++mfi) {
+                    const amrex::Box bx = mfi.validbox();
+                    amrex::FArrayBox f(bx, 1, amrex::The_Pinned_Arena());
+                    amrex::LoopOnCpu(bx, [&] (int i, int j, int k) { f(amrex::IntVect(i, j, k)) = static_cast<amrex::Real>(v(i, j, k)); });
+                    phi[mfi].copy<amrex::RunOn::Device>(f, bx);
+                    amrex::Gpu::streamSynchronize();
+                }
+                steer::PoissonSolver s(c.mesh, c.geom, c.z, {});
+                s.fill_ghosts(phi, make_bc(kx, ky, PoissonFace::dirichlet));
+                // Map a lateral index to the valid one it copies, with the sign of the face.
+                auto lateral = [&] (int i, int nn, PoissonFace f, double& sgn) {
+                    if (i >= 0 && i < nn) { return i; }
+                    if (f == PoissonFace::periodic) { return (i + nn) % nn; }
+                    if (f == PoissonFace::dirichlet) { sgn = -sgn; }
+                    return (i < 0) ? 0 : nn - 1;
+                };
+                double worst = 0;
+                long nonfinite = 0;
+                for (amrex::MFIter mfi(phi, false); mfi.isValid(); ++mfi) {
+                    const amrex::Box gb = mfi.fabbox();
+                    amrex::FArrayBox f(gb, 1, amrex::The_Pinned_Arena());
+                    f.copy<amrex::RunOn::Device>(phi[mfi], gb);
+                    amrex::Gpu::streamSynchronize();
+                    amrex::LoopOnCpu(gb, [&] (int i, int j, int k) {
+                        const double got = f(amrex::IntVect(i, j, k));
+                        if (!std::isfinite(got)) { ++nonfinite; return; }
+                        double sgn = 1;
+                        const int ii = lateral(i, n[0], kx, sgn), jj = lateral(j, n[1], ky, sgn);
+                        double want;
+                        if (k < 0) {
+                            want = sgn * ((nz > 1) ? 2 * v(ii, jj, 0) - v(ii, jj, 1) : v(ii, jj, 0));
+                        } else if (k >= nz) {
+                            want = -sgn * v(ii, jj, nz - 1);
+                        } else {
+                            want = sgn * v(ii, jj, k);
+                        }
+                        worst = std::max(worst, std::abs(got - want));
+                    });
+                }
+                amrex::ParallelAllReduce::Sum(nonfinite, amrex::ParallelDescriptor::Communicator());
+                amrex::ParallelAllReduce::Max(worst, amrex::ParallelDescriptor::Communicator());
+                EXPECT_EQ(nonfinite, 0) << "nz " << nz << " x " << name(kx) << " y " << name(ky);
+                EXPECT_LE(worst, 1e-12) << "nz " << nz << " x " << name(kx) << " y " << name(ky);
+            }
+        }
+    }
 }
 
 // Variable coefficients. The anisotropic operator

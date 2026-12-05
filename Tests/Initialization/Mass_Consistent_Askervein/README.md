@@ -3,7 +3,7 @@
 ## Purpose
 The mass-consistent initial field on the Askervein mesh (30 x 30 x 18): a log-law first guess (u* = 0.6 m/s,
 z0 = 0.03 m, along x), inflow at xlo, outflow at xhi, alpha_h = 1, alpha_v = 0.5. The divergence drops from
-4.05e-1 to 6.1e-12 1/s.
+4.05e-1 to 1.1e-11 1/s.
 
 ## Files
 | File | Role |

@@ -86,7 +86,9 @@ void fill_beta_cell (amrex::MultiFab& cell, const amrex::MultiFab* bx_face, cons
 // TerrainPoisson::apply_bcs (erf-model/ERF#5509) and AMReX's MLTerrainPoisson
 // (AMReX-Codes/amrex#6335) treat it: an even copy would make d phi/d zeta on
 // the ground edge zero, so the first-row x- and y-fluxes would lose half
-// their slope term. A domain one cell tall keeps the even copy. Laterally
+// their slope term. A domain one cell tall keeps the even copy, as ERF does
+// (AMReX's kernel then takes the top's ghost as the cell above, so back end
+// B differs there unless the top is Neumann). Laterally
 // the corner ghosts come out the same either way (even or odd copies commute
 // with the extrapolation). A free function: CUDA does not allow device
 // lambdas in private member functions.

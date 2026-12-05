@@ -29,8 +29,8 @@ is not stated in this repository.
 - The same ranking of the five alpha_v values at 40, 80 and 150 m above the ground in both codes (at 20 m two
   values tie within 0.002 in both codes).
 - Every speed-up above 1 at 20, 40, 80 and 150 m.
-- The two codes within 0.02, 0.01, 0.005 and 0.003 of each other at those heights (measured 0.011, 0.0057,
-  0.0020, 0.0008).
+- The two codes within 0.02, 0.01, 0.005 and 0.003 of each other at those heights (measured 0.010, 0.0051,
+  0.0018, 0.0007).
 - STEER's own values (1e-6) and iterations (10 %) pinned.
 
 ## Gold files

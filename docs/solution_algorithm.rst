@@ -362,7 +362,13 @@ the two cells above it, the value a linearly extrapolated ghost cell gives: ERF'
 that way (erf-model/ERF#5509) and AMReX's ``MLTerrainPoisson`` uses the cells above in its kernel
 (AMReX-Codes/amrex#6335), both for erf-model/ERF#5507. An even mirror, used before, set that derivative to zero, so
 the first-row gradient at constant height was too large by :math:`1 + h_\xi^2/2` (20 % on a 32° slope) and the
-solve was first order next to sloped ground. A domain one cell tall keeps the mirror. A Dirichlet ground
+solve was first order next to sloped ground. With the extrapolation the solution is second order there too. The
+first-row slope term itself takes :math:`\partial\phi/\partial\zeta` one cell above the ground, so with a fixed
+stretch ratio :math:`r` (the second cell height over the first) it keeps a relative error of about
+:math:`(r - 1)/4`: 1.5–5 % for ratios 1.06–1.2, against 50 % with the mirror. A weight from the cell heights would
+remove it; that would differ from ERF and AMReX and is left to them. In a domain one cell tall ERF's operator and STEER's ghost fill keep
+the mirror; AMReX's kernel then takes the top's ghost cell as the cell above, so with a Dirichlet top ``mlmg``
+differs from the other two there. A Dirichlet ground
 (:math:`\phi = 0`, the wall distance) keeps its odd ghost and one-sided ground flux. The momentum equations'
 pressure gradient does not read the ghost cell: its ground edge uses a one-sided difference of the three cells
 above.

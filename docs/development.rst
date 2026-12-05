@@ -27,6 +27,11 @@ The CI runs with ``amrex.fpe_trap_invalid = 1``. Two places need care:
   stride-2 loop and reads scratch lanes that are never written, which can raise the invalid trap on wide boxes. The
   multigrid back end therefore switches the trap off around the solve and checks the solution for non-finite values.
   Zeroing the scratch array in AMReX would remove the need.
+- **gcc's trapping math.** Since AMReX-Codes/amrex#6309 an optimized gcc build gets ``-fno-trapping-math`` from AMReX,
+  which lets gcc vectorize guarded divisions as clang does; with the trap on, those can then stop a run on a lane
+  that is never used. The gcc CI job configures with ``-DAMReX_TESTING=ON`` (as ``STEER_TESTING`` does), which keeps
+  gcc's ``-ftrapping-math``; the clang job builds with ``-ffp-exception-behavior=maytrap``. Production builds keep
+  AMReX's default.
 
 Layout
 ------
