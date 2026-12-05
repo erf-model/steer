@@ -72,8 +72,9 @@ meshes from 16 × 12 × 8 to 64 × 48 × 32 cells.
 *Findings.*
 
 - The operators reach their design order.
-- The Poisson operator is second order away from sloped ground and first order next to sloped ground and sloped
-  Neumann sides, as ERF's operator is.
+- The Poisson operator is second order, also next to sloped ground (since erf-model/ERF#5509 and
+  AMReX-Codes/amrex#6335; it was first order there with the even ghost below the ground), and first order next to
+  sloped Neumann sides, as ERF's operator is.
 - A uniform wind has zero discrete divergence on all three terrain mappings, to 1e-12.
 
 Wall distance

@@ -23,6 +23,8 @@ using namespace amrex;
  * @param[in] dJ Jacobian of the coordinate transformation.
  * @param[in] z_phys_nd Nodal physical height field.
  * @param[in] use_real_bcs Flag to use real boundary conditions.
+ * @param[in] mf_ux Map factor m_x on x-faces (null: one).
+ * @param[in] mf_vy Map factor m_y on y-faces (null: one).
  */
 TerrainPoisson::TerrainPoisson (Geometry const& geom, Geometry const& lev_geom,
                                 BoxArray const& ba,
@@ -32,7 +34,9 @@ TerrainPoisson::TerrainPoisson (Geometry const& geom, Geometry const& lev_geom,
                                 const MultiFab& ax, const MultiFab& ay,
                                 const MultiFab& az, const MultiFab& dJ,
                                 MultiFab const* z_phys_nd,
-                                bool use_real_bcs)
+                                bool use_real_bcs,
+                                MultiFab const* mf_ux,
+                                MultiFab const* mf_vy)
     : m_geom(geom),
       m_grids(ba),
       m_dmap(dm),
@@ -42,7 +46,9 @@ TerrainPoisson::TerrainPoisson (Geometry const& geom, Geometry const& lev_geom,
       m_ay(ay),
       m_az(az),
       m_dJ(dJ),
-      m_zphys(z_phys_nd)
+      m_zphys(z_phys_nd),
+      m_mf_ux(mf_ux),
+      m_mf_vy(mf_vy)
 {
     if (!m_2D_fft_precond) {
         Box bounding_box = ba.minimalBox();
@@ -50,11 +56,10 @@ TerrainPoisson::TerrainPoisson (Geometry const& geom, Geometry const& lev_geom,
         m_2D_fft_precond = std::make_unique<FFT::PoissonHybrid<MultiFab>>(geom,bc_fft);
     }
 
-    // The faces that apply_bcs mirrors (FFT::Boundary::even) are the Neumann faces of the
-    // solve region: its faces inside the domain and the Neumann faces of the domain.  The
-    // whole flux through them is zero, terrain cross term included (erf-model/ERF#4272); the
-    // mirror alone zeroes only the normal-gradient part.  The ground (k = 0) is left out:
-    // its flux is zero already.
+    // The Neumann faces of the solve region (FFT::Boundary::even): its faces inside the domain
+    // and the Neumann faces of the domain.  The whole flux through them is zero, terrain cross
+    // term included (erf-model/ERF#4272); the ghost cells alone would not make it zero.  The
+    // ground (k = 0) is left out: its flux is zero already.
     const Box& region = m_geom.Domain();
     if (bc_fft[0].first  == FFT::Boundary::even) { m_zero_flux_faces |= tp_face_xlo; }
     if (bc_fft[0].second == FFT::Boundary::even) { m_zero_flux_faces |= tp_face_xhi; }
@@ -85,6 +90,8 @@ void TerrainPoisson::apply (MultiFab& lhs, MultiFab const& rhs)
     auto const& aya = m_ay.const_arrays();
     auto const& aza = m_az.const_arrays();
     auto const& dJa = m_dJ.const_arrays();
+    auto const& mfu = (m_mf_ux) ? m_mf_ux->const_arrays() : MultiArray4<Real const>{};
+    auto const& mfv = (m_mf_vy) ? m_mf_vy->const_arrays() : MultiArray4<Real const>{};
 
     apply_bcs(xx);
 
@@ -96,7 +103,9 @@ void TerrainPoisson::apply (MultiFab& lhs, MultiFab const& rhs)
     {
         // no flux through the zero-flux faces of the region
         terrpoisson_adotx(i, j, k, y[b], xc[b], axa[b], aya[b], aza[b], dJa[b], zpa[b],
-                          dxinv[0], dxinv[1], dxinv[2], dlo, dhi, zf);
+                          dxinv[0], dxinv[1], dxinv[2], dlo, dhi, zf,
+                          (mfu) ? mfu[b] : Array4<Real const>{},
+                          (mfv) ? mfv[b] : Array4<Real const>{});
     });
 }
 
@@ -180,16 +189,81 @@ void TerrainPoisson::apply_bcs (MultiFab& phi)
     auto bc_type_lo = m_domain_bcs_type[Orientation(2,Orientation::low)];
     auto bc_type_hi = m_domain_bcs_type[Orientation(2,Orientation::high)];
 
+    // The ghost below the region bottom (the ground, or a coarse/fine face of a refined level)
+    // enters only the terrain cross term of the first-row x- and y-face fluxes; the normal flux
+    // through the bottom is zero in the operator.  It is extrapolated linearly, so that the
+    // cross term keeps dphi/dzeta of the cells above (an even mirror made it zero next to the
+    // bottom; erf-model/ERF#5507, docs subsec:TerrainGround).  A region one cell tall keeps the
+    // mirror.  The extrapolation runs only on columns whose cells are filled (the region's own
+    // and those across periodic or box faces); across a non-periodic face of the region the
+    // ghost row then gets that face's rule, x first and then y, as above.
+    const bool extrap_lo = (domhi.z > domlo.z);
+    const bool per_x = m_geom.isPeriodic(0);
+    const bool per_y = m_geom.isPeriodic(1);
     for (MFIter mfi(phi,true); mfi.isValid(); ++mfi)
     {
         Box bx = mfi.tilebox();
         Box gbx(bx); gbx.grow(0,1); gbx.grow(1,1);
         const Array4<Real>& phi_arr = phi.array(mfi);
         if (bx.smallEnd(2) <= domlo.z) {
-            ParallelFor(makeSlab(gbx,2,domlo.z), [=] AMREX_GPU_DEVICE (int i, int j, int k)
-            {
-                phi_arr(i,j,k-1) = phi_arr(i,j,k);
-            });
+            Box cbx(gbx);
+            if (!per_x) {
+                cbx.setSmall(0, amrex::max(cbx.smallEnd(0), domlo.x));
+                cbx.setBig  (0, amrex::min(cbx.bigEnd(0)  , domhi.x));
+            }
+            if (!per_y) {
+                cbx.setSmall(1, amrex::max(cbx.smallEnd(1), domlo.y));
+                cbx.setBig  (1, amrex::min(cbx.bigEnd(1)  , domhi.y));
+            }
+            if (extrap_lo) {
+                ParallelFor(makeSlab(cbx,2,domlo.z), [=] AMREX_GPU_DEVICE (int i, int j, int k)
+                {
+                    phi_arr(i,j,k-1) = Real(2.0)*phi_arr(i,j,k) - phi_arr(i,j,k+1);
+                });
+            } else {
+                ParallelFor(makeSlab(cbx,2,domlo.z), [=] AMREX_GPU_DEVICE (int i, int j, int k)
+                {
+                    phi_arr(i,j,k-1) = phi_arr(i,j,k);
+                });
+            }
+
+            // The ghost row below the bottom, at the non-periodic faces of the region
+            const Box row = makeSlab(cbx, 2, domlo.z-1);
+            if (!per_x) {
+                if (bx.smallEnd(0) <= domlo.x && bc_fft[0].first != FFT::Boundary::periodic) {
+                    const Real sgn = (bc_fft[0].first == FFT::Boundary::odd) ? Real(-1.0) : Real(1.0);
+                    ParallelFor(makeSlab(row,0,domlo.x), [=] AMREX_GPU_DEVICE (int i, int j, int k)
+                    {
+                        phi_arr(i-1,j,k) = sgn * phi_arr(i,j,k);
+                    });
+                }
+                if (bx.bigEnd(0) >= domhi.x && bc_fft[0].second != FFT::Boundary::periodic) {
+                    const Real sgn = (bc_fft[0].second == FFT::Boundary::odd) ? Real(-1.0) : Real(1.0);
+                    ParallelFor(makeSlab(row,0,domhi.x), [=] AMREX_GPU_DEVICE (int i, int j, int k)
+                    {
+                        phi_arr(i+1,j,k) = sgn * phi_arr(i,j,k);
+                    });
+                }
+            }
+            if (!per_y) {
+                Box rowy(row);
+                rowy.setSmall(0, gbx.smallEnd(0));
+                rowy.setBig  (0, gbx.bigEnd(0));
+                if (bx.smallEnd(1) <= domlo.y && bc_fft[1].first != FFT::Boundary::periodic) {
+                    const Real sgn = (bc_fft[1].first == FFT::Boundary::odd) ? Real(-1.0) : Real(1.0);
+                    ParallelFor(makeSlab(rowy,1,domlo.y), [=] AMREX_GPU_DEVICE (int i, int j, int k)
+                    {
+                        phi_arr(i,j-1,k) = sgn * phi_arr(i,j,k);
+                    });
+                }
+                if (bx.bigEnd(1) >= domhi.y && bc_fft[1].second != FFT::Boundary::periodic) {
+                    const Real sgn = (bc_fft[1].second == FFT::Boundary::odd) ? Real(-1.0) : Real(1.0);
+                    ParallelFor(makeSlab(rowy,1,domhi.y), [=] AMREX_GPU_DEVICE (int i, int j, int k)
+                    {
+                        phi_arr(i,j+1,k) = sgn * phi_arr(i,j,k);
+                    });
+                }
+            }
         } // lo z
         if (bx.bigEnd(2) >= domhi.z) {
             if (bc_fft[2].second == FFT::Boundary::even) {
@@ -232,9 +306,13 @@ void TerrainPoisson::getFluxes (MultiFab& phi,
     });
 
     auto const& fz = fluxes[2].arrays();
+    auto const& mfu = (m_mf_ux) ? m_mf_ux->const_arrays() : MultiArray4<Real const>{};
+    auto const& mfv = (m_mf_vy) ? m_mf_vy->const_arrays() : MultiArray4<Real const>{};
     ParallelFor(fluxes[2], [=] AMREX_GPU_DEVICE (int b, int i, int j, int k)
     {
-        fz[b](i,j,k) = terrpoisson_flux_z(i,j,k,x[b],zpa[b],dxinv[0],dxinv[1]);
+        fz[b](i,j,k) = terrpoisson_flux_z(i,j,k,x[b],zpa[b],dxinv[0],dxinv[1],
+                                          (mfu) ? mfu[b] : Array4<Real const>{},
+                                          (mfv) ? mfv[b] : Array4<Real const>{});
     });
 
     // No flux through the zero-flux faces, as in apply

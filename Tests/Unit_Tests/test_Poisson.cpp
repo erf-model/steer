@@ -18,11 +18,11 @@
 // every BC combination symbolically. Laplacians are taken by fourth-order
 // finite differences in physical space, independently of the mesh.
 //
-// ERF's operator mirrors phi below the ground, which sets d phi / d zeta = 0 in
-// the cross terms; on sloped ground the Neumann condition allows a nonzero
-// value, so the general solution converges at first order next to the ground
-// (GroundNeumannIsFirstOrderOnSlopes pins this). The zero-gradient solution
-// satisfies the mirror exactly and measures the order of everything else.
+// ERF's operator extrapolates phi linearly below the ground (erf-model/ERF#5509),
+// so the cross terms keep the d phi / d zeta that the Neumann condition allows
+// on sloped ground, and the general solution converges at second order there
+// too (GroundNeumannIsSecondOrderOnSlopes; an even mirror made it first order).
+// The zero-gradient solution measures the order of everything else.
 #include "PoissonTestHelpers.H"
 #include "TestHelpers.H"
 
@@ -78,14 +78,16 @@ TEST (Poisson, ManufacturedSecondOrderAllBCs)
     EXPECT_GE(order_of(err, 0), tol(1.9, 1.8)) << "3-D: " << err[0] << " " << err[1];
 }
 
-// ERF's ground treatment is first order on sloped ground when
-// the solution has a tangential gradient there (the mirror below the ground
-// sets d phi / d zeta = 0 in the cross terms; the Neumann condition on a slope
-// does not). Pinned in double precision (skipped in single, where rounding
-// swamps the finest meshes), so a change to the ground treatment shows: on flat ground
-// the order is 2; over a 120 m hill it is 1 (64 -> 128 -> 256 cells); and the
-// fine-mesh error grows with the square of the slope (120 m vs 60 m: about 4).
-TEST (Poisson, GroundNeumannIsFirstOrderOnSlopes)
+// The ground treatment on sloped ground when the solution has a tangential
+// gradient there: the ghost below the ground is extrapolated linearly, so the
+// cross terms keep d phi / d zeta (an even mirror set it to zero, which the
+// Neumann condition on a slope does not, and made the ground first order, with
+// a fine-mesh error growing with the square of the slope; erf-model/ERF#5507).
+// Pinned in double precision (skipped in single, where rounding swamps the
+// finest meshes): the order is 2 on flat ground and over 60 m and 120 m hills
+// (64 -> 128 -> 256 cells), and doubling the slope no longer quadruples the
+// fine-mesh error (1.33 with the extrapolation, about 4 with the mirror).
+TEST (Poisson, GroundNeumannIsSecondOrderOnSlopes)
 {
     if (!std::is_same_v<amrex::Real, double>) {
         GTEST_SKIP() << "single-precision rounding swamps the error on the 128- and 256-cell meshes";
@@ -102,17 +104,11 @@ TEST (Poisson, GroundNeumannIsFirstOrderOnSlopes)
             err[n++] = solve_ms(c, ms, make_bc(PoissonFace::periodic, PoissonFace::periodic, PoissonFace::dirichlet)).err;
         }
         fine[m++] = err[2];
-        if (H0 == 0) {
-            EXPECT_GE(order_of(err, 1), 1.95) << "flat: " << err[1] << " " << err[2];
-        } else if (H0 == 120) {
-            for (int a : {0, 1}) {
-                EXPECT_GT(order_of(err, a), 0.8) << "120 m: " << err[a] << " " << err[a + 1];
-                EXPECT_LT(order_of(err, a), 1.2) << "120 m: " << err[a] << " " << err[a + 1];
-            }
+        for (int a : {0, 1}) {
+            EXPECT_GE(order_of(err, a), 1.9) << H0 << " m: " << err[a] << " " << err[a + 1];
         }
     }
-    EXPECT_GT(fine[2] / fine[1], 3.0) << fine[1] << " " << fine[2];
-    EXPECT_LT(fine[2] / fine[1], 6.0) << fine[1] << " " << fine[2];
+    EXPECT_LT(fine[2] / fine[1], 2.0) << fine[1] << " " << fine[2];
 }
 
 // Variable coefficients. The anisotropic operator

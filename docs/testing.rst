@@ -3583,11 +3583,12 @@ GoogleTest suite
        Dirichlet) with a Dirichlet or Neumann top, 2-D (y periodic) at three resolutions, and a 3-D case (Neumann in x,
        Dirichlet in y, two resolutions): order ≥ 1.9 (single precision: 1.8 coarse, 1.6 fine), residual below 10 ×
        tolerance. The solution has zero gradient at the ground and level side faces, where ERF's operator is exact
-       for the mirror ghost cells (next row).
-   * - ``Poisson.GroundNeumannIsFirstOrderOnSlopes``
-     - With a tangential gradient at sloped ground: order 2 on flat ground (≥ 1.95), between 0.8 and
-       1.2 over a 120 m hill (64 → 128 → 256 cells), and a fine-mesh error 3 to 6 times that over a 60 m hill (slope²).
-       Double precision only. Pins ERF's ground treatment (:doc:`solution_algorithm`).
+       for its ghost cells; the next row tests a tangential gradient at sloped ground.
+   * - ``Poisson.GroundNeumannIsSecondOrderOnSlopes``
+     - With a tangential gradient at sloped ground: order ≥ 1.9 on flat ground and over 60 m and 120 m hills (64 →
+       128 → 256 cells), and a fine-mesh error over the 120 m hill less than twice that over the 60 m hill (1.33
+       measured). Double precision only. With the even ghost used before, the hill orders were about 1 and the ratio
+       about 4 (slope²). Pins the ground treatment (:doc:`solution_algorithm`).
    * - ``Poisson.VariableCoefficientsSecondOrder``
      - The anisotropic operator with :math:`\beta_v/\beta_h` = 1, 0.5, 0.1 (``z_cross`` set) on flat ground and over
        the hill, and a spatially varying :math:`\beta` over the hill: order ≥ 1.9 (single: 1.8, 1.6). Without

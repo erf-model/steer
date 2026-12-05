@@ -348,6 +348,25 @@ where :math:`f` are ERF's face gradients, terrain cross terms included, and :mat
 The default needs a nearly constant number of iterations per solve as the first layer becomes thinner, where the FFT
 preconditioner needs more (:doc:`results`).
 
+On a Neumann ground (zero flux, the pressure correction's ground) the flux through the ground is zero in the
+operator, but the ghost cell below the ground still enters the slope term of the x- and y-face gradients in the
+first row of cells. Zero normal flux through a sloping ground means
+
+.. math::
+
+   \frac{1}{h_\zeta}\frac{\partial \phi}{\partial \zeta} = \frac{h_\xi}{1 + h_\xi^2}\frac{\partial \phi}{\partial \xi}
+
+there (in two dimensions; :math:`h_\xi` is the slope of the ground and :math:`h_\zeta` the vertical stretching), which
+is not zero on a slope. All three back ends therefore take :math:`\partial\phi/\partial\zeta` on the ground edge from
+the two cells above it, the value a linearly extrapolated ghost cell gives: ERF's ``TerrainPoisson`` fills the ghost
+that way (erf-model/ERF#5509) and AMReX's ``MLTerrainPoisson`` uses the cells above in its kernel
+(AMReX-Codes/amrex#6335), both for erf-model/ERF#5507. An even mirror, used before, set that derivative to zero, so
+the first-row gradient at constant height was too large by :math:`1 + h_\xi^2/2` (20 % on a 32° slope) and the
+solve was first order next to sloped ground. A domain one cell tall keeps the mirror. A Dirichlet ground
+(:math:`\phi = 0`, the wall distance) keeps its odd ghost and one-sided ground flux. The momentum equations'
+pressure gradient does not read the ghost cell: its ground edge uses a one-sided difference of the three cells
+above.
+
 The solve stops at ``solver.poisson_reltol`` or ``solver.poisson_abstol``; the pressure correction uses
 ``simplec.pressure_reltol`` instead. ``gmres_mlmg`` measures the residual weighted by cell volume (:math:`J`),
 ``gmres_fft`` the plain residual and ``mlmg`` the maximum norm. The same tolerance therefore does not mean the same
