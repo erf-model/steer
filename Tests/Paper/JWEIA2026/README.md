@@ -12,13 +12,14 @@ after another, the empty-domain decks, and the scripts that draw the paper's fig
 ## Files
 | File | Role |
 |---|---|
-| `paper_runs.py` | `prepare` (all terrain, inflow, mast and roughness files from the downloaded data), `run` (every variant, one at a time, each with its own deck copy), `stats` (windward / ridge / lee errors of the field runs). Groups: M main comparison, A limit and blending, H empty domain, S sensitivity, C C_r = 0.245, E grids. |
+| `paper_runs.py` | `prepare` (all terrain, inflow, mast and roughness files from the downloaded data), `run` (every variant, one at a time, each with its own deck copy), `stats` (windward / ridge / lee errors of the field runs). Groups: M main comparison, A limit and blending, H empty domain, S sensitivity, C C_r = 0.245, E grids; X (not in the paper, not run by default) the 51° ridge of `Steep_Ridge/`. |
 | `inputs_hhabl_base`, `inputs_hhabl_consistent` | Empty-domain test (Section 5.1): flat ground with the Askervein vertical grid; log-law inflow with a slip top and damping, and the consistent set-up (uncapped length, lid moving at the inflow's top speed). |
 | `hhabl_drift.py` | Drift of U, k and ν_t between the inflow and the hill position in the empty-domain runs. |
 | `plot_paper.py` | Figures of the comparison: observations, STEER - CFD without and with the sensor (field sites, ridge, hills). |
 | `plot_hhabl.py` | Figure of the empty-domain profiles. |
 | `plot_sitemaps.py` | Site maps of Askervein, Big Southern Butte and Bolund with the masts and wind directions. |
 | `bolund_masts.py` | Bolund mast by mast (Appendix C): speed and k at 2 m and 5 m at every sonic mast. |
+| `Steep_Ridge/` | Not in the paper: the smooth ridge made 51° steep (the ridge of erf-model/ERF#5507), group X; its own README. |
 | `flatten_outflow_edges.py` | Gives the Big Southern Butte terrain no slope normal to the outflow faces over the last 680 m (`prepare` writes `bsb_flatedge.xyz`). |
 
 The recommended setting is the one in the case decks: `turb.realizability = 0.309`, `turb.nut_relax = 0.5`,
@@ -77,7 +78,7 @@ stop at 4000 iterations (`--max-iterations`). The whole set is about 130 runs; m
 Big Southern Butte runs about half an hour.
 
 ## Expected Results
-All runs of the paper reproduced on this code (`paper_runs.py run`, 8 ranks, 2026-10-25). Field sites: lee / all
+All runs of the paper reproduced on this code (`paper_runs.py run`, 8 ranks, 2026-12-06). Field sites: lee / all
 MAPE; wind tunnel: extent of reversed flow on the near-surface line and rms error in % of the reference velocity.
 
 | Case | Without sensor | With sensor | Limit only | Upwind, no limit | Upwind, limit |
@@ -90,10 +91,11 @@ MAPE; wind tunnel: extent of reversed flow on the near-surface line and rms erro
 | Bolund case 1 | 54 / 18 % | 36 / 14 % | 33 / 13 % | 54 / 18 % | 44 / 15 % |
 | Bolund case 3 | 20 / 8 % | 18 / 8 % | 25 / 9 % | 28 / 10 % | 10 / 6 % |
 | Bolund case 4 | 54 / 15 % | 81 / 21 % | 82 / 21 % | 35 / 10 % | 61 / 16 % |
-| Big Southern Butte | not converged (r 2.2e-3) | 32 / 28 % | not converged (r 3.5e-3) | 38 / 30 % | 42 / 32 % |
+| Big Southern Butte | 31 / 27 % | 32 / 28 % | 32 / 28 % | 38 / 30 % | 42 / 32 % |
 
-- Big Southern Butte with no normal slope at the outflow faces (`A_*_bsb_flatedge`): limit only 32 / 28 % (793
-  iterations), with sensor 32 / 28 % (852; 853 on the original terrain).
+- Big Southern Butte with no normal slope at the outflow faces (`A_*_bsb_flatedge`): limit only 32 / 28 % (760
+  iterations), with sensor 32 / 28 % (807). The original terrain gives the same errors in the same iterations (760
+  and 807): the runs do not need the terrain flattened at the outflow faces.
 - C_r (Appendices A, B), smooth ridge / Hill 3 / Bolund case 1 lee: 0.245: 31-279 m / 0.42a-2.13a / 2 %;
   0.33: 47-145 m / 0.63a-1.32a / 40 %; 0.346 (Durbin): 51-130 m / 0.67a-1.23a / 43 %; 0.35: 53-127 m / 0.67a-1.21a /
   43 %; 0.40: 68-100 m / 0.77a-1.06a / 47 %. Big Southern Butte at 0.245: not converged; at 0.346: 36 / 29 %.
@@ -101,12 +103,21 @@ MAPE; wind tunnel: extent of reversed flow on the near-surface line and rms erro
   nu_t -43 % and u* -18.7 % at C_r = 0.245.
 - Grids, coarse / base / fine, systematically refined (each layer split in two, same top) (sensor; limit only): smooth ridge 49-152, 42-170,
   45-156 m; 48-164, 41-179, 45-160 m. Hill 3 0.54a-1.52a, 0.58a-1.45a, 0.59a-1.41a; 0.54a-1.59a, 0.58a-1.48a,
-  0.60a-1.42a (the fine limit-only run stops at a fixed state, r 2.6e-2; the sensor run converges). Bolund case 1 with
+  0.60a-1.42a (the fine limit-only run stops at a fixed state, r 1.1e-2; the sensor run converges). Bolund case 1 with
   the horizontal spacing doubled / halved: lee 46 / 36 / 35 %, all 19 / 14 / 13 %.
 
 Differences from the paper's first runs (made before erf-model/gust-abl#57, the ghost fill over terrain as a fixed point): the
 smooth ridge without the sensor converges (it stopped at r 1.6e-2 before), the extents of reversed flow change by at
 most 1 m or 0.01a, the RMSE at the field sites by at most 0.01 m/s and the MAPE by at most one percentage point.
+
+Differences from the runs of 2026-10-25 (made before erf-model/steer#4, the terrain Poisson operator with stretched
+layers and side faces): the Big Southern Butte converges without the sensor (432 iterations; it stopped at r 2.2e-3
+before) and with the limit only (760; r 3.5e-3 before), and no longer depends on the terrain at the outflow faces.
+In every other converged run no sampled speed changes by more than 0.01 m/s and no extent of reversed flow by more
+than 1 m or 0.01a. Most runs take fewer iterations; the Bolund runs without the sensor take up to 9 % more.
+
+Not in the paper: the 51° ridge (`Steep_Ridge/README.md`, group X) converges without the sensor (2780
+iterations), with it (944) and with the limit only (953).
 
 ## CTest
 None: the runs take hours in total. The options they use are covered by the unit and regression tests of

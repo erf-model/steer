@@ -69,7 +69,7 @@ def sites(outdir):
         s_csv, n_csv = f"{R}/samples/M_sensor_{name}.csv", f"{R}/samples/M_nosensor_{name}.csv"
         if not have(s_csv):
             continue
-        # The Butte without the sensor does not converge: observations and the sensor run only.
+        # A Butte run that did not converge is left out of the figure.
         pairs = [(r, path) for r, path in zip(RUNS, (n_csv, s_csv))
                  if os.path.exists(path) and (name != "bsb" or converged(f"M_{r[0]}_{name}"))]
         obs = [r for r in masts if r["site"] == site and r["case"] == case]
