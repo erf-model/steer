@@ -36,7 +36,7 @@ Copied for the Poisson solve: ERF's terrain Poisson operator (``ERF_TerrainPoiss
 boundary names to the FFT preconditioner's boundaries (``Outflow``/``Open``: odd, periodic: periodic, any other name:
 even). The copy includes the zero total flux through Neumann faces, terrain cross term included (ERF#4272, merged
 as ERF#4279), and the ghost cell below the ground extrapolated linearly from the two cells above (ERF#5507, fixed in
-ERF#5509; see :doc:`solution_algorithm`), with the follow-ups of ERF#5523: the centre distance on stretched layers,
+ERF#5509; see :doc:`solution_algorithm`), with the follow-ups of ERF#5523: the centre distance where the first two cells differ in thickness,
 the extrapolated Neumann top and the side-face mask in the z-face fluxes. It also carries ERF's optional map factors
 (ERF#5368), which STEER does not pass: with none given the operator is the same bit for bit.
 ``ERF_TerrainPoisson_3D_K.H`` keeps ``terrpoisson_flux_zlo_dir``, the ground-face flux for a Dirichlet ground, which

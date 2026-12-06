@@ -5,6 +5,8 @@
 #include <AMReX_Dim3.H>
 #include <AMReX_REAL.H>
 
+#include <ERF_TerrainPoisson_3D_K.H>
+
 namespace steer {
 
 //! The terrain cross part of ERF's z-face gradient at the low z-face of cell
@@ -61,12 +63,11 @@ amrex::Real z_face_cross (int i, int j, int k, amrex::Array4<amrex::Real const> 
     const Real h_xi_on_zlo = half * (zp(i + 1, j + 1, k) + zp(i + 1, j, k) - zp(i, j + 1, k) - zp(i, j, k)) * dxinv;
     const Real h_eta_on_zlo = half * (zp(i + 1, j + 1, k) + zp(i, j + 1, k) - zp(i + 1, j, k) - zp(i, j, k)) * dyinv;
 
-    // Weights of the four x- and y-faces (bits as TerrainPoissonFaceBit:
-    // xlo 1, xhi 2, ylo 4, yhi 8).
-    const Real wx_hi = ((zf & 2) && i == dhi.x) ? Real(0) : Real(1);
-    const Real wx_lo = ((zf & 1) && i == dlo.x) ? Real(0) : Real(1);
-    const Real wy_hi = ((zf & 8) && j == dhi.y) ? Real(0) : Real(1);
-    const Real wy_lo = ((zf & 4) && j == dlo.y) ? Real(0) : Real(1);
+    // Weights of the four x- and y-faces.
+    const Real wx_hi = ((zf & tp_face_xhi) && i == dhi.x) ? Real(0) : Real(1);
+    const Real wx_lo = ((zf & tp_face_xlo) && i == dlo.x) ? Real(0) : Real(1);
+    const Real wy_hi = ((zf & tp_face_yhi) && j == dhi.y) ? Real(0) : Real(1);
+    const Real wy_lo = ((zf & tp_face_ylo) && j == dlo.y) ? Real(0) : Real(1);
 
     return half * h_xi_on_zlo * ((wx_hi * px_hi_md_lo + wx_lo * px_lo_md_lo) - (wx_hi * pz_hi_md_lo + wx_lo * pz_lo_md_lo))
          + half * h_eta_on_zlo * ((wy_hi * py_md_hi_lo + wy_lo * py_md_lo_lo) - (wy_hi * pz_md_hi_lo + wy_lo * pz_md_lo_lo));

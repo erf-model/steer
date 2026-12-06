@@ -1,6 +1,6 @@
 --- a/Source/LinearSolvers/ERF_TerrainPoisson_3D_K.H
 +++ b/extern_erf/ERF_TerrainPoisson_3D_K.H
-@@ -287,6 +287,87 @@
+@@ -287,6 +287,98 @@
      pz_lo -= myhalf * h_eta_on_zlo * ( (my2_hi * py_md_hi_lo + my2_lo * py_md_lo_lo) - (my2_hi * pz_md_hi_lo + my2_lo * pz_md_lo_lo) );
  
      if (k == 0) pz_lo = zero;
@@ -9,7 +9,9 @@
 +}
 +
 +// STEER: terrpoisson_flux_zlo_dir as in ERF 92410d5 (removed upstream in erf-model/ERF#5368);
-+// STEER uses it for a Dirichlet ground (Source/Poisson.cpp, apply_dirichlet_ground).
++// STEER uses it for a Dirichlet ground (Source/Poisson.cpp, apply_dirichlet_ground).  STEER adds
++// dlo, dhi and zf: a masked x- or y-face gives nothing, as in terrpoisson_flux_z
++// (erf-model/ERF#5523) and AMReX's MLTerrainPoisson (AMReX-Codes/amrex#6339).
 +/**
 + * Simplified gradient calc with dirichlet BC (phi_zlo==0)
 + * - compare with terrpoisson_flux_z
@@ -29,7 +31,10 @@
 +T terrpoisson_flux_zlo_dir (int i, int j, int k,
 +                            amrex::Array4<T const> const& sol,
 +                            amrex::Array4<T const> const& zp,
-+                            T dxinv, T dyinv) noexcept
++                            T dxinv, T dyinv,
++                            amrex::Dim3 const& dlo = amrex::Dim3{0,0,0},
++                            amrex::Dim3 const& dhi = amrex::Dim3{0,0,0},
++                            int zf = 0) noexcept
 +{
 +    using amrex::Real;
 +
@@ -78,6 +83,12 @@
 +         h_zeta       = fourth * ( zp(i  ,j,k+1) - zp(i  ,j  ,k  )
 +                                      +zp(i+1,j,k+1) - zp(i+1,j  ,k  ) );
 +         pz_md_lo_lo *= h_eta/ h_zeta;
++
++    // STEER: a masked x- or y-face of the region contributes nothing
++    if ((zf & tp_face_xhi) && i == dhi.x) { pz_hi_md_lo = zero; }
++    if ((zf & tp_face_xlo) && i == dlo.x) { pz_lo_md_lo = zero; }
++    if ((zf & tp_face_yhi) && j == dhi.y) { pz_md_hi_lo = zero; }
++    if ((zf & tp_face_ylo) && j == dlo.y) { pz_md_lo_lo = zero; }
 +
 +    // On z-face
 +    Real h_xi_on_zlo  = myhalf * (zp(i+1,j+1,k) + zp(i+1,j,k) - zp(i,j+1,k) - zp(i,j,k)) * dxinv;

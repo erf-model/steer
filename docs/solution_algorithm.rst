@@ -368,13 +368,19 @@ The difference of the first two cells is divided by the distance between their c
 next edge inside (erf-model/ERF#5523 and AMReX-Codes/amrex#6339, for erf-model/ERF#5522). Divided by the height
 of the first cell, as before, the slope term was too large by :math:`(1 + r)/2` on layers stretched by a fixed ratio
 :math:`r` (the second cell height over the first): a relative error of :math:`(r - 1)/4` in the first-row
-gradient, 1.5–5 % for ratios 1.06–1.2, that did not shrink as the mesh was refined. A Neumann top is the same face
-upside down: its ghost is extrapolated from the two cells below, and the same spacing is used. On a flat top, as
-every single-level STEER mesh has, the slope term there is zero and nothing changes. A Neumann side face (a wall,
-an inflow face of the projection) has zero flux as a whole, so it adds nothing to the slope term of the z-face
-fluxes of the column next to it; with the even mirror alone that column kept an error of about
-:math:`h_\xi^2/2` of its vertical gradient. The operator stays first order in the rows next to a Neumann face. In
-a domain one cell tall all three back ends keep the even mirror at both z-faces.
+gradient, 1.5–5 % for ratios 1.06–1.2, that did not shrink as the mesh was refined. The two differ wherever the
+first two cells differ in thickness: on stretched levels, and in every column over terrain with STF or Sullivan,
+even on uniform levels. A Neumann top is the same face upside down: its ghost is extrapolated from the two cells
+below, and the same spacing is used. Where the top is flat (BTF, Sullivan, and STF with :math:`z_H` below the top)
+the slope term there is zero and nothing changes; an STF mesh whose terrain reaches the top (the mesh-quality
+warning), and a joint nest under such a parent, do change. A Neumann side face has zero flux as a whole, so it adds
+nothing to the slope term of the z-face fluxes of the column next to it; with the even mirror alone that column kept
+an error of about :math:`h_\xi^2/4` of its vertical gradient (the wall node takes half the slope from the clamped
+ghost node column). The mask also makes the all-Neumann operator conserve exactly: the volume-weighted constant
+is its left null vector, so the solvability condition holds. Such faces are walls and nest faces in both
+projections, and inflow faces in the SIMPLEC projection (the initializer's projection holds inflow and outflow at
+:math:`\phi = 0`). The operator stays first order in the rows next to a Neumann side face. In a domain one cell
+tall all three back ends keep the even mirror at a Neumann z-face; a Dirichlet face keeps its odd ghost.
 
 A Dirichlet ground (:math:`\phi = 0`, the wall distance) keeps its odd ghost, its own edge spacing and its one-sided
 ground flux, with the side-face rule above. The wall distance takes its top cell's vertical gradient from the

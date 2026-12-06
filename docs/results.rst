@@ -74,10 +74,10 @@ meshes from 16 × 12 × 8 to 64 × 48 × 32 cells.
 - The operators reach their design order.
 - The Poisson operator is second order, also next to sloped ground (since erf-model/ERF#5509 and
   AMReX-Codes/amrex#6335; it was first order there with the even ghost below the ground). Since
-  erf-model/ERF#5523 and AMReX-Codes/amrex#6339 the first-row slope term on stretched layers uses the distance
-  between cell centres (the :math:`(r-1)/4` error of a fixed stretch ratio is gone) and Neumann side faces add no
-  slope term to the z-face fluxes (:doc:`solution_algorithm`). It stays first order in the rows next to a Neumann
-  face, as ERF's operator is.
+  erf-model/ERF#5523 and AMReX-Codes/amrex#6339 the first-row slope term uses the distance between cell centres
+  wherever the first two cells differ in thickness (the :math:`(r-1)/4` error of a fixed stretch ratio is gone) and
+  Neumann side faces add no slope term to the z-face fluxes (:doc:`solution_algorithm`). It stays first order in
+  the rows next to a Neumann side face, as ERF's operator is.
 - A uniform wind has zero discrete divergence on all three terrain mappings, to 1e-12.
 
 Wall distance

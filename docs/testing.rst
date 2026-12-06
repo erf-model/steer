@@ -3599,12 +3599,18 @@ GoogleTest suite
    * - ``PoissonFaces.StretchedGroundSlopeTermUsesCentreDistance``
      - :math:`\phi = z` on a 2-D tilted plane (slope 0.25, Neumann x sides), 14 layers from 5 m with ratio 1.3, boxes
        of 4 cells: the first-row x-face flux of :math:`z` (exactly zero: no gradient at constant height), relative to
-       the slope times the flux of :math:`x`, ≤ 1e-8 for both back ends (4e-12 and 2e-11 measured). Dividing by the
-       first cell's height gives :math:`(r - 1)/4 = 0.075`.
+       the slope times the flux of :math:`x`, ≤ 1e-8 for both back ends (single: 1e-3; 4e-12 and 2e-11 measured).
+       Dividing by the first cell's height gives :math:`(r - 1)/4 = 0.075`.
+   * - ``PoissonFaces.SlopedNeumannTopBackendsAgree``
+     - Same plane on an STF mesh (the top keeps part of the tilt), Dirichlet ground, Neumann top: the top-row x-face
+       flux of :math:`z` from back ends A and B, relative to the slope times the flux of :math:`x`, agree to 1e-8
+       (single: 1e-4; 5.4e-11 measured). Dividing back end A's top-row slope term by the edge's own spacing gives
+       1.7e-4.
    * - ``PoissonFaces.NeumannSideFaceGivesNoSlopeTermToZFlux``
-     - Same plane: the second difference of the z-face flux of :math:`z` across the three columns at each Neumann
-       wall, relative to the flux, ≤ 1e-3 for back ends A and B and for A with ``z_cross`` = 0.5 (1.4e-4 and 7.1e-5
-       measured, 1e-12 inside); 1.6e-2 and 7.8e-3 with the wall's slope term kept.
+     - Same plane, tilted in x with Neumann x sides and in y with Neumann y sides: the second difference of the
+       z-face flux of :math:`z` across the three columns at each Neumann wall, relative to the flux, ≤ 1e-3 for back
+       ends A and B and for A with ``z_cross`` = 0.5 (1.4e-4 and 7.1e-5 measured, 1e-12 inside); 1.6e-2 and 7.8e-3
+       with the wall's slope term kept, and the same in y with the low and high faces' masks swapped.
    * - ``Poisson.VariableCoefficientsSecondOrder``
      - The anisotropic operator with :math:`\beta_v/\beta_h` = 1, 0.5, 0.1 (``z_cross`` set) on flat ground and over
        the hill, and a spatially varying :math:`\beta` over the hill: order ≥ 1.9 (single: 1.8, 1.6). Without
