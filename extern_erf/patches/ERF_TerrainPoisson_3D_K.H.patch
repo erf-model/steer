@@ -1,6 +1,6 @@
 --- a/Source/LinearSolvers/ERF_TerrainPoisson_3D_K.H
 +++ b/extern_erf/ERF_TerrainPoisson_3D_K.H
-@@ -224,6 +224,87 @@
+@@ -287,6 +287,87 @@
      pz_lo -= myhalf * h_eta_on_zlo * ( (my2_hi * py_md_hi_lo + my2_lo * py_md_lo_lo) - (my2_hi * pz_md_hi_lo + my2_lo * pz_md_lo_lo) );
  
      if (k == 0) pz_lo = zero;

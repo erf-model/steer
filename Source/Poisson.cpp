@@ -82,13 +82,13 @@ void fill_beta_cell (amrex::MultiFab& cell, const amrex::MultiFab* bx_face, cons
 // (Dirichlet) copies across the non-periodic faces, x first, then y over the
 // x ghosts, then z over both (TerrainPoisson::apply_bcs's order, with the
 // ground odd when it is Dirichlet). A Neumann ground is extrapolated linearly
-// from the two cells above, phi(k0-1) = 2 phi(k0) - phi(k0+1), as
-// TerrainPoisson::apply_bcs (erf-model/ERF#5509) and AMReX's MLTerrainPoisson
-// (AMReX-Codes/amrex#6335) treat it: an even copy would make d phi/d zeta on
-// the ground edge zero, so the first-row x- and y-fluxes would lose half
-// their slope term. A domain one cell tall keeps the even copy, as ERF does
-// (AMReX's kernel then takes the top's ghost as the cell above, so back end
-// B differs there unless the top is Neumann). Laterally
+// from the two cells above, phi(k0-1) = 2 phi(k0) - phi(k0+1), and a Neumann
+// top from the two cells below, as TerrainPoisson::apply_bcs
+// (erf-model/ERF#5509, #5523) and AMReX's MLTerrainPoisson
+// (AMReX-Codes/amrex#6335, #6339) treat them: an even copy would make
+// d phi/d zeta on that edge zero, so the x- and y-fluxes of the row next to
+// it would lose half their slope term. A domain one cell tall keeps the even
+// copy at both, as ERF and AMReX do. Laterally
 // the corner ghosts come out the same either way (even or odd copies commute
 // with the extrapolation). A free function: CUDA does not allow device
 // lambdas in private member functions.
@@ -103,7 +103,7 @@ void fill_bc_ghosts (amrex::MultiFab& phi, const amrex::Geometry& geom, const Po
             const amrex::Real sign = (f == PoissonFace::dirichlet) ? amrex::Real(-1) : amrex::Real(1);
             const bool lo = side == amrex::Orientation::low;
             const int edge = lo ? dom.smallEnd(d) : dom.bigEnd(d);
-            const bool extrap = d == 2 && lo && f == PoissonFace::neumann && dom.bigEnd(2) > dom.smallEnd(2);
+            const bool extrap = d == 2 && f == PoissonFace::neumann && dom.bigEnd(2) > dom.smallEnd(2);
             for (amrex::MFIter mfi(phi, false); mfi.isValid(); ++mfi) {
                 const amrex::Box vb = mfi.validbox();
                 if ((lo && vb.smallEnd(d) != edge) || (!lo && vb.bigEnd(d) != edge)) { continue; }
@@ -130,7 +130,7 @@ void fill_bc_ghosts (amrex::MultiFab& phi, const amrex::Geometry& geom, const Po
                 if (extrap) {
                     amrex::ParallelFor(gb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
                     {
-                        p(i, j, k) = amrex::Real(2) * p(i, j, k + 1) - p(i, j, k + 2);
+                        p(i, j, k) = amrex::Real(2) * p(i, j, k + dk) - p(i, j, k + 2 * dk);
                     });
                 } else {
                     amrex::ParallelFor(gb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
@@ -221,7 +221,9 @@ public:
         auto& x = const_cast<amrex::MultiFab&>(rhs);
         fill_bc_ghosts(x, m_geom, m_bc);
         const auto dxinv = m_geom.InvCellSizeArray();
-        const int zf = m_tp.zeroFluxFaces();
+        // ERF marks the bottom as extrapolated (tp_ext_zlo); a Dirichlet ground
+        // has an odd ghost, so its edges keep their own h_zeta.
+        const int zf = m_tp.zeroFluxFaces() & ~tp_ext_zlo;
         const amrex::Dim3 dlo = amrex::lbound(m_geom.Domain());
         const amrex::Dim3 dhi = amrex::ubound(m_geom.Domain());
         const int k0 = m_geom.Domain().smallEnd(2);
@@ -238,7 +240,7 @@ public:
             {
                 terrpoisson_adotx(i, j, k, y, xa, ax, ay, az, J, zp, dxinv[0], dxinv[1], dxinv[2], dlo, dhi, zf);
                 if (k == k0) {
-                    y(i, j, k) += az(i, j, k) * terrpoisson_flux_zlo_dir(i, j, k, xa, zp, dxinv[0], dxinv[1])
+                    y(i, j, k) += az(i, j, k) * terrpoisson_flux_zlo_dir(i, j, k, xa, zp, dxinv[0], dxinv[1], dlo, dhi, zf)
                                 * dxinv[2] / J(i, j, k);
                 }
             });
@@ -250,7 +252,9 @@ public:
     {
         fill_bc_ghosts(phi, m_geom, m_bc);
         const auto dxinv = m_geom.InvCellSizeArray();
-        const int zf = m_tp.zeroFluxFaces();
+        // ERF marks the bottom as extrapolated (tp_ext_zlo); a Dirichlet ground
+        // has an odd ghost, so its edges keep their own h_zeta.
+        const int zf = m_tp.zeroFluxFaces() & ~tp_ext_zlo;
         const amrex::Dim3 dlo = amrex::lbound(m_geom.Domain());
         const amrex::Dim3 dhi = amrex::ubound(m_geom.Domain());
         const int k0 = m_geom.Domain().smallEnd(2);
@@ -263,21 +267,21 @@ public:
             amrex::ParallelFor(fl[0][mfi].box(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
             {
                 const bool zero = ((zf & tp_face_xlo) && i == dlo.x) || ((zf & tp_face_xhi) && i == dhi.x + 1);
-                fx(i, j, k) = zero ? amrex::Real(0) : terrpoisson_flux_x(i, j, k, xa, zp, dxinv[0]);
+                fx(i, j, k) = zero ? amrex::Real(0) : terrpoisson_flux_x(i, j, k, xa, zp, dxinv[0], dlo, dhi, zf);
             });
             amrex::ParallelFor(fl[1][mfi].box(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
             {
                 const bool zero = ((zf & tp_face_ylo) && j == dlo.y) || ((zf & tp_face_yhi) && j == dhi.y + 1);
-                fy(i, j, k) = zero ? amrex::Real(0) : terrpoisson_flux_y(i, j, k, xa, zp, dxinv[1]);
+                fy(i, j, k) = zero ? amrex::Real(0) : terrpoisson_flux_y(i, j, k, xa, zp, dxinv[1], dlo, dhi, zf);
             });
             amrex::ParallelFor(fl[2][mfi].box(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
             {
                 if ((zf & tp_face_zhi) && k == dhi.z + 1) {
                     fz(i, j, k) = amrex::Real(0);
                 } else if (k == k0) {
-                    fz(i, j, k) = terrpoisson_flux_zlo_dir(i, j, k, xa, zp, dxinv[0], dxinv[1]);
+                    fz(i, j, k) = terrpoisson_flux_zlo_dir(i, j, k, xa, zp, dxinv[0], dxinv[1], dlo, dhi, zf);
                 } else {
-                    fz(i, j, k) = terrpoisson_flux_z(i, j, k, xa, zp, dxinv[0], dxinv[1]);
+                    fz(i, j, k) = terrpoisson_flux_z(i, j, k, xa, zp, dxinv[0], dxinv[1], {}, {}, dlo, dhi, zf);
                 }
             });
         }
@@ -290,6 +294,9 @@ public:
         const auto dxinv = m_geom.InvCellSizeArray();
         const int k0 = m_geom.Domain().smallEnd(2), ktop = m_geom.Domain().bigEnd(2) + 1;
         const bool top_open = m_bc.face[amrex::Orientation(2, amrex::Orientation::high)] != PoissonFace::neumann;
+        const int zf = m_tp.zeroFluxFaces();
+        const amrex::Dim3 dlo = amrex::lbound(m_geom.Domain());
+        const amrex::Dim3 dhi = amrex::ubound(m_geom.Domain());
         for (amrex::MFIter mfi(lhs, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
             const amrex::Box bx = mfi.tilebox();
             const auto y = lhs.array(mfi);
@@ -302,7 +309,7 @@ public:
             {
                 auto face = [&] (int kf) -> amrex::Real {
                     if (kf == k0 || (kf == ktop && !top_open)) { return amrex::Real(0); }
-                    return az(i, j, kf) * d(i, j, kf) * z_face_cross(i, j, kf, xa, zp, dxinv[0], dxinv[1]);
+                    return az(i, j, kf) * d(i, j, kf) * z_face_cross(i, j, kf, xa, zp, dxinv[0], dxinv[1], dlo, dhi, zf);
                 };
                 y(i, j, k) += (face(k + 1) - face(k)) * dxinv[2] / J(i, j, k);
             });
@@ -315,6 +322,9 @@ public:
         const auto dxinv = m_geom.InvCellSizeArray();
         const int k0 = m_geom.Domain().smallEnd(2), ktop = m_geom.Domain().bigEnd(2) + 1;
         const bool top_open = m_bc.face[amrex::Orientation(2, amrex::Orientation::high)] != PoissonFace::neumann;
+        const int zf = m_tp.zeroFluxFaces();
+        const amrex::Dim3 dlo = amrex::lbound(m_geom.Domain());
+        const amrex::Dim3 dhi = amrex::ubound(m_geom.Domain());
         for (amrex::MFIter mfi(fz, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
             const amrex::Box bx = mfi.tilebox();
             const auto f = fz.array(mfi);
@@ -324,7 +334,7 @@ public:
             amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
             {
                 if (k == k0 || (k == ktop && !top_open)) { return; }
-                f(i, j, k) -= d(i, j, k) * z_face_cross(i, j, k, xa, zp, dxinv[0], dxinv[1]);
+                f(i, j, k) -= d(i, j, k) * z_face_cross(i, j, k, xa, zp, dxinv[0], dxinv[1], dlo, dhi, zf);
             });
         }
     }

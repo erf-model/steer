@@ -7,6 +7,6 @@
 # fastwindterrain: method of the mass-consistent initializer (no code copied)
 # kynema-sgf:      cross-check of the Axell-Liungman closure (no code copied)
 erf             92410d578f612ab9e844c450bf8e900194becfb5
-amrex           ac467bae1a5d3fa40f90618e46ebf43324a105d0
+amrex           099ec1d08eea8a8c9da61fbbf4faa84760abf76d
 fastwindterrain 648f8f1eb0fd833a47b2ffbabcb21e1cf2c3741e
 kynema-sgf      8500c568c1053a4c417b7b355e7c383ef4fd0d60

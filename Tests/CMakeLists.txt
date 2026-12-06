@@ -30,6 +30,7 @@ add_executable(unit_tests
     Unit_Tests/test_MeshHierarchy.cpp
     Unit_Tests/test_Poisson.cpp
     Unit_Tests/test_PoissonB.cpp
+    Unit_Tests/test_PoissonFaces.cpp
     Unit_Tests/test_WallDistance.cpp
     Unit_Tests/test_Convection.cpp
     Unit_Tests/test_Diffusion.cpp

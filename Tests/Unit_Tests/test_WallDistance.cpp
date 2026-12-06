@@ -210,7 +210,9 @@ TEST (WallDistance, GhostFillFollowsTheBoundaryConditions)
         f.copy<amrex::RunOn::Device>(phi[mfi], gb);
         amrex::Gpu::streamSynchronize();
         // The expected value of each ghost: the valid cell it mirrors, with
-        // the sign of the faces crossed (odd only through the ground).
+        // the sign of the faces crossed (odd only through the ground); above
+        // the Neumann top, the linear extrapolation 2 phi(3) - phi(2) of that
+        // column (erf-model/ERF#5523).
         amrex::FArrayBox all(c.geom.Domain(), 1, amrex::The_Pinned_Arena());
         amrex::LoopOnCpu(gb, [&] (int i, int j, int k) {
             const double v = f(amrex::IntVect(i, j, k));
@@ -218,8 +220,11 @@ TEST (WallDistance, GhostFillFollowsTheBoundaryConditions)
             const int ii = std::clamp(i, 0, 7), jj = std::clamp(j, 0, 5), kk = std::clamp(k, 0, 3);
             if (!amrex::Box(mfi.validbox()).grow(0, 1).grow(1, 1).contains(amrex::IntVect(ii, jj, kk))) { return; }
             const double sign = (k < 0) ? -1.0 : 1.0;
-            const double vin = f(amrex::IntVect(std::clamp(ii, gb.smallEnd(0), gb.bigEnd(0)),
-                                                std::clamp(jj, gb.smallEnd(1), gb.bigEnd(1)), kk));
+            auto at = [&] (int kc) {
+                return f(amrex::IntVect(std::clamp(ii, gb.smallEnd(0), gb.bigEnd(0)),
+                                        std::clamp(jj, gb.smallEnd(1), gb.bigEnd(1)), kc));
+            };
+            const double vin = (k > 3) ? 2 * at(3) - at(2) : at(kk);
             if (i == ii && j == jj && k == kk) { return; }   // a valid or between-box cell
             worst = std::max(worst, std::abs(v - sign * vin));
         });
