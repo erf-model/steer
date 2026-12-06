@@ -29,9 +29,9 @@ Pinned versions
      - ``92410d57``
      - Reference solutions; source of the files in ``extern_erf/`` (``extern_erf/EXTRACTED.md`` gives each file's
        commit; the two canopy turbulence headers come from ``0a0230e6``, the three terrain Poisson files from
-       ``453709fc``).
+       ``ae94073c``).
    * - AMReX
-     - ``ac467bae``
+     - ``099ec1d0``
      - The ``external/amrex`` submodule. The CTest ``versions_check`` fails if the two differ.
    * - FastWindTerrain
      - ``648f8f1e``

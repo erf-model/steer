@@ -362,16 +362,25 @@ the two cells above it, the value a linearly extrapolated ghost cell gives: ERF'
 that way (erf-model/ERF#5509) and AMReX's ``MLTerrainPoisson`` uses the cells above in its kernel
 (AMReX-Codes/amrex#6335), both for erf-model/ERF#5507. An even mirror, used before, set that derivative to zero, so
 the first-row gradient at constant height was too large by :math:`1 + h_\xi^2/2` (20 % on a 32° slope) and the
-solve was first order next to sloped ground. With the extrapolation the solution is second order there too. The
-first-row slope term itself takes :math:`\partial\phi/\partial\zeta` one cell above the ground, so with a fixed
-stretch ratio :math:`r` (the second cell height over the first) it keeps a relative error of about
-:math:`(r - 1)/4`: 1.5–5 % for ratios 1.06–1.2, against 50 % with the mirror. A weight from the cell heights would
-remove it; that would differ from ERF and AMReX and is left to them. In a domain one cell tall ERF's operator and STEER's ghost fill keep
-the mirror; AMReX's kernel then takes the top's ghost cell as the cell above, so with a Dirichlet top ``mlmg``
-differs from the other two there. A Dirichlet ground
-(:math:`\phi = 0`, the wall distance) keeps its odd ghost and one-sided ground flux. The momentum equations'
-pressure gradient does not read the ghost cell: its ground edge uses a one-sided difference of the three cells
-above.
+solve was first order next to sloped ground. With the extrapolation the solution is second order there too.
+
+The difference of the first two cells is divided by the distance between their centres, :math:`h_\zeta` of the
+next edge inside (erf-model/ERF#5523 and AMReX-Codes/amrex#6339, for erf-model/ERF#5522). Divided by the height
+of the first cell, as before, the slope term was too large by :math:`(1 + r)/2` on layers stretched by a fixed ratio
+:math:`r` (the second cell height over the first): a relative error of :math:`(r - 1)/4` in the first-row
+gradient, 1.5–5 % for ratios 1.06–1.2, that did not shrink as the mesh was refined. A Neumann top is the same face
+upside down: its ghost is extrapolated from the two cells below, and the same spacing is used. On a flat top, as
+every single-level STEER mesh has, the slope term there is zero and nothing changes. A Neumann side face (a wall,
+an inflow face of the projection) has zero flux as a whole, so it adds nothing to the slope term of the z-face
+fluxes of the column next to it; with the even mirror alone that column kept an error of about
+:math:`h_\xi^2/2` of its vertical gradient. The operator stays first order in the rows next to a Neumann face. In
+a domain one cell tall all three back ends keep the even mirror at both z-faces.
+
+A Dirichlet ground (:math:`\phi = 0`, the wall distance) keeps its odd ghost, its own edge spacing and its one-sided
+ground flux, with the side-face rule above. The wall distance takes its top cell's vertical gradient from the
+even copy (the top is a Neumann face of its equation); the extrapolated ghost enters only the operator. The
+momentum equations' pressure gradient does not read the ghost cell: its ground edge uses a one-sided difference of
+the three cells above.
 
 The solve stops at ``solver.poisson_reltol`` or ``solver.poisson_abstol``; the pressure correction uses
 ``simplec.pressure_reltol`` instead. ``gmres_mlmg`` measures the residual weighted by cell volume (:math:`J`),

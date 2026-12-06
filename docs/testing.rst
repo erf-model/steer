@@ -3589,12 +3589,22 @@ GoogleTest suite
        128 → 256 cells), and a fine-mesh error over the 120 m hill less than twice that over the 60 m hill (1.33
        measured). Double precision only. With the even ghost used before, the hill orders were about 1 and the ratio
        about 4 (slope²). Pins the ground treatment (:doc:`solution_algorithm`).
-   * - ``Poisson.NeumannGroundGhostIsExtrapolated``
-     - ``PoissonSolver::fill_ghosts`` with a Neumann ground and a Dirichlet top, every lateral combination
+   * - ``Poisson.NeumannZFaceGhostsAreExtrapolated``
+     - ``PoissonSolver::fill_ghosts`` with a Neumann ground and a Dirichlet or Neumann top, every lateral combination
        (periodic, Neumann, Dirichlet in x and y), 8 × 6 cells in 4 × 3 boxes, a field varying in i, j and k: the
        ghost below the ground is :math:`s\,(2\phi_0 - \phi_1)`, with :math:`s = -1` for each Dirichlet side crossed,
-       to 1e-12 (expected values from the cell indices); a domain one cell tall keeps the even copy. Fails with the
-       even copy below the ground.
+       the ghost above a Neumann top :math:`s\,(2\phi_{n-1} - \phi_{n-2})`, above a Dirichlet top odd, to 1e-12
+       (expected values from the cell indices); a domain one cell tall keeps the even copy at both. Fails with the
+       even copy below the ground or above a Neumann top.
+   * - ``PoissonFaces.StretchedGroundSlopeTermUsesCentreDistance``
+     - :math:`\phi = z` on a 2-D tilted plane (slope 0.25, Neumann x sides), 14 layers from 5 m with ratio 1.3, boxes
+       of 4 cells: the first-row x-face flux of :math:`z` (exactly zero: no gradient at constant height), relative to
+       the slope times the flux of :math:`x`, ≤ 1e-8 for both back ends (4e-12 and 2e-11 measured). Dividing by the
+       first cell's height gives :math:`(r - 1)/4 = 0.075`.
+   * - ``PoissonFaces.NeumannSideFaceGivesNoSlopeTermToZFlux``
+     - Same plane: the second difference of the z-face flux of :math:`z` across the three columns at each Neumann
+       wall, relative to the flux, ≤ 1e-3 for back ends A and B and for A with ``z_cross`` = 0.5 (1.4e-4 and 7.1e-5
+       measured, 1e-12 inside); 1.6e-2 and 7.8e-3 with the wall's slope term kept.
    * - ``Poisson.VariableCoefficientsSecondOrder``
      - The anisotropic operator with :math:`\beta_v/\beta_h` = 1, 0.5, 0.1 (``z_cross`` set) on flat ground and over
        the hill, and a spatially varying :math:`\beta` over the hill: order ≥ 1.9 (single: 1.8, 1.6). Without
@@ -3632,7 +3642,9 @@ GoogleTest suite
    * - ``PoissonB.BackendsAgreeWithVariableCoefficients``
      - Spatially varying coefficients, Neumann and Dirichlet ground, 3-D with non-periodic sides (Neumann x,
        Dirichlet y and top): both back ends solved to 1e-12 give :math:`\phi` within 1e-9 of max :math:`|\phi|` (single:
-       1e-5 and 1e-4), and the fluxes satisfy :math:`\nabla_h\cdot F = -\mathrm{rhs}` to the residual.
+       1e-5 and 1e-4), and the fluxes satisfy :math:`\nabla_h\cdot F = -\mathrm{rhs}` to the residual. Catches a
+       side-face or spacing rule present in one back end only (the Dirichlet ground's flux without the side-face mask:
+       1.1e-6).
    * - ``PoissonB.UnsupportedCombinationsAreRefused``
      - ``z_cross`` with back end B, ``z_cross`` with a Dirichlet ground, ``apply`` with back end B,
        an unknown back end, ``solver.poisson_precond`` with back end B, ``solver.poisson_restart`` with ``mlmg`` and a
@@ -3646,7 +3658,8 @@ GoogleTest suite
    * - ``Mesh.NoSentinelNodesLeft``, ``WallDistance.GhostFillFollowsTheBoundaryConditions``
      - No node of ``z_phys_nd`` (ghosts included) holds ERF's ``bogus_large_value``, for BTF, STF and
        Sullivan with periodic and non-periodic sides; ``fill_ghosts`` fills every ghost cell, corners and between-box
-       ghosts included, with odd copies below a Dirichlet ground and even copies at Neumann faces.
+       ghosts included, with odd copies below a Dirichlet ground, the linear extrapolation above the Neumann top
+       and even copies at Neumann side faces.
    * - ``Initializer.EqualAlphasAreThePlainProjection``
      - :math:`\alpha_h = \alpha_v = 1`: the initial field equals the Poisson layer's plain projection of the same first
        guess (the solve without coefficients, applied the same way) bit for bit, :math:`\lambda` included;
