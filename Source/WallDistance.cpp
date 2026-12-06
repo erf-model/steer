@@ -15,6 +15,7 @@ void distance_from_phi (const amrex::MultiFab& phi, const amrex::MultiFab& z, co
 {
     const auto dxinv = geom.InvCellSizeArray();
     const int k0 = geom.Domain().smallEnd(2);
+    const int ktop = geom.Domain().bigEnd(2);
     for (amrex::MFIter mfi(dist, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
         const amrex::Box bx = mfi.tilebox();
         const auto p = phi.const_array(mfi);
@@ -27,7 +28,12 @@ void distance_from_phi (const amrex::MultiFab& phi, const amrex::MultiFab& z, co
             const amrex::Real half = amrex::Real(0.5);
             const amrex::Real dpdxi = half * (p(i + 1, j, k) - p(i - 1, j, k)) * dxinv[0];
             const amrex::Real dpdeta = half * (p(i, j + 1, k) - p(i, j - 1, k)) * dxinv[1];
-            const amrex::Real dpdzeta = half * (p(i, j, k + 1) - p(i, j, k - 1)) * dxinv[2];
+            // The top is a Neumann face of the Tucker equation: the top cell
+            // takes d phi/d zeta from its own value as the face's mirror, the
+            // even copy. The solve's ghost there is extrapolated linearly
+            // (it feeds only the operator's slope term; erf-model/ERF#5523).
+            const amrex::Real p_up = (k == ktop) ? p(i, j, k) : p(i, j, k + 1);
+            const amrex::Real dpdzeta = half * (p_up - p(i, j, k - 1)) * dxinv[2];
             const amrex::Real h_zeta = Compute_h_zeta_AtCellCenter(i, j, k, dxinv, zp);
             const amrex::Real h_xi = Compute_h_xi_AtCellCenter(i, j, k, dxinv, zp);
             const amrex::Real h_eta = Compute_h_eta_AtCellCenter(i, j, k, dxinv, zp);
