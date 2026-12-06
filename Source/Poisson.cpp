@@ -81,8 +81,17 @@ void fill_beta_cell (amrex::MultiFab& cell, const amrex::MultiFab* bx_face, cons
 // Fill phi's ghost cells for bc: periodic images, then even (Neumann) or odd
 // (Dirichlet) copies across the non-periodic faces, x first, then y over the
 // x ghosts, then z over both (TerrainPoisson::apply_bcs's order, with the
-// ground odd when it is Dirichlet). A free function: CUDA does not allow
-// device lambdas in private member functions.
+// ground odd when it is Dirichlet). A Neumann ground is extrapolated linearly
+// from the two cells above, phi(k0-1) = 2 phi(k0) - phi(k0+1), as
+// TerrainPoisson::apply_bcs (erf-model/ERF#5509) and AMReX's MLTerrainPoisson
+// (AMReX-Codes/amrex#6335) treat it: an even copy would make d phi/d zeta on
+// the ground edge zero, so the first-row x- and y-fluxes would lose half
+// their slope term. A domain one cell tall keeps the even copy, as ERF does
+// (AMReX's kernel then takes the top's ghost as the cell above, so back end
+// B differs there unless the top is Neumann). Laterally
+// the corner ghosts come out the same either way (even or odd copies commute
+// with the extrapolation). A free function: CUDA does not allow device
+// lambdas in private member functions.
 void fill_bc_ghosts (amrex::MultiFab& phi, const amrex::Geometry& geom, const PoissonBC& bc)
 {
     phi.FillBoundary(geom.periodicity());
@@ -94,6 +103,7 @@ void fill_bc_ghosts (amrex::MultiFab& phi, const amrex::Geometry& geom, const Po
             const amrex::Real sign = (f == PoissonFace::dirichlet) ? amrex::Real(-1) : amrex::Real(1);
             const bool lo = side == amrex::Orientation::low;
             const int edge = lo ? dom.smallEnd(d) : dom.bigEnd(d);
+            const bool extrap = d == 2 && lo && f == PoissonFace::neumann && dom.bigEnd(2) > dom.smallEnd(2);
             for (amrex::MFIter mfi(phi, false); mfi.isValid(); ++mfi) {
                 const amrex::Box vb = mfi.validbox();
                 if ((lo && vb.smallEnd(d) != edge) || (!lo && vb.bigEnd(d) != edge)) { continue; }
@@ -117,10 +127,17 @@ void fill_bc_ghosts (amrex::MultiFab& phi, const amrex::Geometry& geom, const Po
                 const auto p = phi.array(mfi);
                 const int s = lo ? 1 : -1;
                 const int di = (d == 0) ? s : 0, dj = (d == 1) ? s : 0, dk = (d == 2) ? s : 0;
-                amrex::ParallelFor(gb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
-                {
-                    p(i, j, k) = sign * p(i + di, j + dj, k + dk);
-                });
+                if (extrap) {
+                    amrex::ParallelFor(gb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                    {
+                        p(i, j, k) = amrex::Real(2) * p(i, j, k + 1) - p(i, j, k + 2);
+                    });
+                } else {
+                    amrex::ParallelFor(gb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                    {
+                        p(i, j, k) = sign * p(i + di, j + dj, k + dk);
+                    });
+                }
             }
         }
     }

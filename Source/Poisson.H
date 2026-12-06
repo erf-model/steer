@@ -170,7 +170,9 @@ public:
 
     //! Fill phi's ghost cells for the boundary conditions: periodic images,
     //! even copies at Neumann faces, odd copies (phi = 0 on the face) at
-    //! Dirichlet faces, the ground included.
+    //! Dirichlet faces, the ground included; a Neumann ground is extrapolated
+    //! linearly from the two cells above (even in a domain one cell tall), as
+    //! ERF's TerrainPoisson::apply_bcs fills it.
     void fill_ghosts (amrex::MultiFab& phi, const PoissonBC& bc);
 
     //! The operator GMRES sees (defined in Poisson.cpp): ERF's TerrainPoisson

@@ -67,15 +67,22 @@ jobs:
 
       - name: Configure
         run: |
+          # The tests trap invalid operations. Clang assumes traps are off and
+          # clang 21 packs divisions with an unused 0/0 lane; this keeps real
+          # invalid operations trapping. Since AMReX-Codes/amrex#6309 an
+          # optimized gcc build gets -fno-trapping-math from AMReX (a PUBLIC
+          # flag, so STEER's targets too) unless AMReX_FPE or AMReX_TESTING is
+          # on; AMReX_TESTING keeps gcc's default -ftrapping-math (the tests
+          # already fill with signalling NaNs, amrex.init_snan = 1).
+          GCC_FPE=
           if [ "${{ matrix.compiler }}" = clang ]; then
             export CC=clang CXX=clang++
             export OMPI_CC=clang OMPI_CXX=clang++
-            # The tests trap invalid operations. Clang assumes traps are off and
-            # clang 21 packs divisions with an unused 0/0 lane; gcc's default
-            # -ftrapping-math does not. This keeps real invalid operations trapping.
             export CXXFLAGS=-ffp-exception-behavior=maytrap
+          else
+            GCC_FPE=-DAMReX_TESTING=ON
           fi
-          cmake -S . -B build-ci -G Ninja \
+          cmake -S . -B build-ci -G Ninja $GCC_FPE \
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -DSTEER_MPI=ON \
             -DSTEER_TESTING=OFF \

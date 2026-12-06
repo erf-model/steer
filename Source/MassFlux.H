@@ -31,8 +31,8 @@
 // Boundaries: interior operators, reading ghost cells the caller fills,
 // with one exception: in the bottom row of (G p)_x, (G p)_y the slope term of
 // the ground face uses the one-sided d_zeta p = -2 p0 + 3 p1 - p2 rather than
-// the ghost below the ground (an even ghost, the Poisson layer's Neumann
-// fill, would halve it), so G is the adjoint of D everywhere but that row.
+// the ghost below the ground (an even ghost would halve it), so G is the
+// adjoint of D everywhere but that row.
 // On the ground face of w the control volume is half a cell (J is 0 below
 // the ground); the boundary-condition code replaces that row.
 

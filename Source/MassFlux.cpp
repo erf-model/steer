@@ -22,9 +22,9 @@ using massflux::slope_y;
 // (D = 1). On the ground face (k = klo) d_zeta p is the second-order one-sided
 // difference -2 p0 + 3 p1 - p2 of the three cells above it, the value a
 // quadratically extrapolated ghost would give: the ghost below the ground is
-// not read (an even ghost, as the Poisson layer's Neumann fill, would halve
-// the cross term in the bottom row; ERF's MakeGradP is one-sided there too,
-// to first order).
+// not read (an even ghost would halve the cross term in the bottom row; the
+// Poisson layer extrapolates its Neumann ground linearly, erf-model/ERF#5509;
+// ERF's MakeGradP is one-sided there too, to first order).
 template <int D>
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
 amrex::Real slope_dp (amrex::Array4<amrex::Real const> const& z, amrex::Array4<amrex::Real const> const& p, int i, int j,

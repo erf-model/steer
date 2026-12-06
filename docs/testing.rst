@@ -2237,7 +2237,7 @@ Current tests
        refuses ``turb.*``, so the deck cannot give 30; the other fields did not change with the default).
        The mass-consistent initial field on the Askervein mesh (30 × 30 × 18; ``Tests/Initialization/Mass_Consistent_Askervein/inputs_init_askervein``:
        log law u* = 0.6 m/s, z₀ = 0.03 m along x, inflow at xlo, outflow at xhi, :math:`\alpha_h = 1`,
-       :math:`\alpha_v = 0.5`; divergence 4.05e-1 → 6.1e-12 1/s). ``Tests/Supporting_Files/check_init.py askervein``: iterations at most 10 % above the gold's 13,
+       :math:`\alpha_v = 0.5`; divergence 4.05e-1 → 1.1e-11 1/s). ``Tests/Supporting_Files/check_init.py askervein``: iterations at most 10 % above the gold's 13,
        divergence after at most 10 × ``solver.poisson_reltol`` times before, divergence before (the printed 10 digits),
        max :math:`|w|` and the largest horizontal speed at the gold's values (1e-6), :math:`\theta` = 300 K everywhere, :math:`p' = 0`,
        :math:`k > 0` (``Tests/Initialization/Mass_Consistent_Askervein/Gold/init_askervein.json``); the state against ``Tests/Initialization/Mass_Consistent_Askervein/Gold/init_askervein_plt00000``
@@ -2250,7 +2250,7 @@ Current tests
        648f8f1 (``Tests/Initialization/Bump_Speedup_Trend/Gold/init_bump_trend.json``, written from its plotfiles by ``Tests/Initialization/Bump_Speedup_Trend/fwt_bump_speedup.py``): the
        same ranking of the five values at 40, 80 and 150 m above the ground (at 20 m two values tie within 0.002 in
        both codes), every speed-up above 1 at 20, 40, 80 and 150 m, the two codes within 0.02, 0.01, 0.005 and 0.003
-       of each other at those heights (measured 0.011, 0.0057, 0.0020, 0.0008), and STEER's own values and
+       of each other at those heights (measured 0.010, 0.0051, 0.0018, 0.0007), and STEER's own values and
        iterations pinned (1e-6, 10 %). Double precision only (:doc:`initial_conditions`).
    * - ``rt_nest_patch_hill`` (fixtures ``rt_nest_patch_hill_clean``, ``rt_nest_patch_hill_parent``)
      - A nested patch at 2 2 1 over a 60 m round Agnesi hill (``Tests/Initialization/Nest_Patch_Hill``): the parent
@@ -3582,12 +3582,19 @@ GoogleTest suite
      - Manufactured :math:`\phi` on a stretched STF mesh over a 60 m hill: every lateral BC (periodic, Neumann,
        Dirichlet) with a Dirichlet or Neumann top, 2-D (y periodic) at three resolutions, and a 3-D case (Neumann in x,
        Dirichlet in y, two resolutions): order ≥ 1.9 (single precision: 1.8 coarse, 1.6 fine), residual below 10 ×
-       tolerance. The solution has zero gradient at the ground and level side faces, where ERF's operator is exact
-       for the mirror ghost cells (next row).
-   * - ``Poisson.GroundNeumannIsFirstOrderOnSlopes``
-     - With a tangential gradient at sloped ground: order 2 on flat ground (≥ 1.95), between 0.8 and
-       1.2 over a 120 m hill (64 → 128 → 256 cells), and a fine-mesh error 3 to 6 times that over a 60 m hill (slope²).
-       Double precision only. Pins ERF's ground treatment (:doc:`solution_algorithm`).
+       tolerance. The solution has zero gradient at the ground and level side faces, so it measures the order away
+       from the ground's cross terms; the next row tests a tangential gradient at sloped ground.
+   * - ``Poisson.GroundNeumannIsSecondOrderOnSlopes``
+     - With a tangential gradient at sloped ground: order ≥ 1.9 on flat ground and over 60 m and 120 m hills (64 →
+       128 → 256 cells), and a fine-mesh error over the 120 m hill less than twice that over the 60 m hill (1.33
+       measured). Double precision only. With the even ghost used before, the hill orders were about 1 and the ratio
+       about 4 (slope²). Pins the ground treatment (:doc:`solution_algorithm`).
+   * - ``Poisson.NeumannGroundGhostIsExtrapolated``
+     - ``PoissonSolver::fill_ghosts`` with a Neumann ground and a Dirichlet top, every lateral combination
+       (periodic, Neumann, Dirichlet in x and y), 8 × 6 cells in 4 × 3 boxes, a field varying in i, j and k: the
+       ghost below the ground is :math:`s\,(2\phi_0 - \phi_1)`, with :math:`s = -1` for each Dirichlet side crossed,
+       to 1e-12 (expected values from the cell indices); a domain one cell tall keeps the even copy. Fails with the
+       even copy below the ground.
    * - ``Poisson.VariableCoefficientsSecondOrder``
      - The anisotropic operator with :math:`\beta_v/\beta_h` = 1, 0.5, 0.1 (``z_cross`` set) on flat ground and over
        the hill, and a spatially varying :math:`\beta` over the hill: order ≥ 1.9 (single: 1.8, 1.6). Without

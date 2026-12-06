@@ -72,8 +72,10 @@ meshes from 16 × 12 × 8 to 64 × 48 × 32 cells.
 *Findings.*
 
 - The operators reach their design order.
-- The Poisson operator is second order away from sloped ground and first order next to sloped ground and sloped
-  Neumann sides, as ERF's operator is.
+- The Poisson operator is second order, also next to sloped ground (since erf-model/ERF#5509 and
+  AMReX-Codes/amrex#6335; it was first order there with the even ghost below the ground; with a fixed stretch
+  ratio :math:`r` the first-row slope term keeps a relative error of about :math:`(r-1)/4`,
+  :doc:`solution_algorithm`), and first order next to sloped Neumann sides, as ERF's operator is.
 - A uniform wind has zero discrete divergence on all three terrain mappings, to 1e-12.
 
 Wall distance
@@ -114,18 +116,18 @@ the hilltop speed-up :math:`|u_h|/S_0(h)` at four heights, as STEER / FastWindTe
      - 80 m
      - 150 m
    * - 1.0
-     - 1.346 / 1.335
-     - 1.253 / 1.247
+     - 1.345 / 1.335
+     - 1.252 / 1.247
      - 1.157 / 1.155
      - 1.084 / 1.083
    * - 0.5
-     - 1.398 / 1.394
-     - 1.240 / 1.236
+     - 1.395 / 1.394
+     - 1.239 / 1.236
      - 1.118 / 1.117
      - 1.052 / 1.052
    * - 0.1
-     - 1.154 / 1.158
-     - 1.088 / 1.092
+     - 1.152 / 1.158
+     - 1.087 / 1.092
      - 1.052 / 1.052
      - 1.032 / 1.032
 

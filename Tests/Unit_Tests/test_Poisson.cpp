@@ -18,11 +18,11 @@
 // every BC combination symbolically. Laplacians are taken by fourth-order
 // finite differences in physical space, independently of the mesh.
 //
-// ERF's operator mirrors phi below the ground, which sets d phi / d zeta = 0 in
-// the cross terms; on sloped ground the Neumann condition allows a nonzero
-// value, so the general solution converges at first order next to the ground
-// (GroundNeumannIsFirstOrderOnSlopes pins this). The zero-gradient solution
-// satisfies the mirror exactly and measures the order of everything else.
+// ERF's operator extrapolates phi linearly below the ground (erf-model/ERF#5509),
+// so the cross terms keep the d phi / d zeta that the Neumann condition allows
+// on sloped ground, and the general solution converges at second order there
+// too (GroundNeumannIsSecondOrderOnSlopes; an even mirror made it first order).
+// The zero-gradient solution measures the order of everything else.
 #include "PoissonTestHelpers.H"
 #include "TestHelpers.H"
 
@@ -31,6 +31,8 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <algorithm>
+#include <limits>
 #include <functional>
 #include <string>
 #include <vector>
@@ -78,14 +80,16 @@ TEST (Poisson, ManufacturedSecondOrderAllBCs)
     EXPECT_GE(order_of(err, 0), tol(1.9, 1.8)) << "3-D: " << err[0] << " " << err[1];
 }
 
-// ERF's ground treatment is first order on sloped ground when
-// the solution has a tangential gradient there (the mirror below the ground
-// sets d phi / d zeta = 0 in the cross terms; the Neumann condition on a slope
-// does not). Pinned in double precision (skipped in single, where rounding
-// swamps the finest meshes), so a change to the ground treatment shows: on flat ground
-// the order is 2; over a 120 m hill it is 1 (64 -> 128 -> 256 cells); and the
-// fine-mesh error grows with the square of the slope (120 m vs 60 m: about 4).
-TEST (Poisson, GroundNeumannIsFirstOrderOnSlopes)
+// The ground treatment on sloped ground when the solution has a tangential
+// gradient there: the ghost below the ground is extrapolated linearly, so the
+// cross terms keep d phi / d zeta (an even mirror set it to zero, which the
+// Neumann condition on a slope does not, and made the ground first order, with
+// a fine-mesh error growing with the square of the slope; erf-model/ERF#5507).
+// Pinned in double precision (skipped in single, where rounding swamps the
+// finest meshes): the order is 2 on flat ground and over 60 m and 120 m hills
+// (64 -> 128 -> 256 cells), and doubling the slope no longer quadruples the
+// fine-mesh error (1.33 with the extrapolation, about 4 with the mirror).
+TEST (Poisson, GroundNeumannIsSecondOrderOnSlopes)
 {
     if (!std::is_same_v<amrex::Real, double>) {
         GTEST_SKIP() << "single-precision rounding swamps the error on the 128- and 256-cell meshes";
@@ -102,17 +106,88 @@ TEST (Poisson, GroundNeumannIsFirstOrderOnSlopes)
             err[n++] = solve_ms(c, ms, make_bc(PoissonFace::periodic, PoissonFace::periodic, PoissonFace::dirichlet)).err;
         }
         fine[m++] = err[2];
-        if (H0 == 0) {
-            EXPECT_GE(order_of(err, 1), 1.95) << "flat: " << err[1] << " " << err[2];
-        } else if (H0 == 120) {
-            for (int a : {0, 1}) {
-                EXPECT_GT(order_of(err, a), 0.8) << "120 m: " << err[a] << " " << err[a + 1];
-                EXPECT_LT(order_of(err, a), 1.2) << "120 m: " << err[a] << " " << err[a + 1];
+        amrex::Print() << "GroundNeumannIsSecondOrderOnSlopes: hill " << H0 << " m, orders " << order_of(err, 0) << " "
+                       << order_of(err, 1) << ", error on 256 cells " << err[2] << "\n";
+        for (int a : {0, 1}) {
+            EXPECT_GE(order_of(err, a), 1.9) << H0 << " m: " << err[a] << " " << err[a + 1];
+        }
+    }
+    amrex::Print() << "GroundNeumannIsSecondOrderOnSlopes: error ratio 120 m / 60 m " << fine[2] / fine[1] << "\n";
+    EXPECT_LT(fine[2] / fine[1], 2.0) << fine[1] << " " << fine[2];
+}
+
+// PoissonSolver::fill_ghosts on a Neumann ground: the ghost below the ground
+// is extrapolated linearly from the two cells above, s (2 phi(0) - phi(1)),
+// with s = -1 for each Dirichlet lateral face crossed (the corner ghosts),
+// as ERF's TerrainPoisson::apply_bcs fills it; lateral ghosts are even
+// (Neumann), odd (Dirichlet) or periodic images, and the Dirichlet top odd.
+// Every lateral combination, 8 x 6 cells in 4 x 3 boxes, a field that varies
+// in i, j and k, so a mirrored ground (phi(0)) fails. A domain one cell tall
+// keeps the even copy. Expected values come from the cell indices, not from
+// the code under test.
+TEST (Poisson, NeumannGroundGhostIsExtrapolated)
+{
+    auto v = [] (int i, int j, int k) {
+        return 1 + 0.3 * i + 0.17 * j + 0.011 * i * j + 0.7 * (k + 1) * (k + 1) + 0.05 * k * i;
+    };
+    for (const int nz : {4, 1}) {
+        for (const auto kx : kLateral) {
+            for (const auto ky : kLateral) {
+                PCase c;
+                c.in.mesh.n_cell = amrex::IntVect(8, 6, nz);
+                c.in.mesh.prob_hi = {800, 600, static_cast<amrex::Real>(100 * nz)};
+                c.in.mesh.max_grid_size = {4, 3};
+                c.in.mesh.is_periodic = {kx == PoissonFace::periodic, ky == PoissonFace::periodic, 0};
+                c.make([] (double x, double y) { return 0.02 * x + 0.01 * y; });
+                const int n[3] = {8, 6, nz};
+                amrex::MultiFab phi(c.ba, c.dm, 1, 1);
+                phi.setVal(std::numeric_limits<amrex::Real>::quiet_NaN());
+                for (amrex::MFIter mfi(phi, false); mfi.isValid(); ++mfi) {
+                    const amrex::Box bx = mfi.validbox();
+                    amrex::FArrayBox f(bx, 1, amrex::The_Pinned_Arena());
+                    amrex::LoopOnCpu(bx, [&] (int i, int j, int k) { f(amrex::IntVect(i, j, k)) = static_cast<amrex::Real>(v(i, j, k)); });
+                    phi[mfi].copy<amrex::RunOn::Device>(f, bx);
+                    amrex::Gpu::streamSynchronize();
+                }
+                steer::PoissonSolver s(c.mesh, c.geom, c.z, {});
+                s.fill_ghosts(phi, make_bc(kx, ky, PoissonFace::dirichlet));
+                // Map a lateral index to the valid one it copies, with the sign of the face.
+                auto lateral = [&] (int i, int nn, PoissonFace f, double& sgn) {
+                    if (i >= 0 && i < nn) { return i; }
+                    if (f == PoissonFace::periodic) { return (i + nn) % nn; }
+                    if (f == PoissonFace::dirichlet) { sgn = -sgn; }
+                    return (i < 0) ? 0 : nn - 1;
+                };
+                double worst = 0;
+                long nonfinite = 0;
+                for (amrex::MFIter mfi(phi, false); mfi.isValid(); ++mfi) {
+                    const amrex::Box gb = mfi.fabbox();
+                    amrex::FArrayBox f(gb, 1, amrex::The_Pinned_Arena());
+                    f.copy<amrex::RunOn::Device>(phi[mfi], gb);
+                    amrex::Gpu::streamSynchronize();
+                    amrex::LoopOnCpu(gb, [&] (int i, int j, int k) {
+                        const double got = f(amrex::IntVect(i, j, k));
+                        if (!std::isfinite(got)) { ++nonfinite; return; }
+                        double sgn = 1;
+                        const int ii = lateral(i, n[0], kx, sgn), jj = lateral(j, n[1], ky, sgn);
+                        double want;
+                        if (k < 0) {
+                            want = sgn * ((nz > 1) ? 2 * v(ii, jj, 0) - v(ii, jj, 1) : v(ii, jj, 0));
+                        } else if (k >= nz) {
+                            want = -sgn * v(ii, jj, nz - 1);
+                        } else {
+                            want = sgn * v(ii, jj, k);
+                        }
+                        worst = std::max(worst, std::abs(got - want));
+                    });
+                }
+                amrex::ParallelAllReduce::Sum(nonfinite, amrex::ParallelDescriptor::Communicator());
+                amrex::ParallelAllReduce::Max(worst, amrex::ParallelDescriptor::Communicator());
+                EXPECT_EQ(nonfinite, 0) << "nz " << nz << " x " << name(kx) << " y " << name(ky);
+                EXPECT_LE(worst, 1e-12) << "nz " << nz << " x " << name(kx) << " y " << name(ky);
             }
         }
     }
-    EXPECT_GT(fine[2] / fine[1], 3.0) << fine[1] << " " << fine[2];
-    EXPECT_LT(fine[2] / fine[1], 6.0) << fine[1] << " " << fine[2];
 }
 
 // Variable coefficients. The anisotropic operator
