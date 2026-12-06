@@ -16,6 +16,8 @@ is given twice. A run with a `done` file is not run again. Groups (default MAHSC
      the smoothed Butte terrain
   C  C_r = 0.245, below the equilibrium value (Appendix A), with the empty domain at 0.245 in group H
   E  grid sensitivity: coarse and fine grids, with the sensor and with the limit only (Table 8)
+  X  not in the paper (not in the default): the smooth ridge made steeper, 51 degrees (Steep_Ridge/README.md),
+     without the sensor, with it and with the limit only
 The Kato-Launder runs of the paper used an exploratory option (turb.production) of a development version that was
 removed before release; they are not repeated here.
 """
@@ -36,6 +38,7 @@ RU_PY = os.path.join(RT, "RUSHIL", "rushil.py")
 WN_PY = os.path.join(RT, "WindNinja2019", "windninja2019.py")
 Z0_PY = os.path.join(RT, "WindNinja2019", "bolund_z0_map.py")
 WN = os.path.join(RT, "WindNinja2019")
+STEEP_PY = os.path.join(HERE, "Steep_Ridge", "steep_ridge.py")
 ASK_TERRAIN = os.path.join(REPO, "extern_erf", "askervein.txt")
 
 
@@ -53,6 +56,8 @@ def cases(out):
         "bsb_smooth": (f"{WN}/inputs_bsb_wn_consistent", {"terrain.file": f"{w}/bsb_wn.xyz"}, 1965, ("wn", "bsb_smooth")),
         "bsb_flatedge": (f"{WN}/inputs_bsb_srtm", {"terrain.file": f"{w}/bsb_flatedge.xyz"}, 1965, ("wn", "bsb_flatedge")),
     }
+    c["ridge51"] = (f"{RT}/IshiharaZhou/inputs_iz_smooth", {"terrain.file": f"{out}/steep/ridge51.xyz",
+                    "bc.inflow_file": f"{iz}/inflow_smooth.txt", "turb.max_geom_lscale": "100"}, 196.5, ("steep", 51))
     for h in (3, 5, 8):
         c[f"hill_{h}"] = (f"{RT}/RUSHIL/inputs_rushil", {"terrain.file": f"{ru}/hill{h}.xyz",
                           "bc.inflow_file": f"{ru}/inflow.txt"}, 292, ("rushil", h))
@@ -149,6 +154,8 @@ class Runner:
         o = self.out
         if kind[0] == "iz":
             cmd = [IZ_PY, "compare", p, "--surface", kind[1], "--outdir", f"{o}/iz", "--label", tag, "--out", f"{d}/compare.csv"]
+        elif kind[0] == "steep":
+            cmd = [STEEP_PY, "check", p, "--slope", str(kind[1]), "--label", tag]
         elif kind[0] == "rushil":
             cmd = [RU_PY, "compare", p, "--hill", str(kind[1]), "--outdir", f"{o}/rushil", "--label", tag,
                    "--out", f"{d}/compare.csv"]
@@ -264,6 +271,10 @@ def do_run(a):
                 R.run(f"E_caponly_{nm}_{c}", c, CAPONLY, lambda text, f=f: refine(text, f))
         for f, nm in ((0.5, "coarse_h"), (2, "fine_h")):
             R.run(f"E_sensor_{nm}_bolund_270", "bolund_270", sens(H["bolund_270"]), lambda text, f=f: refine_h(text, f))
+    if "X" in g:
+        R.run("X_nosensor_ridge51", "ridge51", OFF)
+        R.run("X_sensor_ridge51", "ridge51", sens(H["ridge51"]))
+        R.run("X_caponly_ridge51", "ridge51", CAPONLY)
     print("PAPER RUNS DONE", flush=True)
 
 
@@ -280,6 +291,7 @@ def do_prepare(a):
                    check=True)
     subprocess.run([*py, IZ_PY, "prepare", a.iz_data, f"{o}/iz"], check=True)
     subprocess.run([*py, RU_PY, "prepare", a.rushil_data, f"{o}/rushil"], check=True)
+    subprocess.run([*py, STEEP_PY, "prepare", f"{o}/steep"], check=True)
 
 
 def do_stats(a):
