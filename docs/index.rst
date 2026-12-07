@@ -59,6 +59,8 @@ Development status
    * - Buildings by immersed forcing (:doc:`buildings`)
      - Available with the SIMPLEC and unsteady stages, z-line Jacobi sweeps and one grid level. Compared with
        measurements on a cube and a cube array.
+   * - PV panel tables as thin tilted plates (:doc:`pv_arrays`)
+     - Geometry only: blocked faces, face fractions and cell data in the plotfile; refused with a stage.
    * - Nests in one run, one-way and two-way (:ref:`nests-one-run`, :ref:`two-way-nests`)
      - Available at refinement 2 2 1 with the steady stages. Buildings are refused in a deck with ``nest.names``;
        a patch that is run separately with ``nest`` faces accepts them.
@@ -121,6 +123,7 @@ Contents
    boundary_conditions
    canopy
    buildings
+   pv_arrays
    immersed_terrain
 
 .. toctree::

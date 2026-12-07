@@ -349,6 +349,42 @@ Quick reference
    * - ``buildings.limiter_zone``
      - ``3``
      - Zone around each building where ``turb.realizability`` and the upwind blend fade out (building heights)
+   * - **PV arrays** (`pv`_)
+     -
+     -
+   * - ``pv.type``
+     - ``none``
+     - ``none`` or ``panels`` (geometry only)
+   * - ``pv.layout``
+     - ``rows``
+     - ``rows`` (rows from the inputs) or ``file`` (one table per line of ``pv.file``)
+   * - ``pv.mount``
+     - ``fixed``
+     - ``fixed`` or ``tracker``
+   * - ``pv.file``
+     - required for ``file``
+     - Tables: ``x y azimuth tilt length chord clearance``
+   * - ``pv.rows``, ``pv.pitch``
+     - required; ``pitch`` with ``rows`` > 1
+     - Number of rows and their spacing along the facing direction (m)
+   * - ``pv.chord``, ``pv.table_length``
+     - required
+     - Each table's chord and length (m)
+   * - ``pv.tables``, ``pv.table_gap``
+     - ``1``, ``0``
+     - Tables per row and the gap between them (m)
+   * - ``pv.center``
+     - required
+     - Centre of the array, x y (m)
+   * - ``pv.azimuth``
+     - ``180``
+     - Direction the panels face, clockwise from north (degrees)
+   * - ``pv.tilt``, ``pv.clearance``
+     - required for ``fixed``
+     - Angle from the horizontal (degrees) and the low edge's height above the ground (m)
+   * - ``pv.tracker_angle``, ``pv.axis_height``
+     - required for ``tracker``
+     - Rotation about the row axis (degrees) and the axis' height above the ground (m)
    * - **Named set-ups** (`abl`_)
      -
      -
@@ -1237,6 +1273,74 @@ refuses buildings other than those of the run it continues.
    * - ``buildings.limiter_zone``
      - ``3``
      - 0 (off) or finite, ≥ 0.5 and ≤ 20 (building heights). With ``turb.realizability`` > 0, the eddy-viscosity cap is lifted within half the zone of a building and fades back in to its edge, measured by the distance to the nearest building wall in heights of that wall's building; the upwind blend, which follows the cap, fades with it. When given, refused without ``buildings.wall_tke = on`` or without ``turb.realizability`` > 0; the default acts only with both.
+
+.. _inputs-pv:
+
+``pv``
+------
+
+See :doc:`pv_arrays`. Geometry only: the panels are built in a run without ``steady.stage`` and written to the plotfile
+(``pv_area``, ``pv_count``, ``pv_nx``, ``pv_ny``, ``pv_nz``, ``pv_offset``, ``pv_blocked``); they do not act on the
+flow, so ``pv.type = panels`` is refused with ``steady.stage``. Also refused with ``terrain.representation`` other than
+``body_fitted``, ``mesh.hierarchy_levels`` above 1 and ``nest.names``. A key that has no effect with the chosen
+type, layout, mount or count is refused. A table must stay at least one cell from a non-periodic lateral domain face and
+below the top layer.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 62
+
+   * - Input
+     - Default
+     - Meaning and range
+   * - ``pv.type``
+     - ``none``
+     - ``none`` or ``panels``.
+   * - ``pv.layout``
+     - ``rows``
+     - ``rows`` or ``file``. With ``file`` every key below other than ``pv.file`` is refused.
+   * - ``pv.file``
+     - required with ``file``
+     - A readable file, not empty: one table per line, ``x y azimuth tilt length chord clearance``, comma or white-space separated, ``#`` comments. x and y finite (m), azimuth in [0, 360), tilt in (−90, 90) (degrees), length, chord and clearance finite and > 0 (m). At least one table, at most 100000. A relative path is taken from the directory the run starts in. Refused with ``rows``.
+   * - ``pv.mount``
+     - ``fixed``
+     - ``fixed`` or ``tracker``. ``fixed`` reads ``pv.tilt`` and ``pv.clearance`` and refuses ``pv.tracker_angle`` and ``pv.axis_height``; ``tracker`` the reverse.
+   * - ``pv.rows``
+     - required with ``rows``
+     - An integer from 1 to 10000.
+   * - ``pv.pitch``
+     - required with ``pv.rows`` > 1
+     - Finite, > 0 and larger than the panels' horizontal run, ``pv.chord`` cos(angle) (m), the angle ``pv.tilt`` or ``pv.tracker_angle``: the distance between neighbouring rows along the facing direction. Refused with ``pv.rows = 1``.
+   * - ``pv.chord``
+     - required with ``rows``
+     - Finite and > 0 (m): the panels' width across the row axis.
+   * - ``pv.table_length``
+     - required with ``rows``
+     - Finite and > 0 (m): each table's length along the row axis.
+   * - ``pv.tables``
+     - ``1``
+     - An integer from 1 to 10000: tables per row.
+   * - ``pv.table_gap``
+     - ``0``
+     - Finite and ≥ 0 (m): the gap between neighbouring tables of a row. Refused with ``pv.tables = 1``.
+   * - ``pv.center``
+     - required with ``rows``
+     - Two finite numbers (m): the centre of the array.
+   * - ``pv.azimuth``
+     - ``180``
+     - In [0, 360) degrees: the compass direction the panels face, clockwise from north (y); x is east.
+   * - ``pv.tilt``
+     - required with ``fixed``
+     - In (−90, 90) degrees from the horizontal; the low edge is on the side the panels face. A negative tilt puts the low edge on the far side, so the panels face ``pv.azimuth`` + 180.
+   * - ``pv.clearance``
+     - required with ``fixed``
+     - Finite and > 0 (m): the low edge's height above the local ground.
+   * - ``pv.tracker_angle``
+     - required with ``tracker``
+     - In (−90, 90) degrees: the rotation about the row axis; a positive angle faces ``pv.azimuth``.
+   * - ``pv.axis_height``
+     - required with ``tracker``
+     - Finite and above the low edge's drop, 0.5 ``pv.chord`` \|sin(``pv.tracker_angle``)\| (m): the axis' height above the local ground, at the middle of the chord.
 
 ``abl``
 -------

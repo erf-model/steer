@@ -2046,6 +2046,15 @@ Current tests
        vertical shape is checked by the unit tests; maps are covered by the unit tests only); the same
        check against the patch file with one LAI changed fails (expected); a 3-rank restart on another layout with the
        same canopy gives the same plotfile at zero tolerance.
+   * - ``pv_geometry_clean``, ``pv_geometry_rows``, ``pv_geometry_check``, ``pv_geometry_check_detects_change``,
+       ``pv_geometry_file``, ``pv_geometry_file_matches``, ``pv_geometry_tracker``, ``pv_geometry_tracker_check``,
+       ``abort_pv_with_stage``, ``abort_pv_inputs``, ``abort_pv_file_line``, ``abort_pv_immersed``,
+       ``abort_pv_unsupported``
+     - The PV panel geometry (:doc:`pv_arrays`, ``Tests/Infrastructure/PV_Geometry``) in runs without a stage: the
+       cells hold the tables' area, and each column under a table has one blocked z-face whose two centroids
+       straddle the table's height there, each table drawn from its own numbers by the check script (fixed rows on
+       2 ranks, trackers on 2 ranks); the same check against tables 0.1 m higher fails (expected); the same tables
+       from ``pv.file`` on another box layout and 3 ranks give the same plotfile; the refusals name their inputs.
    * - ``buildings_clean``, ``buildings_run``, ``buildings_column_volume``, ``buildings_check_detects_change``,
        ``buildings_restart``, ``buildings_restart_matches``, ``abort_buildings_restart_changed``,
        ``abort_buildings_restart_none``, ``abort_buildings_inputs``, ``abort_buildings_type``,
