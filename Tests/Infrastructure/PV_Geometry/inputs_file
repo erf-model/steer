@@ -1,0 +1,13 @@
+# The same six tables as inputs_rows, from pv_tables.txt (pv.layout = file), on 8 x 8 boxes: the plotfile must equal
+# inputs_rows'.
+mesh.n_cell        = 48 32 40
+mesh.prob_lo       = 0. 0. 0.
+mesh.prob_hi       = 48. 32. 4.
+mesh.is_periodic   = 0 1 0
+mesh.max_grid_size = 8
+
+pv.type   = panels
+pv.layout = file
+
+io.plot_file        = pv_file_plt
+io.write_checkpoint = 0

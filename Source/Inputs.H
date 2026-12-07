@@ -17,7 +17,7 @@ namespace steer {
 inline const std::vector<std::string>& owned_namespaces ()
 {
     static const std::vector<std::string> ns{
-        "mesh", "terrain", "init", "turb", "bc", "steady", "solver", "io", "forcing", "convection", "simplec", "canopy", "buildings", "abl", "unsteady", "nest"};
+        "mesh", "terrain", "init", "turb", "bc", "steady", "solver", "io", "forcing", "convection", "simplec", "canopy", "buildings", "abl", "unsteady", "nest", "pv"};
     return ns;
 }
 

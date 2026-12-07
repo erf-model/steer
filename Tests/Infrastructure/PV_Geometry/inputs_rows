@@ -1,0 +1,23 @@
+# PV panel geometry (pv.*, docs/pv_arrays.rst) from rows, in a run without a stage: the plotfile holds pv_area,
+# pv_count, pv_nx, pv_ny, pv_nz, pv_offset and pv_blocked. 48 x 32 x 40 cells of 1 m x 1 m x 0.1 m, 16 x 16 boxes,
+# periodic in y. Three rows of two tables, facing 200 degrees (south-south-west), tilted 25 degrees.
+mesh.n_cell        = 48 32 40
+mesh.prob_lo       = 0. 0. 0.
+mesh.prob_hi       = 48. 32. 4.
+mesh.is_periodic   = 0 1 0
+mesh.max_grid_size = 16
+
+pv.type         = panels
+pv.rows         = 3
+pv.pitch        = 9
+pv.chord        = 2.2
+pv.table_length = 8
+pv.tables       = 2
+pv.table_gap    = 0.6
+pv.azimuth      = 200
+pv.tilt         = 25
+pv.clearance    = 0.55
+pv.center       = 24 16
+
+io.plot_file        = pv_rows_plt
+io.write_checkpoint = 0

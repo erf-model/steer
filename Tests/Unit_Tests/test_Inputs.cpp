@@ -62,10 +62,10 @@ struct ScopedKeys
 
 TEST (Inputs, OwnedNamespacesAreThoseOfThisVersion)
 {
-    // The original eight plus the SIMPLEC stage's forcing, convection and simplec, the forest canopy, the buildings, the named set-ups, the time driver and the nests.
+    // The original eight plus the SIMPLEC stage's forcing, convection and simplec, the forest canopy, the buildings, the named set-ups, the time driver, the nests and the PV panels.
     const std::vector<std::string> expect{
         "mesh", "terrain", "init", "turb", "bc", "steady", "solver", "io", "forcing", "convection", "simplec", "canopy", "buildings", "abl",
-        "unsteady", "nest"};
+        "unsteady", "nest", "pv"};
     EXPECT_EQ(steer::owned_namespaces(), expect);
 }
 

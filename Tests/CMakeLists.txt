@@ -52,6 +52,7 @@ add_executable(unit_tests
     Unit_Tests/test_BuildingTheta.cpp
     Unit_Tests/test_BuildingTke.cpp
     Unit_Tests/test_Buildings.cpp
+    Unit_Tests/test_PvArray.cpp
     Unit_Tests/test_Canopy.cpp
     Unit_Tests/test_CanopyDrag.cpp
     Unit_Tests/test_CanopyHeat.cpp
@@ -470,6 +471,66 @@ steer_add_test(NAME abort_buildings_z0_with_drag NP 1 LABELS "regression;smoke"
                      "buildings\\.wall_speed has no effect with buildings\\.wall_form = drag" --
               COMMAND $<TARGET_FILE:steer> ${BUILDINGS_CASE}/inputs_buildings buildings.file=${BUILDINGS_CASE}/building_map.txt
                       buildings.z0=1 buildings.wall_form=drag buildings.wall_speed=all_faces ${STEER_TEST_AMREX_FLAGS})
+
+# --- PV panel geometry (PvArray.H): plotfile, file layout, refusals -----------
+set(PV_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/PV_Geometry)
+set(PV_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/pv_geometry)
+add_test(NAME pv_geometry_clean
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
+                 ${PV_DIR})
+set_tests_properties(pv_geometry_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP pv_geometry_clean)
+steer_add_test(NAME pv_geometry_rows NP 2 LABELS "regression;smoke" RUN_DIR ${PV_DIR}
+              FIXTURES_REQUIRED pv_geometry_clean FIXTURES_SETUP pv_geometry_rows
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows ${STEER_TEST_AMREX_FLAGS})
+# The cells hold the tables' area, and each column under a table has one blocked z-face at the table's height.
+steer_add_test(NAME pv_geometry_check NP 1 LABELS "regression;smoke" RUN_DIR ${PV_DIR}
+              FIXTURES_REQUIRED pv_geometry_rows
+              COMMAND ${Python3_EXECUTABLE} ${PV_CASE}/check_pv.py pv_rows_plt00000 ${PV_CASE}/pv_tables.txt)
+steer_add_test(NAME pv_geometry_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${PV_DIR}
+              FIXTURES_REQUIRED pv_geometry_rows
+              COMMAND ${Python3_EXECUTABLE} ${PV_CASE}/check_pv.py pv_rows_plt00000 ${PV_CASE}/pv_tables_changed.txt)
+set_tests_properties(pv_geometry_check_detects_change PROPERTIES WILL_FAIL TRUE)
+# The same tables from pv.file, on another box layout and rank count: the same plotfile.
+steer_add_test(NAME pv_geometry_file NP 3 LABELS "regression;smoke" RUN_DIR ${PV_DIR}
+              FIXTURES_REQUIRED pv_geometry_clean FIXTURES_SETUP pv_geometry_file
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_file pv.file=${PV_CASE}/pv_tables.txt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_geometry_file_matches NP 1 LABELS "regression;smoke" RUN_DIR ${PV_DIR}
+              FIXTURES_REQUIRED "pv_geometry_rows;pv_geometry_file"
+              COMMAND ${FCOMPARE} --allow_diff_grids pv_rows_plt00000 pv_file_plt00000)
+# Trackers: the clearance is pv.axis_height - pv.chord / 2 sin(pv.tracker_angle), checked from the table file.
+steer_add_test(NAME pv_geometry_tracker NP 2 LABELS "regression;smoke" RUN_DIR ${PV_DIR}
+              FIXTURES_REQUIRED pv_geometry_clean FIXTURES_SETUP pv_geometry_tracker
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_tracker ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_geometry_tracker_check NP 1 LABELS "regression;smoke" RUN_DIR ${PV_DIR}
+              FIXTURES_REQUIRED pv_geometry_tracker
+              COMMAND ${Python3_EXECUTABLE} ${PV_CASE}/check_pv.py pv_tracker_plt00000 ${PV_CASE}/pv_tables_tracker.txt)
+steer_add_test(NAME abort_pv_with_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.type = panels does not act on the flow in this version" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.stage=simplec ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_inputs NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "pv\\.tilt has no effect with pv\\.mount = tracker"
+                     "pv\\.clearance has no effect with pv\\.mount = tracker"
+                     "pv\\.tracker_angle is required with pv\\.mount = tracker"
+                     "pv\\.axis_height must be finite and above the panels' low edge.*got -1"
+                     "pv\\.tilts.*not an input of namespace 'pv'" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows pv.mount=tracker pv.axis_height=-1 pv.tilts=3
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_file_line NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv_tables_bad\\.txt, line 2: needs 7 numbers" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_file pv.file=${PV_CASE}/pv_tables_bad.txt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_immersed NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.type = panels is not supported with terrain\\.representation = immersed_forcing" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows terrain.representation=immersed_forcing ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_unsupported NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "pv\\.type = panels is not supported with terrain\\.representation = hybrid"
+                     "pv\\.type = panels needs mesh\\.hierarchy_levels = 1"
+                     "pv\\.type = panels needs io\\.write_plotfile = 1"
+                     "nest\\.names is not supported with pv\\.type" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows terrain.representation=hybrid mesh.hierarchy_levels=2
+                      io.write_plotfile=0 nest.names=a "nest.a.lo=8 8" "nest.a.hi=24 24" ${STEER_TEST_AMREX_FLAGS})
 
 # --- Laminar cylinder ------------------------------------------------------------
 # turb.closure = none and buildings.force_file (Closure.H, BuildingLoads.H) on the

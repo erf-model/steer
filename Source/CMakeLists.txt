@@ -61,6 +61,7 @@ set(STEER_SOURCES
     Sequencing.cpp
     Simplec.cpp
     NestBuildings.cpp
+    PvArray.cpp
     JointRecord.cpp
     JointRun.cpp
     NestDefect.cpp
