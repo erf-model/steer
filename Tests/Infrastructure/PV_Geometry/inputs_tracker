@@ -1,0 +1,22 @@
+# PV panel geometry (pv.*, docs/pv_arrays.rst) of single-axis trackers, in a run without a stage. The mesh of
+# inputs_rows (48 x 32 x 40 cells of 1 m x 1 m x 0.1 m, 16 x 16 boxes, periodic in y). Three rows with north-south
+# axes 8 m apart, the panels turned 35 degrees to face west (azimuth 270), the axes 1.6 m above the ground.
+mesh.n_cell        = 48 32 40
+mesh.prob_lo       = 0. 0. 0.
+mesh.prob_hi       = 48. 32. 4.
+mesh.is_periodic   = 0 1 0
+mesh.max_grid_size = 16
+
+pv.type          = panels
+pv.mount         = tracker
+pv.rows          = 3
+pv.pitch         = 8
+pv.chord         = 2.2
+pv.table_length  = 10
+pv.azimuth       = 270
+pv.tracker_angle = 35
+pv.axis_height   = 1.6
+pv.center        = 24 16
+
+io.plot_file        = pv_tracker_plt
+io.write_checkpoint = 0

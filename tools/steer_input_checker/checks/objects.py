@@ -390,3 +390,99 @@ class ImmersedTerrainChecker(Checker):
             refuse("solver.poisson_backend", "cannot use solver.poisson_backend = mlmg", "Use gmres_mlmg or gmres_fft.")
         if c.reads_bc and c.closure == "none":
             refuse("turb.closure", "needs turb.closure = kl")
+
+
+@register
+class PvChecker(Checker):
+    """PV panels (pv.*): geometry only in this version, so the solver options it refuses."""
+
+    name = "pv"
+
+    def run(self):
+        c = self.ctx
+        kind = c.s("pv.type")
+        if kind == "none":
+            for key in self.deck.keys("pv."):
+                if key != "pv.type":
+                    self.no_effect(key, "with pv.type = none")
+            return
+        if kind != "panels":
+            return
+        if c.solve:
+            self.error("pv.type", "STEER stops: pv.type = panels does not act on the flow in this version.",
+                       "Run the panel geometry without steady.stage; the plotfile holds it.")
+        rep = c.s("terrain.representation")
+        if rep in ("immersed_forcing", "hybrid"):
+            self.error("pv.type", "STEER stops: pv.type = panels is not supported with terrain.representation = %s yet."
+                       % rep, "Use terrain.representation = body_fitted.")
+        lev = c.i("mesh.hierarchy_levels")
+        if lev is not None and lev > 1:
+            self.error("mesh.hierarchy_levels", "STEER stops: pv.type = panels needs mesh.hierarchy_levels = 1.",
+                       "Set mesh.hierarchy_levels = 1.")
+        if self.given("nest.names"):
+            self.error("nest.names", "STEER stops: nest.names is not supported with pv.type yet.", "Remove the nests.")
+        if c.i("io.write_plotfile") == 0:
+            self.error("io.write_plotfile", "STEER stops: pv.type = panels writes only the plotfile in this version.",
+                       "Set io.write_plotfile = 1.")
+        self._keys()
+
+    def _require(self, key, why):
+        if not self.given(key):
+            self.error(key, "STEER stops: %s is required %s." % (key, why), "Add %s." % key)
+            return False
+        return True
+
+    def _keys(self):
+        """Which keys a layout and mount need or refuse, and the bounds that use two keys (check_pv_options)."""
+        c = self.ctx
+        layout = c.s("pv.layout")
+        if layout == "file":
+            self._require("pv.file", "with pv.layout = file")
+            for k in ("mount", "rows", "pitch", "chord", "table_length", "tables", "table_gap", "azimuth", "tilt",
+                      "tracker_angle", "clearance", "axis_height", "center"):
+                self.no_effect("pv." + k, "with pv.layout = file (each line of pv.file gives its table)")
+            return
+        if layout != "rows":
+            return
+        self.no_effect("pv.file", "with pv.layout = rows")
+        mount = c.s("pv.mount")
+        if mount not in ("fixed", "tracker"):
+            return
+        tracker = mount == "tracker"
+        angle_key = "pv.tracker_angle" if tracker else "pv.tilt"
+        if tracker:
+            self.no_effect("pv.tilt", "with pv.mount = tracker (pv.tracker_angle sets the panels' angle)")
+            self.no_effect("pv.clearance", "with pv.mount = tracker (pv.axis_height sets the panels' height)")
+        else:
+            self.no_effect("pv.tracker_angle", "with pv.mount = fixed (pv.tilt sets the panels' angle)")
+            self.no_effect("pv.axis_height", "with pv.mount = fixed (pv.clearance sets the panels' height)")
+        for k in (angle_key, "pv.chord", "pv.table_length", "pv.center", "pv.rows",
+                  "pv.axis_height" if tracker else "pv.clearance"):
+            self._require(k, "with pv.mount = %s" % mount if k in (angle_key, "pv.axis_height", "pv.clearance")
+                          else "with pv.layout = rows")
+        chord, angle = c.r("pv.chord"), c.r(angle_key)
+        geom_ok = chord is not None and chord > 0 and angle is not None and -90 < angle < 90
+        rows, tables = c.i("pv.rows"), c.i("pv.tables")
+        if self.given("pv.rows") and rows is not None:
+            if rows > 1:
+                if self._require("pv.pitch", "with pv.rows > 1"):
+                    pitch = c.r("pv.pitch")
+                    run = chord * math.cos(math.radians(angle)) if geom_ok else 0.0
+                    if pitch is not None and not pitch > run:
+                        self.error("pv.pitch", "STEER stops: pv.pitch must be larger than the panels' horizontal run, "
+                                   "pv.chord cos(angle) = %.6g m (got %.6g)." % (run, pitch),
+                                   "Space the rows further apart or reduce pv.chord.")
+            elif rows == 1:
+                self.no_effect("pv.pitch", "with pv.rows = 1")
+        if tables == 1:
+            self.no_effect("pv.table_gap", "with pv.tables = 1")
+        if rows is not None and tables is not None and rows * tables > 100000:
+            self.error("pv.rows", "STEER stops: pv.rows * pv.tables must be at most 100000 tables (got %d)."
+                       % (rows * tables), "Use fewer, longer tables.")
+        if tracker and self.given("pv.axis_height"):
+            h = c.r("pv.axis_height")
+            half = 0.5 * chord * abs(math.sin(math.radians(angle))) if geom_ok else 0.0
+            if h is not None and not h > half:
+                self.error("pv.axis_height", "STEER stops: pv.axis_height must be above the panels' low edge, "
+                           "0.5 pv.chord |sin(pv.tracker_angle)| = %.6g m (got %.6g)." % (half, h),
+                           "Raise pv.axis_height or reduce pv.tracker_angle.")

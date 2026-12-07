@@ -1,0 +1,5 @@
+# The tables of inputs_tracker: x y azimuth tilt length chord clearance, the clearance
+# pv.axis_height - pv.chord / 2 sin(pv.tracker_angle) = 1.6 - 1.1 sin 35 deg.
+32 16 270 35 10 2.2 0.96906592001384939
+24 16 270 35 10 2.2 0.96906592001384939
+16 16 270 35 10 2.2 0.96906592001384939

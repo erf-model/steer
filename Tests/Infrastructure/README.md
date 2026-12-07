@@ -11,6 +11,7 @@ archives, case set-up from YAML, wind libraries and the Kestrel scripts.
 | `Input_Validation` | `abort_*`, `warn_w_vnn_cap_*` | Decks that must stop, with the input named in the message. |
 | `Abl_Setup` | `rt_abl_*`, `abort_abl_*` | The named set-ups `abl.drive` and `abl.theta`: a named run equals the written-out deck; contradictions stop. |
 | `Building_Field` | `buildings_*`, `abort_buildings_*` | The building geometry from a height map: column volumes, wall mask, restart and refusals. |
+| `PV_Geometry` | `pv_geometry_*`, `abort_pv_*` | The PV panel geometry: the cells' area and each column's blocked z-face against the tables, rows against a table file, trackers, refusals. |
 | `Canopy_Field` | `canopy_*`, `abort_canopy_*` | The forest canopy's drag field: column integrals against a closed form, restart and refusals. |
 | `Reference_Archive` | `refavg_*`, `abort_refavg_*` | `steer_refavg` end to end on copies of the smoke plotfile. |
 | `Case_Setup` | `rt_case_setup_*` | YAML case descriptions written by `tools/make_steer_case.py`, run through `run.sh` and checked against closed forms. |

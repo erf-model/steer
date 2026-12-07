@@ -17,6 +17,7 @@
 #include "StateIO.H"
 #include "Initializer.H"
 #include "NestBuildings.H"
+#include "PvArray.H"
 #include "NestDefect.H"
 #include "NestFaceFlux.H"
 #include "NestRelax.H"
@@ -265,6 +266,24 @@ std::string run_domain (const DomainRole& role)
         if (popt.backend == "mlmg") {
             err.emplace_back("solver.poisson_backend = mlmg cannot solve with buildings (no solid cells in its operator); use gmres_mlmg or gmres_fft");
         }
+    }
+    // PV panels (PvArray.H): geometry only, written with the plotfile of a run without a stage.
+    const PvOptions pv_opt = read_pv_options();
+    for (auto& e : check_pv_options(pv_opt)) { err.push_back(std::move(e)); }
+    if (pv_opt.active()) {
+        if (solve) {
+            err.emplace_back("pv.type = panels does not act on the flow in this version; run it without steady.stage "
+                             "(the geometry is written to the plotfile)");
+        }
+        if (in.terrain.ground_immersed()) {
+            err.emplace_back("pv.type = panels is not supported with terrain.representation = " + in.terrain.representation
+                             + " yet (panels stand on the terrain-following mesh's ground)");
+        }
+        if (in.mesh.hierarchy_levels > 1) { err.emplace_back("pv.type = panels needs mesh.hierarchy_levels = 1"); }
+        if (in.io.write_plotfile != 1) {
+            err.emplace_back("pv.type = panels needs io.write_plotfile = 1 (the geometry goes to the plotfile)");
+        }
+        if (amrex::ParmParse("nest").contains("names")) { err.emplace_back("nest.names is not supported with pv.type yet"); }
     }
     // The ground immersed in the mesh (ImmersedTerrain.H): the refusals that need other namespaces.
     if (in.terrain.ground_immersed()) {
@@ -569,6 +588,7 @@ std::string run_domain (const DomainRole& role)
     // built). The column first guess takes the canopy's layer profile (ColumnGuess.H).
     Canopy canopy;
     Buildings buildings;
+    PvArray pv;
     auto build_canopy = [&] () {
         if (restart) {
             Buildings::check_restart(in.io.restart, buildings_opt.active() && !immersed ? Buildings::hash_inputs(buildings_opt) : "");
@@ -650,6 +670,11 @@ std::string run_domain (const DomainRole& role)
             }
             if (!heat && buildings_opt.theta_mode != BuildingThetaMode::none) { amrex::Print() << " (simplec.theta = frozen)"; }
             amrex::Print() << "\n";
+        }
+        if (pv_opt.active()) {
+            pv.build(pv_opt, geom, state.z_phys_nd, ba, dm);
+            amrex::Print() << "steer: pv panels (pv.layout = " << pv_opt.layout << "): " << pv.summary(geom)
+                           << "\nsteer: pv: geometry only; the panels do not act on the flow\n";
         }
         if (restart) { Canopy::check_restart(in.io.restart, canopy_opt.active() ? Canopy::hash_inputs(canopy_opt) : ""); }
         if (!canopy_opt.active()) { return; }
@@ -1413,7 +1438,11 @@ std::string run_domain (const DomainRole& role)
 
     // No stage: the run writes its state and stops.
     if (in.io.write_plotfile == 1) {
-        const auto name = write_plotfile(in.io.plot_file, state, geom, &mesh.detJ, canopy_plot, lad_plot, beta_plot, wall_plot);
+        amrex::MultiFab pv_fields;
+        std::vector<std::string> pv_names;
+        if (pv.active()) { pv.plot_fields(pv_fields, pv_names); }
+        const auto name = write_plotfile(in.io.plot_file, state, geom, &mesh.detJ, canopy_plot, lad_plot, beta_plot, wall_plot, 0,
+                                         pv.active() ? &pv_fields : nullptr, pv.active() ? &pv_names : nullptr);
         amrex::Print() << "steer: wrote " << name << "\n";
         write_hierarchy();
     }

@@ -155,6 +155,22 @@ buildings.wall_k_speed law,cell_mean 1
 buildings.theta_mode none,ambient,fixed 1
 buildings.theta_surface real 1 >0
 buildings.limiter_zone real 1 0|>=0.5&<=20
+pv.type none,panels 1
+pv.layout rows,file 1
+pv.mount fixed,tracker 1
+pv.file str 1
+pv.rows int 1 >=1&<=10000
+pv.pitch real 1 >0
+pv.chord real 1 >0
+pv.table_length real 1 >0
+pv.tables int 1 >=1&<=10000
+pv.table_gap real 1 >=0
+pv.center real 2
+pv.azimuth real 1 >=0&<360
+pv.tilt real 1 >-90&<90
+pv.tracker_angle real 1 >-90&<90
+pv.clearance real 1 >0
+pv.axis_height real 1 >0
 abl.drive inflow_only,couette,pressure_driven,geostrophic_column,geostrophic_inflow 1
 abl.theta neutral,capped,frozen,surface_flux 1
 forcing.gravity real 1 >=0

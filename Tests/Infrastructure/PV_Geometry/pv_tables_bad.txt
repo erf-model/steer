@@ -1,0 +1,2 @@
+# A table line with 6 numbers: refused, naming the line (abort_pv_file_line).
+1 2 180 25 8 2.2

@@ -618,6 +618,31 @@ CASES = [
      ["E steady.sweep buildings"], [], {"files": {"b.txt": "0 0 10 10 5\n"}}),
     ("buildings_zjacobi", "solve", "buildings.type = immersed_forcing\nbuildings.file = b.txt\n"
      "steady.sweep = zjacobi\n", [], ["E steady.sweep"], {"files": {"b.txt": "0 0 10 10 5\n"}}),
+    # --- pv ---------------------------------------------------------------------------------------------
+    ("pv_key_without_type", "guess", "pv.tilt = 20\n", ["E pv.tilt pv"], []),
+    ("pv_refused_with_stage", "solve", "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\n"
+     "pv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.type pv"], []),
+    ("pv_geometry_without_stage", "guess", "steady.stage = none\npv.type = panels\npv.rows = 1\npv.chord = 2\n"
+     "pv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", [], ["E pv.type"]),
+    ("pv_rows_need_pitch", "guess", "steady.stage = none\npv.type = panels\npv.rows = 3\npv.chord = 2\n"
+     "pv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.pitch pv"], []),
+    ("pv_pitch_below_run", "guess", "steady.stage = none\npv.type = panels\npv.rows = 3\npv.pitch = 1.5\n"
+     "pv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.pitch pv"], []),
+    ("pv_pitch_above_run", "guess", "steady.stage = none\npv.type = panels\npv.rows = 3\npv.pitch = 1.9\n"
+     "pv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     [], ["E pv.pitch"]),
+    ("pv_tracker_refuses_tilt", "guess", "steady.stage = none\npv.type = panels\npv.mount = tracker\npv.rows = 1\n"
+     "pv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.tracker_angle = 30\n"
+     "pv.axis_height = 0.4\n", ["E pv.tilt pv", "E pv.axis_height pv"], []),
+    ("pv_file_refuses_rows_keys", "guess", "steady.stage = none\npv.type = panels\npv.layout = file\n"
+     "pv.file = t.txt\npv.chord = 2\n", ["E pv.chord pv"], ["E pv.file"], {"files": {"t.txt": "1 1 180 20 4 2 0.5\n"}}),
+    ("pv_needs_plotfile", "guess", "steady.stage = none\nio.write_plotfile = 0\npv.type = panels\npv.rows = 1\n"
+     "pv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E io.write_plotfile pv"], []),
+    ("pv_table_cap", "guess", "steady.stage = none\npv.type = panels\npv.rows = 400\npv.pitch = 3\npv.tables = 300\n"
+     "pv.chord = 2\npv.table_length = 1\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.rows pv"], []),
     # --- abl --------------------------------------------------------------------------------------------
     # --- turbulence --------------------------------------------------------------------------------------
     ("nut_relax_end_without_relax", "solve", "turb.nut_relax_end = 0.01\n", ["E turb.nut_relax_end turbulence"], []),
