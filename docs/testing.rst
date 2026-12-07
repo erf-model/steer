@@ -1016,7 +1016,7 @@ The one-line mutants of the count behind the canopy's inflow-face and damping-la
 The one-line mutants of the local step floor (``Source/PseudoTime.cpp``), the canopy in the column first guess
 (``Source/ColumnGuess.cpp``) and the canopy's column profile (``Source/Canopy.cpp``), each run against
 ``PseudoTime.StepFloor*``, ``ColumnCanopy.*`` and ``Canopy.ColumnProfile*`` on two and four ranks by
-``tools/step_floor_mutants.py`` (macOS arm64, AppleClang). All 16 are killed. F3 and F4 survived the test's first
+``tools/step_floor_mutants.py`` (macOS arm64, AppleClang). All 17 are killed. F3 and F4 survived the test's first
 mesh (one box, dx the smaller spacing); the test now uses four boxes with dy < dx.
 
 .. list-table::
@@ -1216,7 +1216,7 @@ rows (DT8) and the ground and top :math:`w` faces only; the test case has no ope
 
 The one-line mutants of the time driver (``Source/TimeDriver.cpp``, ``Source/TimeTerm.cpp`` and the CFL ramp in
 ``Source/Driver.cpp``), each run against ``TimeDriver.*`` on two ranks with the unit-test flags by
-``tools/time_driver_mutants.py`` (macOS arm64, AppleClang). All 16 are killed. TD7 and TD11 survived the first set of tests: every step there ended at the floor
+``tools/time_driver_mutants.py`` (macOS arm64, AppleClang). All 17 are killed. TD7 and TD11 survived the first set of tests: every step there ended at the floor
 ``steady.residual_tol``, and on flat ground the ghost cells do not enter :math:`\Delta t`. The tests
 ``InnerStopIsRelativeToTheStepStart`` and ``StepFromTargetCflFillsTheGhostsFirst`` (a periodic bump) were added for
 them. That the application passes the time term to the stage (``res_in.time`` in ``Source/Sequencing.cpp``) is
@@ -1575,6 +1575,70 @@ unit-test flags by ``tools/wall_k_mutants.py`` (macOS arm64, AppleClang). All 15
    * - K15
      - No line in the restart hash for ``wall_k_speed = cell_mean``
      - ``OptionDefaultsAndRefusals``
+
+The one-line mutants of the PV panels' momentum terms, loads and inputs (``Source/PvForcing.H``,
+``Source/PvForcing.cpp``, ``Source/PvLoads.cpp``, ``Source/PvArray.cpp``), each run against ``PvForcing.*``,
+``PvLoads.*`` and ``PvArray.*`` on two ranks with the unit-test flags by ``tools/pv_forcing_mutants.py`` (macOS arm64,
+AppleClang). All 17 are killed.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 6 50 44
+
+   * - Mutant
+     - Change
+     - Failing tests
+   * - PV1
+     - The rate without the factor 2 of the panel's two faces
+     - ``CellsGiveTheirWholeStressToTheOpenFaces``, ``FlatPanelRateIsTheLogLawOnBothFaces``, ``TiltedPanelTakesTheTangentialSpeedOfTheOpenFaces``, ``WallStressGivesTheDragOfBothFaces``
+   * - PV2
+     - No floor at 10 z0 on the log law's distance
+     - ``FlatPanelRateIsTheLogLawOnBothFaces``
+   * - PV3
+     - Blocked w faces read in the cell's mean of w
+     - ``ImplicitDiagonalIsTheSinksDerivative``, ``TiltedPanelTakesTheTangentialSpeedOfTheOpenFaces``
+   * - PV4
+     - The stress on the whole velocity, not its tangential part
+     - ``TiltedPanelTakesTheTangentialSpeedOfTheOpenFaces``
+   * - PV5
+     - A cell's stress split in halves over its two faces, a blocked face's half lost
+     - ``CellsGiveTheirWholeStressToTheOpenFaces``
+   * - PV6
+     - The implicit weight of the low cell from the high cell's face
+     - ``ImplicitDiagonalIsTheSinksDerivative``
+   * - PV7
+     - The viscous closure from one cell of the row
+     - ``BlockedFacesAreFixedRowsWithClosedFluxes``
+   * - PV8
+     - The implicit coupling to the high neighbour closed by the low faces
+     - ``BlockedFacesAreFixedRowsWithClosedFluxes``
+   * - PV9
+     - The residual's rows not set on the blocked faces
+     - ``BlockedFacesAreFixedRowsWithClosedFluxes``
+   * - PV10
+     - The predictor's mask not set on the blocked faces
+     - ``BlockedFacesAreFixedRowsWithClosedFluxes``
+   * - PV11
+     - The moment without the periodic image
+     - ``ManufacturedResidualGivesTheForceAndTheMoment``
+   * - PV12
+     - A face's centre at its top edge
+     - ``CellsGiveTheirWholeStressToTheOpenFaces``, ``WallStressGivesTheDragOfBothFaces``
+   * - PV13
+     - A cell's stress split in halves in the loads
+     - ``CellsGiveTheirWholeStressToTheOpenFaces``
+   * - PV14
+     - Faces shared by two boxes counted twice in the loads
+     - ``CellsGiveTheirWholeStressToTheOpenFaces``, ``WallStressGivesTheDragOfBothFaces``
+   * - PV15
+     - ``pv.tilt`` left out of the restart hash
+     - ``RestartRecordHoldsTheInputsHash``
+   * - PV16
+     - ``pv.z0`` above 0.1 m accepted
+     - ``OptionsRangeChecks``
+   * - PV17
+     - The ground's w kept in the cells' means
+     - ``ImplicitDiagonalIsTheSinksDerivative``
 
 The one-line mutants of the force on the buildings and the laminar closure (``Source/BuildingLoads.cpp``,
 ``Source/Residual.cpp`` and ``Source/Closure.cpp``), each run against ``BuildingLoads.*`` and ``Closure.Laminar*`` on
@@ -2048,13 +2112,29 @@ Current tests
        same canopy gives the same plotfile at zero tolerance.
    * - ``pv_geometry_clean``, ``pv_geometry_rows``, ``pv_geometry_check``, ``pv_geometry_check_detects_change``,
        ``pv_geometry_file``, ``pv_geometry_file_matches``, ``pv_geometry_tracker``, ``pv_geometry_tracker_check``,
-       ``abort_pv_with_stage``, ``abort_pv_inputs``, ``abort_pv_file_line``, ``abort_pv_immersed``,
+       ``abort_pv_no_stage``, ``abort_pv_inputs``, ``abort_pv_file_line``, ``abort_pv_immersed``,
        ``abort_pv_unsupported``
      - The PV panel geometry (:doc:`pv_arrays`, ``Tests/Infrastructure/PV_Geometry``) in runs without a stage: the
        cells hold the tables' area, and each column under a table has one blocked z-face whose two centroids
        straddle the table's height there, each table drawn from its own numbers by the check script (fixed rows on
        2 ranks, trackers on 2 ranks); the same check against tables 0.1 m higher fails (expected); the same tables
-       from ``pv.file`` on another box layout and 3 ranks give the same plotfile; the refusals name their inputs.
+       from ``pv.file`` on another box layout and 3 ranks give the same plotfile; the refusals name their inputs,
+       and ``pv.z0`` and ``pv.force_file`` are refused without a stage.
+   * - ``pv_flow_clean``, ``pv_flow_balance``, ``pv_flow_balance_check``, ``pv_flow_balance_check_detects_change``,
+       ``pv_flow_balance_mirror``, ``pv_flow_restart_chk``, ``abort_pv_restart_changed``, ``pv_flow_restart_same``,
+       ``pv_flow_rows``, ``pv_flow_rows_check``, ``pv_flow_rows_value``, ``abort_pv_stage_options``,
+       ``abort_pv_with_buildings``, ``abort_pv_force_file_unsteady``
+     - The panels acting on momentum (:doc:`pv_arrays`, ``Tests/Canonical_RANS/PV_Array_Flow``). Force balance: three
+       rows of two tables, periodic in x and y, slip ground and lid, a pressure gradient of 1e-3 m/s² along x, 2 ranks;
+       at the steady state the tables' ``Fx`` adds up to the gradient times the domain's volume, 2.304 m⁴/s² (2.6e-5
+       relative; the check allows 1e-3), and ``Fy`` to 0; the same check against 2.31 fails (expected); the six
+       tables, the same under the periodic shifts, carry the same load (1e-15). A checkpoint after 5 iterations: a
+       restart with another ``pv.tilt`` is refused, one with another ``pv.z0`` and ``pv.force_file`` runs. Rows in
+       a log-law wind with inflow and outflow faces and ``pv.z0 = 1.e-3``, 4 ranks (regression only, about 40 s):
+       the two tables of each row, across the periodic y, carry the same ``Fx``, ``Fz`` and moment within 1e-8 of
+       the largest load, and the front table's ``Fz`` is pinned at −48.18095 m⁴/s² (2e-4; ``pv.z0 = 1.e-4``
+       moves it by 2.4e-3, and so does leaving the shear across the panels open). The solve's refusals name their
+       inputs.
    * - ``buildings_clean``, ``buildings_run``, ``buildings_column_volume``, ``buildings_check_detects_change``,
        ``buildings_restart``, ``buildings_restart_matches``, ``abort_buildings_restart_changed``,
        ``abort_buildings_restart_none``, ``abort_buildings_inputs``, ``abort_buildings_type``,

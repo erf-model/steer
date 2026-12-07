@@ -24,7 +24,7 @@ No external data: the tables are made up for the test.
 
 ## How to run
 ```bash
-ctest --test-dir <build> -R pv_ --output-on-failure
+ctest --test-dir <build> -R "pv_geometry|abort_pv" --output-on-failure
 ```
 
 ## Expected Results
@@ -37,4 +37,4 @@ tests each match the refusal's message.
 ## CTest
 `pv_geometry_clean`, `pv_geometry_rows`, `pv_geometry_check`, `pv_geometry_check_detects_change` (fails on purpose),
 `pv_geometry_file`, `pv_geometry_file_matches`, `pv_geometry_tracker`, `pv_geometry_tracker_check`,
-`abort_pv_with_stage`, `abort_pv_inputs`, `abort_pv_file_line`, `abort_pv_immersed`, `abort_pv_unsupported`.
+`abort_pv_no_stage`, `abort_pv_inputs`, `abort_pv_file_line`, `abort_pv_immersed`, `abort_pv_unsupported`.

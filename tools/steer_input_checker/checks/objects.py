@@ -19,6 +19,10 @@ ERROR:
   nest face (Source/NestBuildings.cpp check_nest_buildings; reported on
   that face's key);
   buildings.force_file without a stage;
+- pv.* (Source/PvArray.cpp check_pv_options, Source/App.cpp): keys given with pv.type = none; pv.z0 and
+  pv.force_file without a stage; in a stage, buildings, the Newton stage, a sweep other than zjacobi,
+  solver.poisson_backend = mlmg, and pv.force_file with the unsteady stage; io.write_plotfile = 0 without a stage;
+  immersed or hybrid terrain, a hierarchy, nests;
 - terrain.representation = immersed_forcing (Source/Inputs.cpp, Source/ImmersedTerrain.cpp
   check_immersed_terrain and check_immersed_terrain_height): terrain.type other than flat; terrain.flat_height
   missing, or outside the top of the first layer to the bottom of the top layer; the terrain keys that follow or
@@ -394,7 +398,7 @@ class ImmersedTerrainChecker(Checker):
 
 @register
 class PvChecker(Checker):
-    """PV panels (pv.*): geometry only in this version, so the solver options it refuses."""
+    """PV panels (pv.*): the geometry, and in a stage the wall law and the loads (PvForcing.H, PvLoads.H)."""
 
     name = "pv"
 
@@ -408,9 +412,26 @@ class PvChecker(Checker):
             return
         if kind != "panels":
             return
-        if c.solve:
-            self.error("pv.type", "STEER stops: pv.type = panels does not act on the flow in this version.",
-                       "Run the panel geometry without steady.stage; the plotfile holds it.")
+        if not c.solve:
+            self.no_effect("pv.z0", "without steady.stage (the panels' wall law acts in a solve)")
+            self.no_effect("pv.force_file", "without steady.stage (the load is the residual of a solved state)")
+        else:
+            if c.s("buildings.type") not in (None, "none"):
+                self.error("buildings.type", "STEER stops: pv.type = panels is not supported with buildings.type yet.",
+                           "Remove the buildings or the panels.")
+            if c.newton:
+                self.error("steady.stage", "STEER stops: pv.type = panels is not supported with steady.stage = "
+                           "simplec_newton yet.", "Use steady.stage = simplec.")
+            if c.unsteady and self.given("pv.force_file"):
+                self.error("pv.force_file", "STEER stops: pv.force_file is not supported with steady.stage = unsteady "
+                           "yet.", "Remove pv.force_file, or run a steady stage.")
+            if c.sweep != "zjacobi":
+                given = self.given("steady.sweep")
+                self.error("steady.sweep", "STEER stops: pv.type = panels needs steady.sweep = zjacobi%s."
+                           % ("" if given else " (the default of a CPU build is lusgs)"), "Set steady.sweep = zjacobi.")
+            if c.s("solver.poisson_backend") == "mlmg":
+                self.error("solver.poisson_backend", "STEER stops: solver.poisson_backend = mlmg cannot solve with "
+                           "pv.type = panels.", "Use gmres_mlmg (the default) or gmres_fft.")
         rep = c.s("terrain.representation")
         if rep in ("immersed_forcing", "hybrid"):
             self.error("pv.type", "STEER stops: pv.type = panels is not supported with terrain.representation = %s yet."
@@ -421,8 +442,9 @@ class PvChecker(Checker):
                        "Set mesh.hierarchy_levels = 1.")
         if self.given("nest.names"):
             self.error("nest.names", "STEER stops: nest.names is not supported with pv.type yet.", "Remove the nests.")
-        if c.i("io.write_plotfile") == 0:
-            self.error("io.write_plotfile", "STEER stops: pv.type = panels writes only the plotfile in this version.",
+        if not c.solve and c.i("io.write_plotfile") == 0:
+            self.error("io.write_plotfile", "STEER stops: pv.type = panels without steady.stage writes the geometry "
+                       "to the plotfile.",
                        "Set io.write_plotfile = 1.")
         self._keys()
 
