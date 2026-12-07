@@ -161,10 +161,19 @@ thins it by :math:`1 - h/z_{top}`, and STF (``terrain.smoothing = 1``) thins it 
 about ``terrain.gamma_m`` times the BTF value. The 67° butte of ``Terrain_Shapes_3D`` under 8 m layers has 33 with
 BTF and 53 with STF (a first layer of 4 m at the crest's edge). The value of 64 comes from BTF runs.
 
+
 The ground step is the ratio of Mahrer's (1984) consistency condition for terrain-following coordinates (the
 ground should not change by more than a layer between neighbouring columns: a ratio of 1 at most). In the neutral
 runs made here a larger ratio is a discretisation error, not a failure: on the 31° cliff of ``Rampart_2D`` the wind
 at a ratio of 16 (200 m cells) is within 0.14 m/s of the wind at a ratio of 2 (25 m cells). A stratified run was
 not made.
+
+That holds for the monotone cliffs of ``Rampart_2D``. A low ground step does not guarantee a steady run where the
+slope reverses within a few columns. On the bump of ``Tests/Canonical_RANS/Narrow_Bump_2D``, 16 m wide at the base
+on 4 m cells, the run diverges at ground steps of 8.3 and 17.2 (profile slopes 81° and 85°, 76° and 83° between
+nodes), far below the warning, while the cliff of ``Rampart_2D`` converges at 255 (in 15383 iterations, on another
+mesh). It diverges at a fixed CFL too. What sets the limit was not isolated: the slope changes sign within two
+columns at the crest at every height of that case, including those that converge. The same bump on a hybrid mesh
+(:doc:`immersed_terrain`) reaches the steady verdict.
 
 On restart, the node heights rebuilt from the inputs are checked against the checkpoint.

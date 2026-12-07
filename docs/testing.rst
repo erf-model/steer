@@ -2696,6 +2696,15 @@ Current tests
        and 27.5) within 0.1 % of their closed forms; the warning above 64 on the last run only; the gentle cliff
        steady within 400 iterations (260), the steep one within 4000 (2570) and more than four times the gentle
        count. About 30 s on two ranks; label ``regression``; double only.
+   * - ``rt_narrow_bump_a32``; nightly: ``rt_narrow_bump_a64``
+     - A bump 16 m wide at the base (four cells of 4 m) on flat ground, on a terrain-following and on a hybrid mesh
+       with the same 2 m layers (``Tests/Canonical_RANS/Narrow_Bump_2D``: 600 × 8 × 75, line LU-SGS, CFL cap 16,
+       the recommended closure setting, one grid level). ``check_narrow_bump.py`` checks the verdicts and exit codes:
+       at :math:`a` = 32 m (81°) the terrain-following run has no steady verdict within 1000 iterations (it diverges
+       after 463) and the hybrid run is steady within 2500 (1428) with exit code 0; at :math:`a` = 64 m (85°) within
+       600 (216) and 3000 (1897). "Not steady" also passes for the terrain-following run, so a change that only stops
+       the divergence does not fail the test; a steady verdict does. The terrain-following runs drop the
+       invalid-operation trap so that the overflow reaches STEER's verdict. About 9 and 14 min on four ranks.
    * - ``rt_terrain_shapes_settle``
      - The residual verdict against the wind at 2560 points on analytic 3-D terrain
        (``Tests/Canonical_RANS/Terrain_Shapes_3D``): a round butte 760 m high on 200 m cells,

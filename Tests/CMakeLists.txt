@@ -3059,6 +3059,25 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
                   COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Rampart_2D/inputs_rampart
                           ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_rampart_ground_step PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT 600)
+    # A narrow 2-D bump, 16 m wide at the base, on a terrain-following and on a hybrid mesh with the same levels
+    # (Canonical_RANS/Narrow_Bump_2D, check_narrow_bump.py): at a = 32 m and 64 m the terrain-following run
+    # diverges and the hybrid run reaches the steady verdict. About 9 and 14 min on 4 ranks; the serial build
+    # runs on one process, hence the longer timeouts there.
+    foreach(_set IN ITEMS "a32|regression|2400|7200" "a64|nightly|3600|10800")
+        string(REPLACE "|" ";" _set "${_set}")
+        list(GET _set 0 _name)
+        list(GET _set 1 _label)
+        list(GET _set 2 _timeout)
+        if(NOT STEER_MPI)
+            list(GET _set 3 _timeout)
+        endif()
+        steer_add_test(NAME rt_narrow_bump_${_name} NP 4 LABELS "${_label}"
+                      PREFIX ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Narrow_Bump_2D/check_narrow_bump.py
+                             --set ${_name} --
+                      COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Narrow_Bump_2D/inputs_narrow_bump
+                              ${STEER_TEST_AMREX_FLAGS})
+        set_tests_properties(rt_narrow_bump_${_name} PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1 TIMEOUT ${_timeout})
+    endforeach()
     # Analytic 3-D terrain shapes (Canonical_RANS/Terrain_Shapes_3D, check_terrain_shapes.py) on 200 m cells:
     # a gentle butte reaches the steady verdict; a steep one has none at 200 iterations while its 2560 probes
     # have stopped moving (within 0.25 m/s). The matrix on 100 m cells is run by hand (README).
