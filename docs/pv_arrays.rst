@@ -3,11 +3,15 @@ PV arrays
 
 Rows of solar (PV) panels change the wind and the exchange of heat and moisture under and between them. STEER
 represents each panel table as a thin tilted plate on the terrain-following mesh, thinner than a cell. This page
-describes the geometry (``pv.*`` inputs, :ref:`inputs <inputs-pv>`).
+describes the geometry, how the panels act on momentum, and the loads on each table (``pv.*`` inputs,
+:ref:`inputs <inputs-pv>`).
 
-**Status.** Geometry only. The panels are built on the mesh and written to the plotfile; they do not act on the flow
-yet, so a deck with ``pv.type = panels`` is refused with ``steady.stage``. The run refuses immersed and hybrid
-terrain (``terrain.representation``), ``mesh.hierarchy_levels`` above 1 and ``nest.names``.
+**Status.** Without ``steady.stage`` the panels are built on the mesh and written to the plotfile. With
+``steady.stage = simplec`` or ``unsteady`` they act on momentum: no flow through a panel, and a wall stress on both of
+its faces. ``pv.force_file`` writes each table's load at the end of a steady run. The panels do not act on
+:math:`k` or :math:`\theta` yet (Limits). In a stage the run refuses ``buildings.type``, ``steady.stage =
+simplec_newton``, a ``steady.sweep`` other than ``zjacobi`` and ``solver.poisson_backend = mlmg``. It always refuses
+immersed and hybrid terrain (``terrain.representation``), ``mesh.hierarchy_levels`` above 1 and ``nest.names``.
 
 Tables
 ------
@@ -57,7 +61,7 @@ as :math:`d \ge 0` against :math:`d < 0`, so a panel through a row of centroids 
 that meet there. Each centroid's distance to a panel's plane is computed once, from the table's own position, so
 this holds at a periodic seam too. Faces on a non-periodic domain face are never blocked.
 
-These faces will carry the no-penetration condition of the panels. A partly blocked face would let the open part of
+These faces carry the no-penetration condition of the panels (Momentum, below). A partly blocked face would let the open part of
 its flux through: a 25° panel on 1 m × 0.1 m cells covers only about 0.21 of each horizontal face it crosses, so
 fractions alone would let the flow pass through the panel.
 
@@ -84,12 +88,111 @@ one dual volume add to more than its face stop the run.
 
 **Cells.** Each cell holds the panels' area inside it, the number of panels there, and the unit normal (upper face,
 :math:`n_z > 0`) and the signed distance from the cell's centroid to the plane of the panel with the largest area in
-it. These are the data a wall law on the panels needs.
+it. These are the data of the panels' wall law (below).
+
+Momentum
+--------
+
+**No flow through a panel.** Each blocked face is a fixed row of its velocity component, :math:`u_d = 0`, as the
+faces of buildings (:doc:`buildings`): the residual there is :math:`R = u_d`, the implicit row is the identity, and the
+SIMPLEC correction leaves it alone. Its mass flux is closed, so the pressure correction sees no flux through a panel.
+The Poisson solve is the masked GMRES of the buildings (``gmres_mlmg`` or ``gmres_fft``); ``mlmg`` has no closed faces
+in its operator and is refused.
+
+**No shear across a panel.** The viscous flux of a velocity component through a blocked face normal to another
+direction (for example of :math:`u` through a blocked horizontal face) is closed, in the residual and in the implicit
+couplings. Where only one of the two cells of the component's row has the blocked face, half of the flux stays. The
+panel's wall stress replaces it.
+
+**Wall stress.** Each cell that a panel passes through takes the stress of the panel's two faces. With :math:`\mathbf{U}`
+the cell's velocity, :math:`\mathbf{n}` the unit normal of the panel with the largest area in the cell, and
+:math:`A` the panels' area in the cell,
+
+.. math::
+
+   \mathbf{u}_t = \mathbf{U} - (\mathbf{n} \cdot \mathbf{U})\,\mathbf{n}, \qquad
+   u_* = \frac{\kappa\,|\mathbf{u}_t|}{\ln(d / z_0)}, \qquad
+   d = \max\!\left(\tfrac{1}{2}\Delta_n,\ 10\,z_0\right),
+
+.. math::
+
+   \mathbf{S} = -r\,\mathbf{u}_t, \qquad r = \frac{2\,A\,u_*^2}{V\,|\mathbf{u}_t|}.
+
+Here :math:`\kappa = 0.41`, :math:`z_0` is ``pv.z0``, :math:`V = J\,\Delta x\,\Delta y\,\Delta\zeta` the cell's volume,
+and :math:`\Delta_n = |n_x|\Delta x + |n_y|\Delta y + |n_z| J\Delta\zeta` the cell's thickness along :math:`\mathbf{n}`.
+:math:`d` is the distance at which the cell's speed is read: half that thickness, the distance from a panel in the
+middle of the cell to the cell's faces along the normal. The factor 2 counts the panel's two faces, which share the cell's one velocity. Each component
+of :math:`\mathbf{U}` is the mean of its two faces, a blocked face left out (its value is the fixed row's 0, not the
+air's speed), and the ground's :math:`w` left out (a boundary row). The stress acts on the tangential speed only; the normal part is held by the blocked faces.
+
+Each cell gives its stress to its faces of component :math:`c` with their weights :math:`h` in the cell's mean: 1/2
+with both faces open, 1 when the other face is blocked, 0 on a blocked face and on the ground's :math:`w`. The faces
+that move therefore take the cell's whole stress. A face's row is
+
+.. math::
+
+   S_c = -\sum_{\text{its two cells}} r\,h\,(u_c - n_c\,\mathbf{n} \cdot \mathbf{U}),
+
+with :math:`u_c` the row's own value. The implicit diagonal gains its derivative with :math:`r` and :math:`\mathbf{n}`
+held fixed, :math:`\sum r\,h\,(1 - n_c^2 h) \ge 0`. The rate does not enter the local pseudo-time step.
+Below :math:`|\mathbf{u}_t| = 10^{-3}` m/s the speed in :math:`r`'s denominator is held there; :math:`u_*^2 / |\mathbf{u}_t|`
+is finite at rest.
+
+**Why a floor at 10** :math:`z_0`. The log law needs :math:`d \gg z_0`. A cell thinner along the normal than
+:math:`20\,z_0` reads its speed as at :math:`10\,z_0`; the log names the number of such cells. With the default
+``pv.z0 = 1.e-4`` m that is a cell thinner than 2 mm.
+
+Loads
+-----
+
+``pv.force_file`` writes each table's load at the end of a steady run, summed as the buildings' force
+(:doc:`buildings`, Force on the buildings):
+
+.. math::
+
+   F_c(t) = -\sum_{f \in B_c(t)} R_c(f)\,V_f + \sum_{f} S_c(f)\,V_f,
+
+where :math:`B_c(t)` are the blocked :math:`c`-faces that the panel of table :math:`t` cuts, :math:`R_c` the residual of
+momentum component :math:`c` per unit volume with the panels' rows and stress left out, :math:`V_f` the face's control
+volume (the mean of its two cells' :math:`J`, times :math:`\Delta x\,\Delta y\,\Delta\zeta`) and :math:`S_c(f)` the wall
+stress on the face (each cell's part, as in the row above, to the table with the largest area in that cell; 0 on a
+blocked face and on the ground's :math:`w`, so the load counts the stress the solve applies). The first sum is the
+force that holds the blocked faces at rest: the pressure jump across the panel and the shear left in the face's control
+volume. The second is the stress the panels take from the air around them. :math:`F` is per unit density
+(m⁴/s²). A face shared by two boxes or by a periodic seam counts once. The sums use atomic additions and per-rank
+partial sums, so the last bits can differ between rank counts (and between runs on a GPU).
+
+The moment about the table's axis (the row axis :math:`\mathbf{a}` through the table's centre :math:`\mathbf{b}`, in
+:math:`(x, y, \eta)`) is
+
+.. math::
+
+   M(t) = \sum_f \mathbf{a} \cdot \big((\mathbf{x}_f - \mathbf{b}) \times \mathbf{F}_f\big),
+
+over the same faces, :math:`\mathbf{x}_f` the face's centre, :math:`\mathbf{x}_f - \mathbf{b}` taken to the nearest periodic
+image. The file has the header ``table,x,y,Fx,Fy,Fz,drag,lift,moment`` and one row per table, numbered from 1 in the
+order of the inputs: the table's centre (m), the force, the drag (the horizontal force along the run's mean wind, the
+mean of :math:`u` over the x-faces and of :math:`v` over the y-faces), the lift (:math:`F_z`) and the moment
+(m⁵/s², positive by the right hand along :math:`\mathbf{a}`). The log gives the sum over the tables and the drag
+along the mean wind. The file is written with its header before the solve, so a path that cannot be written stops
+the run there; the tables' rows follow at the end of a steady run that did not diverge.
+
+**Check.** In a periodic deck with a slip ground and lid, driven by a constant pressure gradient :math:`F`, only the
+panels resist the flow; at the steady state the tables' :math:`F_x` adds up to :math:`F` times the domain's volume
+(``Tests/Canonical_RANS/PV_Array_Flow``, :doc:`testing`).
+
+Restart
+-------
+
+A checkpoint holds a file ``PvArray`` with the SHA-256 of the panels' geometry: the layout's inputs (the contents of
+``pv.file`` with ``pv.layout = file``). A restart with another geometry, with panels added (also onto a checkpoint
+written before this record) or with panels removed, is refused. ``pv.z0`` is a model coefficient and may change on a
+restart, as other coefficients may; ``pv.force_file`` is output and may change too.
 
 Output
 ------
 
-The plotfile of a run without ``steady.stage`` holds:
+The plotfile of a run without ``steady.stage``, and the stage's plotfile, hold:
 
 .. list-table::
    :header-rows: 1
@@ -118,3 +221,11 @@ Limits
   ground.
 - A panel below the first cell centroid blocks no face: there is no segment below it. The log gives that area.
 - The faces and the cells are built once, on level 0.
+- :math:`k` and :math:`\theta` do not see the panels yet: no wall value of :math:`k`, no heat. Their convective
+  fluxes through a panel are 0 with the mass flux; their diffusive fluxes still cross it.
+- The stress is a log law at the cell's speed, the same on both faces; it does not resolve the boundary layer on
+  the panel. Published plate data are not compared in this version.
+- The panels' rows and stress do not enter the Newton stage, and buildings and panels cannot share a run.
+- A panel whose low edge lies exactly on a line of cell centroids makes the blocked-face test a floating-point tie
+  (Faces and cells): two tables that are the same under a periodic shift can then block different faces. Keep the
+  clearance off the centroid levels where such a symmetry matters.

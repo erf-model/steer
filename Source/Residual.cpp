@@ -1,6 +1,7 @@
 #include "Residual.H"
 
 #include "BuildingForcing.H"
+#include "PvForcing.H"
 #include "BuildingTheta.H"
 #include "BuildingTke.H"
 #include "CanopyDrag.H"
@@ -300,6 +301,10 @@ void residual (const State& q, const ResidualInputs& in, const Mesh& mesh, const
     if (in.buildings != nullptr) {
         in.buildings->close_viscous_fluxes({&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, Gm);
     }
+    // The panels' stress replaces the shear across them (PvForcing.H).
+    if (in.pv != nullptr) {
+        in.pv->close_viscous_fluxes({&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, Gm);
+    }
     if (in.building_tke != nullptr) {
         if (in.buildings == nullptr) { amrex::Abort("steer: residual: the buildings' k terms (building_tke) need their wall law (buildings)"); }
         in.building_tke->close_fluxes({&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, Gk);
@@ -398,11 +403,16 @@ void residual (const State& q, const ResidualInputs& in, const Mesh& mesh, const
         in.buildings->update(q.u, q.v, q.w);
         in.buildings->add_sink(q.u, q.v, q.w, R.u, R.v, R.w);
     }
+    if (in.pv != nullptr) {
+        in.pv->update(q.u, q.v, q.w);
+        if (!in.pv_loads) { in.pv->add_sink(q.u, q.v, q.w, R.u, R.v, R.w); }
+    }
     if (in.bc != nullptr) {
         in.bc->add_damping(q, R);
         in.bc->apply_rows(q, R);
     }
     if (in.buildings != nullptr && in.building_rows) { in.buildings->apply_rows(q.u, q.v, q.w, R.u, R.v, R.w); }
+    if (in.pv != nullptr && !in.pv_loads) { in.pv->apply_rows(q.u, q.v, q.w, R.u, R.v, R.w); }
     if (in.building_tke != nullptr) { in.building_tke->apply_rows(q.tke, R.tke, building_k_row(in)); }
     if (in.building_theta != nullptr) { in.building_theta->apply_rows(q.theta, R.theta); }
     // The nests' injected points are data of this iteration, not unknowns: their rows are zero, after every
@@ -495,6 +505,10 @@ void implicit_rows (const amrex::Array<const amrex::MultiFab*, AMREX_SPACEDIM>& 
     if (in.buildings != nullptr && momentum) {
         in.buildings->add_to_implicit((eq == Equation::u) ? 0 : (eq == Equation::v) ? 1 : 2,
                                       {&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, A);
+    }
+    if (in.pv != nullptr && momentum) {
+        in.pv->add_to_implicit((eq == Equation::u) ? 0 : (eq == Equation::v) ? 1 : 2,
+                               {&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, A);
     }
     if (in.building_theta != nullptr && eq == Equation::theta) {
         in.building_theta->add_to_implicit({&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, A);

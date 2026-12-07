@@ -354,7 +354,7 @@ Quick reference
      -
    * - ``pv.type``
      - ``none``
-     - ``none`` or ``panels`` (geometry only)
+     - ``none`` or ``panels``
    * - ``pv.layout``
      - ``rows``
      - ``rows`` (rows from the inputs) or ``file`` (one table per line of ``pv.file``)
@@ -385,6 +385,12 @@ Quick reference
    * - ``pv.tracker_angle``, ``pv.axis_height``
      - required for ``tracker``
      - Rotation about the row axis (degrees) and the axis' height above the ground (m)
+   * - ``pv.z0``
+     - ``1.e-4``
+     - The panels' roughness length in their wall law (m)
+   * - ``pv.force_file``
+     - none
+     - CSV of each table's load per unit density (m⁴/s²) and moment (m⁵/s²)
    * - **Named set-ups** (`abl`_)
      -
      -
@@ -1279,10 +1285,14 @@ refuses buildings other than those of the run it continues.
 ``pv``
 ------
 
-See :doc:`pv_arrays`. Geometry only: the panels are built in a run without ``steady.stage`` and written to the plotfile
-(``pv_area``, ``pv_count``, ``pv_nx``, ``pv_ny``, ``pv_nz``, ``pv_offset``, ``pv_blocked``); they do not act on the
-flow, so ``pv.type = panels`` is refused with ``steady.stage``. Also refused with ``terrain.representation`` other than
-``body_fitted``, ``mesh.hierarchy_levels`` above 1 and ``nest.names``. A key that has no effect with the chosen
+See :doc:`pv_arrays`. Without ``steady.stage`` the panels are built and written to the plotfile (``pv_area``,
+``pv_count``, ``pv_nx``, ``pv_ny``, ``pv_nz``, ``pv_offset``, ``pv_blocked``), and ``io.write_plotfile`` must be 1. With
+``steady.stage`` they act on the flow: their blocked faces are fixed rows and each panel cell takes a wall law on both
+faces; the stage's plotfile adds the same fields. In a stage ``pv.type = panels`` is refused with ``buildings.type``,
+``steady.stage = simplec_newton``, a ``steady.sweep`` other than ``zjacobi`` and ``solver.poisson_backend = mlmg``. Always
+refused with ``terrain.representation`` other than ``body_fitted``, ``mesh.hierarchy_levels`` above 1 and
+``nest.names``. A restart refuses another panel geometry than the checkpoint's (``pv.z0`` and ``pv.force_file`` may
+change). A key that has no effect with the chosen
 type, layout, mount or count is refused. A table must stay at least one cell from a non-periodic lateral domain face and
 below the top layer.
 
@@ -1341,6 +1351,12 @@ below the top layer.
    * - ``pv.axis_height``
      - required with ``tracker``
      - Finite and above the low edge's drop, 0.5 ``pv.chord`` \|sin(``pv.tracker_angle``)\| (m): the axis' height above the local ground, at the middle of the chord.
+   * - ``pv.z0``
+     - ``1.e-4``
+     - Finite, > 0 and ≤ 0.1 (m): the roughness length of the panels' log law on both faces (:doc:`pv_arrays`, Wall stress). Refused without ``steady.stage``.
+   * - ``pv.force_file``
+     - none
+     - A file name, not empty: the CSV ``table,x,y,Fx,Fy,Fz,drag,lift,moment``, one row per table at the end of a steady run: the table's centre (m), its force per unit density (m⁴/s²), the drag along the run's mean horizontal wind, the lift (``Fz``) and the moment about the table's axis (m⁵/s²) (:doc:`pv_arrays`, Loads). Refused without ``steady.stage`` and with ``steady.stage = unsteady``.
 
 ``abl``
 -------

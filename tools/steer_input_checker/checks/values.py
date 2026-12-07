@@ -171,6 +171,8 @@ pv.tilt real 1 >-90&<90
 pv.tracker_angle real 1 >-90&<90
 pv.clearance real 1 >0
 pv.axis_height real 1 >0
+pv.z0 real 1 >0&<=0.1
+pv.force_file str 1
 abl.drive inflow_only,couette,pressure_driven,geostrophic_column,geostrophic_inflow 1
 abl.theta neutral,capped,frozen,surface_flux 1
 forcing.gravity real 1 >=0

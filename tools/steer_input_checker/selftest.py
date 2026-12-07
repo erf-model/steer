@@ -620,8 +620,14 @@ CASES = [
      "steady.sweep = zjacobi\n", [], ["E steady.sweep"], {"files": {"b.txt": "0 0 10 10 5\n"}}),
     # --- pv ---------------------------------------------------------------------------------------------
     ("pv_key_without_type", "guess", "pv.tilt = 20\n", ["E pv.tilt pv"], []),
-    ("pv_refused_with_stage", "solve", "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\n"
-     "pv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.type pv"], []),
+    ("pv_solve_zjacobi", "solve", "steady.sweep = zjacobi\npv.z0 = 1.e-3\npv.force_file = loads.csv\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     [], ["E pv.type", "E steady.sweep", "E pv.z0", "E pv.force_file"]),
+    ("pv_solve_refusals", "solve", "steady.stage = simplec_newton\nsteady.sweep = lusgs\nsolver.poisson_backend = mlmg\n"
+     "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E steady.stage pv", "E steady.sweep pv", "E solver.poisson_backend pv"], []),
+    ("pv_force_file_unsteady", "solve", "steady.stage = unsteady\nsteady.sweep = zjacobi\npv.force_file = loads.csv\n"
+     "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.force_file pv"], []),
+    ("pv_z0_without_stage", "guess", "steady.stage = none\npv.z0 = 1.e-3\npv.force_file = loads.csv\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.z0 pv", "E pv.force_file pv"], []),
     ("pv_geometry_without_stage", "guess", "steady.stage = none\npv.type = panels\npv.rows = 1\npv.chord = 2\n"
      "pv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", [], ["E pv.type"]),
     ("pv_rows_need_pitch", "guess", "steady.stage = none\npv.type = panels\npv.rows = 3\npv.chord = 2\n"
