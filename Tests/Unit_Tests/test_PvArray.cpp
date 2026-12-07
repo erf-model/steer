@@ -558,6 +558,54 @@ TEST (PvArray, OptionsRangeChecks)
     }
     EXPECT_TRUE(err([] (auto& o) { o.force_file = "loads.csv"; o.given.emplace_back("force_file"); }).empty());
     EXPECT_TRUE(has_error(err([] (auto& o) { o.given.emplace_back("force_file"); }), "pv.force_file must not be empty"));
+    // The panels' heat (PvHeat.H).
+    auto mode = [] (steer::PvOptions& o, const std::string& m) { o.theta_mode_name = m; o.given.emplace_back("theta_mode"); };
+    EXPECT_TRUE(err([&] (auto& o) { mode(o, "ambient"); }).empty());
+    EXPECT_TRUE(has_error(err([&] (auto& o) { mode(o, "radiative"); }), "pv.theta_mode must be none, ambient, fixed or energy_balance"));
+    EXPECT_TRUE(has_error(err([&] (auto& o) { mode(o, "fixed"); }), "pv.theta_panel is required with pv.theta_mode = fixed"));
+    EXPECT_TRUE(err([&] (auto& o) { mode(o, "fixed"); o.theta_panel = 320; o.given.emplace_back("theta_panel"); }).empty());
+    for (const double t : {0.0, -5.0, std::nan(""), HUGE_VAL}) {
+        EXPECT_TRUE(has_error(err([&] (auto& o) { mode(o, "fixed"); o.theta_panel = t; o.given.emplace_back("theta_panel"); }),
+                              "pv.theta_panel must be finite and > 0 K")) << t;
+    }
+    EXPECT_TRUE(has_error(err([&] (auto& o) { mode(o, "ambient"); o.given.emplace_back("theta_panel"); }),
+                          "pv.theta_panel has no effect unless pv.theta_mode = fixed"));
+    auto balance = [&] (steer::PvOptions& o) {
+        mode(o, "energy_balance");
+        o.poa_irradiance = 800;
+        o.absorptance = 0.9;
+        o.efficiency = 0.2;
+        o.emissivity = 0.85;
+        for (const char* k : {"poa_irradiance", "absorptance", "efficiency", "emissivity"}) { o.given.emplace_back(k); }
+    };
+    EXPECT_TRUE(err(balance).empty());
+    EXPECT_TRUE(err([&] (auto& o) { balance(o); o.poa_irradiance = 0; o.absorptance = 1; o.efficiency = 0; o.emissivity = 0; }).empty());
+    EXPECT_TRUE(err([&] (auto& o) { balance(o); o.poa_irradiance = 2000; o.emissivity = 1; }).empty());
+    for (const char* k : {"poa_irradiance", "absorptance", "efficiency", "emissivity"}) {
+        EXPECT_TRUE(has_error(err([&] (auto& o) { balance(o); o.given.erase(std::find(o.given.begin(), o.given.end(), k)); }),
+                              std::string("pv.") + k + " is required with pv.theta_mode = energy_balance")) << k;
+        EXPECT_TRUE(has_error(err([&] (auto& o) { mode(o, "fixed"); o.theta_panel = 320; o.given.emplace_back("theta_panel"); o.given.emplace_back(k); }),
+                              std::string("pv.") + k + " has no effect unless pv.theta_mode = energy_balance")) << k;
+    }
+    for (const double g : {-1.0, 2000.5, std::nan("")}) {
+        EXPECT_TRUE(has_error(err([&] (auto& o) { balance(o); o.poa_irradiance = g; }), "pv.poa_irradiance must be finite, >= 0 and <= 2000")) << g;
+    }
+    for (const double a : {0.0, 1.01, std::nan("")}) {
+        EXPECT_TRUE(has_error(err([&] (auto& o) { balance(o); o.absorptance = a; }), "pv.absorptance must be in (0, 1]")) << a;
+    }
+    for (const double e : {-0.01, 1.0, std::nan("")}) {
+        EXPECT_TRUE(has_error(err([&] (auto& o) { balance(o); o.efficiency = e; }), "pv.efficiency must be in [0, 1)")) << e;
+    }
+    EXPECT_TRUE(has_error(err([&] (auto& o) { balance(o); o.absorptance = 0.3; o.efficiency = 0.3; }), "pv.efficiency must be below pv.absorptance"));
+    for (const double e : {-0.01, 1.01, std::nan("")}) {
+        EXPECT_TRUE(has_error(err([&] (auto& o) { balance(o); o.emissivity = e; }), "pv.emissivity must be in [0, 1]")) << e;
+    }
+    EXPECT_TRUE(has_error(err([] (auto& o) { o.given.emplace_back("air_density"); }), "pv.air_density has no effect with pv.theta_mode = none"));
+    EXPECT_TRUE(err([&] (auto& o) { balance(o); o.air_density = 0.3; o.given.emplace_back("air_density"); }).empty());
+    for (const double r : {0.29, 1.51, std::nan("")}) {
+        EXPECT_TRUE(has_error(err([&] (auto& o) { mode(o, "ambient"); o.air_density = r; o.given.emplace_back("air_density"); }),
+                              "pv.air_density must be finite, >= 0.3 and <= 1.5 kg/m^3")) << r;
+    }
     // Tracker: the angle and the axis height; tilt and clearance refused.
     auto tracker = [] (steer::PvOptions& o) {
         o.mount = "tracker";
@@ -640,6 +688,10 @@ TEST (PvArray, RestartRecordHoldsTheInputsHash)
         EXPECT_EQ(steer::PvArray::hash_inputs(f), h) << "pv.force_file is output";
         f.z0 = 2e-4;
         EXPECT_EQ(steer::PvArray::hash_inputs(f), h) << "pv.z0 is a model coefficient";
+        f.theta_mode_name = "energy_balance";
+        f.poa_irradiance = 700;
+        f.air_density = 1.1;
+        EXPECT_EQ(steer::PvArray::hash_inputs(f), h) << "the heat inputs are model coefficients";
         f = o;
         f.tilt = 26;
         EXPECT_NE(steer::PvArray::hash_inputs(f), h);

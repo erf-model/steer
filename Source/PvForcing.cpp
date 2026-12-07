@@ -104,6 +104,7 @@ void PvForcing::update (const amrex::MultiFab& u, const amrex::MultiFab& v, cons
             r(i, j, k, kPvRate) = pv_rate(area, dx[0] * dx[1] * dz, ut, us2, umin);
             r(i, j, k, kPvNormalSpeed) = un;
             r(i, j, k, kPvUstar2) = us2;
+            r(i, j, k, kPvHeatRate) = pv_heat_rate(area, dx[0] * dx[1] * dz, ut, d, z0, kappa, umin);
         });
     }
     m_rate.FillBoundary(m_geom.periodicity());

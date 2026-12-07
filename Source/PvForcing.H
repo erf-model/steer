@@ -23,8 +23,13 @@
 //     S_c = -sum_cells r h (u_c - n_c (n . U)),
 //   and a_P gains its derivative with r and n frozen, sum r h (1 - n_c^2 h). r stays out of the
 //   local pseudo-time step. |u_t| below kPvMinSpeed does not divide the rate: u*^2 / |u_t| is finite at rest.
-// - k and theta do not see the panels in this version (no wall value of k, no heat): their diffusive fluxes cross
-//   a panel; their convective fluxes through it are 0 with the mass flux.
+// - the heat rate of the same law on both faces (PvHeat.H, pv.theta_mode), kept with the rates:
+//     lambda = 2 A u*_h / (V ln(d / z0)) kappa,   u*_h = kappa max(|u_t|, kPvMinSpeed) / ln(d / z0),
+//   d as above, so R_theta gains lambda (theta - theta_p) for a panel at theta_p (the form 7 heat of buildings,
+//   BuildingTheta.H, neutral). The speed is floored as the rate's denominator: at rest the panel still exchanges
+//   heat, as at 1e-3 m/s (no free convection otherwise).
+// - k does not see the panels in this version (no wall value of k): its diffusive flux crosses a panel; its
+//   convective flux through it is 0 with the mass flux. theta sees them only with pv.theta_mode (PvHeat.H).
 //
 // Areas and normals are those of (x, y, eta), eta the height above the ground (PvArray.H): on a slope they
 // differ from the physical ones by the slope's cosine.
@@ -38,8 +43,9 @@
 
 namespace steer {
 
-//! The components of PvForcing::rate(): the rate r (1/s), n . U at the cell (m/s), and u*^2 (m^2/s^2).
-enum PvRateComp { kPvRate = 0, kPvNormalSpeed, kPvUstar2, kNumPvRates };
+//! The components of PvForcing::rate(): the rate r (1/s), n . U at the cell (m/s), u*^2 (m^2/s^2), and the heat rate
+//! lambda (1/s, PvHeat.H).
+enum PvRateComp { kPvRate = 0, kPvNormalSpeed, kPvUstar2, kPvHeatRate, kNumPvRates };
 
 //! Speeds below this do not divide the rate (m/s), as kBuildingMinSpeed for buildings.
 inline constexpr amrex::Real kPvMinSpeed = amrex::Real(1.0e-3);
@@ -57,6 +63,16 @@ AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
 amrex::Real pv_rate (amrex::Real area, amrex::Real vol, amrex::Real ut, amrex::Real us2, amrex::Real umin) noexcept
 {
     return amrex::Real(2) * area * us2 / (vol * amrex::max(ut, umin));
+}
+
+//! The heat rate lambda = 2 A kappa^2 max(ut, umin) / (V ln^2(d / z0)) of a cell (d floored at 10 z0): both faces'
+//! form 7 heat exchange, theta* = kappa (theta - theta_p) / ln(d / z0), times u*_h at the floored speed, over V.
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+amrex::Real pv_heat_rate (amrex::Real area, amrex::Real vol, amrex::Real ut, amrex::Real d, amrex::Real z0, amrex::Real kappa,
+                          amrex::Real umin) noexcept
+{
+    const amrex::Real l = std::log(amrex::max(d, amrex::Real(10) * z0) / z0);
+    return amrex::Real(2) * area * kappa * kappa * amrex::max(ut, umin) / (vol * l * l);
 }
 
 //! A face's weight in its cell's mean of a component (open_face_mean): self and other the weights (1 open, 0 blocked)

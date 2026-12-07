@@ -351,8 +351,9 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
     }
     res_in = residual_inputs(s, closure, dist, bc, surf);
     res_in.buildings = buildings;
-    if (s.pv != nullptr && !label.empty()) { amrex::Abort("steer: LevelSolver: the PV panels are for level 0 only"); }
+    if ((s.pv != nullptr || s.pv_heat != nullptr) && !label.empty()) { amrex::Abort("steer: LevelSolver: the PV panels are for level 0 only"); }
     res_in.pv = s.pv;
+    res_in.pv_heat = s.pv_heat;
     res_in.building_tke = building_tke;
     res_in.building_theta = building_theta;
     if (building_tke != nullptr) { res_in.ground_distance = &dist_ground; }

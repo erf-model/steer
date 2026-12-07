@@ -20,7 +20,8 @@ namespace {
 
 const char* const kPvKeys[] = {"type", "layout", "mount", "file", "rows", "pitch", "chord", "table_length", "tables",
                                "table_gap", "azimuth", "tilt", "tracker_angle", "clearance", "axis_height", "center", "z0",
-                               "force_file"};
+                               "force_file", "theta_mode", "theta_panel", "poa_irradiance", "absorptance", "efficiency",
+                               "emissivity", "air_density"};
 
 constexpr double kPi = 3.14159265358979323846;
 //! The most tables of a run: the host keeps each with its periodic images and scans them for every tile.
@@ -88,6 +89,14 @@ struct PvEta
 
 bool PvOptions::has (const std::string& key) const { return std::find(given.begin(), given.end(), key) != given.end(); }
 
+PvThetaMode PvOptions::theta_mode () const
+{
+    if (theta_mode_name == "ambient") { return PvThetaMode::ambient; }
+    if (theta_mode_name == "fixed") { return PvThetaMode::fixed; }
+    if (theta_mode_name == "energy_balance") { return PvThetaMode::energy_balance; }
+    return PvThetaMode::none;
+}
+
 const std::vector<std::string>& pv_keys ()
 {
     static const std::vector<std::string> k(std::begin(kPvKeys), std::end(kPvKeys));
@@ -113,11 +122,14 @@ PvOptions read_pv_options ()
     pp.query("mount", opt.mount);
     pp.query("file", opt.file);
     pp.query("force_file", opt.force_file);
+    pp.query("theta_mode", opt.theta_mode_name);
     const std::pair<const char*, double*> numbers[] = {
         {"rows", &opt.rows}, {"pitch", &opt.pitch}, {"chord", &opt.chord}, {"table_length", &opt.table_length},
         {"tables", &opt.tables}, {"table_gap", &opt.table_gap}, {"azimuth", &opt.azimuth}, {"tilt", &opt.tilt},
         {"tracker_angle", &opt.tracker_angle}, {"clearance", &opt.clearance}, {"axis_height", &opt.axis_height},
-        {"z0", &opt.z0}};
+        {"z0", &opt.z0}, {"theta_panel", &opt.theta_panel}, {"poa_irradiance", &opt.poa_irradiance},
+        {"absorptance", &opt.absorptance}, {"efficiency", &opt.efficiency}, {"emissivity", &opt.emissivity},
+        {"air_density", &opt.air_density}};
     for (const auto& [key, dst] : numbers) {
         std::string s;
         if (pp.countval(key) == 1 && pp.query(key, s) && !parse_number(s, *dst)) {
@@ -167,6 +179,53 @@ std::vector<std::string> check_pv_options (const PvOptions& opt)
         err.emplace_back("pv.z0 must be finite, > 0 and <= " + num(kMaxPvZ0) + " m (got " + num(opt.z0) + ")");
     }
     if (opt.has("force_file") && opt.force_file.empty()) { err.emplace_back("pv.force_file must not be empty"); }
+    // The panels' heat (PvHeat.H), with either layout.
+    const std::string& tm = opt.theta_mode_name;
+    if (tm != "none" && tm != "ambient" && tm != "fixed" && tm != "energy_balance") {
+        err.emplace_back("pv.theta_mode must be none, ambient, fixed or energy_balance (got " + tm + ")");
+    } else {
+        const bool fixed = tm == "fixed", balance = tm == "energy_balance";
+        if (fixed) {
+            if (require("theta_panel", "with pv.theta_mode = fixed") && !(std::isfinite(opt.theta_panel) && opt.theta_panel > 0)) {
+                err.emplace_back("pv.theta_panel must be finite and > 0 K (got " + num(opt.theta_panel) + ")");
+            }
+        } else {
+            refuse("theta_panel", "unless pv.theta_mode = fixed");
+        }
+        if (balance) {
+            if (require("poa_irradiance", "with pv.theta_mode = energy_balance")
+                && !(std::isfinite(opt.poa_irradiance) && opt.poa_irradiance >= 0 && opt.poa_irradiance <= kMaxPvIrradiance)) {
+                err.emplace_back("pv.poa_irradiance must be finite, >= 0 and <= " + num(kMaxPvIrradiance) + " W/m^2 (got "
+                                 + num(opt.poa_irradiance) + ")");
+            }
+            const bool a_ok = require("absorptance", "with pv.theta_mode = energy_balance");
+            if (a_ok && !finite_in(opt.absorptance, 0, 1) && opt.absorptance != 1) {
+                err.emplace_back("pv.absorptance must be in (0, 1] (got " + num(opt.absorptance) + ")");
+            }
+            if (require("efficiency", "with pv.theta_mode = energy_balance")) {
+                if (!(std::isfinite(opt.efficiency) && opt.efficiency >= 0 && opt.efficiency < 1)) {
+                    err.emplace_back("pv.efficiency must be in [0, 1) (got " + num(opt.efficiency) + ")");
+                } else if (a_ok && std::isfinite(opt.absorptance) && !(opt.efficiency < opt.absorptance)) {
+                    err.emplace_back("pv.efficiency must be below pv.absorptance (the electrical yield is part of the absorbed light; got "
+                                     + num(opt.efficiency) + " and " + num(opt.absorptance) + ")");
+                }
+            }
+            if (require("emissivity", "with pv.theta_mode = energy_balance")
+                && !(std::isfinite(opt.emissivity) && opt.emissivity >= 0 && opt.emissivity <= 1)) {
+                err.emplace_back("pv.emissivity must be in [0, 1] (got " + num(opt.emissivity) + ")");
+            }
+        } else {
+            for (const char* k : {"poa_irradiance", "absorptance", "efficiency", "emissivity"}) {
+                refuse(k, "unless pv.theta_mode = energy_balance");
+            }
+        }
+        if (tm == "none") {
+            refuse("air_density", "with pv.theta_mode = none");
+        } else if (opt.has("air_density") && !parse_failed("air_density")
+                   && !(std::isfinite(opt.air_density) && opt.air_density >= 0.3 && opt.air_density <= 1.5)) {
+            err.emplace_back("pv.air_density must be finite, >= 0.3 and <= 1.5 kg/m^3 (got " + num(opt.air_density) + ")");
+        }
+    }
     if (opt.layout != "rows" && opt.layout != "file") {
         err.emplace_back("pv.layout must be rows or file (got " + opt.layout + ")");
         return err;

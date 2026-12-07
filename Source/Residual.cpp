@@ -2,6 +2,7 @@
 
 #include "BuildingForcing.H"
 #include "PvForcing.H"
+#include "PvHeat.H"
 #include "BuildingTheta.H"
 #include "BuildingTke.H"
 #include "CanopyDrag.H"
@@ -309,6 +310,11 @@ void residual (const State& q, const ResidualInputs& in, const Mesh& mesh, const
         if (in.buildings == nullptr) { amrex::Abort("steer: residual: the buildings' k terms (building_tke) need their wall law (buildings)"); }
         in.building_tke->close_fluxes({&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, Gk);
     }
+    // No heat is conducted through a panel (PvHeat.H).
+    if (in.pv_heat != nullptr) {
+        if (in.pv == nullptr) { amrex::Abort("steer: residual: the panels' theta terms (pv_heat) need their momentum terms (pv)"); }
+        in.pv_heat->close_fluxes({&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, Gt);
+    }
     if (in.building_theta != nullptr) {
         if (in.buildings == nullptr) { amrex::Abort("steer: residual: the buildings' theta terms (building_theta) need their wall law (buildings)"); }
         in.building_theta->close_fluxes({&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, Gt);
@@ -406,6 +412,11 @@ void residual (const State& q, const ResidualInputs& in, const Mesh& mesh, const
     if (in.pv != nullptr) {
         in.pv->update(q.u, q.v, q.w);
         if (!in.pv_loads) { in.pv->add_sink(q.u, q.v, q.w, R.u, R.v, R.w); }
+    }
+    // The panels' heat exchange, at the rates just updated (PvHeat.H).
+    if (in.pv_heat != nullptr) {
+        in.pv_heat->update(q.theta);
+        in.pv_heat->add_exchange(q.theta, R.theta);
     }
     if (in.bc != nullptr) {
         in.bc->add_damping(q, R);
@@ -509,6 +520,9 @@ void implicit_rows (const amrex::Array<const amrex::MultiFab*, AMREX_SPACEDIM>& 
     if (in.pv != nullptr && momentum) {
         in.pv->add_to_implicit((eq == Equation::u) ? 0 : (eq == Equation::v) ? 1 : 2,
                                {&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, A);
+    }
+    if (in.pv_heat != nullptr && eq == Equation::theta) {
+        in.pv_heat->add_to_implicit({&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, A);
     }
     if (in.building_theta != nullptr && eq == Equation::theta) {
         in.building_theta->add_to_implicit({&mesh.open_fraction(0), &mesh.open_fraction(1), &mesh.open_fraction(2)}, A);

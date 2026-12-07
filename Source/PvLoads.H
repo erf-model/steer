@@ -25,10 +25,13 @@
 // y-faces, each face once), and the lift the vertical load F_z.
 //
 // pv.force_file: a CSV with the header "table,x,y,Fx,Fy,Fz,drag,lift,moment" and one row per table at the end of a
-// steady run (x, y the table's centre, m; table numbered from 1 as in the inputs).
+// steady run (x, y the table's centre, m; table numbered from 1 as in the inputs). With pv.theta_mode other than none
+// two columns follow, "theta_panel,heat": the table's mean panel temperature (K) and its heat into the air (W,
+// PvHeat::table_heat).
 
 #include "Mesh.H"
 #include "PvForcing.H"
+#include "PvHeat.H"
 #include "Residual.H"
 #include "State.H"
 
@@ -63,14 +66,16 @@ public:
     [[nodiscard]] const std::string& file () const { return m_file; }
     //! Replace the file with its header (I/O rank; collective), before the solve: a path that cannot be written stops
     //! the run there (FileOpenFailed).
-    void open () const;
+    void open (bool heat = false) const;
     //! The loads at state q, whose ghost cells the caller has filled: the residual with in.pv_loads = true, in.time =
     //! null and without the nests' sources. Collective.
     std::vector<PvTableLoad> evaluate (const State& q, ResidualInputs in, const Mesh& mesh, const amrex::Geometry& geom,
                                        const PvForcing& f);
     //! Write the file (I/O rank; replaces any file): one row per table. e: the drag's direction. Aborts
     //! (FileOpenFailed) when it cannot be written.
-    void write (const std::vector<PvTableLoad>& loads, const std::vector<PvPanel>& panels, const std::array<double, 2>& e) const;
+    //! heat (not null): the theta_panel and heat columns, one entry per table.
+    void write (const std::vector<PvTableLoad>& loads, const std::vector<PvPanel>& panels, const std::array<double, 2>& e,
+                const std::vector<PvTableHeat>* heat = nullptr) const;
 
 private:
     std::string m_file;

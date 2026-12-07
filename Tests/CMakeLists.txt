@@ -54,6 +54,7 @@ add_executable(unit_tests
     Unit_Tests/test_Buildings.cpp
     Unit_Tests/test_PvArray.cpp
     Unit_Tests/test_PvForcing.cpp
+    Unit_Tests/test_PvHeat.cpp
     Unit_Tests/test_Canopy.cpp
     Unit_Tests/test_CanopyDrag.cpp
     Unit_Tests/test_CanopyHeat.cpp
@@ -587,6 +588,44 @@ steer_add_test(NAME pv_flow_rows_check NP 1 LABELS "regression" RUN_DIR ${PVF_DI
 steer_add_test(NAME pv_flow_rows_value NP 1 LABELS "regression" RUN_DIR ${PVF_DIR}
               FIXTURES_REQUIRED pv_flow_rows
               COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_pv_flow.py value pv_loads.csv 5 Fz -48.1809527 --rtol 2e-4)
+# The panels' heat (PvHeat.H) on one row in a log-law wind. Without buoyancy and longwave each table's heat into the
+# air is the absorbed light, (0.9 - 0.2) x 800 W/m^2 x 15.4 m^2 = 8624 W.
+steer_add_test(NAME pv_flow_heat_absorbed NP 2 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_clean FIXTURES_SETUP pv_flow_heat_absorbed
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat forcing.gravity=0 pv.theta_mode=energy_balance pv.poa_irradiance=800
+                      pv.absorptance=0.9 pv.efficiency=0.2 pv.emissivity=0 pv.force_file=pv_heat_absorbed.csv ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_flow_heat_absorbed_check NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_heat_absorbed
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_pv_flow.py heat pv_heat_absorbed.csv 8624)
+steer_add_test(NAME pv_flow_heat_absorbed_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_heat_absorbed
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_pv_flow.py heat pv_heat_absorbed.csv 8600)
+set_tests_properties(pv_flow_heat_absorbed_check_detects_change PROPERTIES WILL_FAIL TRUE)
+# With buoyancy and longwave: a pinned panel temperature of this deck (the two tables agree).
+steer_add_test(NAME pv_flow_heat_buoyant NP 2 LABELS "regression" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_clean FIXTURES_SETUP pv_flow_heat_buoyant
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat forcing.gravity=9.81 pv.theta_mode=energy_balance pv.poa_irradiance=800
+                      pv.absorptance=0.9 pv.efficiency=0.2 pv.emissivity=0.85 pv.force_file=pv_heat_buoyant.csv ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_flow_heat_buoyant_value NP 1 LABELS "regression" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_heat_buoyant
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_pv_flow.py value pv_heat_buoyant.csv 1 theta_panel 322.2187726 --rtol 1e-6)
+steer_add_test(NAME pv_flow_heat_buoyant_mirror NP 1 LABELS "regression" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_heat_buoyant
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_pv_flow.py mirror pv_heat_buoyant.csv --rtol 1e-6)
+# The heat inputs: refused without a stage and with frozen theta, and their range checks.
+steer_add_test(NAME abort_pv_heat_inputs NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "pv\\.theta_panel is required with pv\\.theta_mode = fixed"
+                     "pv\\.poa_irradiance has no effect unless pv\\.theta_mode = energy_balance"
+                     "pv\\.air_density must be finite, >= 0\\.3 and <= 1\\.5 kg/m\\^3" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat pv.theta_mode=fixed pv.poa_irradiance=800 pv.air_density=2
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_heat_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.theta_mode has no effect without steady\\.stage" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows pv.theta_mode=ambient ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_heat_frozen NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.theta_mode = ambient has no effect with simplec\\.theta = frozen" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat pv.theta_mode=ambient simplec.theta=frozen ${STEER_TEST_AMREX_FLAGS})
 # The solve's refusals with panels.
 steer_add_test(NAME abort_pv_stage_options NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
@@ -599,6 +638,11 @@ steer_add_test(NAME abort_pv_with_buildings NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "pv\\.type = panels is not supported with buildings\\.type" --
               COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.stage=simplec buildings.type=immersed_forcing
                       buildings.file=${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Building_Cube/cube.txt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_heat_balance_unsteady NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.theta_mode = energy_balance is not supported with steady\\.stage = unsteady" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.stage=unsteady unsteady.dt=0.1 unsteady.stop_time=1
+                      pv.theta_mode=energy_balance pv.poa_irradiance=800 pv.absorptance=0.9 pv.efficiency=0.2 pv.emissivity=0.85
+                      ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME abort_pv_force_file_unsteady NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "pv\\.force_file is not supported with steady\\.stage = unsteady" --
               COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.stage=unsteady unsteady.dt=0.1 unsteady.stop_time=1
