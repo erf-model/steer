@@ -391,6 +391,18 @@ Quick reference
    * - ``pv.force_file``
      - none
      - CSV of each table's load per unit density (m⁴/s²) and moment (m⁵/s²)
+   * - ``pv.theta_mode``
+     - ``none``
+     - How the panels exchange heat with the air: ``none``, ``ambient``, ``fixed`` or ``energy_balance``
+   * - ``pv.theta_panel``
+     - required for ``fixed``
+     - The panels' temperature (K)
+   * - ``pv.poa_irradiance``, ``pv.absorptance``, ``pv.efficiency``, ``pv.emissivity``
+     - required for ``energy_balance``
+     - Irradiance on the front face (W/m²), and the panels' absorptance, electrical efficiency and emissivity
+   * - ``pv.air_density``
+     - ``1.225``
+     - The air's density in the panels' heat (kg/m³)
    * - **Named set-ups** (`abl`_)
      -
      -
@@ -1291,8 +1303,8 @@ See :doc:`pv_arrays`. Without ``steady.stage`` the panels are built and written 
 faces; the stage's plotfile adds the same fields. In a stage ``pv.type = panels`` is refused with ``buildings.type``,
 ``steady.stage = simplec_newton``, a ``steady.sweep`` other than ``zjacobi`` and ``solver.poisson_backend = mlmg``. Always
 refused with ``terrain.representation`` other than ``body_fitted``, ``mesh.hierarchy_levels`` above 1 and
-``nest.names``. A restart refuses another panel geometry than the checkpoint's (``pv.z0`` and ``pv.force_file`` may
-change). A key that has no effect with the chosen
+``nest.names``. A restart refuses another panel geometry than the checkpoint's (``pv.z0``, the heat inputs and
+``pv.force_file`` may change). A key that has no effect with the chosen
 type, layout, mount or count is refused. A table must stay at least one cell from a non-periodic lateral domain face and
 below the top layer.
 
@@ -1356,7 +1368,28 @@ below the top layer.
      - Finite, > 0 and ≤ 0.1 (m): the roughness length of the panels' log law on both faces (:doc:`pv_arrays`, Wall stress). Refused without ``steady.stage``.
    * - ``pv.force_file``
      - none
-     - A file name, not empty: the CSV ``table,x,y,Fx,Fy,Fz,drag,lift,moment``, one row per table at the end of a steady run: the table's centre (m), its force per unit density (m⁴/s²), the drag along the run's mean horizontal wind, the lift (``Fz``) and the moment about the table's axis (m⁵/s²) (:doc:`pv_arrays`, Loads). Refused without ``steady.stage`` and with ``steady.stage = unsteady``.
+     - A file name, not empty: the CSV ``table,x,y,Fx,Fy,Fz,drag,lift,moment``, one row per table at the end of a steady run: the table's centre (m), its force per unit density (m⁴/s²), the drag along the run's mean horizontal wind, the lift (``Fz``) and the moment about the table's axis (m⁵/s²) (:doc:`pv_arrays`, Loads). With ``pv.theta_mode`` other than ``none`` two columns follow, ``theta_panel,heat``: the table's mean panel temperature (K) and its heat into the air (W). Refused without ``steady.stage`` and with ``steady.stage = unsteady``.
+   * - ``pv.theta_mode``
+     - ``none``
+     - ``none``, ``ambient``, ``fixed`` or ``energy_balance`` (:doc:`pv_arrays`, Heat). ``none``: :math:`\theta` does not see the panels. Otherwise each panel cell exchanges heat with the panel's two faces by the log law of the stress, and :math:`\theta` does not diffuse through blocked faces: ``ambient`` with panels at the reference profile at their height, ``fixed`` at ``pv.theta_panel``, ``energy_balance`` at each table's temperature from its energy balance. Refused without ``steady.stage``, with ``simplec.theta = frozen``, and ``energy_balance`` with ``steady.stage = unsteady``.
+   * - ``pv.theta_panel``
+     - none
+     - Finite and > 0 (K). Required with ``pv.theta_mode = fixed``; refused otherwise.
+   * - ``pv.poa_irradiance``
+     - none
+     - Finite, ≥ 0 and ≤ 2000 (W/m²): the irradiance on the panels' front face (plane of array). Required with ``pv.theta_mode = energy_balance``; refused otherwise.
+   * - ``pv.absorptance``
+     - none
+     - In (0, 1]: the share of the irradiance the panel absorbs. Required with ``pv.theta_mode = energy_balance``; refused otherwise.
+   * - ``pv.efficiency``
+     - none
+     - In [0, 1) and below ``pv.absorptance``: the share of the irradiance turned into electricity. Required with ``pv.theta_mode = energy_balance``; refused otherwise.
+   * - ``pv.emissivity``
+     - none
+     - In [0, 1]: the longwave emissivity of both faces. Required with ``pv.theta_mode = energy_balance``; refused otherwise.
+   * - ``pv.air_density``
+     - ``1.225``
+     - Finite, ≥ 0.3 and ≤ 1.5 (kg/m³): :math:`\rho` in :math:`\rho c_p` of the panels' heat (the energy balance and the heat in W). The default is the sea-level standard atmosphere. Refused with ``pv.theta_mode = none``.
 
 ``abl``
 -------

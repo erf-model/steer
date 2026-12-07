@@ -628,6 +628,26 @@ CASES = [
      "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.force_file pv"], []),
     ("pv_z0_without_stage", "guess", "steady.stage = none\npv.z0 = 1.e-3\npv.force_file = loads.csv\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
      ["E pv.z0 pv", "E pv.force_file pv"], []),
+    ("pv_heat_balance", "solve", "steady.sweep = zjacobi\npv.theta_mode = energy_balance\npv.poa_irradiance = 800\n"
+     "pv.absorptance = 0.9\npv.efficiency = 0.2\npv.emissivity = 0.85\npv.air_density = 1.1\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", [],
+     ["E pv.theta_mode", "E pv.poa_irradiance", "E pv.absorptance", "E pv.efficiency", "E pv.emissivity",
+      "E pv.air_density", "E pv.theta_panel"]),
+    ("pv_heat_balance_missing", "solve", "steady.sweep = zjacobi\npv.theta_mode = energy_balance\npv.poa_irradiance = 800\n"
+     "pv.absorptance = 0.2\npv.efficiency = 0.2\npv.theta_panel = 300\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.emissivity pv", "E pv.efficiency pv", "E pv.theta_panel pv"], ["E pv.poa_irradiance", "E pv.absorptance"]),
+    ("pv_heat_ranges", "solve", "steady.sweep = zjacobi\npv.theta_mode = energy_balance\npv.poa_irradiance = 2500\n"
+     "pv.absorptance = 0\npv.efficiency = 1\npv.emissivity = 1.2\npv.air_density = 2\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.poa_irradiance", "E pv.absorptance", "E pv.efficiency", "E pv.emissivity", "E pv.air_density"], []),
+    ("pv_heat_none_refuses", "solve", "steady.sweep = zjacobi\npv.theta_mode = none\npv.air_density = 1.1\n"
+     "pv.emissivity = 0.9\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.air_density pv", "E pv.emissivity pv"], ["E pv.theta_mode"]),
+    ("pv_heat_frozen", "solve", "steady.sweep = zjacobi\nsteady.sequencing = 1\nsimplec.theta = frozen\npv.theta_mode = ambient\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.theta_mode pv"], []),
+    ("pv_heat_balance_unsteady", "solve", "steady.stage = unsteady\nsteady.sweep = zjacobi\npv.theta_mode = energy_balance\n"
+     "pv.poa_irradiance = 800\npv.absorptance = 0.9\npv.efficiency = 0.2\npv.emissivity = 0.85\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.theta_mode pv"], []),
+    ("pv_heat_fixed_unsteady", "solve", "steady.stage = unsteady\nsteady.sweep = zjacobi\npv.theta_mode = fixed\n"
+     "pv.theta_panel = 310\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", [], ["E pv.theta_mode"]),
+    ("pv_heat_without_stage", "guess", "steady.stage = none\npv.theta_mode = fixed\npv.theta_panel = 310\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.theta_mode pv"], ["E pv.theta_panel"]),
     ("pv_geometry_without_stage", "guess", "steady.stage = none\npv.type = panels\npv.rows = 1\npv.chord = 2\n"
      "pv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", [], ["E pv.type"]),
     ("pv_rows_need_pitch", "guess", "steady.stage = none\npv.type = panels\npv.rows = 3\npv.chord = 2\n"
