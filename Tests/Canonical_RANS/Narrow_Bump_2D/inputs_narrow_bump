@@ -1,0 +1,59 @@
+# A narrow 2-D bump, z = a cos^2(pi (x - 800) / 16) for |x - 800| <= 8 m (16 m wide at the base, 4 cells), on flat
+# ground in 2400 m x 32 m x 896 m, periodic in y, under a slip ceiling (README.md has the case). A log law on xlo
+# (u* = 0.4 m/s, z0 = 0.01 m), outflow on xhi, the surface layer on the ground; truly neutral, no Coriolis.
+#   * 600 x 8 x 75 cells: 4 m horizontally, 35 layers of 2 m to 70 m, then stretched to 896 m
+#     (zlevels_narrow_bump.txt); boxes 40 x 8; one grid level, no sequencing (a hybrid mesh needs one level).
+#   * The recommended closure setting (turb.realizability = 0.309, turb.nut_relax = 0.5) and the steep-terrain
+#     solver setting (line LU-SGS, two sweeps, CFL cap 16, simplec.w_vnn_cap = 16).
+# Command line (narrow_bump.py and check_narrow_bump.py give them): terrain.file (bump<a>.xyz from
+# narrow_bump.py prepare), mesh.zlevels_file, and the stage: steady.stage = simplec with steady.max_iterations,
+# convection.hybrid_sigma_max = 0.1 and convection.hybrid_height = 2.5 a, or steady.stage = unsteady with
+# unsteady.stop_time and unsteady.cfl. For the hybrid mesh also terrain.representation = hybrid,
+# terrain.small_volfrac = 0.1 and turb.shear_stencil = log_law.
+mesh.n_cell           = 600 8 75
+mesh.prob_lo          = 0. 0. 0.
+mesh.prob_hi          = 2400. 32. 896.
+mesh.is_periodic      = 0 1 0
+mesh.max_grid_size    = 40 8
+mesh.hierarchy_levels = 1
+
+terrain.type      = xyz
+terrain.smoothing = 0
+
+bc.xlo = inflow
+bc.xhi = outflow
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+bc.surface_z0       = 0.01
+bc.inflow_profile   = log_law
+bc.inflow_ustar     = 0.4
+bc.inflow_z0        = 0.01
+bc.inflow_direction = 0.
+bc.theta_profile_z  = 0.
+bc.theta_profile    = 300.
+
+init.first_guess = profile
+init.alpha_h     = 1.0
+init.alpha_v     = 0.5
+
+solver.poisson_reltol   = 1.e-10
+solver.poisson_max_iter = 1000
+
+forcing.gravity = 0.
+
+turb.tke_floor       = 1.e-6
+turb.realizability   = 0.309
+turb.nut_relax       = 0.5
+turb.max_geom_lscale = 100.
+
+simplec.w_vnn_cap = 16
+
+steady.sweep        = lusgs
+steady.zline_sweeps = 2
+steady.cfl_max      = 16
+steady.sequencing   = 0
+
+io.plot_file        = plt
+io.turb_plot_file   = turb
+io.chk_file         = chk
+io.write_checkpoint = 0

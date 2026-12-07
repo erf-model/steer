@@ -844,6 +844,74 @@ lies above the tool's upper end. The run warns when the largest gap exceeds 0.2 
 names ``tools/hybrid_width.py``. The gap is about the slope times the width while the square is narrower than the
 feature; once it spans a crest the crest gap is up to 1.2 times that.
 
+**A feature narrower than the square.** ``Tests/Canonical_RANS/Narrow_Bump_2D`` puts a 2-D bump 16 m wide at the
+base (:math:`z = a \cos^2(\pi (x - 800)/16)`, four cells of 4 m) on flat ground at heights :math:`a` = 2 to 64 m,
+on a terrain-following mesh and on a hybrid mesh with the same levels (2 m layers to 70 m). At the default width
+the envelope is flat under the bump, so the hybrid mesh stays flat and the bump is immersed in its 2 m layers. The
+run warns that the gap exceeds 0.2 of the ground's height range, as the whole bump is in the gap.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 14 18 29 29
+
+   * - :math:`a`
+     - Steepest slope (profile)
+     - Ground step (first layers)
+     - Terrain-following
+     - Hybrid
+   * - 2 m
+     - 21°
+     - 0.5
+     - steady after 453
+     - steady after 461
+   * - 4 m
+     - 38°
+     - 1.0
+     - steady after 505
+     - steady after 522
+   * - 8 m
+     - 58°
+     - 2.0
+     - steady after 513
+     - steady after 596
+   * - 16 m
+     - 72°
+     - 4.1
+     - steady after 620
+     - steady after 718
+   * - 32 m
+     - 81°
+     - 8.3
+     - diverged after 463
+     - steady after 1428
+   * - 64 m
+     - 85°
+     - 17.2
+     - diverged after 216
+     - steady after 1897
+
+.. figure:: figures/immersed/narrow_bump_residuals.png
+   :width: 100%
+
+   The residual ratio r on the two meshes at :math:`a` = 16, 32 and 64 m; the grey line is r = 1e-4.
+
+.. figure:: figures/immersed/narrow_bump_mesh.png
+   :width: 100%
+
+   The cell centres and u near the bump at :math:`a` = 32 m: the terrain-following field written when the run
+   diverged (it stopped changing once the step had collapsed), and the steady hybrid field.
+
+On the terrain-following mesh the layers rise and fall within two columns at the crest. At 32 and 64 m the residual
+grows from the first iterations and the run diverges. At :math:`a` = 32 m it also diverges at a fixed CFL of 0.25
+and of 0.1 (``steady.ser_exponent = 0``), faster at the smaller step, so the CFL ramp is not the cause; with
+``simplec.alpha_p = 0.5`` it stays bounded but is not steady after 3000 iterations. The unsteady stage at 64 m
+fails in the same pseudo-time iteration inside its first physical step. The hybrid mesh reaches the verdict at
+every height, in more iterations as the immersed bump grows and at about 2 to 3 times the cost of an iteration;
+its lee reversal ends about 10 to 11 :math:`a` behind the crest. It holds the bump as a cut-cell fence two to four
+cells wide, so its verdict is that of this body, not of a resolved bump. The case tests the steady verdict only,
+not the wind near the bump. Where a feature is wider than the square the gap grows with its
+slope times the width (above); this case does not test that regime.
+
 Lee turn
 --------
 
