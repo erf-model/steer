@@ -1,0 +1,41 @@
+# Force balance of PV panels (PvForcing.H, PvLoads.H): three rows of tables, periodic in x and y, a slip ground and
+# a slip lid, driven by a constant pressure gradient F along x. Nothing but the panels resists the flow, so at the
+# steady state the tables' load along x equals F times the domain's volume (24 x 16 x 6 m = 2304 m^3):
+#   sum over the tables of Fx = F V = 1.e-3 x 2304 = 2.304 m^4/s^2.
+# 24 x 16 x 30 cells of 1 m x 1 m x 0.2 m. pv.tilt (25), steady.max_iterations, init.first_guess,
+# pv.force_file, io.plot_file and io.write_checkpoint on the command line: the balance test and the restart tests set
+# them differently.
+mesh.n_cell        = 24 16 30
+mesh.prob_lo       = 0. 0. 0.
+mesh.prob_hi       = 24. 16. 6.
+mesh.is_periodic   = 1 1 0
+mesh.max_grid_size = 8
+
+terrain.type = flat
+
+bc.zlo = slip_wall
+bc.zhi = slip_wall
+bc.theta_profile_z = 0.
+bc.theta_profile   = 300.
+
+forcing.gravity           = 0.
+forcing.pressure_gradient = 1.e-3 0. 0.
+turb.tke_floor            = 1.e-6
+turb.max_geom_lscale      = 30.
+
+pv.type         = panels
+pv.rows         = 3
+pv.pitch        = 8
+pv.chord        = 2.
+pv.table_length = 7.7
+pv.tables       = 2
+pv.table_gap    = 0.3
+pv.azimuth      = 270
+pv.clearance    = 0.55
+pv.center       = 12 8
+
+steady.stage          = simplec
+steady.sweep          = zjacobi
+steady.zline_sweeps   = 3
+steady.cfl_max        = 8
+

@@ -168,6 +168,8 @@ struct RunSetup
     //! The nest faces of a nested patch (NestFaces.H; level 0 only, no grid
     //! sequencing); null without one. It must outlive the solver.
     const NestFaces* nest{nullptr};
+    //! The PV panels' momentum terms (PvForcing.H; level 0 only, which needs mesh.hierarchy_levels = 1); null: none.
+    PvForcing* pv{nullptr};
 };
 
 //! The SIMPLEC stage and its driver on one level's mesh, with the level's

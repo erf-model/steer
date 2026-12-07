@@ -2,7 +2,7 @@
 #define STEER_PV_ARRAY_H_
 
 // PV panel tables as thin tilted plates on the terrain-following mesh, from the pv.* inputs (docs/pv_arrays.rst).
-// Geometry only: the panels do not act on the flow yet, so a run with pv.type = panels takes no steady.stage.
+// This file is the geometry; PvForcing.H has how the panels act on momentum and PvLoads.H the loads.
 //
 // A table is a flat rectangle in (x, y, eta), eta the height above the local ground, so a table on a slope keeps
 // its clearance. x is east and y north. pv.azimuth is the compass direction the panel faces (clockwise from
@@ -28,7 +28,7 @@
 //                     area times |n_d|, exactly.
 //   cells()           per cell (PvCellComp): the panels' area in it, the count of panels there, and the normal and
 //                     the signed distance from the cell's centroid to the plane of the panel with the largest area
-//                     in it (the wall data a panel's stress will need).
+//                     in it (the wall data of PvForcing).
 // Ghost layers: none on the faces (each copy of a face on a box edge or periodic seam holds one value); one on
 // cells(), with periodic images and 0 elsewhere.
 
@@ -67,12 +67,17 @@ struct PvOptions
     double tracker_angle{0};
     double clearance{0};
     double axis_height{0};
+    double z0{1.0e-4};       //!< pv.z0 (m): the panels' roughness in their wall law (PvForcing.H)
+    std::string force_file;  //!< pv.force_file: the CSV of each table's load (PvLoads.H); empty: none
     std::array<double, 2> center{0, 0};
     std::vector<std::string> given;          //!< pv.* keys in the inputs
     std::vector<std::string> parse_errors;   //!< value counts, repeats, not numbers
     [[nodiscard]] bool active () const { return type != PvType::none; }
     [[nodiscard]] bool has (const std::string& key) const;
 };
+
+//! The largest pv.z0 (m): the wall law floors its distance at 10 z0, which must stay below the cells' half-thickness.
+inline constexpr double kMaxPvZ0 = 0.1;
 
 //! The keys of the pv namespace.
 const std::vector<std::string>& pv_keys ();
@@ -118,6 +123,14 @@ public:
     [[nodiscard]] const amrex::MultiFab& blocked (int d) const { return m_blocked[static_cast<std::size_t>(d)]; }
     [[nodiscard]] const amrex::MultiFab& face_fraction (int d) const { return m_fraction[static_cast<std::size_t>(d)]; }
     [[nodiscard]] const amrex::MultiFab& cells () const { return m_cells; }
+    //! On each blocked face, the index (from 0) of the table whose panel cuts its link first in the run's list; -1 on
+    //! the other faces. No ghost faces.
+    [[nodiscard]] const amrex::MultiFab& face_table (int d) const { return m_face_table[static_cast<std::size_t>(d)]; }
+    //! In each cell with a panel, the index of the table with the largest area in it (that of cells()' normal); -1
+    //! elsewhere. One ghost layer, as cells().
+    [[nodiscard]] const amrex::MultiFab& cell_table () const { return m_cell_table; }
+    //! The tables' panels (table i at index i, without periodic images).
+    [[nodiscard]] const std::vector<PvPanel>& panels () const { return m_panels; }
     [[nodiscard]] int table_count () const { return m_ntables; }
     //! The tables' total area (m^2, from the inputs).
     [[nodiscard]] double table_area () const { return m_table_area; }
@@ -127,6 +140,15 @@ public:
     //! The plotfile fields: pv_area (m^2), pv_count, pv_nx, pv_ny, pv_nz, pv_offset (m) and pv_blocked, the
     //! cell's blocked faces as bits (low x 1, high x 2, low y 4, high y 8, low z 16, high z 32).
     void plot_fields (amrex::MultiFab& out, std::vector<std::string>& names) const;
+
+    //! <dir>/PvArray with the inputs' hash (hash_inputs), when active (I/O rank; collective).
+    void write_checkpoint (const std::string& dir, const std::string& hash) const;
+    //! Refuses (abort naming io.restart) a restart whose checkpoint dir holds another hash than hash (empty without
+    //! panels), a hash when hash is empty, or none when it is not.
+    static void check_restart (const std::string& dir, const std::string& hash);
+    //! The SHA-256 of the panels' geometry: the layout's inputs (pv.file's contents with pv.layout = file). pv.z0 (a
+    //! model coefficient, refused without a stage) and pv.force_file (output) are left out. Empty when opt is not active. Collective (pv.file is read on the I/O rank).
+    static std::string hash_inputs (const PvOptions& opt);
 
     //! The log line: tables, their area against the cells' sum, blocked faces per direction.
     [[nodiscard]] std::string summary (const amrex::Geometry& geom) const;
@@ -138,7 +160,10 @@ private:
     double m_area_below{0};
     std::array<amrex::MultiFab, 3> m_blocked;
     std::array<amrex::MultiFab, 3> m_fraction;
+    std::array<amrex::MultiFab, 3> m_face_table;
     amrex::MultiFab m_cells;
+    amrex::MultiFab m_cell_table;
+    std::vector<PvPanel> m_panels;
 };
 
 } // namespace steer

@@ -18,6 +18,8 @@
 #include "Initializer.H"
 #include "NestBuildings.H"
 #include "PvArray.H"
+#include "PvForcing.H"
+#include "PvLoads.H"
 #include "NestDefect.H"
 #include "NestFaceFlux.H"
 #include "NestRelax.H"
@@ -267,21 +269,35 @@ std::string run_domain (const DomainRole& role)
             err.emplace_back("solver.poisson_backend = mlmg cannot solve with buildings (no solid cells in its operator); use gmres_mlmg or gmres_fft");
         }
     }
-    // PV panels (PvArray.H): geometry only, written with the plotfile of a run without a stage.
+    // PV panels (PvArray.H, PvForcing.H): one level and SIMPLEC with z-line sweeps, as buildings; without a stage the
+    // geometry is written with the plotfile.
     const PvOptions pv_opt = read_pv_options();
     for (auto& e : check_pv_options(pv_opt)) { err.push_back(std::move(e)); }
     if (pv_opt.active()) {
-        if (solve) {
-            err.emplace_back("pv.type = panels does not act on the flow in this version; run it without steady.stage "
-                             "(the geometry is written to the plotfile)");
+        if (!solve) {
+            if (pv_opt.has("z0")) { err.emplace_back("pv.z0 has no effect without steady.stage (the panels' wall law acts in a solve)"); }
+            if (pv_opt.has("force_file")) {
+                err.emplace_back("pv.force_file has no effect without steady.stage (the load is the residual of a solved state)");
+            }
+        } else {
+            if (buildings_opt.active()) { err.emplace_back("pv.type = panels is not supported with buildings.type yet"); }
+            if (newton) { err.emplace_back("pv.type = panels is not supported with steady.stage = simplec_newton yet"); }
+            if (unsteady && pv_opt.has("force_file")) {
+                err.emplace_back("pv.force_file is not supported with steady.stage = unsteady yet (one row per table at the end of a steady run)");
+            }
+            if (sopt.sweep != SweepKind::zjacobi) { err.emplace_back("pv.type = panels needs z-line sweeps (steady.sweep) for now"); }
+            if (popt.backend == "mlmg") {
+                err.emplace_back("solver.poisson_backend = mlmg cannot solve with pv.type = panels (no closed faces in its operator); "
+                                 "use gmres_mlmg or gmres_fft");
+            }
         }
         if (in.terrain.ground_immersed()) {
             err.emplace_back("pv.type = panels is not supported with terrain.representation = " + in.terrain.representation
                              + " yet (panels stand on the terrain-following mesh's ground)");
         }
         if (in.mesh.hierarchy_levels > 1) { err.emplace_back("pv.type = panels needs mesh.hierarchy_levels = 1"); }
-        if (in.io.write_plotfile != 1) {
-            err.emplace_back("pv.type = panels needs io.write_plotfile = 1 (the geometry goes to the plotfile)");
+        if (!solve && in.io.write_plotfile != 1) {
+            err.emplace_back("pv.type = panels needs io.write_plotfile = 1 without steady.stage (the geometry goes to the plotfile)");
         }
         if (amrex::ParmParse("nest").contains("names")) { err.emplace_back("nest.names is not supported with pv.type yet"); }
     }
@@ -589,6 +605,8 @@ std::string run_domain (const DomainRole& role)
     Canopy canopy;
     Buildings buildings;
     PvArray pv;
+    // The panels' restart record (PvArray::hash_inputs; empty without panels).
+    const std::string pv_hash = PvArray::hash_inputs(pv_opt);
     auto build_canopy = [&] () {
         if (restart) {
             Buildings::check_restart(in.io.restart, buildings_opt.active() && !immersed ? Buildings::hash_inputs(buildings_opt) : "");
@@ -671,10 +689,11 @@ std::string run_domain (const DomainRole& role)
             if (!heat && buildings_opt.theta_mode != BuildingThetaMode::none) { amrex::Print() << " (simplec.theta = frozen)"; }
             amrex::Print() << "\n";
         }
+        if (restart) { PvArray::check_restart(in.io.restart, pv_hash); }
         if (pv_opt.active()) {
             pv.build(pv_opt, geom, state.z_phys_nd, ba, dm);
-            amrex::Print() << "steer: pv panels (pv.layout = " << pv_opt.layout << "): " << pv.summary(geom)
-                           << "\nsteer: pv: geometry only; the panels do not act on the flow\n";
+            amrex::Print() << "steer: pv panels (pv.layout = " << pv_opt.layout << "): " << pv.summary(geom) << "\n";
+            if (!solve) { amrex::Print() << "steer: pv: no stage; the geometry goes to the plotfile\n"; }
         }
         if (restart) { Canopy::check_restart(in.io.restart, canopy_opt.active() ? Canopy::hash_inputs(canopy_opt) : ""); }
         if (!canopy_opt.active()) { return; }
@@ -1004,6 +1023,14 @@ std::string run_domain (const DomainRole& role)
         setup.newton = newton_opt;
         setup.nest = nest_faces.get();
         setup.log = iteration_log(in.io.iteration_log);
+        // The panels' momentum terms (PvForcing.H), level 0 only (pv.type needs mesh.hierarchy_levels = 1).
+        PvForcing pv_forcing;
+        if (pv.active()) {
+            pv_forcing.build(pv, pv_opt, geom, mesh.detJ);
+            setup.pv = &pv_forcing;
+            amrex::Print() << "steer: pv: the panels act on momentum: " << pv_forcing.panel_cells()
+                           << " panel cells take the wall law of both faces (pv.z0 = " << pv_opt.z0 << " m); blocked faces are fixed rows\n";
+        }
         BuildingForcing building_forcing;
         BuildingTke building_tke;
         BuildingTheta building_theta;
@@ -1063,6 +1090,12 @@ std::string run_domain (const DomainRole& role)
             // After the wall distance above: its Poisson solve does not see the buildings.
             mesh.set_open_faces(buildings.beta_face(0), buildings.beta_face(1), buildings.beta_face(2), buildings.beta(), geom);
         }
+        if (pv.active()) {
+            // After the wall distance above, as for buildings: the blocked faces carry no mass flux, no cell is solid.
+            amrex::MultiFab no_solid(ba, dm, 1, 0);
+            no_solid.setVal(0.0);
+            mesh.set_open_faces(pv.blocked(0), pv.blocked(1), pv.blocked(2), no_solid, geom);
+        }
         NewtonStage* newton_stage = level0.newton_stage();
         const BoundaryConditions& bc = level0.bc;
         Closure& closure = level0.closure;
@@ -1076,6 +1109,12 @@ std::string run_domain (const DomainRole& role)
             loads = std::make_unique<BuildingLoads>(buildings_opt.force_file);
             // A steady run starts its file now, so a path that cannot be written stops the run before the solve.
             if (!unsteady) { loads->open(-1.0); }
+        }
+        // pv.force_file (PvLoads.H): each table's load at the final state of a steady run.
+        std::unique_ptr<PvLoads> pv_loads;
+        if (pv.active() && !pv_opt.force_file.empty()) {
+            pv_loads = std::make_unique<PvLoads>(pv_opt.force_file);
+            pv_loads->open();   // a path that cannot be written stops the run before the solve, as buildings.force_file
         }
         auto force_now = [&] () {
             bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
@@ -1160,6 +1199,7 @@ std::string run_domain (const DomainRole& role)
             closure.write_checkpoint(name);
             canopy.write_checkpoint(name);
             buildings.write_checkpoint(name);
+            pv.write_checkpoint(name, pv_hash);
             write_immersed_terrain_checkpoint(name, immersed_hash);
             NestFaces::write_checkpoint(name, nest_hash);
             if (!inflow_column_rec.table.z.empty()) { write_inflow_column_checkpoint(name, inflow_column_rec); }
@@ -1176,8 +1216,25 @@ std::string run_domain (const DomainRole& role)
             amrex::MultiFab avg_fields;
             std::vector<std::string> avg_names;
             if (averages) { averages->plot_fields(avg_fields, avg_names); }
+            if (pv.active()) {
+                // The panels' geometry after the averages (PvArray::plot_fields).
+                amrex::MultiFab pv_fields;
+                std::vector<std::string> pv_names;
+                pv.plot_fields(pv_fields, pv_names);
+                if (avg_fields.empty()) {
+                    avg_fields = std::move(pv_fields);
+                    avg_names = std::move(pv_names);
+                } else {
+                    amrex::MultiFab both(avg_fields.boxArray(), avg_fields.DistributionMap(), avg_fields.nComp() + pv_fields.nComp(), 0);
+                    amrex::MultiFab::Copy(both, avg_fields, 0, 0, avg_fields.nComp(), 0);
+                    amrex::MultiFab::Copy(both, pv_fields, 0, avg_fields.nComp(), pv_fields.nComp(), 0);
+                    avg_fields = std::move(both);
+                    avg_names.insert(avg_names.end(), pv_names.begin(), pv_names.end());
+                }
+            }
+            const bool extra = !avg_fields.empty();
             const auto name = write_plotfile(in.io.plot_file, state, geom, &mesh.detJ, canopy_plot, lad_plot, beta_plot, wall_plot, t,
-                                             averages ? &avg_fields : nullptr, averages ? &avg_names : nullptr);
+                                             extra ? &avg_fields : nullptr, extra ? &avg_names : nullptr);
             amrex::Print() << "steer: wrote " << name << "\n";
         };
         if (unsteady) {
@@ -1307,6 +1364,19 @@ std::string run_domain (const DomainRole& role)
             loads->write_row(0.0, F);
             amrex::Print() << "steer: buildings: force on the buildings (per unit density) " << F[0] << " " << F[1] << " " << F[2]
                            << " m^4/s^2 to " << loads->file() << "\n";
+        }
+        if (pv_loads && v.status != SteadyStatus::Diverged) {
+            bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
+            ResidualInputs fin = res_in;
+            if (!simplec_stage.hybrid_sigma().empty()) { fin.hybrid_sigma = &simplec_stage.hybrid_sigma(); }
+            const auto loads_t = pv_loads->evaluate(state, fin, mesh, geom, pv_forcing);
+            const auto e = pv_mean_wind_direction(state, geom);
+            pv_loads->write(loads_t, pv.panels(), e);
+            double F[3] = {0, 0, 0};
+            for (const auto& l : loads_t) { for (int c = 0; c < 3; ++c) { F[c] += l.F[c]; } }
+            amrex::Print() << "steer: pv: load on the " << loads_t.size() << " tables (per unit density) " << F[0] << " " << F[1] << " "
+                           << F[2] << " m^4/s^2, drag along the mean wind (" << e[0] << ", " << e[1] << ") "
+                           << F[0] * e[0] + F[1] * e[1] << " m^4/s^2, to " << pv_loads->file() << "\n";
         }
         check_overwrite();   // the step is final here, before any output
         if (in.io.write_plotfile == 1) {
@@ -1450,6 +1520,7 @@ std::string run_domain (const DomainRole& role)
         const auto name = write_checkpoint(in.io.chk_file, state, in.mesh, &mesh.zlevels());
         canopy.write_checkpoint(name);
         buildings.write_checkpoint(name);
+        pv.write_checkpoint(name, pv_hash);
         write_immersed_terrain_checkpoint(name, immersed_hash);
         NestFaces::write_checkpoint(name, nest_hash);
         // The column's record: of this run, or carried from the checkpoint of a restart with no stage.

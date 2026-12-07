@@ -62,6 +62,8 @@ set(STEER_SOURCES
     Simplec.cpp
     NestBuildings.cpp
     PvArray.cpp
+    PvForcing.cpp
+    PvLoads.cpp
     JointRecord.cpp
     JointRun.cpp
     NestDefect.cpp

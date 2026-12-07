@@ -1,5 +1,7 @@
 #include "PvArray.H"
 
+#include "Sha256.H"
+
 #include <AMReX_GpuContainers.H>
 #include <AMReX_ParallelDescriptor.H>
 #include <AMReX_ParallelReduce.H>
@@ -17,7 +19,8 @@ namespace steer {
 namespace {
 
 const char* const kPvKeys[] = {"type", "layout", "mount", "file", "rows", "pitch", "chord", "table_length", "tables",
-                               "table_gap", "azimuth", "tilt", "tracker_angle", "clearance", "axis_height", "center"};
+                               "table_gap", "azimuth", "tilt", "tracker_angle", "clearance", "axis_height", "center", "z0",
+                               "force_file"};
 
 constexpr double kPi = 3.14159265358979323846;
 //! The most tables of a run: the host keeps each with its periodic images and scans them for every tile.
@@ -45,6 +48,20 @@ bool is_count (double v) { return std::isfinite(v) && v >= 1 && v <= 10000 && v 
 
 // A table's centre height above the ground: its low edge at the clearance.
 double centre_height (const PvTable& t) { return t.clearance + 0.5 * t.chord * std::abs(std::sin(t.tilt * kPi / 180)); }
+
+constexpr const char* kPvMagic = "steer_pv";
+constexpr int kPvVersion = 1;
+
+std::string pv_checkpoint_file (const std::string& dir) { return dir + "/PvArray"; }
+
+void bcast_string (std::string& s)
+{
+    const int root = amrex::ParallelDescriptor::IOProcessorNumber();
+    int n = static_cast<int>(s.size());
+    amrex::ParallelDescriptor::Bcast(&n, 1, root);
+    s.resize(static_cast<std::size_t>(n));
+    if (n > 0) { amrex::ParallelDescriptor::Bcast(s.data(), static_cast<std::size_t>(n), root); }
+}
 
 } // namespace
 
@@ -95,10 +112,12 @@ PvOptions read_pv_options ()
     pp.query("layout", opt.layout);
     pp.query("mount", opt.mount);
     pp.query("file", opt.file);
+    pp.query("force_file", opt.force_file);
     const std::pair<const char*, double*> numbers[] = {
         {"rows", &opt.rows}, {"pitch", &opt.pitch}, {"chord", &opt.chord}, {"table_length", &opt.table_length},
         {"tables", &opt.tables}, {"table_gap", &opt.table_gap}, {"azimuth", &opt.azimuth}, {"tilt", &opt.tilt},
-        {"tracker_angle", &opt.tracker_angle}, {"clearance", &opt.clearance}, {"axis_height", &opt.axis_height}};
+        {"tracker_angle", &opt.tracker_angle}, {"clearance", &opt.clearance}, {"axis_height", &opt.axis_height},
+        {"z0", &opt.z0}};
     for (const auto& [key, dst] : numbers) {
         std::string s;
         if (pp.countval(key) == 1 && pp.query(key, s) && !parse_number(s, *dst)) {
@@ -142,6 +161,12 @@ std::vector<std::string> check_pv_options (const PvOptions& opt)
         if (!opt.has(k)) { err.emplace_back(std::string("pv.") + k + " is required " + why); return false; }
         return !parse_failed(k);
     };
+    // The panels' wall law and loads (PvForcing.H, PvLoads.H), with either layout. Whether a stage reads them is the
+    // application's check.
+    if (opt.has("z0") && !parse_failed("z0") && !(std::isfinite(opt.z0) && opt.z0 > 0 && opt.z0 <= kMaxPvZ0)) {
+        err.emplace_back("pv.z0 must be finite, > 0 and <= " + num(kMaxPvZ0) + " m (got " + num(opt.z0) + ")");
+    }
+    if (opt.has("force_file") && opt.force_file.empty()) { err.emplace_back("pv.force_file must not be empty"); }
     if (opt.layout != "rows" && opt.layout != "file") {
         err.emplace_back("pv.layout must be rows or file (got " + opt.layout + ")");
         return err;
@@ -385,6 +410,7 @@ void PvArray::build_from_tables (const std::vector<PvTable>& tables, const std::
     m_ntables = static_cast<int>(tables.size());
     m_table_area = 0;
     m_area_below = 0;
+    m_panels.clear();
     for (int n = 0; n < cell_ba.size(); ++n) {
         if (cell_ba[n].length(2) != geom.Domain().length(2)) {
             amrex::Abort("steer: pv: every box must span the column (the mesh's layout does)");
@@ -399,7 +425,9 @@ void PvArray::build_from_tables (const std::vector<PvTable>& tables, const std::
     const int ncell[2] = {geom.Domain().length(0), geom.Domain().length(1)};
     std::vector<PvPanel> panels;
     for (std::size_t m = 0; m < tables.size(); ++m) {
-        const PvPanel s = make_pv_panel(tables[m]);
+        PvPanel s = make_pv_panel(tables[m]);
+        s.table = static_cast<int>(m);
+        m_panels.push_back(s);
         m_table_area += tables[m].length * tables[m].chord;
         std::array<std::vector<double>, 2> shifts;
         for (int d = 0; d < 2; ++d) {
@@ -464,7 +492,10 @@ void PvArray::build_from_tables (const std::vector<PvTable>& tables, const std::
         nodal[d] = 1;
         auto& bl = m_blocked[static_cast<std::size_t>(d)];
         auto& fr = m_fraction[static_cast<std::size_t>(d)];
+        auto& ft = m_face_table[static_cast<std::size_t>(d)];
         bl.define(amrex::convert(cell_ba, nodal), dm, 1, 0);
+        ft.define(amrex::convert(cell_ba, nodal), dm, 1, 0);
+        ft.setVal(-1);
         fr.define(amrex::convert(cell_ba, nodal), dm, 1, 0);
         bl.setVal(0);
         fr.setVal(0);
@@ -478,6 +509,7 @@ void PvArray::build_from_tables (const std::vector<PvTable>& tables, const std::
             const int np = static_cast<int>(list.size());
             const auto b = bl.array(mfi);
             const auto f = fr.array(mfi);
+            const auto t = ft.array(mfi);
             const PvEta ev{z_nd.const_array(mfi), k0};
             if (d == 0) {
                 const bool open_lo = !per[0];
@@ -491,14 +523,18 @@ void PvArray::build_from_tables (const std::vector<PvTable>& tables, const std::
                     const double q[3] = {hi[0], p[1], edge ? 0.0 : ev.etac(i, j, k)};
                     double area = 0;
                     bool cut = false;
+                    int tab = -1;
                     for (int m = 0; m < np; ++m) {
                         area += pv_projected_area(pp[m], lo, hi, 0);
-                        cut = cut || (!edge && pv_segment_cuts(pp[m], p, q,
+                        const bool cm = !edge && pv_segment_cuts(pp[m], p, q,
                                                                pv_centroid_distance(pp[m], x0, y0, dxd, dyd, i - 1, j, p[2]),
-                                                               pv_centroid_distance(pp[m], x0, y0, dxd, dyd, i, j, q[2])));
+                                                               pv_centroid_distance(pp[m], x0, y0, dxd, dyd, i, j, q[2]));
+                        if (cm && !cut) { tab = pp[m].table; }
+                        cut = cut || cm;
                     }
                     f(i, j, k) = static_cast<amrex::Real>(area / (dyd * (hi[2] - lo[2])));
                     b(i, j, k) = cut ? amrex::Real(1) : amrex::Real(0);
+                    t(i, j, k) = static_cast<amrex::Real>(tab);
                 });
             } else if (d == 1) {
                 const bool open_lo = !per[1];
@@ -512,14 +548,18 @@ void PvArray::build_from_tables (const std::vector<PvTable>& tables, const std::
                     const double q[3] = {p[0], hi[1], edge ? 0.0 : ev.etac(i, j, k)};
                     double area = 0;
                     bool cut = false;
+                    int tab = -1;
                     for (int m = 0; m < np; ++m) {
                         area += pv_projected_area(pp[m], lo, hi, 1);
-                        cut = cut || (!edge && pv_segment_cuts(pp[m], p, q,
+                        const bool cm = !edge && pv_segment_cuts(pp[m], p, q,
                                                                pv_centroid_distance(pp[m], x0, y0, dxd, dyd, i, j - 1, p[2]),
-                                                               pv_centroid_distance(pp[m], x0, y0, dxd, dyd, i, j, q[2])));
+                                                               pv_centroid_distance(pp[m], x0, y0, dxd, dyd, i, j, q[2]));
+                        if (cm && !cut) { tab = pp[m].table; }
+                        cut = cut || cm;
                     }
                     f(i, j, k) = static_cast<amrex::Real>(area / (dxd * (hi[2] - lo[2])));
                     b(i, j, k) = cut ? amrex::Real(1) : amrex::Real(0);
+                    t(i, j, k) = static_cast<amrex::Real>(tab);
                 });
             } else {
                 amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
@@ -533,14 +573,18 @@ void PvArray::build_from_tables (const std::vector<PvTable>& tables, const std::
                     const double q[3] = {p[0], p[1], hi[2]};
                     double area = 0;
                     bool cut = false;
+                    int tab = -1;
                     for (int m = 0; m < np; ++m) {
                         area += pv_projected_area(pp[m], lo, hi, 2);
-                        cut = cut || (!edge && pv_segment_cuts(pp[m], p, q,
+                        const bool cm = !edge && pv_segment_cuts(pp[m], p, q,
                                                                pv_centroid_distance(pp[m], x0, y0, dxd, dyd, i, j, p[2]),
-                                                               pv_centroid_distance(pp[m], x0, y0, dxd, dyd, i, j, q[2])));
+                                                               pv_centroid_distance(pp[m], x0, y0, dxd, dyd, i, j, q[2]));
+                        if (cm && !cut) { tab = pp[m].table; }
+                        cut = cut || cm;
                     }
                     f(i, j, k) = static_cast<amrex::Real>(area / (dxd * dyd));
                     b(i, j, k) = cut ? amrex::Real(1) : amrex::Real(0);
+                    t(i, j, k) = static_cast<amrex::Real>(tab);
                 });
             }
             // dp lives until the kernels are done.
@@ -548,6 +592,7 @@ void PvArray::build_from_tables (const std::vector<PvTable>& tables, const std::
         }
         bl.OverrideSync(geom.periodicity());
         fr.OverrideSync(geom.periodicity());
+        ft.OverrideSync(geom.periodicity());
         fmax = std::max(fmax, static_cast<double>(fr.max(0)));
     }
     if (fmax > 1 + 1e-9) {
@@ -558,6 +603,8 @@ void PvArray::build_from_tables (const std::vector<PvTable>& tables, const std::
     // The cells.
     m_cells.define(cell_ba, dm, kNumPvCellComps, 1);
     m_cells.setVal(0);
+    m_cell_table.define(cell_ba, dm, 1, 1);
+    m_cell_table.setVal(-1);
     for (amrex::MFIter mfi(m_cells, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
         const amrex::Box bx = mfi.tilebox();
         const auto list = near_panels(bx);
@@ -567,6 +614,7 @@ void PvArray::build_from_tables (const std::vector<PvTable>& tables, const std::
         const PvPanel* pp = dp.data();
         const int np = static_cast<int>(list.size());
         const auto c = m_cells.array(mfi);
+        const auto ct = m_cell_table.array(mfi);
         const auto z = z_nd.const_array(mfi);
         amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
         {
@@ -597,10 +645,12 @@ void PvArray::build_from_tables (const std::vector<PvTable>& tables, const std::
             c(i, j, k, kPvNy) = static_cast<amrex::Real>(s.n[1]);
             c(i, j, k, kPvNz) = static_cast<amrex::Real>(s.n[2]);
             c(i, j, k, kPvOffset) = static_cast<amrex::Real>(pv_dot3(r, s.n));
+            ct(i, j, k) = static_cast<amrex::Real>(s.table);
         });
         amrex::Gpu::streamSynchronize();
     }
     m_cells.FillBoundary(geom.periodicity());
+    m_cell_table.FillBoundary(geom.periodicity());
 
     // The panels' area below the first cell centroids: no segment runs there, so it blocks no face.
     double below = 0;
@@ -688,6 +738,66 @@ std::string PvArray::summary (const amrex::Geometry& geom) const
            << "face (no segment runs there); thinner first layers or a larger clearance move it above";
     }
     return os.str();
+}
+
+std::string PvArray::hash_inputs (const PvOptions& opt)
+{
+    if (!opt.active()) { return ""; }
+    std::string text = std::string(kPvMagic) + " " + std::to_string(kPvVersion) + "\ntype " + opt.type_name + "\nlayout " + opt.layout
+                       + "\n";
+    if (opt.layout == "file") {
+        std::string h;
+        if (amrex::ParallelDescriptor::IOProcessor()) { h = sha256_file(opt.file); }
+        bcast_string(h);
+        if (h.empty()) { amrex::Abort("steer: pv.file = " + opt.file + ": cannot be read"); }
+        text += "file " + h + "\n";
+    } else {
+        const std::pair<const char*, double> numbers[] = {
+            {"rows", opt.rows}, {"pitch", opt.pitch}, {"chord", opt.chord}, {"table_length", opt.table_length},
+            {"tables", opt.tables}, {"table_gap", opt.table_gap}, {"azimuth", opt.azimuth}, {"tilt", opt.tilt},
+            {"tracker_angle", opt.tracker_angle}, {"clearance", opt.clearance}, {"axis_height", opt.axis_height},
+            {"center_x", opt.center[0]}, {"center_y", opt.center[1]}};
+        text += "mount " + opt.mount + "\n";
+        for (const auto& [key, v] : numbers) { text += std::string(key) + " " + hexfloat_canonical(v) + "\n"; }
+    }
+    return sha256_hex(text);
+}
+
+void PvArray::write_checkpoint (const std::string& dir, const std::string& hash) const
+{
+    if (m_active && amrex::ParallelDescriptor::IOProcessor()) {
+        const std::string name = pv_checkpoint_file(dir);
+        std::ofstream os(name);
+        if (!os.good()) { amrex::FileOpenFailed(name); }
+        os << kPvMagic << " " << kPvVersion << "\nsha256 " << hash << "\n";
+    }
+    amrex::ParallelDescriptor::Barrier();
+}
+
+void PvArray::check_restart (const std::string& dir, const std::string& hash)
+{
+    const bool active = !hash.empty();
+    // The checkpoint's hash ("" without a PvArray file; "?" when unreadable).
+    std::string rec;
+    if (amrex::ParallelDescriptor::IOProcessor()) {
+        std::ifstream is(pv_checkpoint_file(dir));
+        if (is) {
+            std::string magic, key;
+            int version = 0;
+            if (!(is >> magic >> version >> key >> rec && magic == kPvMagic && version == kPvVersion && key == "sha256")) { rec = "?"; }
+        }
+    }
+    bcast_string(rec);
+    const std::string where = "steer: io.restart = " + dir + ": ";
+    if (rec == "?") { amrex::Abort(where + "its PvArray file cannot be read"); }
+    if (active && rec.empty()) {
+        amrex::Abort(where + "the checkpoint was written without PV panels or before their record; a restart cannot add them (pv.type = none, or start a new run)");
+    }
+    if (!active && !rec.empty()) { amrex::Abort(where + "the checkpoint was written with PV panels; give the run's pv.* inputs"); }
+    if (active && rec != hash) {
+        amrex::Abort(where + "the pv inputs differ from the checkpoint's (SHA-256 " + hash + " here, " + rec
+                     + " there); a restart continues the same panels");
+    }
 }
 
 } // namespace steer

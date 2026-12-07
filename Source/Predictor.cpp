@@ -11,6 +11,7 @@
 
 #include "BoundaryConditions.H"
 #include "BuildingForcing.H"
+#include "PvForcing.H"
 #include "CVFluxes.H"
 #include "ImplicitOperator.H"
 #include "LineSolve_K.H"
@@ -188,6 +189,10 @@ MomentumPredictorResult momentum_predictor (State& q, const ResidualFields& R,
         if (in.buildings != nullptr) {
             if (mask.empty()) { amrex::Abort("steer: momentum_predictor: buildings need the boundary conditions (in.bc)"); }
             in.buildings->add_fixed_rows(c, mask);
+        }
+        if (in.pv != nullptr) {
+            if (mask.empty()) { amrex::Abort("steer: momentum_predictor: PV panels need the boundary conditions (in.bc)"); }
+            in.pv->add_fixed_rows(c, mask);
         }
         const bool has_mask = !mask.empty();
         for (amrex::MFIter mfi(*aps[c], amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {

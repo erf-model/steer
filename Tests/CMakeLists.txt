@@ -53,6 +53,7 @@ add_executable(unit_tests
     Unit_Tests/test_BuildingTke.cpp
     Unit_Tests/test_Buildings.cpp
     Unit_Tests/test_PvArray.cpp
+    Unit_Tests/test_PvForcing.cpp
     Unit_Tests/test_Canopy.cpp
     Unit_Tests/test_CanopyDrag.cpp
     Unit_Tests/test_CanopyHeat.cpp
@@ -505,9 +506,11 @@ steer_add_test(NAME pv_geometry_tracker NP 2 LABELS "regression;smoke" RUN_DIR $
 steer_add_test(NAME pv_geometry_tracker_check NP 1 LABELS "regression;smoke" RUN_DIR ${PV_DIR}
               FIXTURES_REQUIRED pv_geometry_tracker
               COMMAND ${Python3_EXECUTABLE} ${PV_CASE}/check_pv.py pv_tracker_plt00000 ${PV_CASE}/pv_tables_tracker.txt)
-steer_add_test(NAME abort_pv_with_stage NP 1 LABELS "regression;smoke"
-              PREFIX ${EXPECT_ABORT} "pv\\.type = panels does not act on the flow in this version" --
-              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.stage=simplec ${STEER_TEST_AMREX_FLAGS})
+# The panels' wall law and loads act in a solve only.
+steer_add_test(NAME abort_pv_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.z0 has no effect without steady\\.stage"
+                     "pv\\.force_file has no effect without steady\\.stage" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows pv.z0=1.e-3 pv.force_file=loads.csv ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME abort_pv_inputs NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT}
                      "pv\\.tilt has no effect with pv\\.mount = tracker"
@@ -531,6 +534,75 @@ steer_add_test(NAME abort_pv_unsupported NP 1 LABELS "regression;smoke"
                      "nest\\.names is not supported with pv\\.type" --
               COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows terrain.representation=hybrid mesh.hierarchy_levels=2
                       io.write_plotfile=0 nest.names=a "nest.a.lo=8 8" "nest.a.hi=24 24" ${STEER_TEST_AMREX_FLAGS})
+
+# --- PV panels acting on momentum (PvForcing.H, PvLoads.H) -------------------------
+set(PVF_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/PV_Array_Flow)
+set(PVF_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/pv_flow)
+add_test(NAME pv_flow_clean
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
+                 ${PVF_DIR})
+set_tests_properties(pv_flow_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP pv_flow_clean)
+# Force balance: periodic, slip ground and lid, a pressure gradient F along x; at the steady state the tables' load
+# along x is F times the domain's volume, 1.e-3 x 2304 m^3.
+steer_add_test(NAME pv_flow_balance NP 2 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_clean FIXTURES_SETUP pv_flow_balance
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_balance pv.tilt=25 steady.max_iterations=3000 init.first_guess=profile
+                      pv.force_file=pv_balance.csv io.plot_file=pv_balance_plt io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_flow_balance_check NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_balance
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_pv_flow.py balance pv_balance.csv 2.304)
+steer_add_test(NAME pv_flow_balance_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_balance
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_pv_flow.py balance pv_balance.csv 2.31)
+set_tests_properties(pv_flow_balance_check_detects_change PROPERTIES WILL_FAIL TRUE)
+# The rows are the same under the periodic shift in y (the panels' low edge off the centroid lines): equal loads.
+steer_add_test(NAME pv_flow_balance_mirror NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_balance
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_pv_flow.py mirror pv_balance.csv)
+# A restart keeps the panels: a checkpoint after 5 iterations, then a restart with another pv.tilt is refused; one
+# with another pv.z0 and pv.force_file runs.
+steer_add_test(NAME pv_flow_restart_chk NP 2 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_clean FIXTURES_SETUP pv_flow_restart_chk
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_balance pv.tilt=25 steady.max_iterations=5 init.first_guess=profile io.write_checkpoint=1
+                      io.chk_file=pv_restart_chk io.plot_file=pv_restart_plt pv.force_file=pv_restart.csv ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_restart_changed NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_restart_chk
+              PREFIX ${EXPECT_ABORT} "the pv inputs differ from the checkpoint's" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_balance io.restart=pv_restart_chk00005 pv.tilt=26
+                      steady.max_iterations=10 io.write_checkpoint=0 io.plot_file=pv_restart2_plt pv.force_file=pv_restart2.csv ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_flow_restart_same NP 2 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_restart_chk
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_balance pv.tilt=25 io.restart=pv_restart_chk00005 steady.max_iterations=10 pv.z0=1.e-3
+                      io.write_checkpoint=0 io.plot_file=pv_restart3_plt pv.force_file=pv_restart3.csv ${STEER_TEST_AMREX_FLAGS})
+# Rows in a log-law wind with inflow and outflow faces: the tables of one row (the same x, rows across a periodic y)
+# carry the same load.
+steer_add_test(NAME pv_flow_rows NP 4 LABELS "regression" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_clean FIXTURES_SETUP pv_flow_rows
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_rows ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_flow_rows_check NP 1 LABELS "regression" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_rows
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_pv_flow.py mirror pv_loads.csv)
+# A pinned load of this deck: the front table's lift, which moves by 2.4e-3 between pv.z0 = 1.e-4 and 1.e-3.
+steer_add_test(NAME pv_flow_rows_value NP 1 LABELS "regression" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_rows
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_pv_flow.py value pv_loads.csv 5 Fz -48.1809527 --rtol 2e-4)
+# The solve's refusals with panels.
+steer_add_test(NAME abort_pv_stage_options NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "pv\\.type = panels is not supported with steady\\.stage = simplec_newton"
+                     "pv\\.type = panels needs z-line sweeps"
+                     "solver\\.poisson_backend = mlmg cannot solve with pv\\.type = panels" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.stage=simplec_newton steady.sweep=lusgs
+                      solver.poisson_backend=mlmg ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_with_buildings NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.type = panels is not supported with buildings\\.type" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.stage=simplec buildings.type=immersed_forcing
+                      buildings.file=${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Building_Cube/cube.txt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_force_file_unsteady NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.force_file is not supported with steady\\.stage = unsteady" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.stage=unsteady unsteady.dt=0.1 unsteady.stop_time=1
+                      pv.force_file=loads.csv ${STEER_TEST_AMREX_FLAGS})
 
 # --- Laminar cylinder ------------------------------------------------------------
 # turb.closure = none and buildings.force_file (Closure.H, BuildingLoads.H) on the

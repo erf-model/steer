@@ -16,11 +16,14 @@
 #include "PvArray.H"
 
 #include <AMReX_ParallelDescriptor.H>
+#include <AMReX_Utility.H>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <fstream>
 #include <functional>
 #include <stdexcept>
 #include <string>
@@ -547,6 +550,14 @@ TEST (PvArray, OptionsRangeChecks)
     EXPECT_TRUE(has_error(err([] (auto& o) { o.given.emplace_back("file"); }), "pv.file has no effect with pv.layout = rows"));
     EXPECT_TRUE(has_error(err([] (auto& o) { o.mount = "pole"; }), "pv.mount must be fixed or tracker"));
     EXPECT_TRUE(has_error(err([] (auto& o) { o.layout = "grid"; }), "pv.layout must be rows or file"));
+    // The panels' roughness and the load file.
+    EXPECT_TRUE(err([] (auto& o) { o.z0 = 0.1; o.given.emplace_back("z0"); }).empty());
+    for (const double z0 : {0.0, -1e-3, 0.1001, std::nan("")}) {
+        EXPECT_TRUE(has_error(err([&] (auto& o) { o.z0 = z0; o.given.emplace_back("z0"); }), "pv.z0 must be finite, > 0 and <= 0.1 m"))
+            << z0;
+    }
+    EXPECT_TRUE(err([] (auto& o) { o.force_file = "loads.csv"; o.given.emplace_back("force_file"); }).empty());
+    EXPECT_TRUE(has_error(err([] (auto& o) { o.given.emplace_back("force_file"); }), "pv.force_file must not be empty"));
     // Tracker: the angle and the axis height; tilt and clearance refused.
     auto tracker = [] (steer::PvOptions& o) {
         o.mount = "tracker";
@@ -614,6 +625,75 @@ TEST (PvArray, FileParserNamesTheLine)
     steer::parse_pv_tables("# nothing\n", "t.csv", err);
     ASSERT_EQ(err.size(), 1u);
     EXPECT_NE(err[0].find("no table"), std::string::npos);
+}
+
+// The restart record: the hash of the geometry (pv.z0 and pv.force_file out; pv.file's contents in), and the refusals.
+TEST (PvArray, RestartRecordHoldsTheInputsHash)
+{
+    steer::PvOptions o = rows_options();
+    const std::string h = steer::PvArray::hash_inputs(o);
+    EXPECT_EQ(h.size(), 64u);
+    EXPECT_EQ(steer::PvArray::hash_inputs(steer::PvOptions{}), "");
+    {
+        steer::PvOptions f = o;
+        f.force_file = "loads.csv";
+        EXPECT_EQ(steer::PvArray::hash_inputs(f), h) << "pv.force_file is output";
+        f.z0 = 2e-4;
+        EXPECT_EQ(steer::PvArray::hash_inputs(f), h) << "pv.z0 is a model coefficient";
+        f = o;
+        f.tilt = 26;
+        EXPECT_NE(steer::PvArray::hash_inputs(f), h);
+    }
+    // pv.layout = file: the file's contents, not its name.
+    {
+        static int nf = 0;
+        const std::string name = "ut_pv_hash_" + std::to_string(nf++) + ".txt";
+        auto write = [&] (const char* text) {
+            if (amrex::ParallelDescriptor::IOProcessor()) { std::ofstream(name) << text; }
+            amrex::ParallelDescriptor::Barrier();
+        };
+        steer::PvOptions f;
+        f.type = steer::PvType::panels;
+        f.type_name = "panels";
+        f.layout = "file";
+        f.file = name;
+        write("10 5 180 25 4 2 0.5\n");
+        const std::string h1 = steer::PvArray::hash_inputs(f);
+        write("10 5 180 25 4 2 0.6\n");
+        EXPECT_NE(steer::PvArray::hash_inputs(f), h1);
+        EXPECT_NE(h1, h);
+        amrex::ParallelDescriptor::Barrier();
+        if (amrex::ParallelDescriptor::IOProcessor()) { std::remove(name.c_str()); }
+    }
+    // A checkpoint directory with and without the record.
+    const PCase c = make_case(16, 8, 20, 16, true, flat);
+    const steer::PvArray pv = build(c, {east_table(8, 4, 20, 4, 2, 0.5)});
+    static int n = 0;
+    std::string with = "ut_pv_restart_" + std::to_string(n++), without = with + "_none";
+    if (amrex::ParallelDescriptor::IOProcessor()) {
+        amrex::UtilCreateDirectory(with, 0755);
+        amrex::UtilCreateDirectory(without, 0755);
+    }
+    amrex::ParallelDescriptor::Barrier();
+    pv.write_checkpoint(with, h);
+    EXPECT_EQ(abort_message([&] { steer::PvArray::check_restart(with, h); }), "");
+    EXPECT_EQ(abort_message([&] { steer::PvArray::check_restart(without, ""); }), "");
+    o.tilt = 26;
+    EXPECT_NE(abort_message([&] { steer::PvArray::check_restart(with, steer::PvArray::hash_inputs(o)); }).find("the pv inputs differ"),
+              std::string::npos);
+    EXPECT_NE(abort_message([&] { steer::PvArray::check_restart(with, ""); }).find("written with PV panels"), std::string::npos);
+    EXPECT_NE(abort_message([&] { steer::PvArray::check_restart(without, h); }).find("written without PV panels"), std::string::npos);
+    // A record that cannot be read.
+    if (amrex::ParallelDescriptor::IOProcessor()) { std::ofstream(without + "/PvArray") << "garbage\n"; }
+    amrex::ParallelDescriptor::Barrier();
+    EXPECT_NE(abort_message([&] { steer::PvArray::check_restart(without, h); }).find("cannot be read"), std::string::npos);
+    amrex::ParallelDescriptor::Barrier();
+    if (amrex::ParallelDescriptor::IOProcessor()) {
+        std::remove((with + "/PvArray").c_str());
+        std::remove(with.c_str());
+        std::remove((without + "/PvArray").c_str());
+        std::remove(without.c_str());
+    }
 }
 
 // Without pv keys nothing is on, and pv.* keys are checked.

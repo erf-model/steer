@@ -36,6 +36,8 @@ struct PvPanel
     //! the table itself. pv_centroid_distance uses them so that every image gives a centroid the same bits.
     double b[3]{};
     int shift[2]{0, 0};
+    //! The table's index in the run's list (from 0), the same for its periodic images.
+    int table{0};
 };
 
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
