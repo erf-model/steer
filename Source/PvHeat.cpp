@@ -42,15 +42,16 @@ double pv_balance_temperature (const PvTableSums& s, double absorbed, double emi
 
 namespace {
 
-//! Per table, from the cells with a panel (valid cells, so each once): lambda V, lambda V theta, A, A theta, and with
-//! WITH_TP lambda V theta_p and A theta_p from tp. Collective. 4 or 6 values per table.
-template <bool WITH_TP>
+//! Per table, from the cells with a panel (valid cells, so each once): lambda V, lambda V theta, A, A theta,
+//! lambda V theta_p and A theta_p from tp (theta itself when tp is null: the last two are then not used). Collective.
+//! 6 values per table. One kernel, no branch on tp inside it (nvcc refuses a first capture in an if constexpr).
 std::vector<double> table_sums (const PvForcing& f, const amrex::MultiFab& detJ, const amrex::Geometry& geom,
                                 const amrex::MultiFab& theta, const amrex::MultiFab* tp)
 {
     const PvArray& pv = f.geometry();
     const int nt = pv.table_count();
-    constexpr int nc = WITH_TP ? 6 : 4;
+    constexpr int nc = 6;
+    const amrex::MultiFab& tpf = tp != nullptr ? *tp : theta;
     amrex::Gpu::DeviceVector<double> dacc(static_cast<std::size_t>(nc * nt), 0.0);
     double* acc = dacc.data();
     const auto dx = geom.CellSizeArray();
@@ -61,7 +62,7 @@ std::vector<double> table_sums (const PvForcing& f, const amrex::MultiFab& detJ,
         const auto r = f.rate().const_array(mfi);
         const auto J = detJ.const_array(mfi);
         const auto t = theta.const_array(mfi);
-        const amrex::Array4<const amrex::Real> p = WITH_TP ? tp->const_array(mfi) : amrex::Array4<const amrex::Real>{};
+        const auto p = tpf.const_array(mfi);
         amrex::ParallelFor(mfi.validbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
         {
             const int m = static_cast<int>(ct(i, j, k));
@@ -74,11 +75,9 @@ std::vector<double> table_sums (const PvForcing& f, const amrex::MultiFab& detJ,
             amrex::HostDevice::Atomic::Add(s + 1, lv * th);
             amrex::HostDevice::Atomic::Add(s + 2, a);
             amrex::HostDevice::Atomic::Add(s + 3, a * th);
-            if constexpr (WITH_TP) {
-                const double q = static_cast<double>(p(i, j, k));
-                amrex::HostDevice::Atomic::Add(s + 4, lv * q);
-                amrex::HostDevice::Atomic::Add(s + 5, a * q);
-            }
+            const double q = static_cast<double>(p(i, j, k));
+            amrex::HostDevice::Atomic::Add(s + 4, lv * q);
+            amrex::HostDevice::Atomic::Add(s + 5, a * q);
         });
     }
     std::vector<double> host(static_cast<std::size_t>(nc * nt));
@@ -121,11 +120,11 @@ void PvHeat::update (const amrex::MultiFab& theta)
     if (m_mode != PvThetaMode::energy_balance) { return; }
     check_layout(theta, "update");
     const PvArray& pv = m_f->geometry();
-    const std::vector<double> s = table_sums<false>(*m_f, *m_detJ, m_geom, theta, nullptr);
+    const std::vector<double> s = table_sums(*m_f, *m_detJ, m_geom, theta, nullptr);
     const int nt = pv.table_count();
     for (int t = 0; t < nt; ++t) {
-        const PvTableSums ts{s[static_cast<std::size_t>(4 * t)], s[static_cast<std::size_t>(4 * t + 1)],
-                             s[static_cast<std::size_t>(4 * t + 2)], s[static_cast<std::size_t>(4 * t + 3)]};
+        const PvTableSums ts{s[static_cast<std::size_t>(6 * t)], s[static_cast<std::size_t>(6 * t + 1)],
+                             s[static_cast<std::size_t>(6 * t + 2)], s[static_cast<std::size_t>(6 * t + 3)]};
         // A table holds no cell only if every cell it passes through belongs to another table (cell_table): it then
         // has no balance of its own.
         if (!(ts.area > 0)) { m_T[static_cast<std::size_t>(t)] = 0; continue; }
@@ -203,7 +202,7 @@ void PvHeat::add_to_implicit (const amrex::Array<const amrex::MultiFab*, AMREX_S
 std::vector<PvTableHeat> PvHeat::table_heat (const amrex::MultiFab& theta) const
 {
     check_layout(theta, "table_heat");
-    const std::vector<double> s = table_sums<true>(*m_f, *m_detJ, m_geom, theta, &m_tp);
+    const std::vector<double> s = table_sums(*m_f, *m_detJ, m_geom, theta, &m_tp);
     const int nt = m_f->geometry().table_count();
     std::vector<PvTableHeat> out(static_cast<std::size_t>(nt));
     for (int t = 0; t < nt; ++t) {
