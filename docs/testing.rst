@@ -1865,6 +1865,85 @@ reference was kept in the checkpoint).
      - Transpiration without vapour accepted
      - ``OptionsAreChecked``
 
+The one-line mutants of the PV array sweep's scripts (``Tests/Canonical_RANS/PV_Array_Sweep/pv_sweep.py``, S, and
+``pv_fit.py``, F), each run against that script's ``selftest`` in a scratch copy by ``tools/pv_sweep_mutants.py``. All
+33 are killed. S8 and S12 survived a first run: the tilted unit cell and the ground values outside the row's unit cell
+were added to the self-test. F9 survived a first run: the coefficient that changes sign only in the reversed case was
+added.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 8 92
+
+   * - Mutant
+     - Change
+   * - S1
+     - The footprint as wide as the chord at any tilt
+   * - S2
+     - The top edge at the clearance
+   * - S3
+     - A reversed panel keeps its low edge to the wind
+   * - S4
+     - The panel's height by the sine, not the tangent
+   * - S5
+     - The shadow without the clearance's shift
+   * - S6
+     - The shaded share not bounded by 1
+   * - S7
+     - The region above starts one layer late
+   * - S8
+     - Cells above a panel counted as between the rows
+   * - S9
+     - The speed from u alone
+   * - S10
+     - The speed weighted 1.1 times above layer 10
+   * - S11
+     - Downward flow counted in the ventilation
+   * - S12
+     - The unit cell one pitch wide on each side
+   * - S13
+     - The layer's excess against 300 K, not the reference
+   * - S14
+     - The panel's heat over one face
+   * - S15
+     - Loads over the dynamic pressure without the half
+   * - S16
+     - The ground's vapour flux without the shadow
+   * - S17
+     - The panels' heat left out of the layer's heat
+   * - S18
+     - The mean of u* on the ground, not of its square
+   * - S19
+     - The row change against the last row
+   * - S20
+     - The reference value from the nearest cell below
+   * - S21
+     - A column half inside the unit cell dropped
+   * - S22
+     - The ventilation one layer above the layer's top
+   * - S23
+     - A column half inside the unit cell counted whole
+   * - F1
+     - A power law in the value, not its ratio to the base
+   * - F2
+     - The direction's variable the angle itself
+   * - F3
+     - The heat flux's variable not relative
+   * - F4
+     - The mean of the cases' slopes, not least squares
+   * - F5
+     - Coefficients that are not positive fitted
+   * - F6
+     - The reversed case's factor inverted
+   * - F7
+     - The stated uncertainty the rms, not the largest error
+   * - F8
+     - The prediction without the base value
+   * - F9
+     - The reversed case fitted as a base point
+   * - F10
+     - The count of cases without the base
+
 The one-line mutants of the MOST friction-velocity solve with a heat flux (``Source/SurfaceLayer.cpp``), each run
 against ``SurfaceLayer.*`` on two ranks with the unit-test flags by ``tools/most_ustar_mutants.py`` (macOS arm64,
 AppleClang). Four are killed. MU2 survives: the raised lower end keeps a bisection step from returning to an iterate
@@ -2446,6 +2525,19 @@ Current tests
        ``steady.sweep = lusgs`` and with one box per rank and small tiles (the same answer), and the forested
        escarpment (steep terrain, a canopy map, LU-SGS, three sequenced levels) with a ground flux and
        transpiration on 1 and 3 ranks (the same budget to 11 digits).
+   * - ``pv_sweep_selftest``, ``pv_sweep_fit_selftest``, ``pv_sweep_relations``, ``pv_sweep_clean``,
+       ``pv_sweep_short_np3``, ``pv_sweep_short_np3_row``, ``pv_sweep_short_np2``, ``pv_sweep_short_np2_row``,
+       ``pv_sweep_short_same``, ``pv_sweep_short_same_detects_change``; nightly: ``pv_sweep_base_np1``, ``pv_sweep_base_np2``, ``pv_sweep_base_np4`` (each
+       with its ``_row``), ``pv_sweep_base_ranks``, ``pv_sweep_base_stored``
+     - The PV array sweep (:ref:`pv-array-sweep`, ``Tests/Canonical_RANS/PV_Array_Sweep``). The two scripts'
+       closed forms: a unit cell with a wind, temperature and vapour field linear in height gives its zone means, its
+       exchange coefficients and its ventilation, a unit cell that ends at cell centres takes half of each end column; an exact product of power laws is refitted to its exponents with
+       zero error. The stored fits are the refit of the stored table (1e-6; the errors 1e-3) and every fitted case lies within its
+       coefficient's stated error. The base deck for 30 iterations on 3 and 2 ranks: the keys are accepted, the
+       load, budget, turbulence and plot files are read, the script's shaded area is the solver's, and the two
+       rows agree (1e-6; 9 digits measured); the same comparison against the stored steady row fails (expected). Nightly: the base case to the steady verdict on 1, 2 and 4 ranks gives
+       the same row (1e-5; 2.8e-7 measured) and that row is the stored table's (1e-4). The
+       other cases of the sweep are run by hand (README).
    * - ``buildings_clean``, ``buildings_run``, ``buildings_column_volume``, ``buildings_check_detects_change``,
        ``buildings_restart``, ``buildings_restart_matches``, ``abort_buildings_restart_changed``,
        ``abort_buildings_restart_none``, ``abort_buildings_inputs``, ``abort_buildings_type``,

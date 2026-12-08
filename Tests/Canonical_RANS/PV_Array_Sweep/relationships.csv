@@ -1,0 +1,225 @@
+coefficient,term,form,value,low,high
+speed_under,base,C_base,6.623307440e-02,,
+speed_under,tilt,C ~ (p/p_base)^n,-6.872275846e-01,10,35
+speed_under,pitch,C ~ (p/p_base)^n,1.943531178e+00,4,9
+speed_under,clearance,C ~ (p/p_base)^n,1.658820577e-01,0.5,1.5
+speed_under,speed,C ~ (p/p_base)^n,-1.052236332e-01,2.12609798,5.66959856
+speed_under,roughness,C ~ (p/p_base)^n,-9.999280889e-02,0.01,0.1
+speed_under,irradiance,C ~ (p/p_base)^n,4.593009078e-03,400,1000
+speed_under,direction,C ~ cos(direction)^n,-2.510686366e+00,0,60
+speed_under,heat_flux,C ~ exp(n (q - q_base)/|q_base|),1.510225921e-02,0,0.2
+speed_under,canopy,C ~ exp(n (h - h_base)),-2.953581983e-01,0,0.6
+speed_under,reverse,C_reverse / C_base,8.868190306e-01,,
+speed_under,max_error,largest |C_fit/C - 1| over the sweep,5.756032445e-01,,
+speed_under,rms_error,rms of C_fit/C - 1 over the sweep,1.721102003e-01,,
+speed_under,cases,cases fitted,20,,
+speed_between,base,C_base,7.020904650e-02,,
+speed_between,tilt,C ~ (p/p_base)^n,-7.051192107e-01,10,35
+speed_between,pitch,C ~ (p/p_base)^n,1.753138463e+00,4,9
+speed_between,clearance,C ~ (p/p_base)^n,-4.339121541e-02,0.5,1.5
+speed_between,speed,C ~ (p/p_base)^n,-6.867665918e-02,2.12609798,5.66959856
+speed_between,roughness,C ~ (p/p_base)^n,-7.081662681e-02,0.01,0.1
+speed_between,irradiance,C ~ (p/p_base)^n,3.240215389e-03,400,1000
+speed_between,direction,C ~ cos(direction)^n,-2.821288476e+00,0,60
+speed_between,heat_flux,C ~ exp(n (q - q_base)/|q_base|),9.673230161e-03,0,0.2
+speed_between,canopy,C ~ exp(n (h - h_base)),-3.289085970e-02,0,0.6
+speed_between,reverse,C_reverse / C_base,1.082862249e+00,,
+speed_between,max_error,largest |C_fit/C - 1| over the sweep,5.790794784e-01,,
+speed_between,rms_error,rms of C_fit/C - 1 over the sweep,1.693668604e-01,,
+speed_between,cases,cases fitted,20,,
+speed_above,base,C_base,4.063436547e-01,,
+speed_above,tilt,C ~ (p/p_base)^n,-6.954857294e-02,10,35
+speed_above,pitch,C ~ (p/p_base)^n,1.410976707e-01,4,9
+speed_above,clearance,C ~ (p/p_base)^n,9.877568924e-02,0.5,1.5
+speed_above,speed,C ~ (p/p_base)^n,-4.008554376e-02,2.12609798,5.66959856
+speed_above,roughness,C ~ (p/p_base)^n,1.110590889e-03,0.01,0.1
+speed_above,irradiance,C ~ (p/p_base)^n,1.162495786e-03,400,1000
+speed_above,direction,C ~ cos(direction)^n,-6.664197095e-01,0,60
+speed_above,heat_flux,C ~ exp(n (q - q_base)/|q_base|),4.962196299e-03,0,0.2
+speed_above,canopy,C ~ exp(n (h - h_base)),3.679263284e-02,0,0.6
+speed_above,reverse,C_reverse / C_base,1.004447478e+00,,
+speed_above,max_error,largest |C_fit/C - 1| over the sweep,8.629740048e-02,,
+speed_above,rms_error,rms of C_fit/C - 1 over the sweep,2.587434611e-02,,
+speed_above,cases,cases fitted,20,,
+tke_under,base,C_base,2.775965379e-02,,
+tke_under,tilt,C ~ (p/p_base)^n,1.675448803e-02,10,35
+tke_under,pitch,C ~ (p/p_base)^n,1.340274374e-01,4,9
+tke_under,clearance,C ~ (p/p_base)^n,3.545978125e-01,0.5,1.5
+tke_under,speed,C ~ (p/p_base)^n,-3.089585754e-01,2.12609798,5.66959856
+tke_under,roughness,C ~ (p/p_base)^n,6.611066662e-02,0.01,0.1
+tke_under,irradiance,C ~ (p/p_base)^n,5.528649124e-03,400,1000
+tke_under,direction,C ~ cos(direction)^n,2.770710930e-01,0,60
+tke_under,heat_flux,C ~ exp(n (q - q_base)/|q_base|),4.432904187e-02,0,0.2
+tke_under,canopy,C ~ exp(n (h - h_base)),-3.533069593e-01,0,0.6
+tke_under,reverse,C_reverse / C_base,1.099535566e+00,,
+tke_under,max_error,largest |C_fit/C - 1| over the sweep,5.692153092e-02,,
+tke_under,rms_error,rms of C_fit/C - 1 over the sweep,2.478854692e-02,,
+tke_under,cases,cases fitted,20,,
+tke_between,base,C_base,3.361269392e-02,,
+tke_between,tilt,C ~ (p/p_base)^n,2.315993029e-01,10,35
+tke_between,pitch,C ~ (p/p_base)^n,-1.286799913e-01,4,9
+tke_between,clearance,C ~ (p/p_base)^n,2.258231922e-01,0.5,1.5
+tke_between,speed,C ~ (p/p_base)^n,-2.813058844e-01,2.12609798,5.66959856
+tke_between,roughness,C ~ (p/p_base)^n,5.144126458e-02,0.01,0.1
+tke_between,irradiance,C ~ (p/p_base)^n,5.091838759e-03,400,1000
+tke_between,direction,C ~ cos(direction)^n,5.136243039e-01,0,60
+tke_between,heat_flux,C ~ exp(n (q - q_base)/|q_base|),4.117631657e-02,0,0.2
+tke_between,canopy,C ~ exp(n (h - h_base)),-1.753832867e-01,0,0.6
+tke_between,reverse,C_reverse / C_base,9.873361540e-01,,
+tke_between,max_error,largest |C_fit/C - 1| over the sweep,5.110762556e-02,,
+tke_between,rms_error,rms of C_fit/C - 1 over the sweep,2.042680080e-02,,
+tke_between,cases,cases fitted,20,,
+tke_above,base,C_base,7.384690442e-02,,
+tke_above,tilt,C ~ (p/p_base)^n,3.429674256e-01,10,35
+tke_above,pitch,C ~ (p/p_base)^n,-2.825982464e-01,4,9
+tke_above,clearance,C ~ (p/p_base)^n,3.152654912e-01,0.5,1.5
+tke_above,speed,C ~ (p/p_base)^n,-2.193005678e-01,2.12609798,5.66959856
+tke_above,roughness,C ~ (p/p_base)^n,2.146872841e-02,0.01,0.1
+tke_above,irradiance,C ~ (p/p_base)^n,4.914042384e-03,400,1000
+tke_above,direction,C ~ cos(direction)^n,9.440112453e-01,0,60
+tke_above,heat_flux,C ~ exp(n (q - q_base)/|q_base|),3.128669457e-02,0,0.2
+tke_above,canopy,C ~ exp(n (h - h_base)),1.054169094e-03,0,0.6
+tke_above,reverse,C_reverse / C_base,1.014355649e+00,,
+tke_above,max_error,largest |C_fit/C - 1| over the sweep,4.000055548e-02,,
+tke_above,rms_error,rms of C_fit/C - 1 over the sweep,1.598680153e-02,,
+tke_above,cases,cases fitted,20,,
+cd_ground_under,base,C_base,2.222341094e-03,,
+cd_ground_under,tilt,C ~ (p/p_base)^n,-4.644256919e-01,10,35
+cd_ground_under,pitch,C ~ (p/p_base)^n,3.076209673e+00,4,9
+cd_ground_under,clearance,C ~ (p/p_base)^n,-2.552589071e-01,0.5,1.5
+cd_ground_under,speed,C ~ (p/p_base)^n,-2.985929703e-01,2.12609798,5.66959856
+cd_ground_under,roughness,C ~ (p/p_base)^n,4.989480370e-01,0.01,0.1
+cd_ground_under,irradiance,C ~ (p/p_base)^n,7.788412611e-03,400,1000
+cd_ground_under,direction,C ~ cos(direction)^n,-8.324777957e-01,0,60
+cd_ground_under,heat_flux,C ~ exp(n (q - q_base)/|q_base|),4.766043473e-02,0,0.2
+cd_ground_under,canopy,C ~ exp(n (h - h_base)),-1.263734517e+00,0,0.6
+cd_ground_under,reverse,C_reverse / C_base,5.849771043e-01,,
+cd_ground_under,max_error,largest |C_fit/C - 1| over the sweep,6.437332841e-01,,
+cd_ground_under,rms_error,rms of C_fit/C - 1 over the sweep,2.675337492e-01,,
+cd_ground_under,cases,cases fitted,20,,
+cd_ground_open,base,C_base,6.322199842e-04,,
+cd_ground_open,tilt,C ~ (p/p_base)^n,4.795211389e-01,10,35
+cd_ground_open,pitch,C ~ (p/p_base)^n,2.162528804e+00,4,9
+cd_ground_open,clearance,C ~ (p/p_base)^n,-9.912626394e-01,0.5,1.5
+cd_ground_open,speed,C ~ (p/p_base)^n,-3.262682625e-01,2.12609798,5.66959856
+cd_ground_open,roughness,C ~ (p/p_base)^n,5.634449562e-01,0.01,0.1
+cd_ground_open,irradiance,C ~ (p/p_base)^n,5.698645806e-03,400,1000
+cd_ground_open,direction,C ~ cos(direction)^n,-3.071565471e+00,0,60
+cd_ground_open,heat_flux,C ~ exp(n (q - q_base)/|q_base|),3.155452514e-02,0,0.2
+cd_ground_open,canopy,C ~ exp(n (h - h_base)),-4.035811714e-01,0,0.6
+cd_ground_open,reverse,C_reverse / C_base,6.529448727e-01,,
+cd_ground_open,max_error,largest |C_fit/C - 1| over the sweep,1.066220221e+00,,
+cd_ground_open,rms_error,rms of C_fit/C - 1 over the sweep,3.960282123e-01,,
+cd_ground_open,cases,cases fitted,20,,
+cf_panel_drag,base,C_base,1.488871746e-01,,
+cf_panel_drag,tilt,C ~ (p/p_base)^n,4.196595230e-01,10,35
+cf_panel_drag,pitch,C ~ (p/p_base)^n,6.709477018e-01,4,9
+cf_panel_drag,clearance,C ~ (p/p_base)^n,2.934379919e-01,0.5,1.5
+cf_panel_drag,speed,C ~ (p/p_base)^n,-2.315087129e-01,2.12609798,5.66959856
+cf_panel_drag,roughness,C ~ (p/p_base)^n,3.001822704e-02,0.01,0.1
+cf_panel_drag,irradiance,C ~ (p/p_base)^n,5.649068182e-03,400,1000
+cf_panel_drag,direction,C ~ cos(direction)^n,2.025790416e+00,0,60
+cf_panel_drag,heat_flux,C ~ exp(n (q - q_base)/|q_base|),3.252672108e-02,0,0.2
+cf_panel_drag,canopy,C ~ exp(n (h - h_base)),-6.477843123e-03,0,0.6
+cf_panel_drag,reverse,C_reverse / C_base,1.003182824e+00,,
+cf_panel_drag,max_error,largest |C_fit/C - 1| over the sweep,4.513959064e-02,,
+cf_panel_drag,rms_error,rms of C_fit/C - 1 over the sweep,1.862353847e-02,,
+cf_panel_drag,cases,cases fitted,20,,
+dtheta_panel,base,C_base,3.798024239e+01,,
+dtheta_panel,tilt,C ~ (p/p_base)^n,3.474899376e-01,10,35
+dtheta_panel,pitch,C ~ (p/p_base)^n,-1.442175218e-01,4,9
+dtheta_panel,clearance,C ~ (p/p_base)^n,2.906494754e-02,0.5,1.5
+dtheta_panel,speed,C ~ (p/p_base)^n,-1.256424541e-01,2.12609798,5.66959856
+dtheta_panel,roughness,C ~ (p/p_base)^n,-2.605215630e-03,0.01,0.1
+dtheta_panel,irradiance,C ~ (p/p_base)^n,8.699850817e-01,400,1000
+dtheta_panel,direction,C ~ cos(direction)^n,1.228127380e+00,0,60
+dtheta_panel,heat_flux,C ~ exp(n (q - q_base)/|q_base|),1.500549861e-02,0,0.2
+dtheta_panel,canopy,C ~ exp(n (h - h_base)),-1.026407273e-02,0,0.6
+dtheta_panel,reverse,C_reverse / C_base,9.976724061e-01,,
+dtheta_panel,max_error,largest |C_fit/C - 1| over the sweep,4.310072409e-01,,
+dtheta_panel,rms_error,rms of C_fit/C - 1 over the sweep,1.020856003e-01,,
+dtheta_panel,cases,cases fitted,20,,
+ch_panel,base,C_base,2.413670370e-04,,
+ch_panel,tilt,C ~ (p/p_base)^n,-1.433880618e+00,10,35
+ch_panel,pitch,C ~ (p/p_base)^n,1.040441835e+00,4,9
+ch_panel,clearance,C ~ (p/p_base)^n,-2.412874518e-01,0.5,1.5
+ch_panel,speed,C ~ (p/p_base)^n,3.444070322e-02,2.12609798,5.66959856
+ch_panel,roughness,C ~ (p/p_base)^n,1.869132464e-02,0.01,0.1
+ch_panel,irradiance,C ~ (p/p_base)^n,2.365932165e-02,400,1000
+ch_panel,direction,C ~ cos(direction)^n,-3.538728715e+00,0,60
+ch_panel,heat_flux,C ~ exp(n (q - q_base)/|q_base|),-2.247075729e-02,0,0.2
+ch_panel,canopy,C ~ exp(n (h - h_base)),6.563114298e-02,0,0.6
+ch_panel,reverse,C_reverse / C_base,1.010886362e+00,,
+ch_panel,max_error,largest |C_fit/C - 1| over the sweep,7.145392534e-01,,
+ch_panel,rms_error,rms of C_fit/C - 1 over the sweep,1.812487220e-01,,
+ch_panel,cases,cases fitted,20,,
+ce_layer,base,C_base,1.573995304e-02,,
+ce_layer,tilt,C ~ (p/p_base)^n,1.629981776e-01,10,35
+ce_layer,pitch,C ~ (p/p_base)^n,4.735776251e-01,4,9
+ce_layer,clearance,C ~ (p/p_base)^n,5.229063444e-02,0.5,1.5
+ce_layer,speed,C ~ (p/p_base)^n,-3.501981929e-01,2.12609798,5.66959856
+ce_layer,roughness,C ~ (p/p_base)^n,2.026187786e-02,0.01,0.1
+ce_layer,irradiance,C ~ (p/p_base)^n,6.404794153e-03,400,1000
+ce_layer,direction,C ~ cos(direction)^n,2.921619920e-01,0,60
+ce_layer,heat_flux,C ~ exp(n (q - q_base)/|q_base|),5.464234580e-02,0,0.2
+ce_layer,canopy,C ~ exp(n (h - h_base)),-1.188638650e-01,0,0.6
+ce_layer,reverse,C_reverse / C_base,1.015511431e+00,,
+ce_layer,max_error,largest |C_fit/C - 1| over the sweep,1.556994437e-01,,
+ce_layer,rms_error,rms of C_fit/C - 1 over the sweep,5.762747004e-02,,
+ce_layer,cases,cases fitted,20,,
+ch_layer,base,C_base,1.814453703e-02,,
+ch_layer,tilt,C ~ (p/p_base)^n,-9.387072143e-03,10,35
+ch_layer,pitch,C ~ (p/p_base)^n,3.610990106e-01,4,9
+ch_layer,clearance,C ~ (p/p_base)^n,4.868250081e-02,0.5,1.5
+ch_layer,speed,C ~ (p/p_base)^n,-2.551439939e-01,2.12609798,5.66959856
+ch_layer,roughness,C ~ (p/p_base)^n,2.171278882e-02,0.01,0.1
+ch_layer,irradiance,C ~ (p/p_base)^n,8.996211878e-02,400,1000
+ch_layer,direction,C ~ cos(direction)^n,-3.044713872e-02,0,60
+ch_layer,heat_flux,C ~ exp(n (q - q_base)/|q_base|),-2.345248200e-01,0,0.2
+ch_layer,canopy,C ~ exp(n (h - h_base)),-9.314676571e-02,0,0.6
+ch_layer,reverse,C_reverse / C_base,9.987615639e-01,,
+ch_layer,max_error,largest |C_fit/C - 1| over the sweep,2.212080976e-01,,
+ch_layer,rms_error,rms of C_fit/C - 1 over the sweep,9.179448858e-02,,
+ch_layer,cases,cases fitted,20,,
+ventilation,base,C_base,9.683857722e-03,,
+ventilation,tilt,C ~ (p/p_base)^n,5.184867091e-01,10,35
+ventilation,pitch,C ~ (p/p_base)^n,4.486537260e-01,4,9
+ventilation,clearance,C ~ (p/p_base)^n,-9.858212897e-02,0.5,1.5
+ventilation,speed,C ~ (p/p_base)^n,-1.386345488e-02,2.12609798,5.66959856
+ventilation,roughness,C ~ (p/p_base)^n,-3.027481842e-02,0.01,0.1
+ventilation,irradiance,C ~ (p/p_base)^n,2.729614387e-03,400,1000
+ventilation,direction,C ~ cos(direction)^n,6.809095633e-01,0,60
+ventilation,heat_flux,C ~ exp(n (q - q_base)/|q_base|),1.894977837e-03,0,0.2
+ventilation,canopy,C ~ exp(n (h - h_base)),8.933918451e-02,0,0.6
+ventilation,reverse,C_reverse / C_base,7.574459567e-01,,
+ventilation,max_error,largest |C_fit/C - 1| over the sweep,2.118124404e-01,,
+ventilation,rms_error,rms of C_fit/C - 1 over the sweep,7.279972196e-02,,
+ventilation,cases,cases fitted,20,,
+speed_under_edge,base,C_base,3.067337465e-01,,
+speed_under_edge,tilt,C ~ (p/p_base)^n,-1.554387616e-02,10,35
+speed_under_edge,pitch,C ~ (p/p_base)^n,1.006843196e-01,4,9
+speed_under_edge,clearance,C ~ (p/p_base)^n,6.396366234e-01,0.5,1.5
+speed_under_edge,speed,C ~ (p/p_base)^n,-3.325658067e-02,2.12609798,5.66959856
+speed_under_edge,roughness,C ~ (p/p_base)^n,-2.446303039e-01,0.01,0.1
+speed_under_edge,irradiance,C ~ (p/p_base)^n,1.651798207e-03,400,1000
+speed_under_edge,direction,C ~ cos(direction)^n,-3.257981467e-01,0,60
+speed_under_edge,heat_flux,C ~ exp(n (q - q_base)/|q_base|),2.191569988e-03,0,0.2
+speed_under_edge,canopy,C ~ exp(n (h - h_base)),-8.185736804e-01,0,0.6
+speed_under_edge,reverse,C_reverse / C_base,7.831865445e-01,,
+speed_under_edge,max_error,largest |C_fit/C - 1| over the sweep,1.140402131e-01,,
+speed_under_edge,rms_error,rms of C_fit/C - 1 over the sweep,4.569285414e-02,,
+speed_under_edge,cases,cases fitted,20,,
+cd_ground_open_edge,base,C_base,5.026499816e-03,,
+cd_ground_open_edge,tilt,C ~ (p/p_base)^n,2.993503443e-01,10,35
+cd_ground_open_edge,pitch,C ~ (p/p_base)^n,-7.328001581e-01,4,9
+cd_ground_open_edge,clearance,C ~ (p/p_base)^n,6.121096606e-01,0.5,1.5
+cd_ground_open_edge,speed,C ~ (p/p_base)^n,-2.311012358e-01,2.12609798,5.66959856
+cd_ground_open_edge,roughness,C ~ (p/p_base)^n,1.075258311e-01,0.01,0.1
+cd_ground_open_edge,irradiance,C ~ (p/p_base)^n,2.246825690e-03,400,1000
+cd_ground_open_edge,direction,C ~ cos(direction)^n,2.580330917e-01,0,60
+cd_ground_open_edge,heat_flux,C ~ exp(n (q - q_base)/|q_base|),3.290036353e-02,0,0.2
+cd_ground_open_edge,canopy,C ~ exp(n (h - h_base)),-3.069736829e+00,0,0.6
+cd_ground_open_edge,reverse,C_reverse / C_base,9.196001220e-01,,
+cd_ground_open_edge,max_error,largest |C_fit/C - 1| over the sweep,1.745993967e+00,,
+cd_ground_open_edge,rms_error,rms of C_fit/C - 1 over the sweep,4.124984857e-01,,
+cd_ground_open_edge,cases,cases fitted,20,,
