@@ -24,7 +24,8 @@ ERROR:
   pv.theta_mode = energy_balance with the unsteady stage; the
   heat keys a pv.theta_mode needs or refuses, and pv.efficiency not below pv.absorptance; in a stage, buildings, the Newton stage, a sweep other than zjacobi,
   solver.poisson_backend = mlmg, and pv.force_file with the unsteady stage; io.write_plotfile = 0 without a stage;
-  immersed or hybrid terrain, a hierarchy, nests;
+  immersed or hybrid terrain, a hierarchy, nests; pv.sun_zenith, pv.sun_azimuth and pv.shaded_heat_flux not
+  given together, without a stage, without a heat-flux surface layer, or with bc.surface_heat_flux_file;
 - terrain.representation = immersed_forcing (Source/Inputs.cpp, Source/ImmersedTerrain.cpp
   check_immersed_terrain and check_immersed_terrain_height): terrain.type other than flat; terrain.flat_height
   missing, or outside the top of the first layer to the bottom of the top layer; the terrain keys that follow or
@@ -457,6 +458,7 @@ class PvChecker(Checker):
                        "to the plotfile.",
                        "Set io.write_plotfile = 1.")
         self._heat()
+        self._shadow()
         self._keys()
 
     def _heat(self):
@@ -483,6 +485,28 @@ class PvChecker(Checker):
                 self.no_effect(k, "unless pv.theta_mode = energy_balance")
         if mode == "none":
             self.no_effect("pv.air_density", "with pv.theta_mode = none")
+
+    def _shadow(self):
+        """The ground's shadow (check_pv_options, Source/App.cpp): its three keys together, a stage, a heat-flux surface,
+        and no bc.surface_heat_flux_file."""
+        c = self.ctx
+        keys = ("pv.sun_zenith", "pv.sun_azimuth", "pv.shaded_heat_flux")
+        if not any(self.given(k) for k in keys):
+            return
+        why = "with any of pv.sun_zenith, pv.sun_azimuth and pv.shaded_heat_flux (the ground's shadow)"
+        for k in keys:
+            self._require(k, why)
+        if not self.given("pv.sun_zenith"):
+            return
+        if not c.solve:
+            self.no_effect("pv.sun_zenith", "without steady.stage (the ground's heat flux acts in a solve)")
+        elif not (c.surface_layer and c.s("bc.surface_stability") == "heat_flux"):
+            self.error("pv.sun_zenith", "STEER stops: pv.sun_zenith needs bc.zlo = surface_layer and "
+                       "bc.surface_stability = heat_flux (the sunlit ground's flux is bc.surface_heat_flux).",
+                       "Set bc.zlo = surface_layer and bc.surface_stability = heat_flux.")
+        if self.given("bc.surface_heat_flux_file"):
+            self.error("pv.sun_zenith", "STEER stops: pv.sun_zenith and bc.surface_heat_flux_file cannot both be given "
+                       "(one ground flux: the shadow or a map).", "Keep one of the two.")
 
     def _require(self, key, why):
         if not self.given(key):

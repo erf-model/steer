@@ -8,7 +8,8 @@ describes the geometry, how the panels act on momentum and exchange heat, and th
 
 **Status.** Without ``steady.stage`` the panels are built on the mesh and written to the plotfile. With
 ``steady.stage = simplec`` or ``unsteady`` they act on momentum: no flow through a panel, and a wall stress on both of
-its faces. With ``pv.theta_mode`` they also exchange heat with the air (Heat). ``pv.force_file`` writes each table's
+its faces. With ``pv.theta_mode`` they also exchange heat with the air (Heat), and with the sun given
+(``pv.sun_zenith``) the ground in their shadow takes another heat flux (Ground under the array). ``pv.force_file`` writes each table's
 load (and its heat) at the end of a steady run. The panels do not act on :math:`k` yet (Limits). In a stage the run refuses ``buildings.type``, ``steady.stage =
 simplec_newton``, a ``steady.sweep`` other than ``zjacobi`` and ``solver.poisson_backend = mlmg``. It always refuses
 immersed and hybrid terrain (``terrain.representation``), ``mesh.hierarchy_levels`` above 1 and ``nest.names``.
@@ -200,6 +201,51 @@ air is the light it absorbs and does not turn into electricity, :math:`(\alpha -
 in time). A table whose cells all belong to other tables has no balance of its own: its ``theta_panel`` is ``nan``
 in the file and the log leaves it out. The log warns when a table's panel temperature is above 400 K.
 
+Ground under the array
+----------------------
+
+The tables shade the ground, and the shaded ground heats the air less. With ``pv.sun_zenith``, ``pv.sun_azimuth`` and
+``pv.shaded_heat_flux`` (all three, with ``bc.surface_stability = heat_flux``), each ground column takes its own
+kinematic heat flux:
+
+.. math::
+
+   q = f\,q_\mathrm{shaded} + (1 - f)\,q_\mathrm{sunlit},
+
+- :math:`q_\mathrm{sunlit}`: ``bc.surface_heat_flux`` (K m/s, upward positive; 0 when it is left out);
+- :math:`q_\mathrm{shaded}`: ``pv.shaded_heat_flux`` (K m/s);
+- :math:`f \in [0, 1]`: the column's shaded share, the area of the shadows inside the column divided by the
+  column's area.
+
+The shadow of a table is its panel cast along the sun's rays. A corner at height :math:`\eta` above the ground moves
+by
+
+.. math::
+
+   (\Delta x, \Delta y) = -\eta \tan Z\,(\sin A, \cos A),
+
+- :math:`Z`: ``pv.sun_zenith`` (degrees from the vertical, 0 to 85);
+- :math:`A`: ``pv.sun_azimuth`` (degrees clockwise from north, the direction of the sun; :math:`x` is east and
+  :math:`y` north).
+
+The shadow is a parallelogram of area :math:`L w\,|\mathbf{n} \cdot \mathbf{s}| / s_z`, with :math:`L` and
+:math:`w` the table's length and chord, :math:`\mathbf{n}` its normal and :math:`\mathbf{s}` the unit vector to the
+sun. Each shadow is clipped to each column exactly. Where shadows overlap (low sun, close rows) the column takes the
+area of their union, found by vertical strips between the x of every corner and edge crossing, in which the union's
+height is linear in :math:`x`. In a periodic direction a shadow that leaves the domain enters it from the other side.
+The ground flux then acts as described under :ref:`Heat-flux map <heat-flux-map>`: the MOST :math:`u_*` and :math:`L`, :math:`k_w`, the
+:math:`\theta` flux through the ground and the ghost fill. ``bc.surface_heat_flux`` stays the inflow's and the column
+first guess's flux. A column first guess with ``init.column_stability = mol`` would replace it by the column's flux, so
+that combination is refused.
+
+The log gives the shaded area, the sunlit and shaded fluxes, and the range and mean of the ground flux; the turbulence plotfile
+(``io.turb_plot_file``) holds the flux as ``surface_heat_flux`` on the first cells. The shadow is refused without
+``steady.stage``, without a ``heat_flux`` surface and with ``bc.surface_heat_flux_file``.
+
+**Check.** On the heat deck's row facing the sun (tilt 25°, sun at 30° in the west) the shaded area is
+:math:`2 \times 7.7 \times 2 \times \cos 5° / \cos 30° = 35.429` m², centred 0.56 m east of the tables; the same
+map read from a file gives the same answer at every cell (``Tests/Canonical_RANS/PV_Array_Flow``, :doc:`testing`).
+
 Loads
 -----
 
@@ -245,7 +291,7 @@ Restart
 A checkpoint holds a file ``PvArray`` with the SHA-256 of the panels' geometry: the layout's inputs (the contents of
 ``pv.file`` with ``pv.layout = file``). A restart with another geometry, with panels added (also onto a checkpoint
 written before this record) or with panels removed, is refused. ``pv.z0`` and the heat inputs (``pv.theta_mode`` and
-its keys) are model coefficients and may change on a restart, as other coefficients may; ``pv.force_file`` is output
+its keys) and the shadow's (``pv.sun_zenith``, ``pv.sun_azimuth``, ``pv.shaded_heat_flux``) are model coefficients and may change on a restart, as other coefficients may; ``pv.force_file`` is output
 and may change too. The panels' temperature with ``energy_balance`` is set from the state, so a checkpoint needs no
 record of it.
 
@@ -291,8 +337,15 @@ Limits
 - The log law carries little heat when the wind at a panel is near rest (no free convection). With
   ``pv.emissivity = 0`` the panel temperature then has no bound: a table in still air can reach thousands of kelvin.
   Use a realistic emissivity (about 0.85 for glass).
-- The ground under the array keeps one heat flux (``bc.surface_heat_flux``): the panels' shadow on it is not
-  represented.
+- The shadow is cast on flat ground from each corner's height above its own ground. On ground rising at slope
+  :math:`s` along the shadow a corner lands :math:`\eta\tan Z/(1 + s\tan Z)` away instead of :math:`\eta\tan Z`, an
+  error of about :math:`s\,\eta\tan^2 Z` (0.26 m for :math:`\eta` = 1 m, :math:`s` = 0.1 and :math:`Z` = 60°, 2 m
+  at 80°); on ground falling away from a low sun (:math:`1 + s\tan Z` near 0) the true shadow is far longer. The
+  range :math:`|q| \le 1` K m/s is a bound on input errors, not a physical range: stable ground fluxes are rarely
+  below −0.1 K m/s, and a strongly stable column at low wind can fail the surface layer's :math:`u_*` solve. The shaded and sunlit fluxes are given, not computed from the irradiance
+  and a ground energy balance, and diffuse light (which also reaches the shaded ground) is in the given shaded flux.
+  The shadow does not move with the sun during a run, and the panels' own heat is set separately
+  (``pv.theta_mode``, with its own irradiance).
 - The stress is a log law at the cell's speed, the same on both faces; it does not resolve the boundary layer on
   the panel. Published plate data are not compared in this version.
 - The panels' rows and stress do not enter the Newton stage, and buildings and panels cannot share a run.

@@ -1,5 +1,6 @@
 #include "PvArray.H"
 
+#include "GroundHeatFlux.H"
 #include "Sha256.H"
 
 #include <AMReX_GpuContainers.H>
@@ -21,7 +22,7 @@ namespace {
 const char* const kPvKeys[] = {"type", "layout", "mount", "file", "rows", "pitch", "chord", "table_length", "tables",
                                "table_gap", "azimuth", "tilt", "tracker_angle", "clearance", "axis_height", "center", "z0",
                                "force_file", "theta_mode", "theta_panel", "poa_irradiance", "absorptance", "efficiency",
-                               "emissivity", "air_density"};
+                               "emissivity", "air_density", "sun_zenith", "sun_azimuth", "shaded_heat_flux"};
 
 constexpr double kPi = 3.14159265358979323846;
 //! The most tables of a run: the host keeps each with its periodic images and scans them for every tile.
@@ -129,7 +130,8 @@ PvOptions read_pv_options ()
         {"tracker_angle", &opt.tracker_angle}, {"clearance", &opt.clearance}, {"axis_height", &opt.axis_height},
         {"z0", &opt.z0}, {"theta_panel", &opt.theta_panel}, {"poa_irradiance", &opt.poa_irradiance},
         {"absorptance", &opt.absorptance}, {"efficiency", &opt.efficiency}, {"emissivity", &opt.emissivity},
-        {"air_density", &opt.air_density}};
+        {"air_density", &opt.air_density}, {"sun_zenith", &opt.sun_zenith}, {"sun_azimuth", &opt.sun_azimuth},
+        {"shaded_heat_flux", &opt.shaded_heat_flux}};
     for (const auto& [key, dst] : numbers) {
         std::string s;
         if (pp.countval(key) == 1 && pp.query(key, s) && !parse_number(s, *dst)) {
@@ -224,6 +226,23 @@ std::vector<std::string> check_pv_options (const PvOptions& opt)
         } else if (opt.has("air_density") && !parse_failed("air_density")
                    && !(std::isfinite(opt.air_density) && opt.air_density >= 0.3 && opt.air_density <= 1.5)) {
             err.emplace_back("pv.air_density must be finite, >= 0.3 and <= 1.5 kg/m^3 (got " + num(opt.air_density) + ")");
+        }
+    }
+    // The ground's shadow (GroundHeatFlux.H): the three keys together. Whether the surface layer takes a heat flux is
+    // the application's check.
+    const bool any_sun = opt.has("sun_zenith") || opt.has("sun_azimuth") || opt.has("shaded_heat_flux");
+    if (any_sun) {
+        const std::string why = "with any of pv.sun_zenith, pv.sun_azimuth and pv.shaded_heat_flux (the ground's shadow)";
+        if (require("sun_zenith", why) && !(std::isfinite(opt.sun_zenith) && opt.sun_zenith >= 0 && opt.sun_zenith <= kMaxSunZenith)) {
+            err.emplace_back("pv.sun_zenith must be in [0, " + num(kMaxSunZenith) + "] deg (got " + num(opt.sun_zenith) + ")");
+        }
+        if (require("sun_azimuth", why) && !(std::isfinite(opt.sun_azimuth) && opt.sun_azimuth >= 0 && opt.sun_azimuth < 360)) {
+            err.emplace_back("pv.sun_azimuth must be in [0, 360) deg (got " + num(opt.sun_azimuth) + ")");
+        }
+        if (require("shaded_heat_flux", why)
+            && !(std::isfinite(opt.shaded_heat_flux) && std::abs(opt.shaded_heat_flux) <= kMaxGroundHeatFlux)) {
+            err.emplace_back("pv.shaded_heat_flux must be finite with |q| <= " + num(kMaxGroundHeatFlux) + " K m/s (got "
+                             + num(opt.shaded_heat_flux) + ")");
         }
     }
     if (opt.layout != "rows" && opt.layout != "file") {

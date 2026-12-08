@@ -83,11 +83,12 @@
 #     ridge_x (a ridge along y, varying in x), ridge_y or round; agnesi only.
 #
 # terrain.idw_neighbors = 6
-#     ≥ 1; xyz, bc.surface_z0_file or canopy.type = map only. Points used for each height (and each column's z_0 of
-#     the roughness map, and the canopy's maps).
+#     ≥ 1; xyz, bc.surface_z0_file, bc.surface_heat_flux_file or canopy.type = map only. Points used for each height
+#     (and each column's z_0 or q of the ground maps, and the canopy's maps).
 #
 # terrain.idw_power = 2
-#     Finite, > 0; xyz, bc.surface_z0_file or canopy.type = map only. Weight exponent p in d^(-p).
+#     Finite, > 0; xyz, bc.surface_z0_file, bc.surface_heat_flux_file or canopy.type = map only. Weight exponent p
+#     in d^(-p).
 #
 # terrain.hierarchy_passes = 1
 #     Integer from 0 to 64; only with mesh.hierarchy_levels > 1. The ground of level l is smoothed by this number
@@ -393,7 +394,15 @@
 #     neutral or heat_flux.
 #
 # bc.surface_heat_flux = 0
-#     Finite (K m/s); heat_flux only.
+#     Finite (K m/s); heat_flux only. With a heat-flux map (bc.surface_heat_flux_file or the PV tables' shadow) it
+#     is the flux of the column first guess and of the inflow, and with the shadow the sunlit ground's.
+#
+# bc.surface_heat_flux_file =    # none
+#     heat_flux only. A file of x y q points (K m/s), interpolated to the ground columns with terrain.idw_neighbors
+#     and terrain.idw_power (heat-flux map, docs/boundary_conditions.rst). Every value finite with |q| ≤ 1 K m/s, at
+#     least terrain.idw_neighbors points, and the file readable, or the run aborts naming the key. Refused without
+#     steady.stage, with nests, with pv.sun_zenith and with init.column_stability = mol and a non-zero
+#     init.column_mol. Not checkpointed: a restart reads the file again.
 #
 # bc.surface_wall_k = dirichlet
 #     dirichlet or source.
@@ -717,6 +726,19 @@
 # pv.air_density = 1.225
 #     Finite, ≥ 0.3 and ≤ 1.5 (kg/m³): ρ in ρ c_p of the panels' heat (the energy balance and the heat in W). The
 #     default is the sea-level standard atmosphere. Refused with pv.theta_mode = none.
+#
+# pv.sun_zenith =    # none
+#     In [0, 85] (degrees from the vertical): the sun's zenith angle of the tables' shadow on the ground
+#     (docs/pv_arrays.rst, Ground under the array). The three shadow keys go together: any one requires the other
+#     two. Needs steady.stage, bc.zlo = surface_layer and bc.surface_stability = heat_flux; refused with
+#     bc.surface_heat_flux_file and with init.column_stability = mol and a non-zero init.column_mol.
+#
+# pv.sun_azimuth =    # none
+#     In [0, 360) (degrees clockwise from north): the direction of the sun. Required with pv.sun_zenith.
+#
+# pv.shaded_heat_flux =    # none
+#     Finite with |q| ≤ 1 (K m/s): the kinematic heat flux of fully shaded ground; sunlit ground takes
+#     bc.surface_heat_flux. Required with pv.sun_zenith.
 
 # ==================================================================================================================
 # abl

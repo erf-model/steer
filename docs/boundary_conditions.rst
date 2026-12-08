@@ -280,6 +280,23 @@ map, and the turbulence plotfile (``io.turb_plot_file``) holds it as ``z0`` on t
 file the deck names again: the checkpoint does not record the map. ``init.first_guess = column`` runs its
 column on one :math:`z_0`: with a map it needs ``init.column_z0``, and the 3-D run keeps the map.
 
+.. _heat-flux-map:
+
+**Heat-flux map.** With ``bc.surface_stability = heat_flux``, ``bc.surface_heat_flux_file`` replaces the single
+:math:`q` with one value per ground column, for a ground that is heated unevenly (the ground under a PV array, a
+field beside a forest). The file holds ``x y q`` points (K m/s, upward positive). Each column takes the
+inverse-distance-weighted mean of :math:`q` itself over the ``terrain.idw_neighbors`` nearest points at its cell
+centre (the flux is additive, so the mean is arithmetic, unlike :math:`z_0`'s). Ghost columns take the column they
+image. Every reader of :math:`q` takes the column's value: the MOST :math:`u_*` and :math:`L`, :math:`k_w`, the
+:math:`\theta` flux through the ground and the ghost fill's :math:`\theta` gradient. ``bc.surface_heat_flux`` stays
+the flux of the column first guess and of the inflow (the ground upstream of the map). A coarse level of grid
+sequencing interpolates the file at its own cell centres. Every value must be finite with :math:`|q| \le 1` K m/s
+(about 1200 W/m²), the file readable and at least ``terrain.idw_neighbors`` points long, or the run aborts naming the
+key. The log gives each level's minimum, maximum and mean, and the turbulence plotfile holds the map as
+``surface_heat_flux`` on the first cells. A restart reads the file again. The map is refused with nests, and with
+immersed and hybrid terrain through their neutral surface. The PV tables' shadow (:doc:`pv_arrays`, Ground under the
+array) builds the same kind of map from a sun position; the two cannot be combined.
+
 ``Tests/Real_Terrain/WindNinja2019/bolund_z0_map.py`` writes the Bolund map from the Bolund terrain points: 0.0003 m over water (terrain at or
 below the 0.75 m water level) and 0.015 m over land, with land roughness east of :math:`x = 327` m, the values and
 rules of the Bolund blind comparison (Bechmann et al. 2011).

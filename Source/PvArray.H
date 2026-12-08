@@ -79,6 +79,11 @@ struct PvOptions
     double efficiency{0};    //!< pv.efficiency, energy_balance
     double emissivity{0};    //!< pv.emissivity, energy_balance
     double air_density{1.225};   //!< pv.air_density (kg/m^3): rho in rho c_p of the panels' heat
+    double sun_zenith{0};        //!< pv.sun_zenith (deg): the sun's zenith angle of the ground's shadow (GroundHeatFlux.H)
+    double sun_azimuth{0};       //!< pv.sun_azimuth (deg, clockwise from north): the sun's direction
+    double shaded_heat_flux{0};  //!< pv.shaded_heat_flux (K m/s): the shaded ground's kinematic heat flux
+    //! The tables cast a shadow on the ground (pv.sun_zenith given; check_pv_options requires all three keys).
+    [[nodiscard]] bool shadow () const { return has("sun_zenith"); }
     std::array<double, 2> center{0, 0};
     std::vector<std::string> given;          //!< pv.* keys in the inputs
     std::vector<std::string> parse_errors;   //!< value counts, repeats, not numbers
