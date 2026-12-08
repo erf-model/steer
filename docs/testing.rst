@@ -1793,6 +1793,40 @@ cross away from every vertex). GH18 first used a constant equal to the test's ow
      - ``bc.surface_heat_flux_file`` accepted with a mol column first guess
      - ``InputsAreChecked``
 
+The one-line mutants of the MOST friction-velocity solve with a heat flux (``Source/SurfaceLayer.cpp``), each run
+against ``SurfaceLayer.*`` on two ranks with the unit-test flags by ``tools/most_ustar_mutants.py`` (macOS arm64,
+AppleClang). Four are killed. MU2 survives: the raised lower end keeps a bisection step from returning to an iterate
+with F < 0 (a step of 0, a false stop), and no tested column, nor any of the 40 000 random cases of
+``tools/most_ustar_sweep.py --random 10000`` (in double and in single precision), meets a slope that is not positive after such an iterate. MU5 survives: it is
+slower but finds the same roots. ``tools/most_ustar_sweep.py`` mirrors the solve in Python against an independent
+root finder (see :ref:`the solve <most-solve>`).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 6 50 44
+
+   * - Mutant
+     - Change
+     - Failing tests
+   * - MU1
+     - The earlier step where the slope is not positive, u* − F/2
+     - ``StableFrictionVelocityPastALocalMinimum``, ``StableFrictionVelocitySweep``
+   * - MU2
+     - The bracket's lower end not raised by the iterates
+     - survives (not reached by any tested column)
+   * - MU3
+     - The bracket's upper end not lowered by the iterates
+     - ``StableFrictionVelocityPastALocalMinimum``, ``StableFrictionVelocitySweep``
+   * - MU4
+     - The bracket's lower end at ζ = 0 (the neutral u*), not at the clamp
+     - ``StableFrictionVelocityPastALocalMinimum``, ``StableFrictionVelocitySweep``
+   * - MU5
+     - The arithmetic midpoint of the bracket, not the geometric one
+     - survives (slower, same roots)
+   * - MU6
+     - No stop on a round-off two-cycle
+     - ``StableFrictionVelocitySweep``
+
 The one-line mutants of the force on the buildings and the laminar closure (``Source/BuildingLoads.cpp``,
 ``Source/Residual.cpp`` and ``Source/Closure.cpp``), each run against ``BuildingLoads.*`` and ``Closure.Laminar*`` on
 two ranks with the unit-test flags by ``tools/building_loads_mutants.py`` (macOS arm64, AppleClang). All 9 are killed.
@@ -3609,6 +3643,13 @@ GoogleTest suite
        ln((d + z₀)/z₀) = ln 2): u* from the log law at the first centre and at 0.8 m with
        ``bc.surface_denominator_floor = log_law``, 0.45 ln 2 with ``one``; with a heat flux both floors match the
        bisection with their floor to 1e-10. An unknown floor stops the run, naming the key.
+   * - ``SurfaceLayer.StableFrictionVelocityPastALocalMinimum``, ``SurfaceLayer.StableFrictionVelocitySweep``
+     - A stable flux at low wind, where the relation has a positive local minimum between the neutral first guess
+       and its root (q = −0.01 K m/s at 1 m/s over z₀ = 2 mm, Businger–Dyer; at 0.9 m/s over z₀ = 0.2 mm, QNSE;
+       first centre 0.5 m): u* matches the only root of an independent scan to 1e-10 (single 1e-4). The sweep:
+       16 speeds from 0.1 to 10.7 m/s, q from −0.15 to −0.01 K m/s, z₀ from 0.1 mm to 1 m, first centres 0.5 and
+       5 m, both stable functions and both floors (81 920 columns); every u* lies within 1e-10 (single 2e-3) of a
+       root of the scan (any root where there are several). Both tests stop the run on ``main`` before December 2026 (the step u* − F/2).
    * - ``SurfaceLayer.WallKAndWallViscosity``
      - :math:`k_w = u_*^2/C_{\mu0}^2` exactly (neutral); Axell's buoyant form with a heat flux; the wall eddy viscosity
        equals :math:`C_{\mu0}\sqrt{k_w}\,\kappa(d+z_0)`.

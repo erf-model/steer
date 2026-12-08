@@ -129,6 +129,16 @@ struct MostRelation
         const amrex::Real zeta = amrex::max(amrex::min(d * inv_L(u), amrex::Real(100)), -amrex::Real(100));
         return u - kappa * U / amrex::max(lz - most_psi_m<QNSE>(zeta, sc), den_min);
     }
+    // A bracket of a root, F(lower()) <= 0 <= F(upper()), for either sign of the flux: psi_m is smallest at the
+    // clamp zeta = 100 (non-increasing on the stable side, phi_m >= 1, and positive on the unstable side),
+    // so den(u) <= den(100) and F(u) <= u - kappa U / den(100); den(u) >= den_min, so F(u) >= u - kappa U / den_min.
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::Real lower () const noexcept
+    {
+        return kappa * U / amrex::max(lz - most_psi_m<QNSE>(amrex::Real(100), sc), den_min);
+    }
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::Real upper () const noexcept { return kappa * U / den_min; }
 };
 
 // Z0: the roughness accessor (SurfaceRoughness.H), uniform or the map.
@@ -212,14 +222,30 @@ void columns (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOpti
             amrex::Real invL = 0;
             if constexpr (HEAT) {
                 const MostRelation<QNSE> F{kappa, U, d, lz, den_min, gq_c, ustar_min_l, sc_l};
+                // Newton from the neutral u*, with a bracket [a, b] of a root (F(a) <= 0 <= F(b)) kept from
+                // the iterates' signs. Where the slope is not positive (a stable F can have a positive local
+                // minimum between the neutral guess and its root), the step is the geometric midpoint of the
+                // bracket; Newton's steps are unchanged. A two-cycle of round-off across a sign change
+                // (|F| at the noise of a small slope) within sqrt(eps) also stops the solve.
+                amrex::Real a = F.lower(), b = F.upper();
+                amrex::Real prev = ustar, fprev = 0;
                 bool converged = false;
                 for (int it = 0; it < kMaxNewton && !converged; ++it) {
                     const amrex::Real fu = F(ustar);
                     const amrex::Real du = hrel_c * ustar;
                     const amrex::Real fp = (F(ustar + du) - fu) / du;
-                    amrex::Real next = (fp > 0) ? ustar - fu / fp : ustar - amrex::Real(0.5) * fu;
-                    next = amrex::max(amrex::Real(0.5) * ustar, amrex::min(amrex::Real(2) * ustar, next));
-                    converged = std::abs(next - ustar) <= tol_c * next;
+                    // Only an iterate inside [a, b] moves an end (a Newton step may leave the bracket): a <= b.
+                    if (fu <= 0 && ustar <= b) { a = amrex::max(a, ustar); }
+                    if (fu >= 0 && ustar >= a) { b = amrex::min(b, ustar); }
+                    amrex::Real next = std::sqrt(a * b);
+                    if (fp > 0) {
+                        next = amrex::max(amrex::Real(0.5) * ustar, amrex::min(amrex::Real(2) * ustar, ustar - fu / fp));
+                    }
+                    const amrex::Real step = std::abs(next - ustar);
+                    converged = step <= tol_c * next
+                                || (it > 0 && next == prev && (fu < 0) != (fprev < 0) && step <= hrel_c * next);
+                    prev = ustar;
+                    fprev = fu;
                     ustar = next;
                 }
                 if (!converged) { ustar = std::numeric_limits<amrex::Real>::quiet_NaN(); }
@@ -480,25 +506,43 @@ void compute_surface_state (const State& q, const SurfaceLayerOptions& opt, cons
 
     // Every column the ground fluxes read (ghost columns included) needs a
     // finite, positive u* and a k_w that is not NaN. NaN is tested with != first.
-    amrex::ReduceOps<amrex::ReduceOpSum> ops;
-    amrex::ReduceData<int> data(ops);
+    // The failing columns' wind speeds at z_ref (smallest and largest) go in the message.
+    const amrex::Real big = std::numeric_limits<amrex::Real>::max();
+    amrex::ReduceOps<amrex::ReduceOpSum, amrex::ReduceOpMin, amrex::ReduceOpMax> ops;
+    amrex::ReduceData<int, amrex::Real, amrex::Real> data(ops);
     for (amrex::MFIter mfi(s.ustar, false); mfi.isValid(); ++mfi) {
         const auto us = s.ustar.const_array(mfi);
         const auto kw = s.kwall.const_array(mfi);
+        const auto sp = s.speed.const_array(mfi);
         ops.eval(mfi.growntilebox(amrex::IntVect(1, 1, 0)), data,
-                 [=] AMREX_GPU_DEVICE (int i, int j, int k) -> amrex::GpuTuple<int> {
-            const amrex::Real a = us(i, j, k), b = kw(i, j, k);
-            if (a != a || b != b) { return {1}; }
-            return {(a > 0 && a < std::numeric_limits<amrex::Real>::max()) ? 0 : 1};
+                 [=] AMREX_GPU_DEVICE (int i, int j, int k) -> amrex::GpuTuple<int, amrex::Real, amrex::Real> {
+            const amrex::Real a = us(i, j, k), b = kw(i, j, k), c = sp(i, j, k);
+            if (a != a || b != b) { return {1, c, c}; }
+            if (a > 0 && a < big) { return {0, big, -big}; }
+            return {1, c, c};
         });
     }
-    int bad = amrex::get<0>(data.value());
-    amrex::ParallelAllReduce::Sum(bad, amrex::ParallelDescriptor::Communicator());
+    const auto r = data.value();
+    int bad = amrex::get<0>(r);
+    amrex::Real ms[2] = {-amrex::get<1>(r), amrex::get<2>(r)};   // -min, max: one Max reduction
+    const auto comm = amrex::ParallelDescriptor::Communicator();
+    amrex::ParallelAllReduce::Sum(bad, comm);
+    amrex::ParallelAllReduce::Max(ms, 2, comm);
+    const amrex::Real smin = -ms[0], smax = ms[1];
     if (bad > 0) {
+        const bool heat = (opt.stability == SurfaceLayerOptions::Stability::heat_flux);
+        // isnan first: gcc's ordered comparisons trap on NaN.
+        const bool finite_wind = !std::isnan(smin) && !std::isnan(smax) && smin <= smax;
         amrex::Abort("steer: compute_surface_state: no positive, finite friction velocity at "
-                     + std::to_string(bad) + " columns (surface layer heat_flux = "
-                     + (opt.heat_flux_map != nullptr ? std::string("a map") : std::to_string(opt.heat_flux))
-                     + (opt.z0_map != nullptr ? ", z0 from bc.surface_z0_file" : ", z0 = " + std::to_string(opt.z0)) + ")");
+                     + std::to_string(bad) + " columns ("
+                     + (heat ? (opt.heat_flux_map != nullptr ? std::string("heat flux from bc.surface_heat_flux_file, ")
+                                                     : "surface layer heat_flux = " + std::to_string(opt.heat_flux) + " K m/s, ")
+                            : std::string("neutral, "))
+                     + (finite_wind ? "wind speed at z_ref " + std::to_string(smin) + " to " + std::to_string(smax) + " m/s"
+                                    : std::string("a wind that is not finite"))
+                     + (opt.z0_map != nullptr ? ", z0 from bc.surface_z0_file" : ", z0 = " + std::to_string(opt.z0) + " m")
+                     + ")" + (heat && finite_wind ? ": the MOST solve did not converge in " + std::to_string(kMaxNewton) + " passes"
+                                                  : std::string("")));
     }
     if (opt.immersed_columns != nullptr) { clear_immersed_columns(*opt.immersed_columns, s); }
 }

@@ -132,14 +132,14 @@ TEST(SurfaceLayer, ReferenceIntervalIsHalfOpen)
 
 // A flat mesh with geometric layers dz0 (10 m by default), ratio 1.1 (nz
 // layers; the top lands where the layers end) over nx x nx x nz cells,
-// periodic sides.
-PCase flat_column (int nz, int nx = 4, double dz0 = 10)
+// periodic sides; boxes of max_grid x max_grid columns (0: one box).
+PCase flat_column (int nz, int nx = 4, double dz0 = 10, int max_grid = 0)
 {
     PCase c;
     c.in.mesh.n_cell = amrex::IntVect(nx, nx, nz);
     c.in.mesh.prob_hi = {400, 400, 1000};
     c.in.mesh.is_periodic = {1, 1, 0};
-    c.in.mesh.max_grid_size = {nx, nx};
+    c.in.mesh.max_grid_size = {max_grid > 0 ? max_grid : nx, max_grid > 0 ? max_grid : nx};
     c.in.mesh.dz0 = static_cast<amrex::Real>(dz0);
     c.in.mesh.stretch_ratio = amrex::Real(1.1);
     c.in.mesh.stretch_ratio_given = true;
@@ -290,6 +290,141 @@ TEST(SurfaceLayer, QnseFrictionVelocity)
             EXPECT_EQ(at00(qn.ustar), at00(bd.ustar));
         }
     }
+}
+
+// Every root of the MOST relation on [1e-6, 100] m/s: a scan of 4000 points evenly spaced in ln u, each sign
+// change bisected to 1e-15 (the relation of most_ustar, which assumes one root on [1e-4, 5]).
+std::vector<double> most_roots (double U, double d, double z0, double qs, double m, bool qnse)
+{
+    const similarity_funs sf;
+    const double kappa = 0.41, gq = 9.81 / 300 * qs;
+    auto f = [&] (double u) {
+        const double uf = std::max(u, 0.001);
+        const double zeta = std::max(std::min(-d * kappa * gq / (uf * uf * uf), 100.0), -100.0);
+        const double psi = (qnse && zeta > 0) ? -11.5 * std::log(1 + 0.2 * zeta)
+                                              : double(sf.calc_psi_m(static_cast<amrex::Real>(zeta)));
+        return u - kappa * U / std::max(std::log((d + z0) / z0) - psi, m);
+    };
+    std::vector<double> roots;
+    const int n = 4000;
+    double a = 1e-6, fa = f(a);
+    for (int i = 1; i <= n; ++i) {
+        double b = 1e-6 * std::pow(1e8, double(i) / n), fb = f(b);
+        if ((fa < 0) != (fb < 0)) {
+            double lo = a, hi = b;
+            while (hi - lo > 1e-15 * hi) {
+                const double mid = 0.5 * (lo + hi);
+                ((f(lo) < 0) == (f(mid) < 0) ? lo : hi) = mid;
+            }
+            roots.push_back(0.5 * (lo + hi));
+        }
+        a = b;
+        fa = fb;
+    }
+    return roots;
+}
+
+// A stable flux at low wind where the relation has a positive local minimum between the neutral first guess
+// and its only root: q = -0.01 K m/s at 1 m/s over z0 = 2 mm (Businger-Dyer, root 8.1e-4 m/s, at the clamp
+// z/L = 100) and at 0.9 m/s over z0 = 0.2 mm (QNSE, root 8.6e-3 m/s), first centre 0.5 m. Newton's slope is
+// not positive on the way down; the solve's earlier step there (u - F/2) shrank with F near the minimum and
+// did not reach the root in 50 passes, so compute_surface_state aborted. The bisection step on the kept
+// bracket reaches the root, which matches the independent scan to 1e-10 (single precision: 1e-4).
+TEST(SurfaceLayer, StableFrictionVelocityPastALocalMinimum)
+{
+    PCase c = flat_column(24, 4, 1.0);
+    steer::State q;
+    define_state(q, c);
+    q.v.setVal(0.0);
+    q.w.setVal(0.0);
+    const double d = 0.5;
+    struct Case { double U, z0, qs; bool qnse; };
+    for (const Case cs : {Case{1.0, 0.002, -0.01, false}, Case{0.9, 0.0002, -0.01, true}}) {
+        q.u.setVal(static_cast<amrex::Real>(cs.U));
+        SurfaceLayerOptions opt;
+        opt.z0 = static_cast<amrex::Real>(cs.z0);
+        opt.stability = SurfaceLayerOptions::Stability::heat_flux;
+        opt.heat_flux = static_cast<amrex::Real>(cs.qs);
+        if (cs.qnse) { opt.stable_functions = SurfaceLayerOptions::StableFunctions::qnse; }
+        steer::SurfaceState s;
+        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+        const std::vector<double> r = most_roots(cs.U, d, cs.z0, cs.qs, 1.0, cs.qnse);   // ln((d + z0)/z0) > 1
+        ASSERT_EQ(r.size(), 1u) << "U " << cs.U;
+        EXPECT_LT(r[0], 0.01);
+        EXPECT_NEAR(at00(s.ustar), r[0], tol(1e-10, 1e-4) * r[0]) << "U " << cs.U << " qnse " << cs.qnse;
+    }
+}
+
+// A sweep of the stable side: 16 wind speeds from 0.1 to 10.7 m/s (one per row of columns, u along x varying in
+// y), q from -0.15 to -0.01 K m/s, z0 from 0.1 mm to 1 m, first centres 0.5 and 5 m, both stable function sets,
+// both denominator floors: 81 920 columns, in 320 calls of 256 columns. Every column's u* is a root of the relation: within 1e-10 of one of the
+// independent scan's roots (single precision: 2e-3, at near-double roots the relation's round-off moves a float root
+// by more than its epsilon). Where the relation has several roots, any of them passes: the test checks that the
+// solve converges to a root, not which one (StableFrictionVelocityPastALocalMinimum checks unique roots). On main, 6 of the 5 120 combinations abort the run (the step u - F/2 where the
+// slope is not positive); without the stop on a round-off two-cycle, at least one QNSE column does not converge.
+TEST(SurfaceLayer, StableFrictionVelocitySweep)
+{
+    const int nx = 16;
+    double Us[nx];
+    for (int j = 0; j < nx; ++j) { Us[j] = 0.1 * std::pow(107.0, double(j) / (nx - 1)); }
+    amrex::Long checked = 0, wrong = 0;   // amrex::Long: ReduceLongSum's type (plain long fails MSVC and CUDA)
+    for (const double dz0 : {1.0, 10.0}) {
+        PCase c = flat_column(24, nx, dz0, nx / 2);   // four boxes: every rank of 1, 2 or 4 holds columns
+        steer::State q;
+        define_state(q, c);
+        const double dy = 400.0 / nx;
+        steer::trtest::fill_loc(q.u, Loc::xface, c, [&] (double, double y, double) {
+            const int j = ((static_cast<int>(std::floor(y / dy)) % nx) + nx) % nx;
+            return Us[j];
+        });
+        q.v.setVal(0.0);
+        q.w.setVal(0.0);
+        const double d = 0.5 * dz0;
+        for (const bool qnse : {false, true}) {
+            for (const bool one : {false, true}) {
+                for (int iq = 0; iq < 8; ++iq) {
+                    const double qs = -0.15 + 0.02 * iq;
+                    for (const double z0 : {1e-4, 1e-3, 1e-2, 0.1, 1.0}) {
+                        SurfaceLayerOptions opt;
+                        opt.z0 = static_cast<amrex::Real>(z0);
+                        opt.stability = SurfaceLayerOptions::Stability::heat_flux;
+                        opt.heat_flux = static_cast<amrex::Real>(qs);
+                        if (qnse) { opt.stable_functions = SurfaceLayerOptions::StableFunctions::qnse; }
+                        if (one) { opt.denominator_floor = SurfaceLayerOptions::DenominatorFloor::one; }
+                        steer::SurfaceState s;
+                        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+                        const double m = one ? 1.0 : std::min(std::log((d + z0) / z0), 1.0);
+                        std::vector<std::vector<double>> roots(nx);
+                        for (int j = 0; j < nx; ++j) { roots[j] = most_roots(Us[j], d, z0, qs, m, qnse); }
+                        for (amrex::MFIter mfi(s.ustar, false); mfi.isValid(); ++mfi) {
+                            const amrex::Box vb = mfi.validbox();
+                            amrex::FArrayBox h(vb, 1, amrex::The_Pinned_Arena());
+                            h.copy<amrex::RunOn::Device>(s.ustar[mfi], vb);
+                            amrex::Gpu::streamSynchronize();
+                            amrex::LoopOnCpu(vb, [&] (int i, int j, int k) {
+                                const double u = h(amrex::IntVect(i, j, k));
+                                double e = 1;
+                                for (const double r : roots[j]) { e = std::min(e, std::abs(u - r) / r); }
+                                ++checked;
+                                if (!(e <= tol(1e-10, 2e-3))) {
+                                    ++wrong;
+                                    if (wrong <= 5) {
+                                        ADD_FAILURE() << "U " << Us[j] << " d " << d << " z0 " << z0 << " q " << qs
+                                                      << " qnse " << qnse << " one " << one << ": u* " << u
+                                                      << ", nearest root off by " << e;
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    amrex::ParallelDescriptor::ReduceLongSum(checked);
+    amrex::ParallelDescriptor::ReduceLongSum(wrong);
+    EXPECT_EQ(checked, amrex::Long(2 * 2 * 2 * 8 * 5 * nx * nx));
+    EXPECT_EQ(wrong, amrex::Long(0));
 }
 
 // A rough wall below (e - 1) z0: z0 = 0.5 m over a 1 m first layer (first
