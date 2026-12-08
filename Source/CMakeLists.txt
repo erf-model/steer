@@ -63,6 +63,7 @@ set(STEER_SOURCES
     NestBuildings.cpp
     PvArray.cpp
     PvForcing.cpp
+    PvHeat.cpp
     PvLoads.cpp
     JointRecord.cpp
     JointRun.cpp

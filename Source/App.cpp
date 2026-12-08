@@ -19,6 +19,7 @@
 #include "NestBuildings.H"
 #include "PvArray.H"
 #include "PvForcing.H"
+#include "PvHeat.H"
 #include "PvLoads.H"
 #include "NestDefect.H"
 #include "NestFaceFlux.H"
@@ -279,9 +280,17 @@ std::string run_domain (const DomainRole& role)
             if (pv_opt.has("force_file")) {
                 err.emplace_back("pv.force_file has no effect without steady.stage (the load is the residual of a solved state)");
             }
+            if (pv_opt.has("theta_mode")) { err.emplace_back("pv.theta_mode has no effect without steady.stage (the panels' heat acts in a solve)"); }
         } else {
+            if (simplec.theta_frozen && pv_opt.has("theta_mode") && pv_opt.theta_mode() != PvThetaMode::none) {
+                err.emplace_back("pv.theta_mode = " + pv_opt.theta_mode_name + " has no effect with simplec.theta = frozen (theta is not solved)");
+            }
             if (buildings_opt.active()) { err.emplace_back("pv.type = panels is not supported with buildings.type yet"); }
             if (newton) { err.emplace_back("pv.type = panels is not supported with steady.stage = simplec_newton yet"); }
+            if (unsteady && pv_opt.theta_mode() == PvThetaMode::energy_balance) {
+                err.emplace_back("pv.theta_mode = energy_balance is not supported with steady.stage = unsteady yet (the panels have no "
+                                 "heat capacity in time)");
+            }
             if (unsteady && pv_opt.has("force_file")) {
                 err.emplace_back("pv.force_file is not supported with steady.stage = unsteady yet (one row per table at the end of a steady run)");
             }
@@ -1031,6 +1040,14 @@ std::string run_domain (const DomainRole& role)
             amrex::Print() << "steer: pv: the panels act on momentum: " << pv_forcing.panel_cells()
                            << " panel cells take the wall law of both faces (pv.z0 = " << pv_opt.z0 << " m); blocked faces are fixed rows\n";
         }
+        // The panels' theta terms (PvHeat.H): pv.theta_mode, refused with frozen theta.
+        PvHeat pv_heat;
+        if (pv.active() && pv_opt.theta_mode() != PvThetaMode::none) {
+            pv_heat.build(pv_forcing, pv_opt, geom, state.z_phys_nd, mesh.detJ, bin.theta_ref);
+            setup.pv_heat = &pv_heat;
+            amrex::Print() << "steer: pv: the panels exchange heat with the air (pv.theta_mode = " << pv_opt.theta_mode_name
+                           << "); no heat is conducted through a panel\n";
+        }
         BuildingForcing building_forcing;
         BuildingTke building_tke;
         BuildingTheta building_theta;
@@ -1114,7 +1131,7 @@ std::string run_domain (const DomainRole& role)
         std::unique_ptr<PvLoads> pv_loads;
         if (pv.active() && !pv_opt.force_file.empty()) {
             pv_loads = std::make_unique<PvLoads>(pv_opt.force_file);
-            pv_loads->open();   // a path that cannot be written stops the run before the solve, as buildings.force_file
+            pv_loads->open(pv_heat.active());   // a path that cannot be written stops the run before the solve, as buildings.force_file
         }
         auto force_now = [&] () {
             bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
@@ -1365,18 +1382,46 @@ std::string run_domain (const DomainRole& role)
             amrex::Print() << "steer: buildings: force on the buildings (per unit density) " << F[0] << " " << F[1] << " " << F[2]
                            << " m^4/s^2 to " << loads->file() << "\n";
         }
+        // The panels' heat at the final state: the loads' residual below refreshes the rates and the tables'
+        // temperatures; without pv.force_file they are refreshed here, so the log does not depend on it.
+        std::vector<PvTableHeat> heat_t;
+        if (pv_heat.active() && !pv_loads && v.status != SteadyStatus::Diverged) {
+            bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
+            pv_forcing.update(state.u, state.v, state.w);
+            pv_heat.update(state.theta);
+            heat_t = pv_heat.table_heat(state.theta);
+        }
         if (pv_loads && v.status != SteadyStatus::Diverged) {
             bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
             ResidualInputs fin = res_in;
             if (!simplec_stage.hybrid_sigma().empty()) { fin.hybrid_sigma = &simplec_stage.hybrid_sigma(); }
             const auto loads_t = pv_loads->evaluate(state, fin, mesh, geom, pv_forcing);
             const auto e = pv_mean_wind_direction(state, geom);
-            pv_loads->write(loads_t, pv.panels(), e);
+            if (pv_heat.active()) { heat_t = pv_heat.table_heat(state.theta); }
+            pv_loads->write(loads_t, pv.panels(), e, pv_heat.active() ? &heat_t : nullptr);
             double F[3] = {0, 0, 0};
             for (const auto& l : loads_t) { for (int c = 0; c < 3; ++c) { F[c] += l.F[c]; } }
             amrex::Print() << "steer: pv: load on the " << loads_t.size() << " tables (per unit density) " << F[0] << " " << F[1] << " "
                            << F[2] << " m^4/s^2, drag along the mean wind (" << e[0] << ", " << e[1] << ") "
                            << F[0] * e[0] + F[1] * e[1] << " m^4/s^2, to " << pv_loads->file() << "\n";
+        }
+        if (pv_heat.active() && v.status != SteadyStatus::Diverged) {
+            double total = 0, tmin = 0, tmax = 0;
+            bool first = true;
+            for (const PvTableHeat& h : heat_t) {
+                if (std::isnan(h.theta_panel)) { continue; }   // a table with no cell of its own
+                total += h.heat;
+                tmin = first ? h.theta_panel : std::min(tmin, h.theta_panel);
+                tmax = first ? h.theta_panel : std::max(tmax, h.theta_panel);
+                first = false;
+            }
+            amrex::Print() << "steer: pv: the panels give " << total << " W to the air (negative: they cool it); table panel "
+                           << "temperatures " << tmin << " to " << tmax << " K\n";
+            if (!first && tmax > kPvHotPanel) {
+                amrex::Print() << "steer: pv: warning: a table's panel temperature is above " << kPvHotPanel << " K: with little "
+                               << "wind at the panels the log law carries little heat (no free convection); check pv.emissivity "
+                               << "and the wind at the tables\n";
+            }
         }
         check_overwrite();   // the step is final here, before any output
         if (in.io.write_plotfile == 1) {

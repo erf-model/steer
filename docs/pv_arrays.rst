@@ -3,13 +3,13 @@ PV arrays
 
 Rows of solar (PV) panels change the wind and the exchange of heat and moisture under and between them. STEER
 represents each panel table as a thin tilted plate on the terrain-following mesh, thinner than a cell. This page
-describes the geometry, how the panels act on momentum, and the loads on each table (``pv.*`` inputs,
+describes the geometry, how the panels act on momentum and exchange heat, and the loads on each table (``pv.*`` inputs,
 :ref:`inputs <inputs-pv>`).
 
 **Status.** Without ``steady.stage`` the panels are built on the mesh and written to the plotfile. With
 ``steady.stage = simplec`` or ``unsteady`` they act on momentum: no flow through a panel, and a wall stress on both of
-its faces. ``pv.force_file`` writes each table's load at the end of a steady run. The panels do not act on
-:math:`k` or :math:`\theta` yet (Limits). In a stage the run refuses ``buildings.type``, ``steady.stage =
+its faces. With ``pv.theta_mode`` they also exchange heat with the air (Heat). ``pv.force_file`` writes each table's
+load (and its heat) at the end of a steady run. The panels do not act on :math:`k` yet (Limits). In a stage the run refuses ``buildings.type``, ``steady.stage =
 simplec_newton``, a ``steady.sweep`` other than ``zjacobi`` and ``solver.poisson_backend = mlmg``. It always refuses
 immersed and hybrid terrain (``terrain.representation``), ``mesh.hierarchy_levels`` above 1 and ``nest.names``.
 
@@ -142,6 +142,64 @@ is finite at rest.
 :math:`20\,z_0` reads its speed as at :math:`10\,z_0`; the log names the number of such cells. With the default
 ``pv.z0 = 1.e-4`` m that is a cell thinner than 2 mm.
 
+Heat
+----
+
+``pv.theta_mode`` sets how the panels exchange heat with the air. The default, ``none``, leaves :math:`\theta` as it
+was: runs without the key are unchanged bit for bit. With ``ambient``, ``fixed`` or ``energy_balance`` each panel cell
+exchanges heat with the panel's two faces by the same log law as the stress, for a given panel temperature
+:math:`\theta_p` (the form 7 heat of the buildings, :doc:`buildings`, neutral):
+
+.. math::
+
+   R_\theta \mathrel{+}= \lambda\,(\theta - \theta_p),\qquad
+   \lambda = \frac{2\,A\,\kappa^2 \max(|\mathbf{u}_t|, u_{\min})}{V \ln^2(d / z_0)},
+
+with :math:`A`, :math:`V`, :math:`\mathbf{u}_t` and :math:`d` (floored at :math:`10\,z_0`) as in the wall stress above,
+:math:`z_0` = ``pv.z0`` for momentum and heat alike, and :math:`u_{\min} = 10^{-3}` m/s. :math:`\lambda` is the kinematic
+heat flux :math:`u_*\theta_*` of both faces, :math:`\theta_* = \kappa(\theta - \theta_p) / \ln(d / z_0)`, per unit
+volume. The floor on the speed keeps an exchange at rest; there is no free convection in the law. The
+:math:`\theta` rows' diagonal gains :math:`\lambda`. The diffusive flux of :math:`\theta` through a blocked face is closed,
+in the residual and in the implicit couplings: no heat is conducted through a panel.
+
+The panel temperature:
+
+- ``ambient``: the reference profile (``bc.theta_profile``) at the cell's height: a relaxation of :math:`\theta`
+  towards the profile at the panels, without solar heating (a night or overcast limit). A state at that profile
+  exchanges nothing.
+- ``fixed``: ``pv.theta_panel`` on every panel.
+- ``energy_balance``: one temperature :math:`T` per table, the root of its steady balance
+
+  .. math::
+
+     (\alpha - \eta)\,G\,A_t = \rho c_p \sum_{\text{cells}} \lambda V\,(T - \theta) + 2\,\varepsilon\,\sigma A_t\,(T^4 - T_a^4),
+
+  where :math:`G` = ``pv.poa_irradiance`` is the irradiance on the front face, :math:`\alpha` = ``pv.absorptance``,
+  :math:`\eta` = ``pv.efficiency`` (the electrical yield leaves the panel as electricity), :math:`\varepsilon` =
+  ``pv.emissivity`` on both faces, :math:`\sigma` the Stefan–Boltzmann constant, :math:`A_t` the table's area in the
+  cells, :math:`T_a` the area-weighted mean :math:`\theta` of its cells (the longwave exchange is with the air around
+  the table), :math:`\rho` = ``pv.air_density`` and :math:`c_p` = 1004.5 J/(kg K) (ERF's ``Cp_d``). Each cell counts
+  for the table with the largest area in it. :math:`\theta` is taken as the temperature: the Exner function near the
+  ground is close to 1 at sites near sea level (at 850 hPa it is 0.955, and the longwave term is then about 17 %
+  too large). The right side increases with :math:`T` and is convex, so the root is unique. Newton's
+  method finds it to round-off, from the smaller of the roots with convection alone and with longwave alone (at most 6
+  steps over the unit test's sweep). :math:`T` is set at every residual from the state and held fixed in the
+  implicit rows.
+
+The heat into the air of a table is :math:`H = \rho c_p \sum \lambda V (\theta_p - \theta)` (W). The log gives the sum
+over the tables and the range of their panel temperatures; ``pv.force_file`` adds the columns ``theta_panel`` (the
+table's area-weighted mean :math:`\theta_p`, its :math:`T` with ``energy_balance``) and ``heat``. The per-table sums use
+atomic additions: their last bits can differ between rank counts.
+
+**Check.** Without buoyancy and longwave (``forcing.gravity = 0``, ``pv.emissivity = 0``) each table's heat into the
+air is the light it absorbs and does not turn into electricity, :math:`(\alpha - \eta)\,G\,A_t`
+(``Tests/Canonical_RANS/PV_Array_Flow``, ``inputs_heat``).
+
+``pv.theta_mode`` is refused without ``steady.stage``, any value other than ``none`` with
+``simplec.theta = frozen``, and ``energy_balance`` with ``steady.stage = unsteady`` (the panels have no heat capacity
+in time). A table whose cells all belong to other tables has no balance of its own: its ``theta_panel`` is ``nan``
+in the file and the log leaves it out. The log warns when a table's panel temperature is above 400 K.
+
 Loads
 -----
 
@@ -186,8 +244,10 @@ Restart
 
 A checkpoint holds a file ``PvArray`` with the SHA-256 of the panels' geometry: the layout's inputs (the contents of
 ``pv.file`` with ``pv.layout = file``). A restart with another geometry, with panels added (also onto a checkpoint
-written before this record) or with panels removed, is refused. ``pv.z0`` is a model coefficient and may change on a
-restart, as other coefficients may; ``pv.force_file`` is output and may change too.
+written before this record) or with panels removed, is refused. ``pv.z0`` and the heat inputs (``pv.theta_mode`` and
+its keys) are model coefficients and may change on a restart, as other coefficients may; ``pv.force_file`` is output
+and may change too. The panels' temperature with ``energy_balance`` is set from the state, so a checkpoint needs no
+record of it.
 
 Output
 ------
@@ -221,8 +281,18 @@ Limits
   ground.
 - A panel below the first cell centroid blocks no face: there is no segment below it. The log gives that area.
 - The faces and the cells are built once, on level 0.
-- :math:`k` and :math:`\theta` do not see the panels yet: no wall value of :math:`k`, no heat. Their convective
-  fluxes through a panel are 0 with the mass flux; their diffusive fluxes still cross it.
+- :math:`k` does not see the panels yet (no wall value of :math:`k`): its convective flux through a panel is 0 with
+  the mass flux; its diffusive flux still crosses it. With ``pv.theta_mode = none``, :math:`\theta` behaves the same.
+- The heat exchange is neutral (no stability functions, no free convection at rest) and uses the momentum law's
+  roughness. With ``energy_balance`` a table has one temperature (no gradient along the panel, no conduction, no heat
+  capacity in time), the irradiance falls on the front face only, the longwave is exchanged with the air around the
+  table rather than with a sky or ground temperature (a clear sky is colder, so the panels lose more), the longwave
+  leaves the domain rather than warming the air, and the efficiency does not change with temperature.
+- The log law carries little heat when the wind at a panel is near rest (no free convection). With
+  ``pv.emissivity = 0`` the panel temperature then has no bound: a table in still air can reach thousands of kelvin.
+  Use a realistic emissivity (about 0.85 for glass).
+- The ground under the array keeps one heat flux (``bc.surface_heat_flux``): the panels' shadow on it is not
+  represented.
 - The stress is a log law at the cell's speed, the same on both faces; it does not resolve the boundary layer on
   the panel. Published plate data are not compared in this version.
 - The panels' rows and stress do not enter the Newton stage, and buildings and panels cannot share a run.

@@ -48,6 +48,9 @@ enum PvCellComp { kPvArea = 0, kPvCount, kPvNx, kPvNy, kPvNz, kPvOffset, kNumPvC
 
 enum class PvType { none, panels };
 
+//! pv.theta_mode: how the panels exchange heat with the air (PvHeat.H).
+enum class PvThetaMode { none, ambient, fixed, energy_balance };
+
 //! The pv.* inputs (read_pv_options).
 struct PvOptions
 {
@@ -69,15 +72,26 @@ struct PvOptions
     double axis_height{0};
     double z0{1.0e-4};       //!< pv.z0 (m): the panels' roughness in their wall law (PvForcing.H)
     std::string force_file;  //!< pv.force_file: the CSV of each table's load (PvLoads.H); empty: none
+    std::string theta_mode_name{"none"};   //!< pv.theta_mode (PvHeat.H)
+    double theta_panel{0};   //!< pv.theta_panel (K), pv.theta_mode = fixed
+    double poa_irradiance{0};   //!< pv.poa_irradiance (W/m^2), energy_balance
+    double absorptance{0};   //!< pv.absorptance, energy_balance
+    double efficiency{0};    //!< pv.efficiency, energy_balance
+    double emissivity{0};    //!< pv.emissivity, energy_balance
+    double air_density{1.225};   //!< pv.air_density (kg/m^3): rho in rho c_p of the panels' heat
     std::array<double, 2> center{0, 0};
     std::vector<std::string> given;          //!< pv.* keys in the inputs
     std::vector<std::string> parse_errors;   //!< value counts, repeats, not numbers
     [[nodiscard]] bool active () const { return type != PvType::none; }
+    //! pv.theta_mode (none for a name that check_pv_options refuses).
+    [[nodiscard]] PvThetaMode theta_mode () const;
     [[nodiscard]] bool has (const std::string& key) const;
 };
 
 //! The largest pv.z0 (m): the wall law floors its distance at 10 z0, which must stay below the cells' half-thickness.
 inline constexpr double kMaxPvZ0 = 0.1;
+//! The largest pv.poa_irradiance (W/m^2): above the solar constant (1361 W/m^2) with ground reflection to the rear.
+inline constexpr double kMaxPvIrradiance = 2000;
 
 //! The keys of the pv namespace.
 const std::vector<std::string>& pv_keys ();
@@ -146,8 +160,8 @@ public:
     //! Refuses (abort naming io.restart) a restart whose checkpoint dir holds another hash than hash (empty without
     //! panels), a hash when hash is empty, or none when it is not.
     static void check_restart (const std::string& dir, const std::string& hash);
-    //! The SHA-256 of the panels' geometry: the layout's inputs (pv.file's contents with pv.layout = file). pv.z0 (a
-    //! model coefficient, refused without a stage) and pv.force_file (output) are left out. Empty when opt is not active. Collective (pv.file is read on the I/O rank).
+    //! The SHA-256 of the panels' geometry: the layout's inputs (pv.file's contents with pv.layout = file). pv.z0 and
+    //! the heat inputs (model coefficients, refused without a stage) and pv.force_file (output) are left out. Empty when opt is not active. Collective (pv.file is read on the I/O rank).
     static std::string hash_inputs (const PvOptions& opt);
 
     //! The log line: tables, their area against the cells' sum, blocked faces per direction.

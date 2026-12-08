@@ -19,8 +19,10 @@ ERROR:
   nest face (Source/NestBuildings.cpp check_nest_buildings; reported on
   that face's key);
   buildings.force_file without a stage;
-- pv.* (Source/PvArray.cpp check_pv_options, Source/App.cpp): keys given with pv.type = none; pv.z0 and
-  pv.force_file without a stage; in a stage, buildings, the Newton stage, a sweep other than zjacobi,
+- pv.* (Source/PvArray.cpp check_pv_options, Source/App.cpp): keys given with pv.type = none; pv.z0,
+  pv.force_file and pv.theta_mode without a stage; pv.theta_mode other than none with simplec.theta = frozen;
+  pv.theta_mode = energy_balance with the unsteady stage; the
+  heat keys a pv.theta_mode needs or refuses, and pv.efficiency not below pv.absorptance; in a stage, buildings, the Newton stage, a sweep other than zjacobi,
   solver.poisson_backend = mlmg, and pv.force_file with the unsteady stage; io.write_plotfile = 0 without a stage;
   immersed or hybrid terrain, a hierarchy, nests;
 - terrain.representation = immersed_forcing (Source/Inputs.cpp, Source/ImmersedTerrain.cpp
@@ -415,13 +417,21 @@ class PvChecker(Checker):
         if not c.solve:
             self.no_effect("pv.z0", "without steady.stage (the panels' wall law acts in a solve)")
             self.no_effect("pv.force_file", "without steady.stage (the load is the residual of a solved state)")
+            self.no_effect("pv.theta_mode", "without steady.stage (the panels' heat acts in a solve)")
         else:
+            mode = c.s("pv.theta_mode")
+            if c.theta_frozen and self.given("pv.theta_mode") and mode != "none":
+                self.no_effect("pv.theta_mode", "with simplec.theta = frozen (theta is not solved)")
             if c.s("buildings.type") not in (None, "none"):
                 self.error("buildings.type", "STEER stops: pv.type = panels is not supported with buildings.type yet.",
                            "Remove the buildings or the panels.")
             if c.newton:
                 self.error("steady.stage", "STEER stops: pv.type = panels is not supported with steady.stage = "
                            "simplec_newton yet.", "Use steady.stage = simplec.")
+            if c.unsteady and c.s("pv.theta_mode") == "energy_balance":
+                self.error("pv.theta_mode", "STEER stops: pv.theta_mode = energy_balance is not supported with "
+                           "steady.stage = unsteady yet (the panels have no heat capacity in time).",
+                           "Use pv.theta_mode = fixed or ambient, or run a steady stage.")
             if c.unsteady and self.given("pv.force_file"):
                 self.error("pv.force_file", "STEER stops: pv.force_file is not supported with steady.stage = unsteady "
                            "yet.", "Remove pv.force_file, or run a steady stage.")
@@ -446,7 +456,33 @@ class PvChecker(Checker):
             self.error("io.write_plotfile", "STEER stops: pv.type = panels without steady.stage writes the geometry "
                        "to the plotfile.",
                        "Set io.write_plotfile = 1.")
+        self._heat()
         self._keys()
+
+    def _heat(self):
+        """Which heat keys a pv.theta_mode needs or refuses (check_pv_options), with either layout."""
+        c = self.ctx
+        mode = c.s("pv.theta_mode") or "none"
+        if mode not in ("none", "ambient", "fixed", "energy_balance"):
+            return
+        if mode == "fixed":
+            self._require("pv.theta_panel", "with pv.theta_mode = fixed")
+        else:
+            self.no_effect("pv.theta_panel", "unless pv.theta_mode = fixed")
+        balance = ("pv.poa_irradiance", "pv.absorptance", "pv.efficiency", "pv.emissivity")
+        if mode == "energy_balance":
+            for k in balance:
+                self._require(k, "with pv.theta_mode = energy_balance")
+            a, e = c.r("pv.absorptance"), c.r("pv.efficiency")
+            if a is not None and e is not None and math.isfinite(a) and 0 <= e < 1 and not e < a:
+                self.error("pv.efficiency", "STEER stops: pv.efficiency must be below pv.absorptance (the electrical "
+                           "yield is part of the absorbed light; got %.6g and %.6g)." % (e, a),
+                           "Lower pv.efficiency or raise pv.absorptance.")
+        else:
+            for k in balance:
+                self.no_effect(k, "unless pv.theta_mode = energy_balance")
+        if mode == "none":
+            self.no_effect("pv.air_density", "with pv.theta_mode = none")
 
     def _require(self, key, why):
         if not self.given(key):

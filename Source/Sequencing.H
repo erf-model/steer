@@ -170,6 +170,8 @@ struct RunSetup
     const NestFaces* nest{nullptr};
     //! The PV panels' momentum terms (PvForcing.H; level 0 only, which needs mesh.hierarchy_levels = 1); null: none.
     PvForcing* pv{nullptr};
+    //! The PV panels' theta terms (PvHeat.H; with pv); null: none.
+    PvHeat* pv_heat{nullptr};
 };
 
 //! The SIMPLEC stage and its driver on one level's mesh, with the level's

@@ -1,0 +1,54 @@
+# One row of PV tables exchanging heat with the air (pv.theta_mode, PvHeat.H; docs/pv_arrays.rst) in a neutral
+# log-law wind: two tables across a periodic y, facing west into a wind along +x, inflow and outflow faces.
+# 40 x 16 x 40 cells of 1 m x 1 m x 0.2 m. pv.theta_mode and its keys, forcing.gravity and pv.force_file are given
+# on the command line: the tests set them differently. With forcing.gravity = 0 theta is passive, and with
+# pv.emissivity = 0 each table's heat into the air is the absorbed light, (alpha - eta) G times its area.
+mesh.n_cell        = 40 16 40
+mesh.prob_lo       = 0. 0. 0.
+mesh.prob_hi       = 40. 16. 8.
+mesh.is_periodic   = 0 1 0
+mesh.max_grid_size = 16
+
+terrain.type = flat
+
+bc.xlo = inflow
+bc.xhi = outflow
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+bc.surface_z0       = 0.03
+bc.inflow_profile   = log_law
+bc.inflow_ustar     = 0.3
+bc.inflow_z0        = 0.03
+bc.inflow_direction = 0.
+bc.theta_profile_z  = 0.
+bc.theta_profile    = 300.
+
+turb.tke_floor       = 1.e-6
+turb.max_geom_lscale = 30.
+turb.realizability   = 0.309
+turb.nut_relax       = 0.5
+convection.hybrid_sigma_max = 0.1
+convection.hybrid_height    = 30.
+
+pv.type         = panels
+pv.rows         = 1
+pv.chord        = 2.
+pv.table_length = 7.7
+pv.tables       = 2
+pv.table_gap    = 0.3
+pv.azimuth      = 270
+pv.tilt         = 25
+pv.clearance    = 0.55
+pv.center       = 15 8
+pv.z0           = 1.e-3
+
+init.first_guess = profile
+
+steady.stage          = simplec
+steady.sweep          = zjacobi
+steady.zline_sweeps   = 3
+steady.cfl_max        = 8
+steady.max_iterations = 1500
+
+io.write_plotfile   = 0
+io.write_checkpoint = 0

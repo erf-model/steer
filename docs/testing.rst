@@ -1640,6 +1640,68 @@ AppleClang). All 17 are killed.
      - The ground's w kept in the cells' means
      - ``ImplicitDiagonalIsTheSinksDerivative``
 
+The one-line mutants of the PV panels' heat (``Source/PvHeat.H``, ``Source/PvHeat.cpp``, ``Source/PvForcing.H``,
+``Source/PvArray.cpp``), each run against ``PvHeat.*`` and ``PvArray.*`` on two ranks with the unit-test flags by
+``tools/pv_heat_mutants.py`` (macOS arm64, AppleClang). All 16 are killed. The call of the exchange in the residual
+(``Source/Residual.cpp``) was removed once by hand: ``pv_flow_heat_buoyant_value`` fails (the unit tests call the
+exchange directly).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 6 50 44
+
+   * - Mutant
+     - Change
+     - Failing tests
+   * - PH1
+     - The heat rate without the factor 2 of the panel's two faces
+     - ``FlatPanelHeatRateIsTheLogLawOnBothFaces``
+   * - PH2
+     - The heat rate without the floor on the speed
+     - ``FlatPanelHeatRateIsTheLogLawOnBothFaces``
+   * - PH3
+     - The exchange with the wrong sign
+     - ``AmbientPanelsExchangeNothingAtTheProfile``, ``FixedPanelsExchangeWithTheirCellsAndCloseTheirFaces``
+   * - PH4
+     - No exchange in the θ rows' diagonal
+     - ``FixedPanelsExchangeWithTheirCellsAndCloseTheirFaces``
+   * - PH5
+     - The implicit couplings through blocked faces left open
+     - ``FixedPanelsExchangeWithTheirCellsAndCloseTheirFaces``
+   * - PH6
+     - The diffusive fluxes through blocked faces left open
+     - ``FixedPanelsExchangeWithTheirCellsAndCloseTheirFaces``
+   * - PH7
+     - The electrical yield left in the panel
+     - ``EachTableHoldsItsEnergyBalance``
+   * - PH8
+     - The longwave of one face only
+     - ``BalanceTemperatureIsTheRootOfTheBalance``, ``EachTableHoldsItsEnergyBalance``
+   * - PH9
+     - The longwave's air temperature weighted by the exchange, not the area
+     - ``BalanceTemperatureIsTheRootOfTheBalance``, ``EachTableHoldsItsEnergyBalance``
+   * - PH10
+     - The heat into the air with the wrong sign
+     - ``EachTableHoldsItsEnergyBalance``
+   * - PH11
+     - Ambient panels at one temperature, not the profile's at their height
+     - ``AmbientPanelsExchangeNothingAtTheProfile``
+   * - PH12
+     - Every cell at the first table's temperature
+     - ``EachTableHoldsItsEnergyBalance``
+   * - PH13
+     - ``pv.air_density`` read but ignored
+     - ``EachTableHoldsItsEnergyBalance``
+   * - PH14
+     - ``pv.efficiency`` at or above ``pv.absorptance`` accepted
+     - ``OptionsRangeChecks``
+   * - PH15
+     - ``pv.poa_irradiance`` above 2000 W/m² accepted
+     - ``OptionsRangeChecks``
+   * - PH16
+     - A table's sums over the ghost cells as well
+     - ``EachTableHoldsItsEnergyBalance``
+
 The one-line mutants of the force on the buildings and the laminar closure (``Source/BuildingLoads.cpp``,
 ``Source/Residual.cpp`` and ``Source/Closure.cpp``), each run against ``BuildingLoads.*`` and ``Closure.Laminar*`` on
 two ranks with the unit-test flags by ``tools/building_loads_mutants.py`` (macOS arm64, AppleClang). All 9 are killed.
@@ -2123,7 +2185,10 @@ Current tests
    * - ``pv_flow_clean``, ``pv_flow_balance``, ``pv_flow_balance_check``, ``pv_flow_balance_check_detects_change``,
        ``pv_flow_balance_mirror``, ``pv_flow_restart_chk``, ``abort_pv_restart_changed``, ``pv_flow_restart_same``,
        ``pv_flow_rows``, ``pv_flow_rows_check``, ``pv_flow_rows_value``, ``abort_pv_stage_options``,
-       ``abort_pv_with_buildings``, ``abort_pv_force_file_unsteady``
+       ``abort_pv_with_buildings``, ``abort_pv_force_file_unsteady``, ``pv_flow_heat_absorbed``,
+       ``pv_flow_heat_absorbed_check``, ``pv_flow_heat_absorbed_check_detects_change``, ``pv_flow_heat_buoyant``,
+       ``pv_flow_heat_buoyant_value``, ``pv_flow_heat_buoyant_mirror``, ``abort_pv_heat_inputs``,
+       ``abort_pv_heat_no_stage``, ``abort_pv_heat_frozen``, ``abort_pv_heat_balance_unsteady``
      - The panels acting on momentum (:doc:`pv_arrays`, ``Tests/Canonical_RANS/PV_Array_Flow``). Force balance: three
        rows of two tables, periodic in x and y, slip ground and lid, a pressure gradient of 1e-3 m/s² along x, 2 ranks;
        at the steady state the tables' ``Fx`` adds up to the gradient times the domain's volume, 2.304 m⁴/s² (2.6e-5
@@ -2134,7 +2199,13 @@ Current tests
        the two tables of each row, across the periodic y, carry the same ``Fx``, ``Fz`` and moment within 1e-8 of
        the largest load, and the front table's ``Fz`` is pinned at −48.18095 m⁴/s² (2e-4; ``pv.z0 = 1.e-4``
        moves it by 2.4e-3, and so does leaving the shear across the panels open). The solve's refusals name their
-       inputs.
+       inputs. Heat: one row of two tables in a log-law wind, 2 ranks; with ``pv.theta_mode = energy_balance``, no
+       buoyancy and no longwave, each table gives the air (0.9 − 0.2) × 800 W/m² × 15.4 m² = 8624 W (1e-15; the
+       check allows 1e-6, and the same check against 8600 fails, expected). This holds at any state of the flow (an
+       identity of the balance solve): it checks each table's area in the cells and the factor (α − η)G, and the unit
+       tests check the heat rate. With buoyancy and longwave (regression
+       only) the panel temperature is pinned at 322.2187726 K (1e-6) and the two tables agree. The heat inputs are
+       refused without a stage and with frozen θ, and their range checks name them.
    * - ``buildings_clean``, ``buildings_run``, ``buildings_column_volume``, ``buildings_check_detects_change``,
        ``buildings_restart``, ``buildings_restart_matches``, ``abort_buildings_restart_changed``,
        ``abort_buildings_restart_none``, ``abort_buildings_inputs``, ``abort_buildings_type``,

@@ -173,6 +173,13 @@ pv.clearance real 1 >0
 pv.axis_height real 1 >0
 pv.z0 real 1 >0&<=0.1
 pv.force_file str 1
+pv.theta_mode none,ambient,fixed,energy_balance 1
+pv.theta_panel real 1 >0
+pv.poa_irradiance real 1 >=0&<=2000
+pv.absorptance real 1 >0&<=1
+pv.efficiency real 1 >=0&<1
+pv.emissivity real 1 >=0&<=1
+pv.air_density real 1 >=0.3&<=1.5
 abl.drive inflow_only,couette,pressure_driven,geostrophic_column,geostrophic_inflow 1
 abl.theta neutral,capped,frozen,surface_flux 1
 forcing.gravity real 1 >=0

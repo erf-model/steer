@@ -61,6 +61,7 @@ namespace steer {
 
 class BuildingForcing;
 class PvForcing;
+class PvHeat;
 class BuildingTke;
 class BuildingTheta;
 class CanopyFaceDrag;
@@ -217,6 +218,8 @@ struct ResidualInputs
     //! true: the residual leaves the panels' fixed rows and their wall stress out (PvForcing::apply_rows, add_sink),
     //! so the blocked faces keep the rest of their momentum residual, from which PvLoads sums each table's load.
     bool pv_loads{false};
+    //! The PV panels' theta terms (PvHeat.H; needs pv); null: none. The residual updates their temperatures at q.
+    PvHeat* pv_heat{nullptr};
     //! Receives the face fluxes of u, v, w, theta and k as residual() forms them (null: none; FluxProbe). It does
     //! not change R. jvp hands its in to residual() unchanged, so a caller sets it only for a plain residual().
     FluxProbe* flux_probe{nullptr};

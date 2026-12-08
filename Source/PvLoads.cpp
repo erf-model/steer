@@ -163,27 +163,30 @@ std::vector<PvTableLoad> PvLoads::evaluate (const State& q, ResidualInputs in, c
     return pv_table_loads(f, mesh, geom, q.z_phys_nd, m_R, q);
 }
 
-void PvLoads::open () const
+void PvLoads::open (bool heat) const
 {
     if (amrex::ParallelDescriptor::IOProcessor()) {
         std::ofstream os(m_file, std::ios::trunc);
         if (!os.good()) { amrex::FileOpenFailed(m_file); }
-        os << "table,x,y,Fx,Fy,Fz,drag,lift,moment\n";
+        os << "table,x,y,Fx,Fy,Fz,drag,lift,moment" << (heat ? ",theta_panel,heat" : "") << "\n";
     }
     amrex::ParallelDescriptor::Barrier();
 }
 
-void PvLoads::write (const std::vector<PvTableLoad>& loads, const std::vector<PvPanel>& panels, const std::array<double, 2>& e) const
+void PvLoads::write (const std::vector<PvTableLoad>& loads, const std::vector<PvPanel>& panels, const std::array<double, 2>& e,
+                     const std::vector<PvTableHeat>* heat) const
 {
     if (!amrex::ParallelDescriptor::IOProcessor()) { return; }
+    if (heat != nullptr && heat->size() != loads.size()) { amrex::Abort("steer: PvLoads::write: one heat entry per table expected"); }
     std::ofstream os(m_file, std::ios::trunc);
     if (!os.good()) { amrex::FileOpenFailed(m_file); }
-    os << "table,x,y,Fx,Fy,Fz,drag,lift,moment\n";
+    os << "table,x,y,Fx,Fy,Fz,drag,lift,moment" << (heat != nullptr ? ",theta_panel,heat" : "") << "\n";
     for (std::size_t t = 0; t < loads.size(); ++t) {
         const PvTableLoad& l = loads[t];
         os << (t + 1) << "," << exact(panels[t].b[0]) << "," << exact(panels[t].b[1]) << "," << exact(l.F[0]) << "," << exact(l.F[1])
-           << "," << exact(l.F[2]) << "," << exact(l.F[0] * e[0] + l.F[1] * e[1]) << "," << exact(l.F[2]) << "," << exact(l.moment)
-           << "\n";
+           << "," << exact(l.F[2]) << "," << exact(l.F[0] * e[0] + l.F[1] * e[1]) << "," << exact(l.F[2]) << "," << exact(l.moment);
+        if (heat != nullptr) { os << "," << exact((*heat)[t].theta_panel) << "," << exact((*heat)[t].heat); }
+        os << "\n";
     }
 }
 
