@@ -14,8 +14,10 @@
 //   height h above it, |A| = sqrt(1 + z_x^2 + z_y^2) from the column's ground
 //   slopes; the log law in d + z0 matches the closure's l_g = kappa (d + z0)
 //   (Closure.H) and ERF's neutral check, u = (u*/kappa) ln((z + z0)/z0);
-// - z0 the roughness, q the kinematic surface heat flux (K m/s, upward > 0),
-//   per column from a map with bc.surface_z0_file (SurfaceRoughness.H),
+// - z0 the roughness, per column from a map with bc.surface_z0_file
+//   (SurfaceRoughness.H); q the kinematic surface heat flux (K m/s, upward > 0),
+//   per column from bc.surface_heat_flux_file or the PV tables' shadow
+//   (GroundHeatFlux.H), else bc.surface_heat_flux;
 //   g and theta_0 the buoyancy options' (Forcing.H), psi_m the Businger-Dyer
 //   function of ERF (extern_erf/ERF_MOSTUtils.H, unchanged), z/L clamped to
 //   [-100, 100] and the denominator kept >= m (strong convection at low wind
@@ -125,8 +127,14 @@ struct SurfaceLayerOptions
     //! and last cell-centre heights of every column.
     amrex::Real zref{0};
     Stability stability{Stability::neutral};
-    //! Kinematic surface heat flux q (K m/s, positive upward), heat_flux only.
+    //! Kinematic surface heat flux q (K m/s, positive upward), heat_flux only: every column's when heat_flux_map is
+    //! null; with a map, the value of the column guess and the inflow (the ground upstream of the map).
     amrex::Real heat_flux{0};
+    //! bc.surface_heat_flux_file: a file of "x y q" points (empty: no map; GroundHeatFlux.H), heat_flux only.
+    std::string heat_flux_file;
+    //! The level's heat-flux map (GroundHeatFlux.H: from heat_flux_file, or the PV tables' shadow on level 0; null:
+    //! the uniform heat_flux). The level that owns the map sets it (LevelSolver); on the roughness map's layout.
+    const amrex::MultiFab* heat_flux_map{nullptr};
     WallK wall_k{WallK::dirichlet};
     DenominatorFloor denominator_floor{DenominatorFloor::log_law};
     //! Axell's Cmu0 (> 0), ERF's default.
@@ -180,6 +188,11 @@ struct SurfaceState
     amrex::MultiFab drag;    //!< u*^2 |A| / U (m/s): tau = drag U_t
     amrex::MultiFab kwall;   //!< k_w (m^2/s^2)
     amrex::MultiFab area;    //!< |A| = sqrt(1 + z_x^2 + z_y^2)
+    //! q, the kinematic heat flux of each column (K m/s, upward > 0): the options' map, else their heat_flux (0 when
+    //! neutral). The wall model's u* and k_w, the theta flux and the ghost fill's theta gradient read it.
+    amrex::MultiFab qflux;
+    //! qflux came from a map (SurfaceLayerOptions::heat_flux_map): the turbulence plotfile writes it.
+    bool heat_flux_map{false};
     //! Some column's reference interval ends at the top cell, so the state
     //! read the top w face (a z_ref between the last two cell centres, or a
     //! mesh of two layers). The ghost fill writes that face after the wall

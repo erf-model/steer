@@ -172,6 +172,9 @@ struct RunSetup
     PvForcing* pv{nullptr};
     //! The PV panels' theta terms (PvHeat.H; with pv); null: none.
     PvHeat* pv_heat{nullptr};
+    //! The ground's heat flux from the PV tables' shadow (GroundHeatFlux.H; level 0 only, with pv); null: none. It
+    //! must outlive the solver.
+    const amrex::MultiFab* shadow_heat_flux{nullptr};
 };
 
 //! The SIMPLEC stage and its driver on one level's mesh, with the level's
@@ -212,6 +215,7 @@ public:
     //! The surface-layer options of this level: the run's, with z0_map set to z0_map_field when there is a map.
     SurfaceLayerOptions surf;
     amrex::MultiFab z0_map_field;  //!< the roughness map (empty without bc.surface_z0_file)
+    amrex::MultiFab heat_flux_map_field;  //!< the heat-flux map (GroundHeatFlux.H; empty without bc.surface_heat_flux_file)
     //! A hybrid mesh's columns whose lower face lies inside the terrain (surf.immersed_columns; else empty).
     amrex::MultiFab immersed_columns;
     Canopy canopy_field;           //!< a coarse level's canopy (restricted from level 0)

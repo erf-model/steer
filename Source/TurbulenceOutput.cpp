@@ -35,6 +35,9 @@ std::string write_turbulence_plotfile (const std::string& prefix, const State& q
         check_roughness_map("write_turbulence_plotfile", *z0_map, q.p);
         names.emplace_back("z0");
     }
+    const int nq = static_cast<int>(names.size());   // the ground's heat flux, when it is a map (GroundHeatFlux.H)
+    const bool qmap = surface != nullptr && surface->heat_flux_map;
+    if (qmap) { names.emplace_back("surface_heat_flux"); }
     const int ncomp = static_cast<int>(names.size());
     amrex::MultiFab plt(ba, dm, ncomp, 0);
     const amrex::Real Cmu0 = copt.Cmu0, alpha_m = copt.alpha_molecular;
@@ -87,6 +90,13 @@ std::string write_turbulence_plotfile (const std::string& prefix, const State& q
                 o(i, j, k, nbase + 3) = rp(i, j, k);
                 o(i, j, k, nbase + 4) = rt(i, j, k);
                 o(i, j, k, nbase + 5) = rk(i, j, k);
+            });
+        }
+        if (qmap) {
+            const auto qf = surface->qflux.const_array(mfi.index());
+            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+            {
+                o(i, j, k, nq) = (k == klo) ? qf(i, j, klo) : amrex::Real(0);
             });
         }
         if (z0_map != nullptr) {

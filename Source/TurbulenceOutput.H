@@ -31,7 +31,9 @@ namespace steer {
 //! without a surface layer); copt: the closure's options (Cmu0,
 //! alpha_molecular); R: the residual at q (null: no residual variables);
 //! z0_map: the ground's roughness map (SurfaceRoughness.H; null: none), written
-//! as the last variable z0 on the first cells (0 above).
+//! as the variable z0 on the first cells (0 above). A ground heat-flux map
+//! (SurfaceState::heat_flux_map) is written as surface_heat_flux after z0 (the
+//! last variable), on the first cells (0 above).
 //! Returns the directory name.
 std::string write_turbulence_plotfile (const std::string& prefix, const State& q, const ClosureFields& fields,
                                        const amrex::MultiFab& dist, const SurfaceState* surface,

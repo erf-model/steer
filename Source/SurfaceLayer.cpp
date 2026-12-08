@@ -141,7 +141,8 @@ void columns (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOpti
     const int nz = geom.Domain().length(2);
     const int klo = geom.Domain().smallEnd(2);
     const amrex::Real zref_in = opt.zref, kappa = opt.kappa;
-    const amrex::Real gq = (buoy.gravity / buoy.theta0) * opt.heat_flux;
+    // g q / theta_0 per column: q from the surface state (SurfaceState::qflux), the map or the uniform value.
+    const amrex::Real g_theta0 = buoy.gravity / buoy.theta0;
     const amrex::Real inv_cmu2 = amrex::Real(1) / (opt.Cmu0 * opt.Cmu0);
     const amrex::Real eps = std::numeric_limits<amrex::Real>::epsilon();
     const amrex::Real tol = 64 * eps;
@@ -165,6 +166,7 @@ void columns (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOpti
         const auto dg = s.drag.array(mfi);
         const auto kw = s.kwall.array(mfi);
         const auto ar = s.area.array(mfi);
+        const auto qf = s.qflux.const_array(mfi);
         const Z0 zf = Z0::of(rough, mfi);
         amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int) noexcept
         {
@@ -172,7 +174,7 @@ void columns (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOpti
             // Captured here, outside the constexpr-if blocks below: nvcc refuses
             // an extended device lambda whose first capture of a variable is
             // inside an if constexpr.
-            const amrex::Real gq_c = gq, hrel_c = hrel, tol_c = tol, ustar_min_l = ustar_min_c;
+            const amrex::Real gq_c = g_theta0 * qf(i, j, klo), hrel_c = hrel, tol_c = tol, ustar_min_l = ustar_min_c;
             const StableCoefficients sc_l = sc;
             const Column h{z, i, j, klo};
             const amrex::Real zx = stencil::deriv<stencil::NODE, stencil::ZF, 0>(z, i, j, klo) * dxinv[0];
@@ -295,6 +297,9 @@ std::vector<std::string> check_surface_layer_options (const SurfaceLayerOptions&
     } else if (opt.stability == SurfaceLayerOptions::Stability::neutral && opt.heat_flux != 0) {
         err.emplace_back("surface layer heat_flux is set but the stability is neutral; it would be ignored");
     }
+    if (opt.stability == SurfaceLayerOptions::Stability::neutral && (!opt.heat_flux_file.empty() || opt.heat_flux_map != nullptr)) {
+        err.emplace_back("surface layer heat_flux_file is set but the stability is neutral; it would be ignored");
+    }
     const amrex::Real qc[4] = {opt.qnse_am, opt.qnse_bm, opt.qnse_ah, opt.qnse_bh};
     const char* qn[4] = {"qnse_am", "qnse_bm", "qnse_ah", "qnse_bh"};
     const SurfaceLayerOptions dflt;
@@ -325,7 +330,7 @@ SurfaceLayerOptions read_surface_layer_options ()
     SurfaceLayerOptions opt;
     amrex::ParmParse pp("bc");
     for (const char* key : {"surface_z0", "surface_z0_file", "surface_zref", "surface_stability", "surface_heat_flux",
-                            "surface_wall_k", "surface_denominator_floor", "surface_stable_functions", "surface_qnse_am",
+                            "surface_heat_flux_file", "surface_wall_k", "surface_denominator_floor", "surface_stable_functions", "surface_qnse_am",
                             "surface_qnse_bm", "surface_qnse_ah", "surface_qnse_bh"}) {
         if (pp.countname(key) > 1) { amrex::Abort(std::string("steer: bc.") + key + " is given more than once"); }
         if (pp.contains(key) && pp.countval(key) != 1) {
@@ -345,6 +350,12 @@ SurfaceLayerOptions read_surface_layer_options ()
     }
     pp.query("surface_zref", opt.zref);
     pp.query("surface_heat_flux", opt.heat_flux);
+    if (pp.query("surface_heat_flux_file", opt.heat_flux_file)) {
+        if (opt.heat_flux_file.empty()) { amrex::Abort("steer: bc.surface_heat_flux_file is empty: give a file of 'x y q' points"); }
+        int readable = amrex::ParallelDescriptor::IOProcessor() ? (std::ifstream(opt.heat_flux_file).good() ? 1 : 0) : 0;
+        amrex::ParallelDescriptor::Bcast(&readable, 1, amrex::ParallelDescriptor::IOProcessorNumber());
+        if (readable == 0) { amrex::Abort("steer: bc.surface_heat_flux_file = " + opt.heat_flux_file + ": cannot be read"); }
+    }
     pp.query("surface_qnse_am", opt.qnse_am);
     pp.query("surface_qnse_bm", opt.qnse_bm);
     pp.query("surface_qnse_ah", opt.qnse_ah);
@@ -445,12 +456,20 @@ void compute_surface_state (const State& q, const SurfaceLayerOptions& opt, cons
     const amrex::DistributionMapping& dm = mesh.detJ.DistributionMap();
     if (s.ustar.empty() || s.ustar.boxArray() != ba2 || s.ustar.DistributionMap() != dm) {
         const amrex::IntVect ng(1, 1, 0);
-        for (auto* mf : {&s.ustar, &s.speed, &s.zref, &s.d0, &s.inv_L, &s.drag, &s.kwall, &s.area}) {
+        for (auto* mf : {&s.ustar, &s.speed, &s.zref, &s.d0, &s.inv_L, &s.drag, &s.kwall, &s.area, &s.qflux}) {
             mf->clear();
             mf->define(ba2, dm, 1, ng);
         }
         s.tau.clear();
         s.tau.define(ba2, dm, 3, ng);
+    }
+    // q per column, ghost columns included: the map's, else the uniform value (data, not an option, in the kernels).
+    s.heat_flux_map = (opt.heat_flux_map != nullptr);
+    if (s.heat_flux_map) {
+        check_roughness_map(op, *opt.heat_flux_map, mesh.detJ);
+        amrex::MultiFab::Copy(s.qflux, *opt.heat_flux_map, 0, 0, 1, amrex::IntVect(1, 1, 0));
+    } else {
+        s.qflux.setVal(opt.stability == SurfaceLayerOptions::Stability::heat_flux ? opt.heat_flux : amrex::Real(0));
     }
     if (opt.z0_map != nullptr) {
         check_roughness_map(op, *opt.z0_map, mesh.detJ);
@@ -477,7 +496,8 @@ void compute_surface_state (const State& q, const SurfaceLayerOptions& opt, cons
     amrex::ParallelAllReduce::Sum(bad, amrex::ParallelDescriptor::Communicator());
     if (bad > 0) {
         amrex::Abort("steer: compute_surface_state: no positive, finite friction velocity at "
-                     + std::to_string(bad) + " columns (surface layer heat_flux = " + std::to_string(opt.heat_flux)
+                     + std::to_string(bad) + " columns (surface layer heat_flux = "
+                     + (opt.heat_flux_map != nullptr ? std::string("a map") : std::to_string(opt.heat_flux))
                      + (opt.z0_map != nullptr ? ", z0 from bc.surface_z0_file" : ", z0 = " + std::to_string(opt.z0)) + ")");
     }
     if (opt.immersed_columns != nullptr) { clear_immersed_columns(*opt.immersed_columns, s); }
@@ -487,7 +507,7 @@ void set_ground_fluxes (const SurfaceState& s, const SurfaceLayerOptions& opt, a
                         amrex::MultiFab& Gv, amrex::MultiFab& Gtheta, amrex::MultiFab& Gtke)
 {
     check_slab("set_ground_fluxes", s, Gtheta);
-    const amrex::Real qs = (opt.stability == SurfaceLayerOptions::Stability::heat_flux) ? opt.heat_flux : amrex::Real(0);
+    amrex::ignore_unused(opt);
     const amrex::Real half = amrex::Real(0.5);
     for (amrex::MFIter mfi(Gtheta, false); mfi.isValid(); ++mfi) {
         amrex::Box cb = amrex::enclosedCells(mfi.validbox());
@@ -495,6 +515,7 @@ void set_ground_fluxes (const SurfaceState& s, const SurfaceLayerOptions& opt, a
         const int k0 = cb.smallEnd(2);
         const auto ta = s.tau.const_array(mfi);
         const auto ar = s.area.const_array(mfi);
+        const auto qf = s.qflux.const_array(mfi);
         const auto gu = Gu.array(mfi);
         const auto gv = Gv.array(mfi);
         const auto gt = Gtheta.array(mfi);
@@ -509,7 +530,7 @@ void set_ground_fluxes (const SurfaceState& s, const SurfaceLayerOptions& opt, a
         });
         amrex::ParallelFor(cb, [=] AMREX_GPU_DEVICE (int i, int j, int) noexcept
         {
-            gt(i, j, k0) = -qs * ar(i, j, k0);
+            gt(i, j, k0) = -qf(i, j, k0) * ar(i, j, k0);
             gk(i, j, k0) = 0;
         });
     }
