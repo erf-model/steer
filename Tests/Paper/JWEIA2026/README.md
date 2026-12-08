@@ -15,8 +15,8 @@ after another, the empty-domain decks, and the scripts that draw the paper's fig
 | `paper_runs.py` | `prepare` (all terrain, inflow, mast and roughness files from the downloaded data), `run` (every variant, one at a time, each with its own deck copy), `stats` (windward / ridge / lee errors of the field runs). Groups: M main comparison, A limit and blending, H empty domain, S sensitivity, C C_r = 0.245, E grids; X (not in the paper, not run by default) the 51° ridge of `Steep_Ridge/`. |
 | `inputs_hhabl_base`, `inputs_hhabl_consistent` | Empty-domain test (Section 5.1): flat ground with the Askervein vertical grid; log-law inflow with a slip top and damping, and the consistent set-up (uncapped length, lid moving at the inflow's top speed). |
 | `hhabl_drift.py` | Drift of U, k and ν_t between the inflow and the hill position in the empty-domain runs. |
-| `plot_paper.py` | Figures of the comparison: observations, STEER - CFD without and with the sensor (field sites, ridge, hills). |
-| `plot_hhabl.py` | Figure of the empty-domain profiles. |
+| `plot_paper.py` | Figures of the comparison: observations, STEER without and with the sensor (field sites, ridge, hills); station names at Bolund and the Butte. |
+| `plot_hhabl.py` | Figure of the empty-domain profiles (a turb checkpoint or a plotfile). |
 | `plot_sitemaps.py` | Site maps of Askervein, Big Southern Butte and Bolund with the masts and wind directions. |
 | `bolund_masts.py` | Bolund mast by mast (Appendix C): speed and k at 2 m and 5 m at every sonic mast. |
 | `Steep_Ridge/` | Not in the paper: the smooth ridge made 51° steep (the ridge of erf-model/ERF#5507), group X; its own README. |
@@ -67,8 +67,8 @@ python3 Tests/Paper/JWEIA2026/plot_paper.py --runs paper-runs --outdir figures
 python3 Tests/Paper/JWEIA2026/plot_sitemaps.py --runs paper-runs --out figures/sitemaps.png
 python3 Tests/Paper/JWEIA2026/bolund_masts.py --runs paper-runs --wntools ~/windninja-tools
 python3 Tests/Paper/JWEIA2026/plot_hhabl.py extern_erf figures/hhabl.png \
-    "STEER - CFD without sensor=$(ls -d paper-runs/runs/H_consistent/turb[0-9]* | tail -1)" \
-    "STEER - CFD with sensor=$(ls -d paper-runs/runs/H_consistent_sensor/turb[0-9]* | tail -1)"
+    "without the sensor=$(ls -d paper-runs/runs/H_consistent/turb[0-9]* | tail -1)" \
+    "with the realizability sensor=$(ls -d paper-runs/runs/H_consistent_sensor/turb[0-9]* | tail -1)"
 python3 -I Tests/Paper/JWEIA2026/hhabl_drift.py $(ls -d paper-runs/runs/H_consistent_sensor/turb[0-9]* | tail -1) \
     extern_erf --law log_law --ustar 0.6278 --stations 0 2988 --heights 2 10
 ```
