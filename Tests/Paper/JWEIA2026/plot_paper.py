@@ -167,7 +167,7 @@ def ridge(outdir):
         ax2.set_ylabel("z (m)")
         ax2.set_ylim(0, 200)
         ax2.set_title("U profiles at the tunnel stations", fontsize=10)
-        ax2.legend(fontsize=8, loc="upper right")
+        # no legend here: the left panel has the same entries, and a legend would cover the profiles
         fig.tight_layout()
         out = f"{outdir}/ridge_{surf}.png"
         fig.savefig(out, dpi=150)
