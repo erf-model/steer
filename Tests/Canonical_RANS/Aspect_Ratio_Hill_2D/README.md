@@ -23,36 +23,38 @@ python3 Tests/Canonical_RANS/Aspect_Ratio_Hill_2D/aspect_ratio_sweep.py --steer 
     --ratios 10 25 50 100 200 500 1000 2000 5000 --max-iterations 8000
 ```
 On 2 ranks the ratios up to 200 take a few seconds each; 1000 to 5000 take minutes to an hour each.
-The roughness runs below copy a member's `inputs` and set `bc.surface_z0` and `bc.inflow_z0` to the same value.
+The roughness runs below use a copy of the deck with `bc.surface_z0` and `bc.inflow_z0` set to the same value.
 
 ## Expected Results
-Iterations to r < 1e-4 with z0 = 0.01 m (2 ranks, 2026-10-25):
+Iterations to r < 1e-4 with z0 = 0.01 m (2 ranks, STEER 1.0, 2026-12-07):
 
 | dx/dz1 | 10 | 25 | 50 | 100 | 200 | 500 | 1000 | 2000 | 5000 |
 |---|---|---|---|---|---|---|---|---|---|
 | dz1 (m) | 10 | 4 | 2 | 1 | 0.5 | 0.2 | 0.1 | 0.05 | 0.02 |
-| Iterations | 173 | 165 | 159 | 161 | 284 | 856 | 2509 | 5480 | not converged |
-| Iterations, `bc.outflow_transport = from_velocity` (v1.0.0) | 234 | 183 | 189 | 181 | 284 | 855 | | | |
+| Iterations | 173 | 165 | 159 | 164 | 292 | 875 | 2534 | 5420 | not converged |
+| Iterations, `bc.outflow_transport = from_velocity` (GUST v1.0.0) | 234 | 183 | 189 | 181 | 284 | 855 | 2509 | 5480 | not converged |
 
-The ratios up to 500 were run again with the outflow face's ghost transport mirrored (`bc.outflow_transport =
-mirror`, the default after v1.0.0; the ridge leaves a slope of about 5e-4 at the face); 1000 to 5000 and the tables
-below were measured with v1.0.0.
+The first row uses the default `bc.outflow_transport = mirror` (the ridge leaves a slope of about 5e-4 at the face).
+The script counts the first iteration with r < 1e-4; the run's own steady test (which also needs the residuals below
+their absolute limits) can stop later, e.g. 6205 at dx/dz1 = 2000.
 
 The largest cell aspect ratio in the mesh is about 6 % above the nominal ratio (terrain-following compression).
 
 With `steady.cfl_max = 4` instead of 16, dx/dz1 = 10, 100 and 200 converge in 82, 116 and 127 iterations: on this
 case the default cap is not the fastest choice.
 
-Thickness of the first layer relative to z0 (the same deck with other z0):
+Thickness of the first layer relative to z0 (the same deck with `bc.surface_z0` and `bc.inflow_z0` changed in the
+deck; giving them on the command line aborts, as the deck already sets them), STEER 1.0, 2026-12-07:
 
 | dx/dz1 | 100 | 100 | 1000 | 1000 | 2000 | 2000 | 2000 | 5000 | 5000 |
 |---|---|---|---|---|---|---|---|---|---|
 | dz1/z0 | 2 | 100 | 2 | 10 | 3 | 4 | 5 | 2 | 20 |
-| Iterations | 983 | 181 | 6540 | 2509 | > 8000 (r 1.2e-4, decreasing) | 6580 | 5480 | not converged (fixed state) | about 10 500 (r 3.0e-4 at 8000) |
+| Iterations | 659 | 164 | 5300 | 2534 | 7170 | 6250 | 5420 | not converged (r 0.13-0.44, oscillating) | about 10 300 (r 3.3e-4 at 8000) |
+| GUST v1.0.0 | 983 | 181 | 6540 | 2509 | > 8000 | 6580 | 5480 | not converged (fixed state) | about 10 500 |
 
-The case dx/dz1 = 5000 with dz1 = 2 z0 also stops at a fixed state (r 0.377) on a domain twice as long and wide.
-Its cause is not known yet (the residual sits in k and u near the ground over the hill; no reversal, no spanwise
-drift). The paper (`Tests/Paper/JWEIA2026`, Appendix D) recommends dx/dz1 up to about 500 for routine use and dz1 of at
+With GUST v1.0.0 the case dx/dz1 = 5000 with dz1 = 2 z0 stopped at a fixed state (r 0.377), also on a domain twice
+as long and wide; with STEER 1.0 its residual oscillates between 0.13 and 0.44 up to 8000 iterations. Its cause is
+not known yet. The paper (`Tests/Paper/JWEIA2026`, Appendix D) recommends dx/dz1 up to about 500 for routine use and dz1 of at
 least 5 z0 at higher ratios.
 
 With the Newton-Krylov stage (`steady.stage = simplec_newton`, switch at r = 1e-2, limit only, `turb.nut_relax = 1`)

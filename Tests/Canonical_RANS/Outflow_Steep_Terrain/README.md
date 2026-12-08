@@ -3,7 +3,7 @@
 ## Purpose
 Steep terrain at an outflow face. A 2-D domain (2400 m x 32 m, y periodic) ends on the steepest part of a rising
 cos^2 ridge (the ridge of Ishihara and Zhou, 40 m high with a 100 m half-width, crest 50 m beyond the outflow face;
-max slope 32 deg at the face). Up to v1.0.0, with the face cutting the slope, the steady iteration alternated
+max slope 32 deg at the face). Up to GUST v1.0.0, with the face cutting the slope, the steady iteration alternated
 between two states in the last column. With the terrain levelled beyond x = 2380 m (8.2 m high, the slope 26 deg
 just inside the domain), so that only the face has no normal slope, it converged. The ghost cells outside the outflow
 face now carry the transport fluxes of the cells inside, mirrored through the face (`bc.outflow_transport = mirror`,
@@ -33,11 +33,11 @@ Other settings need a copy of the deck (a key in the deck cannot be given again 
 | Setting | Face cuts the slope | Levelled at the face |
 |---|---|---|
 | **Limit only (this deck), `bc.outflow_transport = mirror` (default)** | **steady, 148 iterations** | **steady, 162 iterations** |
-| Limit only, `bc.outflow_transport = from_velocity` (up to v1.0.0) | two alternating states, r = 0.176 (0.178 before the layout-free norms of #60) | steady, 161 iterations |
+| Limit only, `bc.outflow_transport = from_velocity` (up to GUST v1.0.0) | two alternating states, r = 0.176 (0.178 before the layout-free norms of #60) | steady, 161 iterations |
 | Without the sensor (`turb.realizability = 0`), `from_velocity` | two alternating states, r = 0.126 | steady, 745 iterations |
 | Limit and near-ground blending (`turb.nut_relax = 0.5`, `convection.hybrid_sigma_max = 0.1`, `convection.hybrid_height = 100`), `from_velocity` | two alternating states, r = 0.177 | steady, 162 iterations |
 
-The last two rows were measured with v1.0.0, before #60.
+The last two rows were measured with GUST v1.0.0, before #60.
 
 **Why `from_velocity` stalls.** The ghost node columns outside the face take the face node's height, so the ghost cell is
 flat across the face, and with w copied its contravariant velocity Omega = w - z_x u - z_y v is w itself (+0.89 m/s
@@ -58,7 +58,7 @@ no longer needed for convergence.
 ## CTest
 - `outflow_steep_terrain_prepare`: writes the terrain files (fixture).
 - `rt_outflow_steep_terrain_flat`: terrain levelled at the outflow face, steady within 400 iterations (162).
-- `rt_outflow_steep_terrain_cut`: the cut slope, steady within 400 iterations (148). Fails with the v1.0.0
+- `rt_outflow_steep_terrain_cut`: the cut slope, steady within 400 iterations (148). Fails with the GUST v1.0.0
   condition (its mutant: `bc.outflow_transport = from_velocity`, the next test).
 - `rt_outflow_steep_terrain_from_velocity`: the cut slope with `bc.outflow_transport = from_velocity` is not steady after 400 iterations and
   its relative residual is still above 0.1 (the old behaviour, kept reachable).

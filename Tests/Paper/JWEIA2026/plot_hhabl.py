@@ -28,14 +28,18 @@ def column(d, hdr, i):
     u = [math.hypot(m("x_velocity", k), m("y_velocity", k)) for k in range(nz)]
     return z, u, [m("KE", k) for k in range(nz)]
 
-fig, ax = plt.subplots(1, 2, figsize=(9, 4.2), dpi=150)
+fig, ax = plt.subplots(1, 2, figsize=(9, 4.8), dpi=150)
 zz = [a.z0 + (a.zmax - a.z0) * t / 200 for t in range(201)]
 ax[0].plot([a.ustar / a.kappa * math.log((z + a.z0) / a.z0) for z in zz], zz, "k--", lw=1.2, label="log law")
 ax[1].plot([a.ustar**2 / a.cmu0**2] * len(zz), zz, "k--", lw=1.2, label="equilibrium $u_*^2/C_{\\mu0}^2$")
 colors = ["#d95f02", "#1b6ca8", "tab:red", "tab:green", "tab:purple"]  # first two: without / with the sensor (plot_paper.py)
 for c, run in zip(colors, a.runs):
     label, pf = run.split("=", 1)
-    hdr, d = ep.read_fields(pf, ["x_velocity", "y_velocity", "KE", "z_phys"])
+    try:   # a turb checkpoint, or a plotfile (u, v, tke, z) when the checkpoints were deleted
+        hdr, d = ep.read_fields(pf, ["x_velocity", "y_velocity", "KE", "z_phys"])
+    except Exception:
+        hdr, d = ep.read_fields(pf, ["u", "v", "tke", "z"])
+        d = {"x_velocity": d["u"], "y_velocity": d["v"], "KE": d["tke"], "z_phys": d["z"]}
     lo, hi = hdr["lo"], hdr["hi"]; nx = hi[0]-lo[0]+1
     xc = [hdr["prob_lo"][0] + (i + 0.5) * hdr["dx"][0] for i in range(nx)]
     for st, ls in zip(a.stations, ["-", ":"]):
@@ -49,6 +53,11 @@ for x, t in zip(ax, ["$U$ (m/s)", "$k$ (m$^2$/s$^2$)"]):
 keq = a.ustar**2 / a.cmu0**2
 ax[1].set_xlim(*(a.klim or (0.0, 2.0 * keq)))   # a wide range: the drift reads as a fraction of k
 ax[0].set_xlim(0.0, None)
-ax[0].legend(fontsize=7); ax[1].legend(fontsize=7, loc="upper right")
-fig.tight_layout(); fig.savefig(a.out)
+# one legend below the panels, so that it does not cover the profiles; the reference curves of the two
+# panels (log law, equilibrium k) share the black dashed style
+h0, l0 = ax[0].get_legend_handles_labels(); h1, l1 = ax[1].get_legend_handles_labels()
+handles = [h0[0], h1[0]] + h0[1:]
+labels = [l0[0], l1[0]] + l0[1:]
+fig.legend(handles, labels, loc="lower center", ncol=3, fontsize=8, frameon=False)
+fig.tight_layout(rect=(0, 0.16, 1, 1)); fig.savefig(a.out)
 print("wrote", a.out)

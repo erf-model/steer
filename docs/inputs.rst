@@ -1068,8 +1068,8 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
      - ``mirror`` or ``from_velocity``; needs an ``outflow`` face. ``mirror``: each ghost cell outside an outflow face
        has the transport fluxes of the cell inside it, mirrored through the face (the normal flux continued linearly
        through its face value), so it has that cell's divergence. ``from_velocity``: the fluxes are computed from the
-       ghost cells' copied velocities and their own geometry, the only choice up to v1.0.0. The velocity ghosts are the
-       same either way (:doc:`boundary_conditions`). ``from_velocity`` is refused with ``terrain.representation = immersed_forcing``.
+       ghost cells' copied velocities and their own geometry, the only choice up to GUST v1.0.0. The velocity ghosts are
+       the same either way (:doc:`boundary_conditions`). ``from_velocity`` is refused with ``terrain.representation = immersed_forcing``.
    * - ``bc.surface_z0``
      - 0.1 m
      - Finite, > 0. Roughness length of the wall model. The ``bc.surface_*`` keys need ``bc.zlo = surface_layer``.

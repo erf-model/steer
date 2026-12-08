@@ -3384,7 +3384,7 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
     # outflow face the limit alone is steady within 400 iterations (162 measured); with the face cutting the
     # steepest part of the slope it is steady too with the ghost cells' transport fluxes mirrored from the cells
     # inside (bc.outflow_transport = mirror, 148 measured), and with bc.outflow_transport = from_velocity (up to
-    # v1.0.0) it alternates between two states (r = 0.176): the old behaviour, still reachable, against the new.
+    # GUST v1.0.0) it alternates between two states (r = 0.176): the old behaviour, still reachable, against the new.
     set(OUTFLOW_TERRAIN ${CMAKE_CURRENT_BINARY_DIR}/run/outflow_steep_terrain)
     add_test(NAME outflow_steep_terrain_prepare
              COMMAND ${Python3_EXECUTABLE} ${OUTFLOW_CASE}/make_terrain.py ${OUTFLOW_TERRAIN})

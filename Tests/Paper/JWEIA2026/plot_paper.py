@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The paper's comparison figures: observations, STEER - CFD without the lee sensor and STEER - CFD with it.
+"""The paper's comparison figures: observations, STEER without the realizability sensor and STEER with it.
 
     python3 plot_paper.py --runs RUNS [all|sites|ridge|hill] [--outdir DIR] [--manning CSV]
 
@@ -32,8 +32,8 @@ import rushil  # noqa: E402
 
 OBS = "black"
 RUNS = [  # (key, label, style): the order is the legend order
-    ("nosensor", "STEER - CFD without sensor", dict(color="#d95f02", ls="--", lw=1.5)),
-    ("sensor", "STEER - CFD with sensor", dict(color="#1b6ca8", ls="-", lw=1.6)),
+    ("nosensor", "without the sensor", dict(color="#d95f02", ls="--", lw=1.5)),
+    ("sensor", "with the realizability sensor", dict(color="#1b6ca8", ls="-", lw=1.6)),
 ]
 SITES = {  # name: (site, case, title); samples R/samples/M_sensor_<name>.csv and M_nosensor_<name>.csv
     "askervein": ("askervein", "210", "Askervein"),
@@ -83,9 +83,17 @@ def sites(outdir):
             o = [r for r in obs if r["line"] == line]
             ax.plot([float(r["d"]) for r in o], [float(r["speedup"]) for r in o], "o", color=OBS, ms=4,
                     label="observed")
+            if site != "askervein":   # Askervein has too many masts per line to name them
+                for r in o:           # M3Z05S -> M3; at the Butte the number only (TSW7 -> 7), the title names the line
+                    lab = r["mast"][len(line):] if site == "bsb" else r["mast"].split("Z")[0]
+                    ax.annotate(lab, (float(r["d"]), float(r["speedup"])), xytext=(0, 5),
+                                textcoords="offset points", ha="center", fontsize=6)
             ax.axhline(0, color="0.8", lw=0.8)
-            ax.set_title(f"{title}: line {line}", fontsize=10)
-            ax.set_xlabel("distance (m)")
+            ax.set_title(f"{title}: line {line}" + (f" (stations {line}n)" if site == "bsb" else ""), fontsize=10)
+            if site == "bsb":         # the transect distance starts at its first station
+                ax.set_xlabel(f"distance from {min(o, key=lambda r: float(r['d']))['mast']} (m)")
+            else:
+                ax.set_xlabel("distance (m)")
             ax.set_ylabel("speed-up")
             ax.grid(alpha=0.3)
         handles, labels = axes[0][0].get_legend_handles_labels()
@@ -159,7 +167,7 @@ def ridge(outdir):
         ax2.set_ylabel("z (m)")
         ax2.set_ylim(0, 200)
         ax2.set_title("U profiles at the tunnel stations", fontsize=10)
-        ax2.legend(fontsize=8, loc="upper right")
+        # no legend here: the left panel has the same entries, and a legend would cover the profiles
         fig.tight_layout()
         out = f"{outdir}/ridge_{surf}.png"
         fig.savefig(out, dpi=150)

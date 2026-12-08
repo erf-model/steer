@@ -85,8 +85,8 @@ face, and the face-point control volume, half in each, has the edge cell's net f
 face-point rows are like interior rows. The velocity ghosts are not changed, so the
 strain rate, the diffusion and the closure at the face see the same values as before.
 
-With ``bc.outflow_transport = from_velocity`` (the only choice up to v1.0.0) the fluxes are computed from the copied
-velocities and the ghost cell's own geometry. These terms then differ from the edge cell's:
+With ``bc.outflow_transport = from_velocity`` (the only choice up to GUST v1.0.0) the fluxes are computed from the
+copied velocities and the ghost cell's own geometry. These terms then differ from the edge cell's:
 
 - :math:`\Omega_g - \Omega_e \approx z_{x,e}\,\bar u_e` on an x face (plus the difference of the along-face slopes
   times :math:`\bar v`): a vertical flux where the face cuts a slope.
@@ -106,7 +106,7 @@ which makes the face-point control volume consistent, does not show it.
 The two choices differ over flat ground too (the normal flux), by little: on ``Askervein_210`` the 10 m speeds change
 by at most 7e-6 (relative). With backflow through the face (or an edge cell that slows the flow by more than two
 thirds) the extrapolated normal flux turns the outer half of the face-point control volume into an inflow; the rows
-stay well posed (upwind weights), but a zero-gradient outflow is not meant for backflow with either choice. A restart from a checkpoint written with v1.0.0 continues with ``mirror``; give
+stay well posed (upwind weights), but a zero-gradient outflow is not meant for backflow with either choice. A restart from a checkpoint written with GUST v1.0.0 continues with ``mirror``; give
 ``bc.outflow_transport = from_velocity`` to continue the old run unchanged.
 
 Wall model
