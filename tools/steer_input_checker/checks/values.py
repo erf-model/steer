@@ -111,6 +111,7 @@ bc.sponge_strength real 1 >=0
 bc.outflow_transport mirror,from_velocity 1
 bc.surface_z0 real 1 >0
 bc.surface_z0_file str 1
+bc.surface_heat_flux_file str 1
 bc.surface_zref real 1
 bc.surface_stability neutral,heat_flux 1
 bc.surface_heat_flux real 1
@@ -180,6 +181,9 @@ pv.absorptance real 1 >0&<=1
 pv.efficiency real 1 >=0&<1
 pv.emissivity real 1 >=0&<=1
 pv.air_density real 1 >=0.3&<=1.5
+pv.sun_zenith real 1 >=0&<=85
+pv.sun_azimuth real 1 >=0&<360
+pv.shaded_heat_flux real 1 >=-1&<=1
 abl.drive inflow_only,couette,pressure_driven,geostrophic_column,geostrophic_inflow 1
 abl.theta neutral,capped,frozen,surface_flux 1
 forcing.gravity real 1 >=0

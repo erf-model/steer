@@ -10,7 +10,7 @@ ERROR:
 
 - a file that does not exist: terrain.file (Source/TerrainSurface.cpp
   "cannot be read"), mesh.zlevels_file (ZLevels.cpp), bc.inflow_file
-  (InflowProfile.cpp), bc.surface_z0_file (SurfaceLayer.cpp), canopy.file,
+  (InflowProfile.cpp), bc.surface_z0_file and bc.surface_heat_flux_file (SurfaceLayer.cpp), canopy.file,
   canopy.height_file, canopy.lai_file, canopy.cd_file (Canopy.cpp),
   buildings.file (Buildings.cpp), unsteady.probes_file and steady.probes_file
   (UnsteadyOutput.cpp);
@@ -126,6 +126,7 @@ class FilesChecker(Checker):
                     self._format("bc.inflow_file", problem, "The table holds 'z u v theta [k]' rows from z = 0 up.")
         if c.surface_layer:
             self._file("bc.surface_z0_file")
+            self._file("bc.surface_heat_flux_file")
         kind = c.s("canopy.type")
         if kind == "patches":
             self._file("canopy.file")

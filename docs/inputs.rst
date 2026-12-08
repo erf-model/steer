@@ -244,6 +244,9 @@ Quick reference
    * - ``bc.surface_heat_flux``
      - ``0``
      - Kinematic surface heat flux (K m/s)
+   * - ``bc.surface_heat_flux_file``
+     - none
+     - Ground heat-flux map, ``x y q`` points (K m/s)
    * - ``bc.surface_wall_k``
      - ``dirichlet``
      - Wall treatment of the TKE
@@ -403,6 +406,9 @@ Quick reference
    * - ``pv.air_density``
      - ``1.225``
      - The air's density in the panels' heat (kg/m³)
+   * - ``pv.sun_zenith``, ``pv.sun_azimuth``, ``pv.shaded_heat_flux``
+     - none
+     - The sun's position (degrees) and the shaded ground's heat flux (K m/s): the tables' shadow on the ground
    * - **Named set-ups** (`abl`_)
      -
      -
@@ -763,11 +769,12 @@ Quick reference
      - ``ridge_x`` (a ridge along y, varying in x), ``ridge_y`` or ``round``; ``agnesi`` only.
    * - ``terrain.idw_neighbors``
      - ``6``
-     - ≥ 1; ``xyz``, ``bc.surface_z0_file`` or ``canopy.type = map`` only. Points used for each height (and each
-       column's :math:`z_0` of the roughness map, and the canopy's maps).
+     - ≥ 1; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file`` or ``canopy.type = map`` only. Points
+       used for each height (and each column's :math:`z_0` or :math:`q` of the ground maps, and the canopy's maps).
    * - ``terrain.idw_power``
      - ``2``
-     - Finite, > 0; ``xyz``, ``bc.surface_z0_file`` or ``canopy.type = map`` only. Weight exponent :math:`p` in
+     - Finite, > 0; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file`` or ``canopy.type = map`` only.
+       Weight exponent :math:`p` in
        :math:`d^{-p}`.
    * - ``terrain.hierarchy_passes``
      - ``1``
@@ -1082,7 +1089,16 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
      - ``neutral`` or ``heat_flux``.
    * - ``bc.surface_heat_flux``
      - ``0``
-     - Finite (K m/s); ``heat_flux`` only.
+     - Finite (K m/s); ``heat_flux`` only. With a heat-flux map (``bc.surface_heat_flux_file`` or the PV tables'
+       shadow) it is the flux of the column first guess and of the inflow, and with the shadow the sunlit ground's.
+   * - ``bc.surface_heat_flux_file``
+     - none
+     - ``heat_flux`` only. A file of ``x y q`` points (K m/s), interpolated to the ground columns with
+       ``terrain.idw_neighbors`` and ``terrain.idw_power`` (:ref:`heat-flux map <heat-flux-map>`). Every value finite
+       with :math:`|q| \le 1` K m/s, at least ``terrain.idw_neighbors`` points, and the file readable, or the run
+       aborts naming the key. Refused without ``steady.stage``, with nests, with ``pv.sun_zenith`` and with
+       ``init.column_stability = mol`` and a non-zero ``init.column_mol``. Not checkpointed: a restart reads the file
+       again.
    * - ``bc.surface_wall_k``
      - ``dirichlet``
      - ``dirichlet`` or ``source``.
@@ -1390,6 +1406,15 @@ below the top layer.
    * - ``pv.air_density``
      - ``1.225``
      - Finite, ≥ 0.3 and ≤ 1.5 (kg/m³): :math:`\rho` in :math:`\rho c_p` of the panels' heat (the energy balance and the heat in W). The default is the sea-level standard atmosphere. Refused with ``pv.theta_mode = none``.
+   * - ``pv.sun_zenith``
+     - none
+     - In [0, 85] (degrees from the vertical): the sun's zenith angle of the tables' shadow on the ground (:doc:`pv_arrays`, Ground under the array). The three shadow keys go together: any one requires the other two. Needs ``steady.stage``, ``bc.zlo = surface_layer`` and ``bc.surface_stability = heat_flux``; refused with ``bc.surface_heat_flux_file`` and with ``init.column_stability = mol`` and a non-zero ``init.column_mol``.
+   * - ``pv.sun_azimuth``
+     - none
+     - In [0, 360) (degrees clockwise from north): the direction of the sun. Required with ``pv.sun_zenith``.
+   * - ``pv.shaded_heat_flux``
+     - none
+     - Finite with :math:`|q| \le 1` (K m/s): the kinematic heat flux of fully shaded ground; sunlit ground takes ``bc.surface_heat_flux``. Required with ``pv.sun_zenith``.
 
 ``abl``
 -------

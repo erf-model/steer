@@ -7,7 +7,9 @@ rows, a log-law wall stress on both faces of each panel, each table's load in `p
 periodic deck driven by a pressure gradient, with a slip ground and lid, only the panels resist the flow, so the
 tables' `Fx` adds up to the gradient times the domain's volume. In rows that span a periodic y, the two tables of
 each row carry the same load, and one load is pinned. With `pv.theta_mode = energy_balance`, no buoyancy and no
-longwave, each table gives the air the light it absorbs and does not turn into electricity. A restart with another panel geometry is refused.
+longwave, each table gives the air the light it absorbs and does not turn into electricity. With the sun given
+(`pv.sun_zenith`, `pv.sun_azimuth`, `pv.shaded_heat_flux`) the ground under the tables' shadow takes the shaded flux,
+and the shaded area the run sees is the tables' area times $|n \cdot s|/s_z$. A restart with another panel geometry is refused.
 
 ## Files
 | File | Role |
@@ -15,6 +17,7 @@ longwave, each table gives the air the light it absorbs and does not turn into e
 | `inputs_balance` | 24 x 16 x 30 cells of 1 m x 1 m x 0.2 m, 8 x 8 boxes, periodic in x and y, slip ground and lid, `forcing.pressure_gradient = 1.e-3 0 0`; three rows of two tables facing west (270°), 0.55 m up (off the centroid levels, so the six tables block the same faces). `pv.tilt` (25°), `steady.max_iterations`, `init.first_guess`, `pv.force_file`, `io.plot_file` and `io.write_checkpoint` are given on the command line (the balance test and the restart tests set them differently). No length cap, `nut_relax` or upwind blend: the identity holds for any closure, and the deck converges without them. |
 | `inputs_rows` | 80 x 16 x 60 cells of 1 m x 1 m x 0.2 m, periodic in y, log-law inflow at x = 0 and outflow at x = 80 m; the same rows, 8 m apart, centred at x = 30 m, tilted 25°, 0.55 m up, `pv.z0 = 1.e-3`; the recommended setting (length cap, `nut_relax`, upwind blend). |
 | `inputs_heat` | 40 x 16 x 40 cells of 1 m x 1 m x 0.2 m, periodic in y, log-law inflow at x = 0 and outflow at x = 40 m; one row of two tables (7.7 m long, 2 m chord, 15.4 m² each) centred at x = 15 m, tilted 25°, 0.55 m up, `pv.z0 = 1.e-3`; uniform θ of 300 K; the recommended setting. `pv.theta_mode` and its keys, `forcing.gravity` and `pv.force_file` are given on the command line. |
+| `check_ground_shadow.py` | `shade PLOT --qsun Q --qshade Q --area A --xc X`: the shaded area recovered from the plotfile's `surface_heat_flux`, (q_sun A_ground − Σ q dA)/(q_sun − q_shade), against `A` (relative 1e-9), and its centroid in x against `X` (0.05 m); `value PLOT --theta T`: the first layer's mean θ (relative 1e-7); `xyz PLOT --out FILE`: the plotfile's flux written as `x y q` points at the cell centres; `same PLOT --other PLOT`: every variable of the two plotfiles equal. The exit code is the verdict. |
 | `check_pv_flow.py` | `balance LOADS EXPECTED`: the sum of `Fx` against `EXPECTED` (relative 1e-3) and the sum of `Fy` near 0; `mirror LOADS`: the tables with the same x carry the same `Fx`, `Fz` and moment (1e-8 of the largest `Fx`); `value LOADS TABLE KEY EXPECTED`: one pinned value (relative 1e-3, or `--rtol`); `heat LOADS EXPECTED`: each table's `heat` against `EXPECTED` W (relative 1e-6). The exit code is the verdict. |
 
 ## Data and acknowledgements
@@ -22,7 +25,7 @@ No external data: the panels and the wind are made up for the test.
 
 ## How to run
 ```bash
-ctest --test-dir <build> -R "pv_flow|abort_pv" --output-on-failure
+ctest --test-dir <build> -R "pv_flow|abort_pv|abort_heat_flux_file" --output-on-failure
 ```
 
 ## Expected Results
@@ -53,6 +56,16 @@ the rest leaves as longwave. `pv_flow_heat_buoyant_value` pins the temperature (
 agree to about 1e-11. Both runs converge in about 730 iterations. These are values of this deck, not compared with
 measurements.
 
+`pv_flow_shadow` (the heat deck without panel heat, `forcing.gravity = 0`, `bc.surface_stability = heat_flux`,
+`bc.surface_heat_flux = 0.1`, the sun in the west at `pv.sun_zenith = 30`, `pv.shaded_heat_flux = 0.02`, 2 ranks)
+converges in 729 iterations. `pv_flow_shadow_area` recovers a shaded area of 35.42944187 m², 2 × 7.7 m × 2 m ×
+cos(30° − 25°)/cos 30° (relative error about 1e-10), and a centroid at x = 15.5535 m against 15.56154 m, the tables'
+x moved east by their centre height times tan 30° (the share of each column sits at its centre).
+`pv_flow_heat_flux_file` reads that flux back from an `x y q` file with `terrain.idw_neighbors = 1`;
+`pv_flow_heat_flux_file_same` finds 0 values that differ from the shadow run. With `forcing.gravity = 0` the flux
+reaches the θ flux through the ground and the ghost fill, not u*, L or k_w; the unit test `EachColumnTakesItsOwnFlux`
+checks that path.
+
 ## CTest
 `pv_flow_clean`, `pv_flow_balance`, `pv_flow_balance_check`, `pv_flow_balance_check_detects_change` (fails on
 purpose), `pv_flow_balance_mirror`, `pv_flow_restart_chk`, `abort_pv_restart_changed`, `pv_flow_restart_same`,
@@ -60,4 +73,10 @@ purpose), `pv_flow_balance_mirror`, `pv_flow_restart_chk`, `abort_pv_restart_cha
 `abort_pv_with_buildings`, `abort_pv_force_file_unsteady`, `pv_flow_heat_absorbed` and
 `pv_flow_heat_absorbed_check` and `pv_flow_heat_absorbed_check_detects_change` (fails on purpose),
 `pv_flow_heat_buoyant` and `pv_flow_heat_buoyant_value` and `pv_flow_heat_buoyant_mirror` (regression only),
-`abort_pv_heat_inputs`, `abort_pv_heat_no_stage`, `abort_pv_heat_frozen`, `abort_pv_heat_balance_unsteady`.
+`abort_pv_heat_inputs`, `abort_pv_heat_no_stage`, `abort_pv_heat_frozen`, `abort_pv_heat_balance_unsteady`,
+`pv_flow_shadow`, `pv_flow_shadow_area`, `pv_flow_shadow_area_detects_change` (fails on purpose),
+`pv_flow_shadow_value` (regression only), `pv_flow_shadow_xyz`, `pv_flow_heat_flux_file`,
+`pv_flow_heat_flux_file_same`, `abort_pv_shadow_inputs`, `abort_pv_shadow_ranges`, `abort_pv_shadow_neutral`,
+`abort_pv_shadow_no_stage`, `abort_pv_shadow_with_file`, `abort_heat_flux_file_neutral`,
+`abort_heat_flux_file_no_stage`, `abort_heat_flux_file_nests`, `abort_heat_flux_file_column_mol`, `abort_pv_shadow_column_mol`,
+`abort_heat_flux_file_missing`.

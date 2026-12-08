@@ -646,6 +646,23 @@ CASES = [
      "pv.poa_irradiance = 800\npv.absorptance = 0.9\npv.efficiency = 0.2\npv.emissivity = 0.85\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.theta_mode pv"], []),
     ("pv_heat_fixed_unsteady", "solve", "steady.stage = unsteady\nsteady.sweep = zjacobi\npv.theta_mode = fixed\n"
      "pv.theta_panel = 310\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", [], ["E pv.theta_mode"]),
+    ("pv_shadow_ok", "solve", "steady.sweep = zjacobi\nbc.zlo = surface_layer\nbc.surface_stability = heat_flux\nbc.surface_heat_flux = 0.1\npv.sun_zenith = 30\npv.sun_azimuth = 180\npv.shaded_heat_flux = 0.02\n"
+     "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", [], ["E pv.sun_zenith", "E pv.sun_azimuth", "E pv.shaded_heat_flux"]),
+    ("pv_shadow_missing", "solve", "steady.sweep = zjacobi\nbc.zlo = surface_layer\nbc.surface_stability = heat_flux\nbc.surface_heat_flux = 0.1\npv.sun_zenith = 30\n"
+     "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.sun_azimuth pv", "E pv.shaded_heat_flux pv"], []),
+    ("pv_shadow_ranges", "solve", "steady.sweep = zjacobi\nbc.zlo = surface_layer\nbc.surface_stability = heat_flux\nbc.surface_heat_flux = 0.1\npv.sun_zenith = 86\npv.sun_azimuth = 360\npv.shaded_heat_flux = 1.5\n"
+     "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.sun_zenith", "E pv.sun_azimuth", "E pv.shaded_heat_flux"], []),
+    ("pv_shadow_neutral", "solve", "steady.sweep = zjacobi\nbc.zlo = surface_layer\npv.sun_zenith = 30\npv.sun_azimuth = 180\npv.shaded_heat_flux = 0.02\n"
+     "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.sun_zenith pv"], []),
+    ("pv_shadow_without_stage", "guess", "steady.stage = none\npv.sun_zenith = 30\npv.sun_azimuth = 180\npv.shaded_heat_flux = 0.02\n"
+     "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.sun_zenith pv"], []),
+    ("pv_shadow_with_file", "solve", "steady.sweep = zjacobi\nbc.zlo = surface_layer\nbc.surface_stability = heat_flux\nbc.surface_heat_flux = 0.1\nbc.surface_heat_flux_file = q.xyz\npv.sun_zenith = 30\npv.sun_azimuth = 180\npv.shaded_heat_flux = 0.02\n"
+     "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.sun_zenith pv"], []),
+    ("heat_flux_file_column_mol", "solve", "bc.zlo = surface_layer\nbc.surface_stability = heat_flux\n"
+     "bc.surface_heat_flux_file = q.xyz\ninit.first_guess = column\ninit.column_stability = mol\ninit.column_mol = -200\n",
+     ["E bc.surface_heat_flux_file init"], []),
+    ("heat_flux_file_neutral", "solve", "bc.zlo = surface_layer\nbc.surface_heat_flux_file = q.xyz\n", ["E bc.surface_heat_flux_file surface"], []),
+    ("heat_flux_file_nests", "solve", "bc.zlo = surface_layer\nbc.surface_stability = heat_flux\nbc.surface_heat_flux = 0.1\nbc.surface_heat_flux_file = q.xyz\nnest.names = a\n", ["E bc.surface_heat_flux_file surface"], []),
     ("pv_heat_without_stage", "guess", "steady.stage = none\npv.theta_mode = fixed\npv.theta_panel = 310\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
      ["E pv.theta_mode pv"], ["E pv.theta_panel"]),
     ("pv_geometry_without_stage", "guess", "steady.stage = none\npv.type = panels\npv.rows = 1\npv.chord = 2\n"
