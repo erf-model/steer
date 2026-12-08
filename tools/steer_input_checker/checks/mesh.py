@@ -225,11 +225,12 @@ class TerrainChecker(Checker):
         elif t in ("flat", "xyz", "erf_grid"):
             for key in ("terrain.hill_height", "terrain.hill_half_width", "terrain.hill_shape"):
                 self.no_effect(key, "with terrain.type = %s" % t)
-        points = t == "xyz" or (c.reads_bc and (self.given("bc.surface_z0_file") or self.given("bc.surface_heat_flux_file"))) or c.s("canopy.type") == "map"
+        points = (t == "xyz" or (c.reads_bc and (self.given("bc.surface_z0_file") or self.given("bc.surface_heat_flux_file")))
+                  or self.given("vapour.ground_flux_file") or c.s("canopy.type") == "map")
         if not points and t in ("flat", "agnesi", "erf_grid"):
             for key in ("terrain.idw_neighbors", "terrain.idw_power"):
                 self.no_effect(key, "without points to interpolate (terrain.type = xyz, bc.surface_z0_file, "
-                                    "bc.surface_heat_flux_file or canopy.type = map)")
+                                    "bc.surface_heat_flux_file, vapour.ground_flux_file or canopy.type = map)")
 
 
 @register

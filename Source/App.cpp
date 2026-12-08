@@ -44,6 +44,7 @@
 #include "SurfaceLayer.H"
 #include "TurbulenceOutput.H"
 #include "UnsteadyOutput.H"
+#include "Vapour.H"
 #include "WallDistance.H"
 #include "ZLevels.H"
 
@@ -323,6 +324,27 @@ std::string run_domain (const DomainRole& role)
         g.column_flux = iopt.first_guess == InitOptions::FirstGuess::column
                         && iopt.column_stability == InitOptions::ColumnStability::mol && iopt.column_mol != 0;
         for (auto& e : check_ground_heat_flux(g)) { err.push_back(std::move(e)); }
+    }
+    // The water vapour (Vapour.H): a passive scalar solved on the flow of a steady stage.
+    const VapourOptions vapour_opt = read_vapour_options();
+    {
+        VapourSetting vs;
+        vs.solve = solve;
+        vs.unsteady = unsteady;
+        vs.nests = amrex::ParmParse("nest").contains("names") || role.nests != nullptr || nest != nullptr;
+        vs.buildings = buildings_opt.active();
+        vs.immersed = in.terrain.ground_immersed();
+        vs.panels = pv_opt.active();
+        vs.sun = pv_opt.sun();
+        vs.transpiration = canopy_opt.active() && canopy_opt.transpiration.on();
+        if (solve) {
+            vs.open_face = false;
+            for (amrex::OrientationIter oit; oit.isValid(); ++oit) {
+                const FaceType ft = bin.face[oit()];
+                vs.open_face = vs.open_face || ft == FaceType::inflow || ft == FaceType::outflow;
+            }
+        }
+        for (auto& e : check_vapour_options(vapour_opt, vs)) { err.push_back(std::move(e)); }
     }
     // The ground immersed in the mesh (ImmersedTerrain.H): the refusals that need other namespaces.
     if (in.terrain.ground_immersed()) {
@@ -973,7 +995,7 @@ std::string run_domain (const DomainRole& role)
     levels_edit = nullptr;
     if (!role.joint) { parent.reset(); }
     const amrex::MultiFab* canopy_plot = canopy.active() ? &canopy.drag() : nullptr;
-    const amrex::MultiFab* lad_plot = (canopy.active() && canopy.heat().on()) ? &canopy.lad() : nullptr;
+    const amrex::MultiFab* lad_plot = (canopy.active() && !canopy.lad().empty()) ? &canopy.lad() : nullptr;
     const amrex::MultiFab* beta_plot = buildings.active() ? &buildings.beta() : nullptr;
     const amrex::MultiFab* wall_plot = buildings.active() ? &buildings.wall() : nullptr;
     // Writing a checkpoint of the same name as the one read would move it to
@@ -1072,6 +1094,22 @@ std::string run_domain (const DomainRole& role)
                            << pv_opt.sun_zenith << " deg, azimuth " << pv_opt.sun_azimuth << " deg); sunlit flux "
                            << setup.surf.heat_flux << " K m/s (bc.surface_heat_flux), shaded " << pv_opt.shaded_heat_flux
                            << " K m/s; ground heat flux " << heat_flux_summary(shadow_q) << "\n";
+        }
+        // The water vapour (Vapour.H), level 0 only: solved on the flow once its iterations end (finish below).
+        Vapour vapour;
+        if (vapour_opt.on()) {
+            vapour.build(vapour_opt, geom, mesh, ba, dm);
+            set_vapour_ground_flux(vapour, vapour_opt, pv.active() ? &pv.panels() : nullptr, pv_opt.sun_zenith, pv_opt.sun_azimuth,
+                                   in.terrain.idw_neighbors, static_cast<double>(in.terrain.idw_power), geom, ba, dm);
+            if (canopy.active() && canopy.transpiration().on()) {
+                vapour.set_transpiration(canopy.lad(), static_cast<amrex::Real>(canopy.heat().leaf_theta),
+                                         static_cast<amrex::Real>(canopy.transpiration().stomatal_conductance));
+            }
+            open_vapour_budget(vapour_opt.budget_file);   // a path that cannot be written stops the run before the solve
+            const bool restored = restart && vapour.read_checkpoint(in.io.restart);
+            amrex::Print() << "steer: vapour: q_v is a passive scalar (vapour.type = passive), solved after the flow's iterations; "
+                           << (restored ? "it starts from the checkpoint's q_v\n"
+                                        : "it starts from vapour.inflow_qv = " + std::to_string(vapour_opt.inflow_qv) + " kg/kg\n");
         }
         BuildingForcing building_forcing;
         BuildingTke building_tke;
@@ -1242,6 +1280,7 @@ std::string run_domain (const DomainRole& role)
             canopy.write_checkpoint(name);
             buildings.write_checkpoint(name);
             pv.write_checkpoint(name, pv_hash);
+            vapour.write_checkpoint(name);
             write_immersed_terrain_checkpoint(name, immersed_hash);
             NestFaces::write_checkpoint(name, nest_hash);
             if (!inflow_column_rec.table.z.empty()) { write_inflow_column_checkpoint(name, inflow_column_rec); }
@@ -1274,6 +1313,7 @@ std::string run_domain (const DomainRole& role)
                     avg_names.insert(avg_names.end(), pv_names.begin(), pv_names.end());
                 }
             }
+            vapour.plot_fields(avg_fields, avg_names);   // "qv" last (Vapour.H)
             const bool extra = !avg_fields.empty();
             const auto name = write_plotfile(in.io.plot_file, state, geom, &mesh.detJ, canopy_plot, lad_plot, beta_plot, wall_plot, t,
                                              extra ? &avg_fields : nullptr, extra ? &avg_names : nullptr);
@@ -1447,6 +1487,38 @@ std::string run_domain (const DomainRole& role)
                                << "wind at the panels the log law carries little heat (no free convection); check pv.emissivity "
                                << "and the wind at the tables\n";
             }
+        }
+        if (vapour.active() && v.status == SteadyStatus::Diverged) {
+            amrex::Print() << "steer: vapour: warning: the flow diverged; q_v is not solved (the plotfile's qv is its starting "
+                           << "field)\n";
+        }
+        if (vapour.active() && v.status != SteadyStatus::Diverged) {
+            if (v.status != SteadyStatus::Steady) {
+                amrex::Print() << "steer: vapour: warning: the flow is not steady (steady.max_iterations reached); q_v is solved "
+                               << "on it as it is, and a flow that does not conserve mass adds q_v div(U) to the budget\n";
+            }
+            // q_v on the final flow (Vapour.H): theta's diffusivity and convection, the stage's blend and sweeps.
+            bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
+            ClosureFields vcf;
+            closure.evaluate(state, dist, ground_roughness(res_in.surface), fopt.buoyancy, mesh, geom, vcf);
+            VapourFlow vf;
+            vf.q = &state;
+            vf.gamma = &vcf.gamma_theta;
+            vf.nu = &vcf.nu;
+            vf.face_mean = closure.options().face_mean;
+            vf.convection = res_in.theta;
+            vf.convection.smooth_eps *= amrex::Real(1.0e-3);   // van Albada's eps in q_v's units: 1e-3 of theta's
+            vf.hybrid_sigma = &simplec_stage.hybrid_sigma();
+            vf.bc = &bc;
+            vf.closed_faces = pv.active();
+            vf.sweep = line_sweep_options(sopt);
+            vf.sweeps = sopt.zline_sweeps;
+            vf.cfl = sopt.cfl_max;
+            vf.dtau_floor = sopt.dtau_floor;
+            const VapourSolveResult vr = vapour.solve(vf);
+            const VapourBudget vb = vapour.budget(vf);
+            print_vapour_report(vr, vb, vapour_opt);
+            write_vapour_budget(vapour_opt.budget_file, vr, vb);
         }
         check_overwrite();   // the step is final here, before any output
         if (in.io.write_plotfile == 1) {

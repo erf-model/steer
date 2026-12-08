@@ -61,7 +61,11 @@ It can be read with yt, ParaView, VisIt or AMReX's ``amrex_fcompare``.
      - With ``canopy.type`` other than ``none``: the canopy's drag field :math:`f = C_d a` (1/m), the mean over the
        cell (:doc:`canopy`).
    * - ``canopy_lad``
-     - With ``canopy.heat = fixed``: the leaf area density :math:`a` (1/m) (:doc:`canopy`).
+     - With ``canopy.heat = fixed`` or ``canopy.transpiration = resistance``: the leaf area density :math:`a` (1/m)
+       (:doc:`canopy`).
+   * - ``qv``
+     - With ``vapour.type = passive``: the specific humidity :math:`q_v` (kg/kg), solved on the final flow
+       (:doc:`vapour`).
    * - ``building_beta``
      - With ``buildings.type`` other than ``none``: the cell's solid fraction (:doc:`buildings`).
    * - ``building_wall``
@@ -151,6 +155,7 @@ compared with the checkpoint's: a difference beyond 64 ulp of the top level's he
 build's multiply-adds differently, is reported in the log, and the run continues on the rebuilt heights.
 The restart fills the other ghost cells before the first step, whose local :math:`\Delta\tau` reads them. With the SIMPLEC stage the checkpoint also holds the driver history
 (``Driver``, :doc:`solution_algorithm`) and the closure's :math:`\nu_t` history (``Level_0/closure_nut``, :doc:`turbulence_model`).
+With ``vapour.type = passive`` it holds the record ``Vapour`` and the field ``Level_0/vapour_qv`` (:doc:`vapour`).
 
 Checkpoints, driver and stage histories and reference archives written before the rename to STEER start with
 ``gust-<kind>`` (October to December 2026) or ``ablsteady-<kind>`` (before October 2026) instead of

@@ -1,0 +1,40 @@
+# Water vapour from a ground with a constant flux E under a uniform wind U and a constant diffusivity K
+# (vapour.type = passive, Vapour.H; docs/vapour.rst): slip ground and lid, laminar (turb.closure = none), so the
+# flow stays the inflow's U = 1 m/s and q_v's diffusivity is turb.alpha_molecular = 0.01 m^2/s. With the flux
+# starting at the inflow face the steady q_v is the constant-flux solution of U dq/dx = K d2q/dz2,
+#   q(x, z) - q_in = (2 E / K) sqrt(K x / U) ierfc(z / (2 sqrt(K x / U))),
+# and the vapour carried through x is E x per unit width. 80 x 2 x 100 cells of 0.1 m x 0.05 m x 0.02 m.
+# The ground's flux (vapour.ground_flux = 1.e-5 or a map), steady.max_iterations = 200, init.first_guess = profile, the
+# output names and vapour.budget_file are given on the command line (README.md, Tests/CMakeLists.txt): the tests vary
+# them, and a key given twice is refused.
+mesh.n_cell        = 80 2 100
+mesh.prob_lo       = 0. 0. 0.
+mesh.prob_hi       = 8. 0.1 2.
+mesh.is_periodic   = 0 1 0
+mesh.max_grid_size = 32 2
+
+terrain.type = flat
+
+bc.xlo = inflow
+bc.xhi = outflow
+bc.zlo = slip_wall
+bc.zhi = slip_wall
+bc.inflow_profile  = file
+bc.theta_profile_z = 0.
+bc.theta_profile   = 300.
+
+forcing.gravity = 0.
+
+turb.closure         = none
+turb.nu_molecular    = 0.01
+turb.alpha_molecular = 0.01
+turb.tke_floor       = 0.
+
+vapour.type        = passive
+vapour.inflow_qv   = 0.005
+vapour.tolerance   = 1.e-8
+
+steady.stage          = simplec
+steady.sweep          = zjacobi
+steady.zline_sweeps   = 3
+steady.cfl_max        = 8

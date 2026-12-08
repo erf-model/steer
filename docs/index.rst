@@ -63,6 +63,9 @@ Development status
        measurements on a cube and a cube array.
    * - PV panel tables as thin tilted plates (:doc:`pv_arrays`)
      - No flow through a panel and a log-law stress on both faces in the SIMPLEC and unsteady stages; each table's load in ``pv.force_file``; without a stage, the geometry in the plotfile.
+   * - Water vapour as a passive scalar (:doc:`vapour`)
+     - Available after a steady stage on body-fitted terrain: a ground flux (one value, a map, or sunlit and shaded
+       under PV tables) and leaf transpiration. No latent heat, no condensation.
    * - Nests in one run, one-way and two-way (:ref:`nests-one-run`, :ref:`two-way-nests`)
      - Available at refinement 2 2 1 with the steady stages. Buildings are refused in a deck with ``nest.names``;
        a patch that is run separately with ``nest`` faces accepts them.
@@ -126,6 +129,7 @@ Contents
    canopy
    buildings
    pv_arrays
+   vapour
    immersed_terrain
 
 .. toctree::

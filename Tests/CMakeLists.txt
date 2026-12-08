@@ -56,6 +56,7 @@ add_executable(unit_tests
     Unit_Tests/test_PvForcing.cpp
     Unit_Tests/test_PvHeat.cpp
     Unit_Tests/test_GroundHeatFlux.cpp
+    Unit_Tests/test_Vapour.cpp
     Unit_Tests/test_Canopy.cpp
     Unit_Tests/test_CanopyDrag.cpp
     Unit_Tests/test_CanopyHeat.cpp
@@ -744,6 +745,205 @@ steer_add_test(NAME abort_heat_flux_file_missing NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file = no_such_file\\.xyz: cannot be read" --
               COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${PVF_SHADOW} bc.surface_heat_flux_file=no_such_file.xyz
                       ${STEER_TEST_AMREX_FLAGS})
+
+# --- Water vapour (Vapour.H) ------------------------------------------------------
+# A passive q_v solved after the flow's iterations: the constant-flux plate of Canonical_RANS/Vapour_Plate against its
+# closed form, a flux map, a restart, and the PV row's shadow split with a transpiring patch.
+set(VAP_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Vapour_Plate)
+set(VAP_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/vapour)
+set(VAP_CHECK ${Python3_EXECUTABLE} ${VAP_CASE}/check_vapour.py)
+set(VAP_PLATE ${VAP_CASE}/inputs_plate bc.inflow_file=${VAP_CASE}/inflow_uniform.txt)
+set(VAP_E vapour.ground_flux=1.e-5)
+set(VAP_NEW init.first_guess=profile steady.max_iterations=200)
+# The fluxes are stored as Real: a single-precision build checks the totals at 1e-5 and the budget's closure at 1e-3.
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(VAP_RTOL --rtol 1e-5 --closure 1e-3)
+    set(VAP_ATOL --atol 1e-6)
+else()
+    set(VAP_RTOL "")
+    set(VAP_ATOL --atol 1e-9)
+endif()
+add_test(NAME vapour_clean
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
+                 ${VAP_DIR})
+set_tests_properties(vapour_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP vapour_clean)
+steer_add_test(NAME vapour_plate NP 2 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_clean FIXTURES_SETUP vapour_plate
+              COMMAND $<TARGET_FILE:steer> ${VAP_PLATE} ${VAP_E} ${VAP_NEW} io.plot_file=vapour_plate_plt
+                      io.write_checkpoint=0 vapour.budget_file=vapour_plate.csv ${STEER_TEST_AMREX_FLAGS})
+# q_v against (2 E / K) s ierfc(z / 2s) and the carried vapour against E x.
+steer_add_test(NAME vapour_plate_profile NP 1 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_plate
+              COMMAND ${VAP_CHECK} plate vapour_plate_plt --flux 1e-5 --diffusivity 0.01 --wind 1 --inflow 0.005)
+steer_add_test(NAME vapour_plate_profile_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_plate
+              COMMAND ${VAP_CHECK} plate vapour_plate_plt --flux 1.02e-5 --diffusivity 0.01 --wind 1 --inflow 0.005)
+set_tests_properties(vapour_plate_profile_detects_change PROPERTIES WILL_FAIL TRUE)
+# The ground gives E times its area, 1e-5 x 8 m x 0.1 m, and the outflow carries it.
+steer_add_test(NAME vapour_plate_budget NP 1 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_plate
+              COMMAND ${VAP_CHECK} budget vapour_plate.csv --ground 8e-6 ${VAP_RTOL})
+steer_add_test(NAME vapour_plate_budget_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_plate
+              COMMAND ${VAP_CHECK} budget vapour_plate.csv --ground 8.001e-6 ${VAP_RTOL})
+set_tests_properties(vapour_plate_budget_detects_change PROPERTIES WILL_FAIL TRUE)
+# A flux map (vapour.ground_flux_file): E = 2e-5 (x / 8 m)^2 at the cell centres, read with one neighbour. The
+# ground's total is the sum over the cells, 5.333125e-6.
+steer_add_test(NAME vapour_plate_map NP 3 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_clean FIXTURES_SETUP vapour_plate_map
+              COMMAND $<TARGET_FILE:steer> ${VAP_PLATE} ${VAP_NEW} io.plot_file=vapour_map_plt
+                      io.write_checkpoint=0 vapour.budget_file=vapour_map.csv
+                      vapour.ground_flux_file=${VAP_CASE}/ground_flux_ramp.txt terrain.idw_neighbors=1
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME vapour_plate_map_budget NP 1 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_plate_map
+              COMMAND ${VAP_CHECK} budget vapour_map.csv --ground 5.333125e-6 ${VAP_RTOL})
+# A restart: a checkpoint after 20 iterations (the flow not yet declared steady) holds q_v and its residual's
+# reference; the restarted run starts q_v from it and ends on the uninterrupted run's field.
+steer_add_test(NAME vapour_plate_chk NP 2 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_clean FIXTURES_SETUP vapour_plate_chk
+              COMMAND $<TARGET_FILE:steer> ${VAP_PLATE} ${VAP_E} init.first_guess=profile steady.max_iterations=20
+                      io.plot_file=vapour_first_plt io.chk_file=vapour_chk vapour.budget_file=vapour_first.csv
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME vapour_plate_restart NP 3 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_plate_chk FIXTURES_SETUP vapour_plate_restart
+              PREFIX ${EXPECT_ABORT} --success "vapour: .*it starts from the checkpoint's q_v" --
+              COMMAND $<TARGET_FILE:steer> ${VAP_PLATE} ${VAP_E} steady.max_iterations=200 io.restart=vapour_chk00020
+                      io.plot_file=vapour_restart_plt
+                      io.write_checkpoint=0 vapour.budget_file=vapour_restart.csv ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME vapour_plate_restart_same NP 1 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED "vapour_plate_restart;vapour_plate"
+              COMMAND ${VAP_CHECK} same vapour_restart_plt --other vapour_plate_plt ${VAP_ATOL})
+steer_add_test(NAME vapour_plate_restart_budget NP 1 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_plate_restart
+              COMMAND ${VAP_CHECK} budget vapour_restart.csv --ground 8e-6 ${VAP_RTOL})
+# A restart with a ground flux 1000 times smaller: the solve is measured against the new flux, and its budget closes.
+# Double precision only: in single precision that flux adds less to q_v than the solve can resolve.
+if(NOT STEER_PRECISION STREQUAL "SINGLE")
+steer_add_test(NAME vapour_plate_restart_flux NP 2 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_plate_chk FIXTURES_SETUP vapour_plate_restart_flux
+              COMMAND $<TARGET_FILE:steer> ${VAP_PLATE} vapour.ground_flux=1.e-8 steady.max_iterations=200
+                      io.restart=vapour_chk00020 io.plot_file=vapour_flux_plt io.write_checkpoint=0
+                      vapour.budget_file=vapour_flux.csv ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME vapour_plate_restart_flux_budget NP 1 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_plate_restart_flux
+              COMMAND ${VAP_CHECK} budget vapour_flux.csv --ground 8e-9 ${VAP_RTOL})
+endif()
+# vapour.max_iterations reached: a warning, and converged = 0 in the budget file.
+steer_add_test(NAME vapour_plate_limit NP 2 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_clean FIXTURES_SETUP vapour_plate_limit
+              PREFIX ${EXPECT_ABORT} --success "vapour: warning: q_v did not reach vapour.tolerance = 1e-08 in vapour.max_iterations = 5" --
+              COMMAND $<TARGET_FILE:steer> ${VAP_PLATE} ${VAP_E} ${VAP_NEW} io.plot_file=vapour_limit_plt io.write_checkpoint=0
+                      vapour.budget_file=vapour_limit.csv vapour.max_iterations=5 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME vapour_plate_limit_value NP 1 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_plate_limit
+              COMMAND ${VAP_CHECK} value vapour_limit.csv converged 0)
+# The PV row of PV_Array_Flow/inputs_vapour: the sunlit ground gives 1e-4, the shaded 2e-5 kg/kg m/s, so the
+# ground's total is 1e-4 x (640 - 35.42944187) + 2e-5 x 35.42944187 = 6.116564465e-2 kg/kg m^3/s; the grass patch
+# transpires (its rate formula is pinned in the unit tests; the total here is this deck's pinned number).
+steer_add_test(NAME pv_flow_vapour NP 2 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED vapour_clean FIXTURES_SETUP pv_flow_vapour
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_vapour canopy.file=${PVF_CASE}/grass_patch.txt
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_flow_vapour_budget NP 1 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED pv_flow_vapour
+              COMMAND ${VAP_CHECK} budget pv_vapour.csv --ground 6.116564465e-2 --transpiration 5.966601590e-4
+                      --transpiration-rtol 1e-4 ${VAP_RTOL})
+steer_add_test(NAME pv_flow_vapour_budget_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${VAP_DIR}
+              FIXTURES_REQUIRED pv_flow_vapour
+              COMMAND ${VAP_CHECK} budget pv_vapour.csv --ground 6.4e-2 --transpiration 5.966601590e-4
+                      --transpiration-rtol 1e-4 ${VAP_RTOL})
+set_tests_properties(pv_flow_vapour_budget_detects_change PROPERTIES WILL_FAIL TRUE)
+# The refusals.
+set(VAP_ON vapour.type=passive forcing.gravity=0)
+set(VAP_CYL ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Cylinder_Laminar)
+steer_add_test(NAME abort_vapour_ranges NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "vapour\\.inflow_qv must be in .0, 0\\.1. kg/kg"
+                     "vapour\\.pressure must be in .30000, 110000. Pa"
+                     "vapour\\.ground_flux must be finite with \\|E\\| <= "
+                     "vapour\\.max_iterations must be an integer from 1 to 1000000"
+                     "vapour\\.tolerance must be in .1e-12, 1. "
+                     "vapour\\.fluxes.*not an input of namespace 'vapour'" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${VAP_ON} vapour.inflow_qv=0.2 vapour.pressure=1000
+                      vapour.ground_flux=0.01 vapour.max_iterations=0 vapour.tolerance=1
+                      vapour.fluxes=1 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_vapour_type NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "vapour\\.type must be none or passive \\(got moist\\)" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat vapour.type=moist ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_vapour_none_keys NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "vapour\\.inflow_qv has no effect with vapour\\.type = none"
+                     "canopy\\.transpiration = resistance needs vapour\\.type = passive" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat vapour.inflow_qv=0.01 canopy.type=patches
+                      canopy.file=${PVF_CASE}/grass_patch.txt canopy.transpiration=resistance canopy.leaf_theta=298
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_canopy_transpiration_inputs NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "canopy\\.stomatal_conductance must be in .0, 10. mol/.m.2 s."
+                     "canopy\\.leaf_theta" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${VAP_ON} canopy.type=patches
+                      canopy.file=${PVF_CASE}/grass_patch.txt canopy.transpiration=resistance canopy.stomatal_conductance=0
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_canopy_transpiration_name NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "canopy\\.transpiration must be off or resistance \\(got on\\)" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${VAP_ON} canopy.type=patches
+                      canopy.file=${PVF_CASE}/grass_patch.txt canopy.transpiration=on ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_canopy_conductance_off NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "canopy\\.stomatal_conductance.*with canopy\\.transpiration = off" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${VAP_ON} canopy.type=patches
+                      canopy.file=${PVF_CASE}/grass_patch.txt canopy.stomatal_conductance=0.02 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_vapour_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "vapour\\.type = passive has no effect without steady\\.stage" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows vapour.type=passive ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_vapour_unsteady NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "vapour\\.type = passive is not supported with steady\\.stage = unsteady yet" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.stage=unsteady unsteady.dt=0.1 unsteady.stop_time=1
+                      vapour.type=passive ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_vapour_nests NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "vapour\\.type = passive is not supported with nests yet" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${VAP_ON} nest.names=a "nest.a.lo=8 4" "nest.a.hi=24 12"
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_vapour_buildings NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "vapour\\.type = passive is not supported with buildings\\.type yet" --
+              COMMAND $<TARGET_FILE:steer> ${VAP_CYL}/inputs_cylinder "mesh.n_cell=200 2 120"
+                      buildings.file=${VAP_CYL}/cylinder_10.txt bc.inflow_file=${VAP_CYL}/inflow_uniform.txt
+                      turb.nu_molecular=0.025 steady.stage=simplec vapour.type=passive ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_vapour_hybrid NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "vapour\\.type = passive is not supported with terrain\\.representation = immersed_forcing or hybrid yet" --
+              COMMAND $<TARGET_FILE:steer> ${VAP_PLATE} ${VAP_E} ${VAP_NEW} terrain.representation=hybrid
+                      ${STEER_TEST_AMREX_FLAGS})
+# A ground flux with periodic sides and no open face: the vapour has no way out (the PV balance deck).
+steer_add_test(NAME abort_vapour_no_open_face NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "vapour\\.ground_flux, vapour\\.ground_flux_file and vapour\\.shaded_ground_flux need an inflow or an outflow face" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_balance pv.tilt=25 init.first_guess=profile vapour.type=passive
+                      vapour.ground_flux=1e-5 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_vapour_shadow_no_sun NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "vapour\\.shaded_ground_flux needs pv\\.type = panels with pv\\.sun_zenith and pv\\.sun_azimuth"
+                     "pv\\.sun_zenith is required with any of .*and with vapour\\.shaded_ground_flux" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${VAP_ON} vapour.shaded_ground_flux=1e-5
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_vapour_shadow_inputs NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "vapour\\.shaded_ground_flux must be finite with \\|E\\| <= "
+                     "vapour\\.shaded_ground_flux and vapour\\.ground_flux_file cannot both be given"
+                     "vapour\\.ground_flux has no effect with vapour\\.ground_flux_file" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${VAP_ON} pv.sun_zenith=30 pv.sun_azimuth=270
+                      vapour.shaded_ground_flux=1 vapour.ground_flux=1e-5 vapour.ground_flux_file=${PVF_CASE}/inputs_heat
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_vapour_flux_file_missing NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "vapour\\.ground_flux_file = no_such_file\\.xyz: cannot be read" --
+              COMMAND $<TARGET_FILE:steer> ${VAP_PLATE} ${VAP_NEW}
+                      vapour.ground_flux_file=no_such_file.xyz ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_vapour_flux_file_range NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "vapour\\.ground_flux_file = .*ground_flux_large\\.txt:"
+                     "1 points have .E. above 0\\.001 kg/kg m/s" --
+              COMMAND $<TARGET_FILE:steer> ${VAP_PLATE} ${VAP_NEW}
+                      vapour.ground_flux_file=${VAP_CASE}/ground_flux_large.txt ${STEER_TEST_AMREX_FLAGS})
 
 # --- Laminar cylinder ------------------------------------------------------------
 # turb.closure = none and buildings.force_file (Closure.H, BuildingLoads.H) on the

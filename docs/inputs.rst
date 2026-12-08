@@ -307,6 +307,12 @@ Quick reference
    * - ``canopy.heat_frozen``
      - ``skip``
      - Leaf heat with ``simplec.theta = frozen``: ``skip`` or ``blend``
+   * - ``canopy.transpiration``
+     - ``off``
+     - Leaf transpiration into :math:`q_v`: ``off`` or ``resistance``
+   * - ``canopy.stomatal_conductance``
+     - ``0.01``
+     - Stomatal conductance (mol/(m² s))
    * - **Buildings** (`buildings`_)
      -
      -
@@ -409,6 +415,30 @@ Quick reference
    * - ``pv.sun_zenith``, ``pv.sun_azimuth``, ``pv.shaded_heat_flux``
      - none
      - The sun's position (degrees) and the shaded ground's heat flux (K m/s): the tables' shadow on the ground
+   * - **Water vapour** (`vapour`_)
+     -
+     -
+   * - ``vapour.type``
+     - ``none``
+     - ``none`` or ``passive``: :math:`q_v` as a passive scalar on the final flow
+   * - ``vapour.inflow_qv``
+     - ``0``
+     - :math:`q_v` on the inflow faces (kg/kg)
+   * - ``vapour.pressure``
+     - ``101325``
+     - The air's pressure in the saturation formulas (Pa)
+   * - ``vapour.ground_flux``, ``vapour.shaded_ground_flux``
+     - ``0``, none
+     - The ground's vapour flux (kg/kg m/s), and that of ground shaded by PV tables
+   * - ``vapour.ground_flux_file``
+     - none
+     - A point file ``x y E``: the ground's vapour flux as a map
+   * - ``vapour.max_iterations``, ``vapour.tolerance``
+     - ``2000``, ``1e-6``
+     - The vapour solve's iteration limit and residual tolerance
+   * - ``vapour.budget_file``
+     - none
+     - CSV of the vapour budget at the end of the run
    * - **Named set-ups** (`abl`_)
      -
      -
@@ -769,11 +799,13 @@ Quick reference
      - ``ridge_x`` (a ridge along y, varying in x), ``ridge_y`` or ``round``; ``agnesi`` only.
    * - ``terrain.idw_neighbors``
      - ``6``
-     - ≥ 1; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file`` or ``canopy.type = map`` only. Points
-       used for each height (and each column's :math:`z_0` or :math:`q` of the ground maps, and the canopy's maps).
+     - ≥ 1; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``vapour.ground_flux_file`` or
+       ``canopy.type = map`` only. Points used for each height (and each column's :math:`z_0`, :math:`q` or
+       :math:`E` of the ground maps, and the canopy's maps).
    * - ``terrain.idw_power``
      - ``2``
-     - Finite, > 0; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file`` or ``canopy.type = map`` only.
+     - Finite, > 0; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``vapour.ground_flux_file`` or
+       ``canopy.type = map`` only.
        Weight exponent :math:`p` in
        :math:`d^{-p}`.
    * - ``terrain.hierarchy_passes``
@@ -1160,7 +1192,7 @@ key that has no effect with the chosen ``canopy.type``, ``canopy.profile`` or ``
 refuses a canopy geometry other than that of the run it continues (``canopy.type`` and the keys that build the drag
 field); ``canopy.drag_diagonal``, the closure's canopy terms (``canopy.tke``, ``canopy.beta_p``,
 ``canopy.beta_d``, ``canopy.length_alpha``) and the leaf heat (``canopy.heat``, ``canopy.leaf_theta``; ``canopy.heat_frozen`` needs frozen θ, which does
-not restart) may change across a restart, as the ``turb.*`` inputs may (the closure's
+not restart) and transpiration (``canopy.transpiration``, ``canopy.stomatal_conductance``) may change across a restart, as the ``turb.*`` inputs may (the closure's
 inputs then change the answer, not only the path; a checkpoint of fully frozen closure decisions keeps
 ``canopy.length_alpha``, :doc:`canopy`).
 
@@ -1239,9 +1271,9 @@ inputs then change the answer, not only the path; a checkpoint of fully frozen c
        with ``terrain.representation = immersed_forcing`` or ``hybrid``.
    * - ``canopy.leaf_theta``
      - none
-     - In [150, 400] (K: a value in °C is refused); required with ``canopy.heat = fixed`` and refused otherwise. The
-       leaves' potential temperature :math:`\theta_l` (ERF's ``erf.forest_leaf_theta_fixed``); "fixed" names this
-       fixed leaf temperature.
+     - In [150, 400] (K: a value in °C is refused); required with ``canopy.heat = fixed`` or
+       ``canopy.transpiration = resistance`` and refused otherwise. The leaves' potential temperature
+       :math:`\theta_l` (ERF's ``erf.forest_leaf_theta_fixed``); "fixed" names this fixed leaf temperature.
    * - ``canopy.heat_frozen``
      - ``skip``
      - ``skip`` or ``blend``; ``canopy.heat = fixed`` with ``simplec.theta = frozen`` only (refused otherwise).
@@ -1249,6 +1281,16 @@ inputs then change the answer, not only the path; a checkpoint of fully frozen c
        iteration to :math:`\theta_f + w(\theta_l - \theta_f)`, :math:`w = \lambda k/(\varepsilon + \lambda k)`, from
        the frozen :math:`\theta_f` (:doc:`canopy`). ``blend`` is refused with ``nest.names`` and with ``init.first_guess = nest``: a
        nest or a patch would blend the outer domain's or the parent run's :math:`\theta` again.
+   * - ``canopy.transpiration``
+     - ``off``
+     - ``off`` or ``resistance``; ``patches`` or ``map``. The leaves give vapour to :math:`q_v` through the leaf
+       boundary layer and the stomata, at the leaf temperature ``canopy.leaf_theta`` (:doc:`vapour`,
+       Transpiration). ``resistance`` needs ``vapour.type = passive``. No latent heat is taken from the leaves or
+       the air.
+   * - ``canopy.stomatal_conductance``
+     - ``0.01``
+     - In (0, 10] (mol/(m² s)); ``canopy.transpiration = resistance`` only (refused otherwise). The stomatal
+       conductance :math:`g_s` of the stomatal resistance :math:`r_s = p/(g_s R T)`.
 
 ``buildings``
 -------------
@@ -1408,13 +1450,76 @@ below the top layer.
      - Finite, ≥ 0.3 and ≤ 1.5 (kg/m³): :math:`\rho` in :math:`\rho c_p` of the panels' heat (the energy balance and the heat in W). The default is the sea-level standard atmosphere. Refused with ``pv.theta_mode = none``.
    * - ``pv.sun_zenith``
      - none
-     - In [0, 85] (degrees from the vertical): the sun's zenith angle of the tables' shadow on the ground (:doc:`pv_arrays`, Ground under the array). The three shadow keys go together: any one requires the other two. Needs ``steady.stage``, ``bc.zlo = surface_layer`` and ``bc.surface_stability = heat_flux``; refused with ``bc.surface_heat_flux_file`` and with ``init.column_stability = mol`` and a non-zero ``init.column_mol``.
+     - In [0, 85] (degrees from the vertical): the sun's zenith angle of the tables' shadow on the ground (:doc:`pv_arrays`, Ground under the array). The three shadow keys go together: any one requires the other two, except that with ``vapour.shaded_ground_flux`` (:doc:`vapour`) the sun's two keys are enough. Needs ``steady.stage``; with ``pv.shaded_heat_flux`` also ``bc.zlo = surface_layer`` and ``bc.surface_stability = heat_flux``, and it is then refused with ``bc.surface_heat_flux_file`` and with ``init.column_stability = mol`` and a non-zero ``init.column_mol``.
    * - ``pv.sun_azimuth``
      - none
      - In [0, 360) (degrees clockwise from north): the direction of the sun. Required with ``pv.sun_zenith``.
    * - ``pv.shaded_heat_flux``
      - none
-     - Finite with :math:`|q| \le 1` (K m/s): the kinematic heat flux of fully shaded ground; sunlit ground takes ``bc.surface_heat_flux``. Required with ``pv.sun_zenith``.
+     - Finite with :math:`|q| \le 1` (K m/s): the kinematic heat flux of fully shaded ground; sunlit ground takes ``bc.surface_heat_flux``. Required with ``pv.sun_zenith`` unless ``vapour.shaded_ground_flux`` is given.
+
+.. _inputs-vapour:
+
+``vapour``
+----------
+
+See :doc:`vapour`. The specific humidity :math:`q_v` is a passive scalar solved on the final flow of a steady stage
+and written to the plotfile as ``qv``. Any ``vapour.*`` key other than ``vapour.type`` is refused with
+``vapour.type = none``. All of them may change on a restart.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 62
+
+   * - Input
+     - Default
+     - Range and meaning
+   * - ``vapour.type``
+     - ``none``
+     - ``none`` or ``passive``. ``none``: no vapour, the run is bit for bit as without the key. ``passive``:
+       :math:`q_v` (kg/kg) is convected and diffused by the final flow, with the diffusivity of :math:`\theta`.
+       Needs ``steady.stage``; refused with ``steady.stage = unsteady``, ``nest.names`` (and a run with ``nest``
+       faces), ``buildings.type`` and ``terrain.representation = immersed_forcing`` or ``hybrid``.
+   * - ``vapour.inflow_qv``
+     - ``0``
+     - In [0, 0.1] (kg/kg): :math:`q_v` on every inflow face, and the starting field.
+   * - ``vapour.pressure``
+     - ``101325``
+     - In [30000, 110000] (Pa): the air's pressure in the saturation specific humidity (the leaves' and the reported
+       relative humidity), in the stomatal resistance and in the Exner function that turns :math:`\theta` and
+       ``canopy.leaf_theta`` into temperatures. One value for the domain: give the site's pressure.
+   * - ``vapour.ground_flux``
+     - ``0``
+     - Finite with :math:`|E| \le 10^{-3}` (kg/kg m/s, upward positive): the ground's kinematic vapour flux, per unit
+       area of the ground. :math:`10^{-5}` is about 1 mm of water per day. With ``vapour.shaded_ground_flux`` it is
+       the sunlit ground's flux. Refused with ``vapour.ground_flux_file``. A ground flux (this key other than 0, the
+       map or the shaded flux) is refused in a domain with no inflow or outflow face: the vapour would have no way
+       out.
+   * - ``vapour.ground_flux_file``
+     - none
+     - A point file ``x y E`` (m, m, kg/kg m/s): the ground's flux as a map, interpolated to the columns with
+       ``terrain.idw_neighbors`` and ``terrain.idw_power``. Every value finite with :math:`|E| \le 10^{-3}`, at
+       least ``terrain.idw_neighbors`` points, and the file readable, or the run aborts naming the key. Refused
+       with ``vapour.shaded_ground_flux``.
+   * - ``vapour.shaded_ground_flux``
+     - none
+     - Finite with :math:`|E| \le 10^{-3}` (kg/kg m/s): the flux of ground fully shaded by PV tables; each column
+       takes the mean of the two fluxes weighted by its shaded share. Needs ``pv.type = panels`` with
+       ``pv.sun_zenith`` and ``pv.sun_azimuth``.
+   * - ``vapour.max_iterations``
+     - ``2000``
+     - An integer from 1 to 1000000: the most iterations of the vapour solve. Reaching it gives a warning, and
+       ``converged`` = 0 in ``vapour.budget_file``.
+   * - ``vapour.tolerance``
+     - ``1e-6``
+     - In [1e-12, 1): the solve stops when the rms residual of :math:`q_v` is at most this times its reference (the
+       residual of the uniform field at ``vapour.inflow_qv`` under the same flow and inputs).
+   * - ``vapour.budget_file``
+     - none
+     - A file name, not empty: one CSV row at the end of the run,
+       ``iterations,converged,residual,reference,ground,transpiration,outflow,imbalance,qv_min,qv_max,rh_max``
+       (:doc:`vapour`, Budget). The file is opened before the flow's iterations: a path that cannot be written
+       stops the run there.
 
 ``abl``
 -------

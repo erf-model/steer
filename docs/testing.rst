@@ -1793,6 +1793,78 @@ cross away from every vertex). GH18 first used a constant equal to the test's ow
      - ``bc.surface_heat_flux_file`` accepted with a mol column first guess
      - ``InputsAreChecked``
 
+The one-line mutants of the water vapour scalar (``Source/Vapour.cpp``, ``Source/Vapour_K.H``), each run against
+``Vapour.*`` on two ranks with the unit-test flags by ``tools/vapour_mutants.py`` (macOS arm64, AppleClang). 17 of 19
+are killed by the unit tests. VQ9 survives: the implicit operator only sets the path of the defect correction. VQ18
+is outside the unit tests and fails the regression test. VQ2, VQ3 and VQ15 survived a first run: the sloped-ground
+test and the upper ends of the ranges were added. VQ13 is the behaviour before the review of this change (the
+reference was kept in the checkpoint).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 6 50 44
+
+   * - Mutant
+     - Change
+     - Failing tests
+   * - VQ1
+     - The ground's flux with the wrong sign
+     - ``ResidualOfAUniformFieldIsTheGroundFluxAndTheTranspiration``, ``ColumnWithLeavesAndADownwardGroundFluxIsTheCoshProfile`` and two more
+   * - VQ2
+     - The ground's flux per unit plan area on a slope
+     - ``SlopedGroundGivesItsFluxPerUnitAreaOfTheGround``
+   * - VQ3
+     - The budget's ground total per unit plan area on a slope
+     - ``SlopedGroundGivesItsFluxPerUnitAreaOfTheGround``
+   * - VQ4
+     - Half the inflow value in the inflow ghost cells
+     - ``GhostCellsHoldTheInflowValueAndMirrorElsewhere`` and two more
+   * - VQ5
+     - A zero-gradient ghost's coupling left on the diagonal
+     - ``ColumnWithLeavesAndADownwardGroundFluxIsTheCoshProfile``
+   * - VQ6
+     - The leaf boundary-layer resistance without the factor 1.075
+     - ``TranspirationRateIsTheSeriesResistance``
+   * - VQ7
+     - The leaves take vapour from air above their saturation
+     - ``ResidualOfAUniformFieldIsTheGroundFluxAndTheTranspiration``
+   * - VQ8
+     - Diffusion through blocked faces
+     - ``BlockedFacesCarryNoVapour``
+   * - VQ9
+     - The implicit couplings through blocked faces left open
+     - None: it changes the iteration path, not the converged answer
+   * - VQ10
+     - Another constant in the saturation pressure
+     - ``SaturationFollowsTheBoltonFormula``
+   * - VQ11
+     - The checkpoint's field not copied on a restart
+     - ``CheckpointRestoresTheField``
+   * - VQ12
+     - The transpiration with the wrong sign
+     - ``ResidualOfAUniformFieldIsTheGroundFluxAndTheTranspiration`` and two more
+   * - VQ13
+     - The residual's reference kept from an earlier solve
+     - ``ASecondSolveWithAnotherFluxIsMeasuredAgainstItsOwnSources``
+   * - VQ14
+     - :math:`\theta` taken as the temperature (no Exner factor)
+     - ``ResidualOfAUniformFieldIsTheGroundFluxAndTheTranspiration``, ``ColumnWithLeavesAndADownwardGroundFluxIsTheCoshProfile``
+   * - VQ15
+     - ``vapour.inflow_qv`` above 0.1 accepted
+     - ``OptionsAreChecked``
+   * - VQ16
+     - A ground flux accepted with no open face
+     - ``OptionsAreChecked``
+   * - VQ17
+     - A record of another kind read as no record
+     - ``CheckpointRestoresTheField``
+   * - VQ18
+     - The sunlit and the shaded ground's fluxes swapped
+     - None in the unit tests; the regression test ``pv_flow_vapour_budget`` fails
+   * - VQ19
+     - Transpiration without vapour accepted
+     - ``OptionsAreChecked``
+
 The one-line mutants of the MOST friction-velocity solve with a heat flux (``Source/SurfaceLayer.cpp``), each run
 against ``SurfaceLayer.*`` on two ranks with the unit-test flags by ``tools/most_ustar_mutants.py`` (macOS arm64,
 AppleClang). Four are killed. MU2 survives: the raised lower end keeps a bisection step from returning to an iterate
@@ -2347,6 +2419,33 @@ Current tests
        reaches the θ flux through the ground and the ghost fill but not :math:`u_*`, :math:`L` or :math:`k_w`; that
        path is checked column by column by the unit test ``EachColumnTakesItsOwnFlux``. The refusals name their
        inputs.
+   * - ``vapour_clean``, ``vapour_plate``, ``vapour_plate_profile``, ``vapour_plate_profile_detects_change``,
+       ``vapour_plate_budget``, ``vapour_plate_budget_detects_change``, ``vapour_plate_map``,
+       ``vapour_plate_map_budget``, ``vapour_plate_chk``, ``vapour_plate_restart``, ``vapour_plate_restart_same``,
+       ``vapour_plate_restart_budget``, ``vapour_plate_restart_flux``, ``vapour_plate_restart_flux_budget``,
+       ``vapour_plate_limit``, ``vapour_plate_limit_value``, ``pv_flow_vapour``, ``pv_flow_vapour_budget``,
+       ``pv_flow_vapour_budget_detects_change``, ``abort_vapour_ranges``, ``abort_vapour_type``,
+       ``abort_vapour_none_keys``, ``abort_canopy_transpiration_inputs``, ``abort_canopy_transpiration_name``,
+       ``abort_canopy_conductance_off``, ``abort_vapour_no_stage``, ``abort_vapour_unsteady``,
+       ``abort_vapour_nests``, ``abort_vapour_buildings``, ``abort_vapour_hybrid``, ``abort_vapour_no_open_face``,
+       ``abort_vapour_shadow_no_sun``, ``abort_vapour_shadow_inputs``, ``abort_vapour_flux_file_missing``,
+       ``abort_vapour_flux_file_range``
+     - The water vapour scalar (:doc:`vapour`, ``Tests/Canonical_RANS/Vapour_Plate`` and
+       ``Tests/Canonical_RANS/PV_Array_Flow``). Constant-flux plate, 2 ranks: :math:`q_v` against
+       :math:`(2E/K)\,s\,\mathrm{ierfc}(z/2s)` (2.4e-3 of the ground value; the check allows 0.01) and the carried
+       vapour against :math:`E x` (5.5e-3); the same check against a flux 2 % larger fails (expected); the ground's
+       total in the budget file is :math:`E` times the area (round-off; the check allows 1e-9) and the net outflow
+       equals it (5e-10; 1e-5 allowed); the same check against 8.001e-6 fails (expected). A flux map read with one
+       neighbour on 3 ranks gives the sum over its columns. A checkpoint after 20 iterations, restarted on 3 ranks,
+       reports that :math:`q_v` starts from the checkpoint and ends on the uninterrupted field (1e-9 kg/kg); a
+       restart with a flux 1000 times smaller closes its own budget. ``vapour.max_iterations = 5`` gives the
+       warning and ``converged = 0``. The PV row with a west sun, 2 ranks: the ground's total is the sunlit flux on
+       604.571 m² plus the shaded flux on 35.429 m² (1e-9), the grass patch's transpiration is this deck's pinned
+       number (1e-4) and the net outflow equals their sum (2e-6); the same check against the total without a
+       shadow fails (expected). The refusals name their inputs. Run by hand, not in CTest: the plate with
+       ``steady.sweep = lusgs`` and with one box per rank and small tiles (the same answer), and the forested
+       escarpment (steep terrain, a canopy map, LU-SGS, three sequenced levels) with a ground flux and
+       transpiration on 1 and 3 ranks (the same budget to 11 digits).
    * - ``buildings_clean``, ``buildings_run``, ``buildings_column_volume``, ``buildings_check_detects_change``,
        ``buildings_restart``, ``buildings_restart_matches``, ``abort_buildings_restart_changed``,
        ``abort_buildings_restart_none``, ``abort_buildings_inputs``, ``abort_buildings_type``,

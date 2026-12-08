@@ -86,6 +86,12 @@ void read_heat_flux_map (const std::string& file, const std::string& key, int k,
                          const amrex::Geometry& geom, const amrex::BoxArray& cell_ba,
                          const amrex::DistributionMapping& dm, amrex::MultiFab& q);
 
+//! The same reader for any ground flux given as "x y value" points: values above limit in size abort, the message
+//! naming the value as symbol with its unit (the ground's vapour flux, Vapour.H).
+void read_ground_flux_map (const std::string& file, const std::string& key, int k, double power, double limit,
+                           const std::string& symbol, const std::string& unit, const amrex::Geometry& geom,
+                           const amrex::BoxArray& cell_ba, const amrex::DistributionMapping& dm, amrex::MultiFab& q);
+
 //! "min a, max b, mean c K m/s" over the valid columns (every rank).
 std::string heat_flux_summary (const amrex::MultiFab& q);
 

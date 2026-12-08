@@ -312,8 +312,11 @@ erf-model/ERF#3897, from the ICLASS canopy model). The :math:`\theta` equation g
   leaf width :math:`l_w` = 0.05 m and :math:`U_{\min}` = 0.01 m/s. The factor 2 counts both sides of a leaf.
 
 ERF adds :math:`2\rho c_p (T_l - T)\,a / (r_b\,c_p\,\Pi)` to :math:`\rho\theta`, with :math:`T = \Pi\theta`; the
-density, :math:`c_p` and the Exner function :math:`\Pi` cancel. ERF's transpiration term (with moisture) is not here:
-STEER carries no water vapour.
+density, :math:`c_p` and the Exner function :math:`\Pi` cancel. ERF's transpiration term is a separate option,
+``canopy.transpiration = resistance``, which needs the vapour scalar (``vapour.type = passive``, :doc:`vapour`): the
+leaves then give vapour to the air through the leaf boundary layer and the stomata, at the same ``canopy.leaf_theta``.
+It may be used with or without ``canopy.heat``. The latent heat of that vapour is not taken from the leaves or the
+air.
 
 **Implicit side.** :math:`\lambda` does not depend on :math:`\theta`, so the :math:`\theta` rows' diagonal gains
 :math:`\lambda`, the exact derivative. Its dependence on the wind is lagged, as the drag's is. :math:`\lambda \ge 0`,
@@ -519,6 +522,8 @@ Differences from ERF
   uses inverse-distance weighting, as for the terrain and the roughness map, and needs no NetCDF.
 - In a periodic direction STEER uses the nearest periodic image of a patch; ERF uses the plain distance.
 - The leaf heat (``canopy.heat``) uses the cell mean of the leaf area density, as the drag does, so drag and heat
-  see the same leaves; ERF uses the centre value of its frontal area density. ERF's transpiration term (with
-  moisture) is not ported. The constants of the leaf resistance are ERF's (:math:`C_b` = 100): its
+  see the same leaves; ERF uses the centre value of its frontal area density. ERF's transpiration term is ported as
+  ``canopy.transpiration`` (:doc:`vapour`) with a passive :math:`q_v`: unlike ERF's, it has no latent heat and the
+  stomatal conductance is an input (ERF uses the constant 0.01 mol/(m² s), the minimum conductance of its
+  reference model; it is STEER's default). The constants of the leaf resistance are ERF's (:math:`C_b` = 100): its
   :math:`r_b` is about 3 times below a laminar flat plate's per side, at the high-conductance end of field values.

@@ -1,0 +1,3 @@
+# Uniform inflow of the vapour plate: z u v theta k
+0 1 0 300 0
+2 1 0 300 0
