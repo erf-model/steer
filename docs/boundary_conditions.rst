@@ -144,8 +144,45 @@ similarity theory (MOST). In each column,
 - :math:`m`: a floor on the denominator (below).
 
 With ``bc.surface_stability = heat_flux``, :math:`u_*` and :math:`L_O` are solved together by Newton's method to
-round-off. (ERF uses a relaxed fixed point to 1e-5; a converged :math:`u_*` keeps the residual smooth, which a
+round-off (below). (ERF uses a relaxed fixed point to 1e-5; a converged :math:`u_*` keeps the residual smooth, which a
 finite-difference Jacobian needs.)
+
+.. _most-solve:
+
+**The solve.** Write the relation as :math:`F(u_*) = u_* - \kappa U / \max(\ln((d + z_0)/z_0) - \psi_m(\zeta), m) = 0`,
+with :math:`\zeta = d/L_O` clamped to :math:`[-100, 100]` (as ERF). Newton's method starts from the neutral
+:math:`u_*`. A root always lies between
+
+.. math::
+
+   u_\mathrm{lo} = \frac{\kappa U}{\max(\ln((d + z_0)/z_0) - \psi_m(100),\, m)}, \qquad
+   u_\mathrm{hi} = \frac{\kappa U}{m},
+
+because :math:`\psi_m` is smallest at the clamp :math:`\zeta = 100` (it does not rise on the stable side), so :math:`F(u_\mathrm{lo}) \le 0 \le F(u_\mathrm{hi})`.
+The solve keeps this bracket and shrinks it with the sign of :math:`F` at each iterate.
+
+- **Why:** with a flux that is strongly stable for the wind, :math:`F` can have a positive local minimum between the
+  neutral guess and its root. There the slope is not positive and Newton's step is undefined.
+- **What:** at such a point the next iterate is the geometric midpoint :math:`\sqrt{u_a u_b}` of the bracket
+  :math:`[u_a, u_b]`. Newton's steps (each limited to a factor 2) are unchanged.
+- The solve stops when the step is within :math:`64\,\epsilon` of :math:`u_*`, or when round-off makes the
+  iterate cycle between two values across a sign change of :math:`F` that are within :math:`\sqrt{\epsilon}`
+  (a root with a small slope, where :math:`F` is noise at the last bits). After 50 passes without either, the run
+  stops and names the surface flux and the failing columns' wind speeds.
+
+Until December 2026 the step at such a point was :math:`u_* - F/2`. It shrank with :math:`F` near the minimum and could
+need more than 50 passes, so the run stopped, for example with :math:`q = -0.01` K m/s at 1 m/s over
+:math:`z_0` = 2 mm, first centre 0.5 m, and also at 4–6 m/s with :math:`q = -0.15` K m/s. In double precision the new
+step gives the same :math:`u_*`, bit for bit, wherever the solve never met a slope that is not positive: every unstable
+or neutral column, and every converged Businger–Dyer column of a grid of 63 360 cases per function set and floor
+(``tools/most_ustar_sweep.py``). Where it met one and still converged (9 QNSE cases per floor), the root is the same to
+:math:`3 \times 10^{-15}`. In single precision 11 QNSE cases per floor move by up to :math:`9 \times 10^{-7}`, and
+one Businger–Dyer case per floor (:math:`q = -0.05` K m/s, 4.75 m/s, :math:`d` = 20 m, :math:`z_0` = 0.36 m) moves
+from 0.32 m/s, where the earlier step stopped short at a point that is not a root, to the only root,
+0.0039 m/s. The roots found past such a minimum are small (:math:`u_*` from about :math:`10^{-3}` to
+:math:`5 \times 10^{-2}` m/s in the sweep; with Businger–Dyer's functions often at the clamp :math:`\zeta = 100`): the
+surface is close to decoupled from the flow. Where :math:`F` has several roots the solve returns the one its iterates
+reach first, as before.
 
 **Denominator floor.** Without a floor, strong convection at low wind gives :math:`u_* < 0`.
 ``bc.surface_denominator_floor`` selects the floor:
