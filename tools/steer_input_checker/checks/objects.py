@@ -115,6 +115,7 @@ class CanopyChecker(Checker):
                     self.no_effect(key, "with canopy.type = none")
             return
         tke, heat = c.s("canopy.tke"), c.s("canopy.heat")
+        transpires = c.s("canopy.transpiration") == "resistance"
         if tke == "off":
             for k in ("beta_p", "beta_d", "length_alpha"):
                 self.no_effect("canopy." + k, "with canopy.tke = off")
@@ -122,17 +123,26 @@ class CanopyChecker(Checker):
                 and c.r("canopy.length_alpha") == 0:
             self.error("canopy.tke", "STEER stops: canopy.tke = on with canopy.beta_p, canopy.beta_d and "
                                      "canopy.length_alpha all 0 has no k term left.", "Set canopy.tke = off.")
+        # The leaves' transpiration (Vapour.H) takes the leaf temperature too, and needs the vapour scalar.
+        if transpires and c.s("vapour.type") != "passive":
+            self.error("canopy.transpiration", "STEER stops: canopy.transpiration = resistance needs vapour.type = "
+                       "passive (the leaves' vapour has no field to go to).", "Set vapour.type = passive.")
+        if not transpires:
+            self.no_effect("canopy.stomatal_conductance", "with canopy.transpiration = off")
         if heat == "off":
-            for k in ("leaf_theta", "heat_frozen"):
-                self.no_effect("canopy." + k, "with canopy.heat = off")
-        elif heat == "fixed":
+            self.no_effect("canopy.heat_frozen", "with canopy.heat = off")
+            if not transpires:
+                self.no_effect("canopy.leaf_theta", "with canopy.heat = off and canopy.transpiration = off")
+        if heat == "fixed" or transpires:
             leaf = c.r("canopy.leaf_theta")
             if not self.given("canopy.leaf_theta"):
-                self.error("canopy.leaf_theta", "STEER stops: canopy.heat = fixed needs canopy.leaf_theta (K).",
+                self.error("canopy.leaf_theta", "STEER stops: %s needs canopy.leaf_theta (K)."
+                           % ("canopy.heat = fixed" if heat == "fixed" else "canopy.transpiration = resistance"),
                            "Give the leaf temperature.")
             elif leaf is not None and not 150 <= leaf <= 400:
                 self.error("canopy.leaf_theta", "STEER stops: canopy.leaf_theta = %.6g: must be from 150 to 400 K."
                            % leaf, "Give the leaf temperature in kelvin.")
+        if heat == "fixed":
             if c.solve and not c.theta_frozen:
                 self.no_effect("canopy.heat_frozen", "without simplec.theta = frozen (theta is solved)")
             elif c.theta_frozen and c.s("canopy.heat_frozen") == "blend" and self.given("nest.names"):
@@ -491,12 +501,17 @@ class PvChecker(Checker):
         and no bc.surface_heat_flux_file."""
         c = self.ctx
         keys = ("pv.sun_zenith", "pv.sun_azimuth", "pv.shaded_heat_flux")
-        if not any(self.given(k) for k in keys):
+        # With vapour.shaded_ground_flux (Vapour.H) the sun's position is enough: the heat's shadow is optional.
+        vapour_shadow = self.given("vapour.shaded_ground_flux")
+        if not any(self.given(k) for k in keys) and not vapour_shadow:
             return
         why = "with any of pv.sun_zenith, pv.sun_azimuth and pv.shaded_heat_flux (the ground's shadow)"
-        for k in keys:
+        if vapour_shadow:
+            why = ("with any of pv.sun_zenith, pv.sun_azimuth and pv.shaded_heat_flux, and with "
+                   "vapour.shaded_ground_flux (the ground's shadow)")
+        for k in keys[:2] if vapour_shadow else keys:
             self._require(k, why)
-        if not self.given("pv.sun_zenith"):
+        if not self.given("pv.sun_zenith") or not self.given("pv.shaded_heat_flux"):
             return
         if not c.solve:
             self.no_effect("pv.sun_zenith", "without steady.stage (the ground's heat flux acts in a solve)")
@@ -568,3 +583,52 @@ class PvChecker(Checker):
                 self.error("pv.axis_height", "STEER stops: pv.axis_height must be above the panels' low edge, "
                            "0.5 pv.chord |sin(pv.tracker_angle)| = %.6g m (got %.6g)." % (half, h),
                            "Raise pv.axis_height or reduce pv.tracker_angle.")
+
+
+@register
+class VapourChecker(Checker):
+    """Water vapour (vapour.*): a passive scalar solved on the flow of a steady stage (check_vapour_options, Vapour.cpp)."""
+
+    name = "vapour"
+
+    def run(self):
+        c = self.ctx
+        kind = c.s("vapour.type")
+        if kind == "none":
+            for key in self.deck.keys("vapour."):
+                if key != "vapour.type":
+                    self.no_effect(key, "with vapour.type = none")
+            return
+        if kind != "passive":
+            return
+        if not c.solve:
+            self.no_effect("vapour.type", "without steady.stage (q_v is solved on a solved flow)")
+        elif c.unsteady:
+            self.error("vapour.type", "STEER stops: vapour.type = passive is not supported with steady.stage = unsteady "
+                       "yet (q_v is solved on a steady flow).", "Run a steady stage.")
+        if self.given("nest.names") or c.first_guess == "nest":
+            self.error("vapour.type", "STEER stops: vapour.type = passive is not supported with nests yet.",
+                       "Remove the nests, or set vapour.type = none.")
+        if c.s("buildings.type") not in (None, "none"):
+            self.error("vapour.type", "STEER stops: vapour.type = passive is not supported with buildings.type yet.",
+                       "Remove the buildings, or set vapour.type = none.")
+        if c.s("terrain.representation") in ("immersed_forcing", "hybrid"):
+            self.error("vapour.type", "STEER stops: vapour.type = passive is not supported with terrain.representation "
+                       "= immersed_forcing or hybrid yet.", "Use terrain.representation = body_fitted.")
+        shaded, mapped = self.given("vapour.shaded_ground_flux"), self.given("vapour.ground_flux_file")
+        if shaded and not (c.s("pv.type") == "panels" and self.given("pv.sun_zenith")):
+            self.error("vapour.shaded_ground_flux", "STEER stops: vapour.shaded_ground_flux needs pv.type = panels with "
+                       "pv.sun_zenith and pv.sun_azimuth (the tables' shadow).",
+                       "Give the panels and the sun's position, or remove the key.")
+        if shaded and mapped:
+            self.error("vapour.shaded_ground_flux", "STEER stops: vapour.shaded_ground_flux and vapour.ground_flux_file "
+                       "cannot both be given (one ground flux: the shadow or a map).", "Keep one of the two.")
+        if mapped and self.given("vapour.ground_flux"):
+            self.no_effect("vapour.ground_flux", "with vapour.ground_flux_file (the map gives every column's flux)")
+        flux = c.r("vapour.ground_flux")
+        if c.solve and not c.inflow_faces and not c.outflow_faces and (shaded or mapped or (flux is not None and flux != 0)):
+            key = "vapour.ground_flux" if self.given("vapour.ground_flux") else (
+                "vapour.ground_flux_file" if mapped else "vapour.shaded_ground_flux")
+            self.error(key, "STEER stops: a ground vapour flux needs an inflow or an outflow face: with no open face "
+                       "the vapour has no way out and q_v has no steady state.",
+                       "Give an inflow and an outflow face, or set the ground's flux to 0.")

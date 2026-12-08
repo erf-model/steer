@@ -1,0 +1,69 @@
+# Water vapour around one row of PV tables with low vegetation under it (vapour.type = passive, Vapour.H;
+# docs/vapour.rst): the row of inputs_heat in the same neutral log-law wind, theta passive (forcing.gravity = 0).
+# The sunlit ground gives 1.e-4 kg/kg m/s of vapour and the tables' shadow (sun in the west, zenith 30 deg) 2.e-5;
+# a grass patch 0.4 m tall under the row (canopy.file, given on the command line) transpires through its stomata.
+# q_v is solved after the flow; its budget goes to vapour.budget_file. 40 x 16 x 40 cells of 1 m x 1 m x 0.2 m.
+mesh.n_cell        = 40 16 40
+mesh.prob_lo       = 0. 0. 0.
+mesh.prob_hi       = 40. 16. 8.
+mesh.is_periodic   = 0 1 0
+mesh.max_grid_size = 16
+
+terrain.type = flat
+
+bc.xlo = inflow
+bc.xhi = outflow
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+bc.surface_z0       = 0.03
+bc.inflow_profile   = log_law
+bc.inflow_ustar     = 0.3
+bc.inflow_z0        = 0.03
+bc.inflow_direction = 0.
+bc.theta_profile_z  = 0.
+bc.theta_profile    = 300.
+
+turb.tke_floor       = 1.e-6
+turb.max_geom_lscale = 30.
+turb.realizability   = 0.309
+turb.nut_relax       = 0.5
+convection.hybrid_sigma_max = 0.1
+convection.hybrid_height    = 30.
+
+pv.type         = panels
+pv.rows         = 1
+pv.chord        = 2.
+pv.table_length = 7.7
+pv.tables       = 2
+pv.table_gap    = 0.3
+pv.azimuth      = 270
+pv.tilt         = 25
+pv.clearance    = 0.55
+pv.center       = 15 8
+pv.z0           = 1.e-3
+
+forcing.gravity = 0.
+
+canopy.type          = patches
+canopy.transpiration = resistance
+canopy.leaf_theta    = 298.
+
+pv.sun_zenith  = 30
+pv.sun_azimuth = 270
+
+vapour.type               = passive
+vapour.inflow_qv          = 0.008
+vapour.ground_flux        = 1.e-4
+vapour.shaded_ground_flux = 2.e-5
+vapour.budget_file        = pv_vapour.csv
+
+init.first_guess = profile
+
+steady.stage          = simplec
+steady.sweep          = zjacobi
+steady.zline_sweeps   = 3
+steady.cfl_max        = 8
+steady.max_iterations = 1500
+
+io.plot_file        = pv_vapour_plt
+io.chk_file         = pv_vapour_chk

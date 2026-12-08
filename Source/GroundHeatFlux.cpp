@@ -263,17 +263,24 @@ void read_heat_flux_map (const std::string& file, const std::string& key, int k,
                          const amrex::Geometry& geom, const amrex::BoxArray& cell_ba,
                          const amrex::DistributionMapping& dm, amrex::MultiFab& q)
 {
+    read_ground_flux_map(file, key, k, power, kMaxGroundHeatFlux, "q", "K m/s (about 1200 W/m^2)", geom, cell_ba, dm, q);
+}
+
+void read_ground_flux_map (const std::string& file, const std::string& key, int k, double power, double limit,
+                           const std::string& symbol, const std::string& unit, const amrex::Geometry& geom,
+                           const amrex::BoxArray& cell_ba, const amrex::DistributionMapping& dm, amrex::MultiFab& q)
+{
     const TerrainPoints pts = read_xyz_points(file, key);
     const auto n = static_cast<long>(pts.z.size());
     std::vector<std::string> err;
     if (pts.nonfinite > 0) {
-        err.push_back(std::to_string(pts.nonfinite) + " lines hold a value that is not finite; every q must be finite");
+        err.push_back(std::to_string(pts.nonfinite) + " lines hold a value that is not finite; every " + symbol + " must be finite");
     }
     long big = 0;
-    for (const double v : pts.z) { if (!(std::abs(v) <= kMaxGroundHeatFlux)) { ++big; } }
+    for (const double v : pts.z) { if (!(std::abs(v) <= limit)) { ++big; } }
     if (big > 0) {
-        char b[160];
-        std::snprintf(b, sizeof(b), "%ld points have |q| above %g K m/s (about 1200 W/m^2)", big, kMaxGroundHeatFlux);
+        char b[200];
+        std::snprintf(b, sizeof(b), "%ld points have |%s| above %g %s", big, symbol.c_str(), limit, unit.c_str());
         err.emplace_back(b);
     }
     if (k < 1 || k > n) {

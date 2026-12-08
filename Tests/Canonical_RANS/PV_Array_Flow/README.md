@@ -10,6 +10,8 @@ each row carry the same load, and one load is pinned. With `pv.theta_mode = ener
 longwave, each table gives the air the light it absorbs and does not turn into electricity. With the sun given
 (`pv.sun_zenith`, `pv.sun_azimuth`, `pv.shaded_heat_flux`) the ground under the tables' shadow takes the shaded flux,
 and the shaded area the run sees is the tables' area times $|n \cdot s|/s_z$. A restart with another panel geometry is refused.
+With the water vapour scalar (`vapour.type = passive`, `docs/vapour.rst`) the sunlit and the shaded ground give
+different vapour fluxes and a grass patch under the row transpires; the ground's total follows from the shaded area.
 
 ## Files
 | File | Role |
@@ -17,6 +19,8 @@ and the shaded area the run sees is the tables' area times $|n \cdot s|/s_z$. A 
 | `inputs_balance` | 24 x 16 x 30 cells of 1 m x 1 m x 0.2 m, 8 x 8 boxes, periodic in x and y, slip ground and lid, `forcing.pressure_gradient = 1.e-3 0 0`; three rows of two tables facing west (270°), 0.55 m up (off the centroid levels, so the six tables block the same faces). `pv.tilt` (25°), `steady.max_iterations`, `init.first_guess`, `pv.force_file`, `io.plot_file` and `io.write_checkpoint` are given on the command line (the balance test and the restart tests set them differently). No length cap, `nut_relax` or upwind blend: the identity holds for any closure, and the deck converges without them. |
 | `inputs_rows` | 80 x 16 x 60 cells of 1 m x 1 m x 0.2 m, periodic in y, log-law inflow at x = 0 and outflow at x = 80 m; the same rows, 8 m apart, centred at x = 30 m, tilted 25°, 0.55 m up, `pv.z0 = 1.e-3`; the recommended setting (length cap, `nut_relax`, upwind blend). |
 | `inputs_heat` | 40 x 16 x 40 cells of 1 m x 1 m x 0.2 m, periodic in y, log-law inflow at x = 0 and outflow at x = 40 m; one row of two tables (7.7 m long, 2 m chord, 15.4 m² each) centred at x = 15 m, tilted 25°, 0.55 m up, `pv.z0 = 1.e-3`; uniform θ of 300 K; the recommended setting. `pv.theta_mode` and its keys, `forcing.gravity` and `pv.force_file` are given on the command line. |
+| `inputs_vapour` | The heat deck's mesh and row without panel heat, `forcing.gravity = 0`, the sun in the west at zenith 30°; `vapour.type = passive` with `vapour.inflow_qv = 0.008`, `vapour.ground_flux = 1.e-4` (sunlit) and `vapour.shaded_ground_flux = 2.e-5` kg/kg m/s; a grass patch (`canopy.type = patches`, `canopy.transpiration = resistance`, `canopy.leaf_theta = 298`); `vapour.budget_file = pv_vapour.csv`. |
+| `grass_patch.txt` | The patch of `inputs_vapour`: a disc 12 m across and 0.4 m high centred under the row, LAI 2, $C_d$ 0.2. |
 | `check_ground_shadow.py` | `shade PLOT --qsun Q --qshade Q --area A --xc X`: the shaded area recovered from the plotfile's `surface_heat_flux`, (q_sun A_ground − Σ q dA)/(q_sun − q_shade), against `A` (relative 1e-9), and its centroid in x against `X` (0.05 m); `value PLOT --theta T`: the first layer's mean θ (relative 1e-7); `xyz PLOT --out FILE`: the plotfile's flux written as `x y q` points at the cell centres; `same PLOT --other PLOT`: every variable of the two plotfiles equal. The exit code is the verdict. |
 | `check_pv_flow.py` | `balance LOADS EXPECTED`: the sum of `Fx` against `EXPECTED` (relative 1e-3) and the sum of `Fy` near 0; `mirror LOADS`: the tables with the same x carry the same `Fx`, `Fz` and moment (1e-8 of the largest `Fx`); `value LOADS TABLE KEY EXPECTED`: one pinned value (relative 1e-3, or `--rtol`); `heat LOADS EXPECTED`: each table's `heat` against `EXPECTED` W (relative 1e-6). The exit code is the verdict. |
 
@@ -66,6 +70,13 @@ x moved east by their centre height times tan 30° (the share of each column sit
 reaches the θ flux through the ground and the ghost fill, not u*, L or k_w; the unit test `EachColumnTakesItsOwnFlux`
 checks that path.
 
+`pv_flow_vapour` (`inputs_vapour`, 2 ranks) converges in 661 iterations; the vapour solve then takes 57. The shadow
+covers 35.42944187 m² of the 640 m² of ground, so the ground's total is 1e-4 × 604.57055813 + 2e-5 × 35.42944187 =
+6.116564465e-2 kg/kg m³/s; `pv_flow_vapour_budget` finds it within 1e-9, the patch's transpiration at 5.9666e-4
+kg/kg m³/s (this deck's pinned number, relative 1e-4; the rate formula is pinned in the unit tests) and the net
+outflow within 2.1e-6 of their sum. $q_v$ runs from 0.0080 to 0.0128 kg/kg, the largest relative humidity is 0.54.
+These are values of this deck, not compared with measurements.
+
 ## CTest
 `pv_flow_clean`, `pv_flow_balance`, `pv_flow_balance_check`, `pv_flow_balance_check_detects_change` (fails on
 purpose), `pv_flow_balance_mirror`, `pv_flow_restart_chk`, `abort_pv_restart_changed`, `pv_flow_restart_same`,
@@ -79,4 +90,6 @@ purpose), `pv_flow_balance_mirror`, `pv_flow_restart_chk`, `abort_pv_restart_cha
 `pv_flow_heat_flux_file_same`, `abort_pv_shadow_inputs`, `abort_pv_shadow_ranges`, `abort_pv_shadow_neutral`,
 `abort_pv_shadow_no_stage`, `abort_pv_shadow_with_file`, `abort_heat_flux_file_neutral`,
 `abort_heat_flux_file_no_stage`, `abort_heat_flux_file_nests`, `abort_heat_flux_file_column_mol`, `abort_pv_shadow_column_mol`,
-`abort_heat_flux_file_missing`.
+`abort_heat_flux_file_missing`. The vapour tests (`pv_flow_vapour`, `pv_flow_vapour_budget`,
+`pv_flow_vapour_budget_detects_change`, which fails on purpose, `abort_canopy_transpiration_inputs`,
+`abort_canopy_transpiration_name`, `abort_canopy_conductance_off`) use `../Vapour_Plate/check_vapour.py`.

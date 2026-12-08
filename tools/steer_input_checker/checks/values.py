@@ -142,6 +142,8 @@ canopy.length_alpha real 1 >=0&<=1
 canopy.heat off,fixed 1
 canopy.leaf_theta real 1 >=150&<=400
 canopy.heat_frozen skip,blend 1
+canopy.transpiration off,resistance 1
+canopy.stomatal_conductance real 1 >0&<=10
 buildings.type none,immersed_forcing 1
 buildings.file str 1
 buildings.format erf,xyz 1
@@ -184,6 +186,15 @@ pv.air_density real 1 >=0.3&<=1.5
 pv.sun_zenith real 1 >=0&<=85
 pv.sun_azimuth real 1 >=0&<360
 pv.shaded_heat_flux real 1 >=-1&<=1
+vapour.type none,passive 1
+vapour.inflow_qv real 1 >=0&<=0.1
+vapour.pressure real 1 >=30000&<=110000
+vapour.ground_flux real 1 >=-0.001&<=0.001
+vapour.ground_flux_file str 1
+vapour.shaded_ground_flux real 1 >=-0.001&<=0.001
+vapour.max_iterations int 1 >=1&<=1000000
+vapour.tolerance real 1 >=1e-12&<1
+vapour.budget_file str 1
 abl.drive inflow_only,couette,pressure_driven,geostrophic_column,geostrophic_inflow 1
 abl.theta neutral,capped,frozen,surface_flux 1
 forcing.gravity real 1 >=0

@@ -26,7 +26,8 @@ namespace steer {
 namespace {
 
 const char* const kCanopyKeys[] = {"type", "file", "height_file", "lai_file", "cd", "cd_file", "profile", "laimax", "drag_diagonal", "tke", "beta_p", "beta_d",
-                                  "length_alpha", "heat", "leaf_theta", "heat_frozen"};
+                                  "length_alpha", "heat", "leaf_theta", "heat_frozen", "transpiration",
+                                  "stomatal_conductance"};
 constexpr const char* kCanopyMagic = "gust_canopy";  // kept from the GUST name: part of the restart hash and file header
 constexpr int kCanopyVersion = 1;
 
@@ -309,6 +310,7 @@ CanopyOptions read_canopy_options (int idw_neighbors, double idw_power)
     pp.query("heat", opt.heat.name);
     if (opt.heat.name == "fixed") { opt.heat.mode = CanopyHeatMode::fixed; }
     pp.query("heat_frozen", opt.heat.frozen_name);
+    pp.query("transpiration", opt.transpiration.name);
     if (opt.heat.frozen_name == "blend") { opt.heat.frozen = CanopyFrozenHeat::blend; }
     if (opt.drag_diagonal_name == "picard") { opt.drag_diagonal = CanopyDiagonal::picard; }
     if (opt.drag_diagonal_name == "none") { opt.drag_diagonal = CanopyDiagonal::none; }
@@ -325,6 +327,7 @@ CanopyOptions read_canopy_options (int idw_neighbors, double idw_power)
     number("beta_d", opt.tke.beta_d);
     number("length_alpha", opt.tke.length_alpha);
     number("leaf_theta", opt.heat.leaf_theta);
+    number("stomatal_conductance", opt.transpiration.stomatal_conductance);
     if (opt.type_name == "patches") { opt.type = CanopyType::patches; }
     if (opt.type_name == "map") { opt.type = CanopyType::map; }
     if (opt.profile_name == "lalic_mihailovic") { opt.profile = CanopyProfile::lalic_mihailovic; }
@@ -383,24 +386,40 @@ std::vector<std::string> check_canopy_options (const CanopyOptions& opt)
                              "nothing; set canopy.tke = off");
         }
     }
-    // The leaves' heat exchange (CanopyHeat.H).
+    // The leaves' heat exchange (CanopyHeat.H) and transpiration (Vapour_K.H): both take canopy.leaf_theta.
     const CanopyHeatOptions& h = opt.heat;
-    if (h.name != "off" && h.name != "fixed") {
-        err.emplace_back("canopy.heat must be off or fixed (got " + h.name + ")");
-    } else if (!h.on()) {
-        no_effect("leaf_theta", "with canopy.heat = off");
-        no_effect("heat_frozen", "with canopy.heat = off");
-    } else {
+    const CanopyTranspirationOptions& tr = opt.transpiration;
+    const bool tr_named = (tr.name == "off" || tr.name == "resistance");
+    if (!tr_named) { err.emplace_back("canopy.transpiration must be off or resistance (got " + tr.name + ")"); }
+    auto check_leaf_theta = [&] (const std::string& who) {
         if (!given("leaf_theta")) {
-            err.emplace_back("canopy.heat = fixed needs canopy.leaf_theta, the leaves' potential temperature (K)");
+            err.emplace_back(who + " needs canopy.leaf_theta, the leaves' potential temperature (K)");
         } else if (!std::isfinite(h.leaf_theta) || !(h.leaf_theta >= kLeafThetaMin && h.leaf_theta <= kLeafThetaMax)) {
             err.emplace_back("canopy.leaf_theta must be in [" + std::to_string(int(kLeafThetaMin)) + ", "
                              + std::to_string(int(kLeafThetaMax)) + "] K, a potential temperature in kelvin (got "
                              + std::to_string(h.leaf_theta) + ")");
         }
+    };
+    if (h.name != "off" && h.name != "fixed") {
+        err.emplace_back("canopy.heat must be off or fixed (got " + h.name + ")");
+    } else if (!h.on()) {
+        if (!tr.on()) { no_effect("leaf_theta", "with canopy.heat = off and canopy.transpiration = off"); }
+        no_effect("heat_frozen", "with canopy.heat = off");
+    } else {
+        check_leaf_theta("canopy.heat = fixed");
         if (h.frozen_name != "skip" && h.frozen_name != "blend") {
             err.emplace_back("canopy.heat_frozen must be skip or blend (got " + h.frozen_name + ")");
         }
+    }
+    if (tr.on()) {
+        if (!h.on()) { check_leaf_theta("canopy.transpiration = resistance"); }
+        if (!std::isfinite(tr.stomatal_conductance) || !(tr.stomatal_conductance > 0)
+            || !(tr.stomatal_conductance <= kMaxStomatalConductance)) {
+            err.emplace_back("canopy.stomatal_conductance must be in (0, " + std::to_string(int(kMaxStomatalConductance))
+                             + "] mol/(m^2 s) (got " + std::to_string(tr.stomatal_conductance) + ")");
+        }
+    } else if (tr_named) {
+        no_effect("stomatal_conductance", "with canopy.transpiration = off");
     }
     if (opt.type == CanopyType::patches) {
         need_file("file", opt.file);
@@ -523,11 +542,13 @@ void Canopy::build (const CanopyOptions& opt, const amrex::Geometry& geom, const
     m_diagonal = opt.drag_diagonal;
     m_tke = opt.tke;
     m_heat = opt.heat;
+    m_transpiration = opt.transpiration;
+    const bool leaves = m_heat.on() || m_transpiration.on();
     m_drag.clear();
     m_drag.define(cell_ba, dm, 1, amrex::IntVect(1, 1, 0));
     m_drag.setVal(0);
     m_lad.clear();
-    if (m_heat.on()) {
+    if (leaves) {
         m_lad.define(cell_ba, dm, 1, amrex::IntVect(1, 1, 0));
         m_lad.setVal(0);
     }
@@ -535,7 +556,7 @@ void Canopy::build (const CanopyOptions& opt, const amrex::Geometry& geom, const
     if (opt.type == CanopyType::patches) {
         std::vector<CanopyPatch> patches = read_canopy_patches(opt.file, "canopy.file");
         fill_patch_drag(m_drag, geom, z_nd, k0, patches);
-        if (m_heat.on()) {
+        if (leaves) {
             // The leaf area density: the same cell means with Cd = 1.
             for (auto& p : patches) { p.cd = 1; }
             fill_patch_drag(m_lad, geom, z_nd, k0, patches);
@@ -577,14 +598,14 @@ void Canopy::build (const CanopyOptions& opt, const amrex::Geometry& geom, const
             }
         };
         fill(m_drag);
-        if (m_heat.on()) {
+        if (leaves) {
             // The leaf area density: the same cell means with Cd = 1.
             cols.setVal(1, 2, 1);
             fill(m_lad);
         }
     }
     image_ghost_columns(m_drag, geom);
-    if (m_heat.on()) { image_ghost_columns(m_lad, geom); }
+    if (leaves) { image_ghost_columns(m_lad, geom); }
 }
 
 void Canopy::restrict_from (const Canopy& fine, const amrex::MultiFab& fine_detJ, const amrex::Geometry& geom,
@@ -608,9 +629,10 @@ void Canopy::restrict_from (const Canopy& fine, const amrex::MultiFab& fine_detJ
     m_diagonal = fine.m_diagonal;
     m_tke = fine.m_tke;
     m_heat = fine.m_heat;
+    m_transpiration = fine.m_transpiration;
     restrict_field(ff, fine_detJ, geom, mesh, cell_ba, dm, rx, ry, m_drag);
     m_lad.clear();
-    if (m_heat.on()) { restrict_field(fine.m_lad, fine_detJ, geom, mesh, cell_ba, dm, rx, ry, m_lad); }
+    if (!fine.m_lad.empty()) { restrict_field(fine.m_lad, fine_detJ, geom, mesh, cell_ba, dm, rx, ry, m_lad); }
 }
 
 std::vector<double> Canopy::column_profile (const amrex::Geometry& geom, double& spread) const

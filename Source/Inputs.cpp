@@ -121,9 +121,11 @@ Inputs parse_inputs ()
         pp.query("hybrid_half_width", t.hybrid_half_width);
         pp.query("lee_turn", t.lee_turn);
         pp.query("lee_turn_ramp", t.lee_turn_ramp);
-        // The roughness map (bc.surface_z0_file, SurfaceRoughness.H) shares the IDW keys.
+        // The roughness map (bc.surface_z0_file, SurfaceRoughness.H) shares the IDW keys; so do the ground's flux
+        // maps (bc.surface_heat_flux_file, GroundHeatFlux.H; vapour.ground_flux_file, Vapour.H).
         t.idw_for_z0_map = amrex::ParmParse("bc").contains("surface_z0_file")
-                           || amrex::ParmParse("bc").contains("surface_heat_flux_file");
+                           || amrex::ParmParse("bc").contains("surface_heat_flux_file")
+                           || amrex::ParmParse("vapour").contains("ground_flux_file");
         // So do the canopy's maps (canopy.type = map, Canopy.H). Read as text
         // here; Canopy.cpp reads and checks the key.
         std::string canopy_type;
@@ -292,8 +294,8 @@ std::vector<std::string> validate (const Inputs& in)
     } else {
         for (const char* k : {"idw_neighbors", "idw_power"}) {
             if (given(k)) {
-                err.emplace_back(std::string("terrain.") + k + " has no effect unless terrain.type = xyz, bc.surface_z0_file or "
-                                             "bc.surface_heat_flux_file is given or canopy.type = map");
+                err.emplace_back(std::string("terrain.") + k + " has no effect unless terrain.type = xyz, bc.surface_z0_file, "
+                                             "bc.surface_heat_flux_file or vapour.ground_flux_file is given or canopy.type = map");
             }
         }
     }

@@ -16,6 +16,7 @@ set(STEER_SOURCES
     Mesh.cpp
     MeshHierarchy.cpp
     Poisson.cpp
+    Vapour.cpp
     WallDistance.cpp
     CVFluxes.cpp
     Convection.cpp

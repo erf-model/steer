@@ -147,6 +147,7 @@ PvOptions read_pv_options ()
             }
         }
     }
+    opt.vapour_shadow = amrex::ParmParse("vapour").contains("shaded_ground_flux");
     if (opt.type_name == "panels") { opt.type = PvType::panels; }
     return opt;
 }
@@ -230,16 +231,20 @@ std::vector<std::string> check_pv_options (const PvOptions& opt)
     }
     // The ground's shadow (GroundHeatFlux.H): the three keys together. Whether the surface layer takes a heat flux is
     // the application's check.
-    const bool any_sun = opt.has("sun_zenith") || opt.has("sun_azimuth") || opt.has("shaded_heat_flux");
+    // With vapour.shaded_ground_flux (Vapour.H) the sun's position alone is enough: the heat's shadow is then optional.
+    const bool any_sun = opt.has("sun_zenith") || opt.has("sun_azimuth") || opt.has("shaded_heat_flux") || opt.vapour_shadow;
     if (any_sun) {
-        const std::string why = "with any of pv.sun_zenith, pv.sun_azimuth and pv.shaded_heat_flux (the ground's shadow)";
+        const std::string why = opt.vapour_shadow
+            ? "with any of pv.sun_zenith, pv.sun_azimuth and pv.shaded_heat_flux, and with vapour.shaded_ground_flux (the "
+              "ground's shadow)"
+            : "with any of pv.sun_zenith, pv.sun_azimuth and pv.shaded_heat_flux (the ground's shadow)";
         if (require("sun_zenith", why) && !(std::isfinite(opt.sun_zenith) && opt.sun_zenith >= 0 && opt.sun_zenith <= kMaxSunZenith)) {
             err.emplace_back("pv.sun_zenith must be in [0, " + num(kMaxSunZenith) + "] deg (got " + num(opt.sun_zenith) + ")");
         }
         if (require("sun_azimuth", why) && !(std::isfinite(opt.sun_azimuth) && opt.sun_azimuth >= 0 && opt.sun_azimuth < 360)) {
             err.emplace_back("pv.sun_azimuth must be in [0, 360) deg (got " + num(opt.sun_azimuth) + ")");
         }
-        if (require("shaded_heat_flux", why)
+        if ((opt.vapour_shadow ? opt.has("shaded_heat_flux") : require("shaded_heat_flux", why))
             && !(std::isfinite(opt.shaded_heat_flux) && std::abs(opt.shaded_heat_flux) <= kMaxGroundHeatFlux)) {
             err.emplace_back("pv.shaded_heat_flux must be finite with |q| <= " + num(kMaxGroundHeatFlux) + " K m/s (got "
                              + num(opt.shaded_heat_flux) + ")");

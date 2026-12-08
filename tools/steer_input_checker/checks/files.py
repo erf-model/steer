@@ -127,6 +127,21 @@ class FilesChecker(Checker):
         if c.surface_layer:
             self._file("bc.surface_z0_file")
             self._file("bc.surface_heat_flux_file")
+        if c.s("vapour.type") == "passive":
+            path = self._file("vapour.ground_flux_file")
+            if path:
+                # The map's points (read_ground_flux_map): x y E with |E| <= 1e-3, at least terrain.idw_neighbors.
+                rows, problem = read_rows(path)
+                advice = "The file holds 'x y E' points, E in kg/kg m/s with |E| <= 1e-3."
+                k = c.i("terrain.idw_neighbors")
+                if not problem and any(len(v) < 3 for _, v in rows):
+                    problem = "holds a line without 'x y E'"
+                if not problem and any(abs(v[2]) > 1.0e-3 for _, v in rows):
+                    problem = "%d points have |E| above 0.001 kg/kg m/s" % sum(1 for _, v in rows if abs(v[2]) > 1.0e-3)
+                if not problem and k is not None and len(rows) < min(k, MAX_ROWS):
+                    problem = "terrain.idw_neighbors = %d must be between 1 and the number of points (%d)" % (k, len(rows))
+                if problem:
+                    self._format("vapour.ground_flux_file", problem, advice)
         kind = c.s("canopy.type")
         if kind == "patches":
             self._file("canopy.file")

@@ -95,6 +95,18 @@ struct CanopyHeatOptions
     [[nodiscard]] bool on () const { return mode != CanopyHeatMode::off; }
 };
 
+//! The range of canopy.stomatal_conductance (mol/(m^2 s)): above 0, at most this.
+inline constexpr double kMaxStomatalConductance = 10.0;
+
+//! The leaves' transpiration inputs (Vapour_K.H): canopy.transpiration, canopy.stomatal_conductance. The leaves'
+//! temperature is canopy.leaf_theta (CanopyHeatOptions).
+struct CanopyTranspirationOptions
+{
+    std::string name{"off"};             //!< canopy.transpiration as given (off | resistance)
+    double stomatal_conductance{0.01};   //!< canopy.stomatal_conductance (mol/(m^2 s)), in (0, 10]; ERF's minimum
+    [[nodiscard]] bool on () const { return name == "resistance"; }
+};
+
 //! The canopy.* inputs (read_canopy_options) and the IDW keys they share.
 struct CanopyOptions
 {
@@ -112,6 +124,7 @@ struct CanopyOptions
     CanopyDiagonal drag_diagonal{CanopyDiagonal::derivative};   //!< canopy.drag_diagonal
     CanopyTkeOptions tke;      //!< canopy.tke, beta_p, beta_d, length_alpha (CanopyTke.H)
     CanopyHeatOptions heat;    //!< canopy.heat, leaf_theta, heat_frozen (CanopyHeat.H)
+    CanopyTranspirationOptions transpiration;   //!< canopy.transpiration, stomatal_conductance (Vapour_K.H)
     int idw_neighbors{6};      //!< terrain.idw_neighbors (map)
     double idw_power{2};       //!< terrain.idw_power (map)
     std::vector<std::string> given;   //!< canopy.* keys in the inputs
@@ -164,7 +177,9 @@ public:
     [[nodiscard]] const CanopyTkeOptions& tke () const { return m_tke; }
     //! The canopy heat options (a coarse level takes level 0's).
     [[nodiscard]] const CanopyHeatOptions& heat () const { return m_heat; }
-    //! The leaf area density a (1/m), as drag(); empty unless heat().on().
+    //! The transpiration options (a coarse level takes level 0's).
+    [[nodiscard]] const CanopyTranspirationOptions& transpiration () const { return m_transpiration; }
+    //! The leaf area density a (1/m), as drag(); empty unless heat().on() or transpiration().on().
     [[nodiscard]] const amrex::MultiFab& lad () const { return m_lad; }
 
     //! The log line: the largest f, the columns with canopy, the mean column
@@ -197,11 +212,12 @@ public:
 private:
     bool m_active{false};
     amrex::MultiFab m_drag;
-    amrex::MultiFab m_lad;     //!< the leaf area density, with canopy.heat on
+    amrex::MultiFab m_lad;     //!< the leaf area density, with canopy.heat or canopy.transpiration on
     std::string m_hash;
     CanopyDiagonal m_diagonal{CanopyDiagonal::derivative};
     CanopyTkeOptions m_tke;
     CanopyHeatOptions m_heat;
+    CanopyTranspirationOptions m_transpiration;
 };
 
 //! The canopy file name in a checkpoint directory.

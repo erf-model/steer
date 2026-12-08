@@ -82,8 +82,14 @@ struct PvOptions
     double sun_zenith{0};        //!< pv.sun_zenith (deg): the sun's zenith angle of the ground's shadow (GroundHeatFlux.H)
     double sun_azimuth{0};       //!< pv.sun_azimuth (deg, clockwise from north): the sun's direction
     double shaded_heat_flux{0};  //!< pv.shaded_heat_flux (K m/s): the shaded ground's kinematic heat flux
-    //! The tables cast a shadow on the ground (pv.sun_zenith given; check_pv_options requires all three keys).
-    [[nodiscard]] bool shadow () const { return has("sun_zenith"); }
+    //! vapour.shaded_ground_flux is given (Vapour.H): the sun's position then serves the ground's vapour flux, and
+    //! pv.shaded_heat_flux is not required with it. Set by read_pv_options.
+    bool vapour_shadow{false};
+    //! The sun's position is given (pv.sun_zenith; check_pv_options requires pv.sun_azimuth with it).
+    [[nodiscard]] bool sun () const { return has("sun_zenith"); }
+    //! The tables' shadow sets the ground's heat flux (pv.shaded_heat_flux given; check_pv_options requires the
+    //! sun's position with it).
+    [[nodiscard]] bool shadow () const { return has("shaded_heat_flux"); }
     std::array<double, 2> center{0, 0};
     std::vector<std::string> given;          //!< pv.* keys in the inputs
     std::vector<std::string> parse_errors;   //!< value counts, repeats, not numbers

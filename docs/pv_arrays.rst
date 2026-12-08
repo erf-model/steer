@@ -242,6 +242,10 @@ The log gives the shaded area, the sunlit and shaded fluxes, and the range and m
 (``io.turb_plot_file``) holds the flux as ``surface_heat_flux`` on the first cells. The shadow is refused without
 ``steady.stage``, without a ``heat_flux`` surface and with ``bc.surface_heat_flux_file``.
 
+The same shaded share splits the ground's vapour flux: with ``vapour.shaded_ground_flux`` the sunlit ground gives
+``vapour.ground_flux`` and the shaded ground ``vapour.shaded_ground_flux`` (:doc:`vapour`). The sun's two keys are
+then enough; ``pv.shaded_heat_flux`` and the ``heat_flux`` surface are needed only for the heat's shadow.
+
 **Check.** On the heat deck's row facing the sun (tilt 25°, sun at 30° in the west) the shaded area is
 :math:`2 \times 7.7 \times 2 \times \cos 5° / \cos 30° = 35.429` m², centred 0.56 m east of the tables; the same
 map read from a file gives the same answer at every cell (``Tests/Canonical_RANS/PV_Array_Flow``, :doc:`testing`).
