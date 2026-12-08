@@ -275,7 +275,7 @@ TEST(Continuation, LineSearchRejectsOvershoot)
     }
     ASSERT_EQ(rec.size(), static_cast<std::size_t>(nsteps));
     // 99.496 before the wall model took the ground cell's wind parallel to the ground; 100.943 with the
-    // outflow ghost transport of v1.0.0 (bc.outflow_transport = from_velocity).
+    // outflow ghost transport of GUST v1.0.0 (bc.outflow_transport = from_velocity).
     EXPECT_NEAR(static_cast<double>(rec[0].residual), 100.943, 1e-3);
     int first_backtrack = -1;
     for (int n = 0; n < nsteps; ++n) {
@@ -816,7 +816,7 @@ TEST(Continuation, HillSameOnAnyRankCount)
             hist[L].push_back(r.residual_new);
         }
         // 11.328 before the wall model took the ground cell's wind parallel to the ground; 11.344 with
-        // the outflow ghost transport of v1.0.0 (bc.outflow_transport = from_velocity).
+        // the outflow ghost transport of GUST v1.0.0 (bc.outflow_transport = from_velocity).
         EXPECT_NEAR(static_cast<double>(pt.records().front().residual), 11.344, 1e-3);
         EXPECT_LE(pt.state().r_last, amrex::Real(1e-8) * pt.state().r0);
     }

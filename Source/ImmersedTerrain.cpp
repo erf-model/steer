@@ -50,8 +50,8 @@ std::vector<std::string> check_immersed_terrain (const ImmersedTerrainFacts& f)
     if (f.floor_given) { err.push_back("bc.surface_denominator_floor has no effect with " + rep + " (the wall law has no floor)"); }
     if (f.wall_k_source) { err.push_back(rep + " needs bc.surface_wall_k = dirichlet (the cut cell holds the wall value of k)"); }
     if (f.outflow_from_velocity) {
-        err.push_back(rep + " needs bc.outflow_transport = mirror (from_velocity, kept to continue runs of v1.0.0, slows the"
-                            " cut cell at an outflow face)");
+        err.push_back(rep + " needs bc.outflow_transport = mirror (from_velocity, kept to continue runs of GUST v1.0.0,"
+                            " slows the cut cell at an outflow face)");
     }
     if (f.laminar) { err.push_back(rep + " needs turb.closure = kl (the immersed ground is a wall law)"); }
     return err;

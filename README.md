@@ -38,7 +38,8 @@ Documentation of the STEER theory and implementation is available [here](https:/
 STEER reuses components of [ERF](https://github.com/erf-model/ERF) (the k–L closure, the terrain-following mesh and
 Poisson operator, the surface layer), and its initializer builds on
 [FastWindTerrain](https://github.com/hgopalan/FastWindTerrain). It was called ablsteady before October 2026 and GUST
-until December 2026 (repository `erf-model/gust-abl`).
+until December 2026 (repository `erf-model/gust-abl`). Version 1.0.0 is the first release named STEER; "GUST
+v1.0.0" in the documentation and tests means the last release under the old name (October 2026).
 
 ## Quick start
 

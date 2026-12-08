@@ -14,7 +14,7 @@
 cmake_minimum_required(VERSION 3.25)   # required by the pinned AMReX
 
 project(steer
-        VERSION 0.1.0
+        VERSION 1.0.0
         DESCRIPTION "Stand-alone AMReX steady RANS solver for the atmospheric boundary layer"
         LANGUAGES C CXX)
 

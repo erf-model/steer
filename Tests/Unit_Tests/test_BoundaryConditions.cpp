@@ -579,7 +579,7 @@ TEST(BoundaryFill, InflowFollowsTheGroundHeight)
 // its divergence equals the edge cell's, whatever the ground does along or
 // across the face, and the face point's control volume (half in each) has
 // the edge cell's net flux. The velocities and their ghosts are untouched.
-// With from_velocity (up to v1.0.0) the ghost divergence is off by O(1)
+// With from_velocity (up to GUST v1.0.0) the ghost divergence is off by O(1)
 // here (about d(z_x u)/dz and the copied normal flux). All four lateral faces
 // outflow over a ground sloping in x and y whose slopes change along and
 // across the faces (lo and hi faces, the corners' neighbours), a non-uniform

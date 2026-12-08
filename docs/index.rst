@@ -8,7 +8,9 @@ CPUs and GPUs. STEER stands for Steady Terrain-following and Embedded RANS: the 
 terrain-following mesh or embedded (immersed) in a flat mesh. It was called ablsteady until October 2026 and GUST
 until December 2026. The code moved from `erf-model/gust-abl <https://github.com/erf-model/gust-abl>`__ to
 `erf-model/steer <https://github.com/erf-model/steer>`__ with its full history; pull request and issue numbers
-before the move (``#1`` to ``#168`` in these pages and in commit messages) refer to erf-model/gust-abl.
+before the move (``#1`` to ``#168`` in these pages and in commit messages) refer to erf-model/gust-abl. Version 1.0.0
+is the first release named STEER; "GUST v1.0.0" in these pages means the last release under the old name (October
+2026).
 
 A transient ABL code such as `ERF <https://github.com/erf-model/ERF>`__ reaches a steady wind field by integrating in
 time for many hours of simulated flow. STEER solves for the steady state directly. It drives the residual of the

@@ -2890,7 +2890,7 @@ Current tests
        inside) the realizability limit is steady within 400 iterations (162 measured); with the face cutting the slope
        it is steady too (148 measured), the ghost cells' transport fluxes being the mirror image of the cells inside
        (``bc.outflow_transport = mirror``, :doc:`boundary_conditions`). ``_from_velocity`` keeps the condition up to
-       v1.0.0 reachable: with ``bc.outflow_transport = from_velocity`` the cut slope alternates between two states
+       GUST v1.0.0 reachable: with ``bc.outflow_transport = from_velocity`` the cut slope alternates between two states
        (relative residual 0.176, checked above 0.1 at iteration 400); it is the mutant of ``_cut``. The fixture writes
        the two terrain files. Label ``regression``; double only.
    * - ``rt_steady_hill2d``

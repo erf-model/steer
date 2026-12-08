@@ -607,7 +607,7 @@ TEST(NewtonPreconditioner, ContinuationIdentityVersusSimplec)
     EXPECT_TRUE(rb.converged);
     EXPECT_EQ(ra.steps, 8);
     // 11.328 before the wall model took the ground cell's wind parallel to the ground; 11.344 with
-    // bc.outflow_transport = from_velocity (v1.0.0)
+    // bc.outflow_transport = from_velocity (GUST v1.0.0)
     EXPECT_NEAR(static_cast<double>(pa.records().front().residual), 11.344, 1e-3);
     EXPECT_LE(rb.steps, ra.steps);
     int ia = 0, ib = 0;
