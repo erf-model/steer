@@ -23,7 +23,7 @@ OWNED = ("mesh", "terrain", "init", "turb", "bc", "steady", "solver", "io", "for
          "canopy", "buildings", "abl", "unsteady", "nest", "pv")
 AMREX = ("amrex", "fab", "fabarray", "vismf", "tiny_profiler", "DistributionMapping", "device", "hypre")
 SURFACE_KEYS = ("surface_z0", "surface_z0_file", "surface_zref", "surface_stability", "surface_heat_flux",
-                "surface_wall_k", "surface_denominator_floor", "surface_stable_functions", "surface_qnse_am",
+                "surface_heat_flux_file", "surface_wall_k", "surface_denominator_floor", "surface_stable_functions", "surface_qnse_am",
                 "surface_qnse_bm", "surface_qnse_ah", "surface_qnse_bh")
 NEWTON_KEYS = ("newton_gmres_restart", "newton_gmres_max_iters", "newton_fd_eps_scale", "newton_krylov_rtol",
                "newton_mem_budget_gb", "newton_armijo_c", "newton_backtrack", "newton_lambda_min", "newton_cfl_cut",

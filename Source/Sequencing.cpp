@@ -2,6 +2,7 @@
 
 #include "CanopyTke.H"
 #include "ColumnGuess.H"
+#include "GroundHeatFlux.H"
 #include "HybridTerrain.H"
 #include "SurfaceRoughness.H"
 
@@ -288,6 +289,18 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
         amrex::Print() << "steer: " << label << "surface z0 map ("
                        << (z0_fine == nullptr ? "bc.surface_z0_file" : "geometric mean of level 0") << "): "
                        << roughness_summary(z0_map_field) << "\n";
+    }
+    // The ground's heat flux per column (GroundHeatFlux.H): a file read at this level's cell centres, or the PV
+    // tables' shadow (level 0, built by the application).
+    if (s.surface_layer && !s.surf.heat_flux_file.empty()) {
+        read_heat_flux_map(s.surf.heat_flux_file, "bc.surface_heat_flux_file", s.idw_neighbors,
+                           static_cast<double>(s.idw_power), geom, ba, dm, heat_flux_map_field);
+        surf.heat_flux_map = &heat_flux_map_field;
+        amrex::Print() << "steer: " << label << "surface heat flux map (bc.surface_heat_flux_file): "
+                       << heat_flux_summary(heat_flux_map_field) << "\n";
+    } else if (s.surface_layer && s.shadow_heat_flux != nullptr) {
+        if (!label.empty()) { amrex::Abort("steer: LevelSolver: the PV tables' shadow is for level 0 only"); }
+        surf.heat_flux_map = s.shadow_heat_flux;
     }
     if (s.surface_layer && buildings != nullptr && buildings->geometry() != nullptr && buildings->geometry()->hybrid_mesh()) {
         // A hybrid mesh: the surface layer acts at the lower face only where it is the ground.

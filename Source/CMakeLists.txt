@@ -34,6 +34,7 @@ set(STEER_SOURCES
     UnsteadyOutput.cpp
     SurfaceLayer.cpp
     SurfaceRoughness.cpp
+    GroundHeatFlux.cpp
     BuildingForcing.cpp
     BuildingLoads.cpp
     BuildingTheta.cpp

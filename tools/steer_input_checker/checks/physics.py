@@ -71,6 +71,15 @@ class InitChecker(Checker):
             key = "init.column_target_u" if self.given("init.column_target_u") else "init.column_target_v"
             self.error(key, "STEER stops: init.column_target_u, init.column_target_v are both 0: no target wind.",
                        "Leave them out.")
+        mol = c.r("init.column_mol")
+        if guess == "column" and c.s("init.column_stability") in ("", "mol") and mol is not None and mol != 0:
+            if self.given("bc.surface_heat_flux_file"):
+                self.error("bc.surface_heat_flux_file", "STEER stops: bc.surface_heat_flux_file is not supported with "
+                           "init.column_stability = mol (the map replaces the column's flux).",
+                           "Use init.column_stability = heat_flux.")
+            if self.given("pv.sun_zenith") and c.s("pv.type") == "panels":
+                self.error("pv.sun_zenith", "STEER stops: pv.sun_zenith is not supported with init.column_stability = "
+                           "mol (the column's flux would become the sunlit flux).", "Use init.column_stability = heat_flux.")
         if c.s("init.column_stability") == "surface_temperature" and not c.positive("init.column_surface_theta"):
             self.error("init.column_surface_theta", "STEER stops: init.column_stability = surface_temperature needs "
                                                     "init.column_surface_theta > 0 (K).", "Give the surface's theta.")

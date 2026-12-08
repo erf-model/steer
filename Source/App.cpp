@@ -14,6 +14,7 @@
 #include "Convection.H"
 #include "Driver.H"
 #include "Forcing.H"
+#include "GroundHeatFlux.H"
 #include "StateIO.H"
 #include "Initializer.H"
 #include "NestBuildings.H"
@@ -309,6 +310,19 @@ std::string run_domain (const DomainRole& role)
             err.emplace_back("pv.type = panels needs io.write_plotfile = 1 without steady.stage (the geometry goes to the plotfile)");
         }
         if (amrex::ParmParse("nest").contains("names")) { err.emplace_back("nest.names is not supported with pv.type yet"); }
+    }
+    // The ground's heat flux per column (GroundHeatFlux.H): the tables' shadow or a file. Immersed and hybrid grounds
+    // are neutral (ImmersedTerrain.H), so they refuse both through bc.surface_stability.
+    {
+        GroundHeatFluxSetting g;
+        g.shadow = pv_opt.active() && pv_opt.shadow();
+        g.file = !surf.heat_flux_file.empty();
+        g.solve = solve;
+        g.heat_flux_surface = surface_layer && surf.stability == SurfaceLayerOptions::Stability::heat_flux;
+        g.nests = amrex::ParmParse("nest").contains("names") || role.nests != nullptr || nest != nullptr;
+        g.column_flux = iopt.first_guess == InitOptions::FirstGuess::column
+                        && iopt.column_stability == InitOptions::ColumnStability::mol && iopt.column_mol != 0;
+        for (auto& e : check_ground_heat_flux(g)) { err.push_back(std::move(e)); }
     }
     // The ground immersed in the mesh (ImmersedTerrain.H): the refusals that need other namespaces.
     if (in.terrain.ground_immersed()) {
@@ -1047,6 +1061,17 @@ std::string run_domain (const DomainRole& role)
             setup.pv_heat = &pv_heat;
             amrex::Print() << "steer: pv: the panels exchange heat with the air (pv.theta_mode = " << pv_opt.theta_mode_name
                            << "); no heat is conducted through a panel\n";
+        }
+        // The ground's heat flux from the tables' shadow (GroundHeatFlux.H), level 0 only; sunlit: bc.surface_heat_flux.
+        amrex::MultiFab shade, shadow_q;
+        if (pv.active() && pv_opt.shadow()) {
+            shaded_fraction(pv.panels(), pv_opt.sun_zenith, pv_opt.sun_azimuth, geom, ba, dm, shade);
+            shadow_heat_flux(shade, setup.surf.heat_flux, static_cast<amrex::Real>(pv_opt.shaded_heat_flux), shadow_q);
+            setup.shadow_heat_flux = &shadow_q;
+            amrex::Print() << "steer: pv: the tables shade " << shaded_area(shade, geom) << " m^2 of ground (sun zenith "
+                           << pv_opt.sun_zenith << " deg, azimuth " << pv_opt.sun_azimuth << " deg); sunlit flux "
+                           << setup.surf.heat_flux << " K m/s (bc.surface_heat_flux), shaded " << pv_opt.shaded_heat_flux
+                           << " K m/s; ground heat flux " << heat_flux_summary(shadow_q) << "\n";
         }
         BuildingForcing building_forcing;
         BuildingTke building_tke;

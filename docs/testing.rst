@@ -1702,6 +1702,97 @@ exchange directly).
      - A table's sums over the ghost cells as well
      - ``EachTableHoldsItsEnergyBalance``
 
+The one-line mutants of the ground's heat flux per column (``Source/GroundHeatFlux.cpp``, ``Source/SurfaceLayer.cpp``,
+``Source/BoundaryConditions.cpp``, ``Source/PvArray.cpp``), each run against ``GroundHeatFlux.*`` on two ranks with the
+unit-test flags by ``tools/ground_heat_flux_mutants.py`` (macOS arm64, AppleClang). All 25 are killed. GH4 and GH7
+survived a first run: two hand cases were added to ``UnionAreaByHand`` (a slanted edge clipped, and edges that
+cross away from every vertex). GH18 first used a constant equal to the test's own flux and survived; it now reads
+``bc.surface_heat_flux``, the scalar the code read before. The shadow's and the file's calls in ``Source/App.cpp`` and
+``Source/Sequencing.cpp`` are checked by ``pv_flow_shadow_area`` and ``pv_flow_heat_flux_file_same``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 6 50 44
+
+   * - Mutant
+     - Change
+     - Failing tests
+   * - GH1
+     - The shadow cast towards the sun
+     - ``ShadowAreaIsTheProjectedArea``, ``ShadowOfAFlatPanelByHand``
+   * - GH2
+     - The azimuth measured from x, not from north
+     - ``ShadedShareOfColumns``, ``ShadowAreaIsTheProjectedArea``, ``ShadowOfAFlatPanelByHand``
+   * - GH3
+     - Every corner cast from the panel centre's height
+     - ``ShadowAreaIsTheProjectedArea``
+   * - GH4
+     - The clipped edge crossing at the wrong point
+     - ``UnionAreaByHand``
+   * - GH5
+     - A polygon's area without the factor 1/2
+     - ``ShadedShareOfColumns``, ``ShadowAreaIsTheProjectedArea``, ``ShadowFluxIsTheShareWeightedMean``, ``ShadowOfAFlatPanelByHand``, ``UnionAreaByHand``
+   * - GH6
+     - The union of the shadows as the sum of their areas
+     - ``ShadedShareOfColumns``, ``UnionAreaByHand``
+   * - GH7
+     - The slabs without the edges' crossings
+     - ``UnionAreaByHand``
+   * - GH8
+     - Overlapping intervals in a slab not merged
+     - ``ShadedShareOfColumns``, ``UnionAreaByHand``
+   * - GH9
+     - No periodic images of a shadow along x
+     - ``ShadedShareOfColumns``
+   * - GH10
+     - The shaded share's ghost columns not filled
+     - ``ShadedShareOfColumns``
+   * - GH11
+     - The shaded and sunlit fluxes swapped
+     - ``ShadowFluxIsTheShareWeightedMean``
+   * - GH12
+     - The file's :math:`|q|` above 1 K m/s accepted
+     - ``FileMap``
+   * - GH13
+     - The file map read at the cell corners, not the centres
+     - ``FileMap``
+   * - GH14
+     - The map not copied into the surface state
+     - ``EachColumnTakesItsOwnFlux``, ``UniformMapIsTheScalarBitForBit``
+   * - GH15
+     - The map's ghost columns not copied
+     - ``EachColumnTakesItsOwnFlux``, ``UniformMapIsTheScalarBitForBit``
+   * - GH16
+     - :math:`u_*` and :math:`1/L` from one flux, not the column's
+     - ``EachColumnTakesItsOwnFlux``
+   * - GH17
+     - The θ flux through the ground from one flux, not the column's
+     - ``EachColumnTakesItsOwnFlux``
+   * - GH18
+     - The ghost fill's θ gradient from ``bc.surface_heat_flux``, not the column's
+     - ``EachColumnTakesItsOwnFlux``, ``UniformMapIsTheScalarBitForBit``
+   * - GH19
+     - ``bc.surface_heat_flux_file`` accepted on a neutral surface
+     - ``InputsAreChecked``
+   * - GH20
+     - The shadow's three keys not required together
+     - ``InputsAreChecked``
+   * - GH21
+     - ``pv.sun_zenith`` above 85° accepted
+     - ``InputsAreChecked``
+   * - GH22
+     - ``pv.shaded_heat_flux`` above 1 K m/s accepted
+     - ``InputsAreChecked``
+   * - GH23
+     - The shadow accepted on a surface without a heat flux
+     - ``InputsAreChecked``
+   * - GH24
+     - ``bc.surface_heat_flux_file`` accepted with nests
+     - ``InputsAreChecked``
+   * - GH25
+     - ``bc.surface_heat_flux_file`` accepted with a mol column first guess
+     - ``InputsAreChecked``
+
 The one-line mutants of the force on the buildings and the laminar closure (``Source/BuildingLoads.cpp``,
 ``Source/Residual.cpp`` and ``Source/Closure.cpp``), each run against ``BuildingLoads.*`` and ``Closure.Laminar*`` on
 two ranks with the unit-test flags by ``tools/building_loads_mutants.py`` (macOS arm64, AppleClang). All 9 are killed.
@@ -2188,7 +2279,13 @@ Current tests
        ``abort_pv_with_buildings``, ``abort_pv_force_file_unsteady``, ``pv_flow_heat_absorbed``,
        ``pv_flow_heat_absorbed_check``, ``pv_flow_heat_absorbed_check_detects_change``, ``pv_flow_heat_buoyant``,
        ``pv_flow_heat_buoyant_value``, ``pv_flow_heat_buoyant_mirror``, ``abort_pv_heat_inputs``,
-       ``abort_pv_heat_no_stage``, ``abort_pv_heat_frozen``, ``abort_pv_heat_balance_unsteady``
+       ``abort_pv_heat_no_stage``, ``abort_pv_heat_frozen``, ``abort_pv_heat_balance_unsteady``, ``pv_flow_shadow``,
+       ``pv_flow_shadow_area``, ``pv_flow_shadow_area_detects_change``, ``pv_flow_shadow_value``,
+       ``pv_flow_shadow_xyz``, ``pv_flow_heat_flux_file``, ``pv_flow_heat_flux_file_same``,
+       ``abort_pv_shadow_inputs``, ``abort_pv_shadow_ranges``, ``abort_pv_shadow_neutral``,
+       ``abort_pv_shadow_no_stage``, ``abort_pv_shadow_with_file``, ``abort_heat_flux_file_neutral``,
+       ``abort_heat_flux_file_no_stage``, ``abort_heat_flux_file_nests``, ``abort_heat_flux_file_column_mol``, ``abort_pv_shadow_column_mol``,
+       ``abort_heat_flux_file_missing``
      - The panels acting on momentum (:doc:`pv_arrays`, ``Tests/Canonical_RANS/PV_Array_Flow``). Force balance: three
        rows of two tables, periodic in x and y, slip ground and lid, a pressure gradient of 1e-3 m/s² along x, 2 ranks;
        at the steady state the tables' ``Fx`` adds up to the gradient times the domain's volume, 2.304 m⁴/s² (2.6e-5
@@ -2205,7 +2302,17 @@ Current tests
        identity of the balance solve): it checks each table's area in the cells and the factor (α − η)G, and the unit
        tests check the heat rate. With buoyancy and longwave (regression
        only) the panel temperature is pinned at 322.2187726 K (1e-6) and the two tables agree. The heat inputs are
-       refused without a stage and with frozen θ, and their range checks name them.
+       refused without a stage and with frozen θ, and their range checks name them. Ground under the array: the
+       heat deck's two tables with the sun in the west at zenith 30°, a sunlit flux of 0.1 K m/s and a shaded flux
+       of 0.02 K m/s, 2 ranks; the plotfile's ``surface_heat_flux`` gives back the shaded area, 35.42944 m², the
+       tables' area times :math:`|n \cdot s|/s_z` (1e-9), and its centroid in x, 15.56154 m (0.05 m: each share sits at
+       its cell centre); the same check against the centroid of a sun in the east, 14.43846 m, fails (expected). The
+       first layer's mean θ is pinned at 301.540700859 K (regression only). The same flux written as an ``x y q``
+       file (``bc.surface_heat_flux_file``, one point at each cell centre, ``terrain.idw_neighbors = 1``) gives the
+       same plotfile, 0 values differ. These runs keep θ passive (``forcing.gravity = 0``), so the per-column flux
+       reaches the θ flux through the ground and the ghost fill but not :math:`u_*`, :math:`L` or :math:`k_w`; that
+       path is checked column by column by the unit test ``EachColumnTakesItsOwnFlux``. The refusals name their
+       inputs.
    * - ``buildings_clean``, ``buildings_run``, ``buildings_column_volume``, ``buildings_check_detects_change``,
        ``buildings_restart``, ``buildings_restart_matches``, ``abort_buildings_restart_changed``,
        ``abort_buildings_restart_none``, ``abort_buildings_inputs``, ``abort_buildings_type``,

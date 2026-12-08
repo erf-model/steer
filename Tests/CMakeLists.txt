@@ -55,6 +55,7 @@ add_executable(unit_tests
     Unit_Tests/test_PvArray.cpp
     Unit_Tests/test_PvForcing.cpp
     Unit_Tests/test_PvHeat.cpp
+    Unit_Tests/test_GroundHeatFlux.cpp
     Unit_Tests/test_Canopy.cpp
     Unit_Tests/test_CanopyDrag.cpp
     Unit_Tests/test_CanopyHeat.cpp
@@ -647,6 +648,102 @@ steer_add_test(NAME abort_pv_force_file_unsteady NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "pv\\.force_file is not supported with steady\\.stage = unsteady" --
               COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.stage=unsteady unsteady.dt=0.1 unsteady.stop_time=1
                       pv.force_file=loads.csv ${STEER_TEST_AMREX_FLAGS})
+# The ground's heat flux under the tables' shadow (GroundHeatFlux.H) on the heat deck's row, theta passive
+# (forcing.gravity = 0): sunlit 0.1 K m/s, shaded 0.02 K m/s, the sun in the west at zenith 30 deg. The shaded area
+# is 2 x 7.7 m x 2 m x cos(30 - 25) / cos 30 = 35.42944 m^2, its centroid the tables' x moved east by their centre
+# height times tan 30: 15 + 0.97262 x 0.57735 = 15.56154 m.
+set(PVF_SHADOW forcing.gravity=0 bc.surface_stability=heat_flux bc.surface_heat_flux=0.1)
+# The shaded share is stored as Real: a single-precision build checks the area and the pinned theta at 1e-5.
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(PVF_SHADOW_RTOL --rtol 1e-5)
+else()
+    set(PVF_SHADOW_RTOL "")
+endif()
+steer_add_test(NAME pv_flow_shadow NP 2 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_clean FIXTURES_SETUP pv_flow_shadow
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${PVF_SHADOW} pv.sun_zenith=30 pv.sun_azimuth=270
+                      pv.shaded_heat_flux=0.02 io.turb_plot_file=pv_shadow_turb ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_flow_shadow_area NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_shadow
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_ground_shadow.py shade pv_shadow_turb --qsun 0.1 --qshade 0.02
+                      --area 35.42944187 --xc 15.56154 ${PVF_SHADOW_RTOL})
+steer_add_test(NAME pv_flow_shadow_area_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_shadow
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_ground_shadow.py shade pv_shadow_turb --qsun 0.1 --qshade 0.02
+                      --area 35.42944187 --xc 14.43846 ${PVF_SHADOW_RTOL})
+set_tests_properties(pv_flow_shadow_area_detects_change PROPERTIES WILL_FAIL TRUE)
+# A pinned number of this deck: the first layer's mean theta.
+steer_add_test(NAME pv_flow_shadow_value NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_shadow
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_ground_shadow.py value pv_shadow_turb --theta 301.540700859
+                      ${PVF_SHADOW_RTOL})
+# The same map from a file (bc.surface_heat_flux_file): the shadow run's flux written as points at the cell centres,
+# read with terrain.idw_neighbors = 1, gives the shadow run's answer at every cell.
+steer_add_test(NAME pv_flow_shadow_xyz NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_shadow FIXTURES_SETUP pv_flow_shadow_xyz
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_ground_shadow.py xyz pv_shadow_turb --out pv_shadow_q.xyz)
+steer_add_test(NAME pv_flow_heat_flux_file NP 2 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_shadow_xyz FIXTURES_SETUP pv_flow_heat_flux_file
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${PVF_SHADOW} bc.surface_heat_flux_file=pv_shadow_q.xyz
+                      terrain.idw_neighbors=1 io.turb_plot_file=pv_file_turb ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_flow_heat_flux_file_same NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED "pv_flow_heat_flux_file;pv_flow_shadow"
+              COMMAND ${Python3_EXECUTABLE} ${PVF_CASE}/check_ground_shadow.py same pv_file_turb --other pv_shadow_turb)
+# The shadow's and the file's refusals.
+steer_add_test(NAME abort_pv_shadow_inputs NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "pv\\.sun_zenith must be in \\[0, 85\\] deg"
+                     "pv\\.sun_azimuth is required with any of pv\\.sun_zenith"
+                     "pv\\.shaded_heat_flux is required with any of pv\\.sun_zenith" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${PVF_SHADOW} pv.sun_zenith=86 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_shadow_ranges NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "pv\\.sun_azimuth must be in .0, 360. deg"
+                     "pv\\.shaded_heat_flux must be finite with \\|q\\| <= 1 K m/s" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${PVF_SHADOW} pv.sun_zenith=30 pv.sun_azimuth=360
+                      pv.shaded_heat_flux=1.5 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_shadow_neutral NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.sun_zenith needs bc\\.zlo = surface_layer and bc\\.surface_stability = heat_flux" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat pv.sun_zenith=30 pv.sun_azimuth=270 pv.shaded_heat_flux=0.02
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_shadow_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.sun_zenith has no effect without steady\\.stage" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows pv.sun_zenith=30 pv.sun_azimuth=270 pv.shaded_heat_flux=0.02
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_shadow_with_file NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.sun_zenith and bc\\.surface_heat_flux_file cannot both be given" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${PVF_SHADOW} pv.sun_zenith=30 pv.sun_azimuth=270
+                      pv.shaded_heat_flux=0.02 bc.surface_heat_flux_file=${PVF_CASE}/inputs_heat ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_heat_flux_file_neutral NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file is set but the stability is neutral" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat bc.surface_heat_flux_file=${PVF_CASE}/inputs_heat
+                      ${STEER_TEST_AMREX_FLAGS})
+# The file without a stage: a profile first guess reads the bc namespace on the geometry deck.
+steer_add_test(NAME abort_heat_flux_file_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file has no effect without steady\\.stage" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows init.first_guess=profile bc.zlo=surface_layer
+                      bc.surface_stability=heat_flux bc.surface_heat_flux_file=${PV_CASE}/inputs_rows ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_heat_flux_file_nests NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file is not supported with nests yet" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${PVF_SHADOW} bc.surface_heat_flux_file=${PVF_CASE}/inputs_heat
+                      nest.names=a "nest.a.lo=8 4" "nest.a.hi=24 12" ${STEER_TEST_AMREX_FLAGS})
+# A column first guess with init.column_stability = mol (the 3-D run would take the column's flux): the file and the
+# shadow are refused, on the column deck of Column_Inflow.
+set(GHF_COLUMN ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Column_Inflow/inputs_column bc.surface_stability=heat_flux
+               init.column_stability=mol init.column_mol=-200)
+steer_add_test(NAME abort_heat_flux_file_column_mol NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file is not supported with init\\.column_stability = mol" --
+              COMMAND $<TARGET_FILE:steer> ${GHF_COLUMN} bc.surface_heat_flux_file=${PV_CASE}/inputs_rows
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_shadow_column_mol NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.sun_zenith is not supported with init\\.column_stability = mol" --
+              COMMAND $<TARGET_FILE:steer> ${GHF_COLUMN} pv.type=panels pv.rows=1 pv.chord=2 pv.table_length=10
+                      "pv.center=200 200" pv.tilt=25 pv.clearance=0.5 pv.sun_zenith=30 pv.sun_azimuth=270
+                      pv.shaded_heat_flux=0.02 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_heat_flux_file_missing NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file = no_such_file\\.xyz: cannot be read" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${PVF_SHADOW} bc.surface_heat_flux_file=no_such_file.xyz
+                      ${STEER_TEST_AMREX_FLAGS})
 
 # --- Laminar cylinder ------------------------------------------------------------
 # turb.closure = none and buildings.force_file (Closure.H, BuildingLoads.H) on the

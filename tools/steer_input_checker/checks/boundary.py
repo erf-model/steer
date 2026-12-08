@@ -18,7 +18,8 @@ check_stable_functions and Source/NestFaces.cpp check_nest_run):
   without their layer, a layer without its coefficient, a sponge without an
   inflow or outflow face; bc.outflow_transport without an outflow face;
 - the bc.surface_* keys without bc.zlo = surface_layer; bc.surface_z0 with
-  bc.surface_z0_file; a heat flux on a neutral surface; the QNSE
+  bc.surface_z0_file; a heat flux or bc.surface_heat_flux_file on a neutral surface,
+  bc.surface_heat_flux_file without a stage or with nests; the QNSE
   coefficients;
 - the rules of a nested patch (parent, first guess, sequencing, walls,
   damping layers, relaxation zone, ground blend).
@@ -330,6 +331,16 @@ class SurfaceChecker(Checker):
             self.error("bc.surface_heat_flux", "STEER stops: bc.surface_heat_flux is set but bc.surface_stability is "
                                                "neutral; it would be ignored.",
                        "Set bc.surface_stability = heat_flux, or remove the flux.")
+        if self.given("bc.surface_heat_flux_file"):
+            if c.s("bc.surface_stability") != "heat_flux":
+                self.error("bc.surface_heat_flux_file", "STEER stops: surface layer heat_flux_file is set but the "
+                                                        "stability is neutral; it would be ignored.",
+                           "Set bc.surface_stability = heat_flux, or remove the file.")
+            if not c.solve:
+                self.no_effect("bc.surface_heat_flux_file", "without steady.stage (the ground's flux acts in a solve)")
+            if self.given("nest.names"):
+                self.error("bc.surface_heat_flux_file", "STEER stops: bc.surface_heat_flux_file is not supported "
+                                                        "with nests yet.", "Remove the file or the nests.")
         q = {k: c.r("bc.surface_qnse_" + k) for k in ("am", "bm", "ah", "bh")}
         if None in q.values():
             return
