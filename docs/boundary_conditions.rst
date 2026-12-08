@@ -179,10 +179,19 @@ or neutral column, and every converged Businger–Dyer column of a grid of 63 36
 :math:`3 \times 10^{-15}`. In single precision 11 QNSE cases per floor move by up to :math:`9 \times 10^{-7}`, and
 one Businger–Dyer case per floor (:math:`q = -0.05` K m/s, 4.75 m/s, :math:`d` = 20 m, :math:`z_0` = 0.36 m) moves
 from 0.32 m/s, where the earlier step stopped short at a point that is not a root, to the only root,
-0.0039 m/s. The roots found past such a minimum are small (:math:`u_*` from about :math:`10^{-3}` to
-:math:`5 \times 10^{-2}` m/s in the sweep; with Businger–Dyer's functions often at the clamp :math:`\zeta = 100`): the
-surface is close to decoupled from the flow. Where :math:`F` has several roots the solve returns the one its iterates
+0.0039 m/s. Where :math:`F` has several roots the solve returns the one its iterates
 reach first, as before.
+
+**Limit: roots at the clamp.** Past such a minimum the root is often the one at the clamp :math:`\zeta = 100`
+(every rescued Businger–Dyer case of the sweep, 18 of 24 QNSE cases), with :math:`u_*` from about :math:`10^{-4}` to
+:math:`5 \times 10^{-3}` m/s: the surface is close to decoupled from the flow. Newton's method reached such roots
+before this change too, from the neutral guess: for :math:`q` from −0.05 to −0.001 K m/s over first centres of 0.5 to
+20 m, in 6 % of columns at 2–15 m/s and in 77 % at 0.5–2 m/s (Businger–Dyer). At the clamp :math:`u_*` changes
+abruptly with :math:`U` (with :math:`q = -0.01` K m/s, :math:`z_0` = 2 mm, first centre 0.5 m: 0.055 m/s at
+1.01 m/s, :math:`8 \times 10^{-4}` m/s at 1.00 m/s), and the ground ghost fill's :math:`\theta` gradient
+:math:`-q\,\phi_h/(\kappa u_* (d_0 + z_0))` grows without bound as :math:`u_* \to 0` (:math:`3 \times 10^4` K/m in
+that example, :math:`\phi_h = 501`). A strongly stable column at low wind is outside what a prescribed flux and MOST
+describe; a bound on that gradient or flux is not part of the solver.
 
 **Denominator floor.** Without a floor, strong convection at low wind gives :math:`u_* < 0`.
 ``bc.surface_denominator_floor`` selects the floor:
