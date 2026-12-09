@@ -31,6 +31,27 @@ file names. --prj, --speed-units and --prefix are refused without the
 options they apply to. Columns that are not square are resampled onto square
 cells (an ESRI ASCII grid has one cell size); the CSV is not resampled.
 
+query also writes the fire-behaviour files FARSITE and FlamMap read, beside
+the grids: --atm writes <prefix>.atm, the atmosphere file naming the speed and
+direction grids (--time YYYY-MM-DDTHH:MM for its line, local time; without it
+the line is 01 01 1200, as WindNinja writes a run with no date). An .atm file
+is either mph at 20 ft (--speed-units mph, --height 6.096) or km/h at 10 m
+(--speed-units kph, --height 10); any other pair is refused. --cloud-cover P
+(percent, 0 to 100) writes <prefix>_cld.asc, one value over the cells, and
+with --atm the earlier form of the file (WINDS_AND_CLOUDS, three grids per
+line). Without it the file is the current form (WINDS, two grids per line).
+
+    tools/make_steer_library.py atm CASE_DIR --height H --schedule FILE --grids DIR --speed-units mph|kph
+        [--cloud-cover P] [--prefix TEXT] [--prj FILE]
+
+atm writes one atmosphere file for a schedule of winds: FILE has one line per
+time, 'YYYY-MM-DDTHH:MM direction speed [cloud]' (local time, increasing;
+degrees the wind comes from; m/s at the reference point and first height;
+percent). It writes <prefix>.atm and for each line <prefix>_<D>deg_<S>mps_vel.asc
+and _ang.asc; a wind that comes back is written once. A cloud cover comes from
+the lines or from --cloud-cover, not both; each cover gets one grid,
+<prefix>_<P>pct_cld.asc.
+
     tools/make_steer_library.py ensemble CASE_DIR --height H (--members FILE | --directions D ... --speeds S ...)
         [--direction-weights W ...] [--speed-weights W ...] [--percentiles 10 50 90] [--thresholds T ...]
         [--grids DIR] [--points FILE] [--out FILE.npz]
@@ -60,7 +81,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from steer_case.wind import meteorological_from_towards  # noqa: E402
-from steer_library import Library, LibraryError, build, ensemble, grids  # noqa: E402
+from steer_library import Library, LibraryError, atm, build, ensemble, grids  # noqa: E402
 from steer_library.index import FOLDER  # noqa: E402
 from steer_library.sample import SampleError, at_point  # noqa: E402
 
@@ -87,6 +108,23 @@ def main(argv=None):
                    help="m, case frame: from domain.center (default the reference point)")
     q.add_argument("--out", help="write the fields at the height to this .npz file")
     _output_options(q)
+    q.add_argument("--atm", action="store_true",
+                   help="write <prefix>.atm, the FARSITE/FlamMap atmosphere file, beside the grids (with --grids; "
+                        "--speed-units mph at --height 6.096, or kph at --height 10)")
+    q.add_argument("--time", metavar="YYYY-MM-DDTHH:MM",
+                   help="the local time of the .atm line (default the line 01 01 1200)")
+    _cloud_option(q)
+    t = sub.add_parser("atm", help="one FARSITE/FlamMap atmosphere file for a schedule of winds")
+    t.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
+    t.add_argument("--height", type=float, required=True,
+                   help="m above the ground, one of the library's heights: 6.096 (20 ft) with mph, 10 with kph")
+    t.add_argument("--schedule", required=True, metavar="FILE",
+                   help="one line per time: 'YYYY-MM-DDTHH:MM direction speed [cloud]'")
+    t.add_argument("--grids", required=True, metavar="DIR", help="the folder of the .atm and its grids")
+    t.add_argument("--speed-units", required=True, choices=list(atm.UNITS), help="mph (ENGLISH) or kph (METRIC)")
+    t.add_argument("--prefix", help="the start of the file names (default <case>_<H>m_agl)")
+    t.add_argument("--prj", metavar="FILE", help="copy this projection file beside each grid")
+    _cloud_option(t)
     e = sub.add_parser("ensemble", help="statistics over a distribution of directions and speeds")
     e.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
     e.add_argument("--height", type=float, required=True, help="m above the ground, one of the library's heights")
@@ -115,6 +153,10 @@ def main(argv=None):
         lib = Library(a.case_dir)
         if a.command == "ensemble":
             return _ensemble(lib, a)
+        if a.command == "atm":
+            return _atm(lib, a)
+        if a.atm or a.cloud_cover is not None:
+            atm.check_names(a.prefix or _query_prefix(a, _case_name(lib)))
         w = lib.wind(a.direction, a.speed, a.height)
         prepared = _prepare_outputs(lib, a, lambda pts: ensemble.wind_at_points(lib, a.direction, a.speed,
                                                                                  a.height, pts))
@@ -130,10 +172,13 @@ def main(argv=None):
             np.savez(out, **{f: w[f] for f in ("u", "v", "w", "k", "x", "y", "ground")})
             print("wrote %s" % out)
         if a.grids or a.points:
-            prefix = a.prefix or "%s_%sdeg_%smps_%sm_agl" % (_case_name(lib), _g(a.direction % 360.0), _g(a.speed),
-                                                            _g(a.height))
+            prefix = a.prefix or _query_prefix(a, _case_name(lib))
             fields = dict(speed=np.hypot(w["u"], w["v"]), u=w["u"], v=w["v"])
-            _write_outputs(lib, a, prefix, fields, ("speed", "u", "v"), (), (), prepared)
+            files = _write_outputs(lib, a, prefix, fields, ("speed", "u", "v"), (), (), prepared)
+            if a.atm or a.cloud_cover is not None:
+                for f in atm.export_one(lib, a.grids, prefix, files, a.speed_units, a.height, prepared.get("time"),
+                                        a.cloud_cover, a.prj, a.atm):
+                    print("wrote %s" % f)
         return 0
     except (LibraryError, SampleError, OSError) as err:
         print("make_steer_library.py: %s" % err, file=sys.stderr)
@@ -152,8 +197,18 @@ def _output_options(p):
                                                  "longitude)")
 
 
+def _cloud_option(p):
+    p.add_argument("--cloud-cover", type=float, metavar="P",
+                   help="percent, 0 to 100: write a cloud grid (_cld.asc) and name it in the .atm (the earlier "
+                        "WINDS_AND_CLOUDS form)")
+
+
 def _g(x):
     return ("%g" % x).replace(".", "p")
+
+
+def _query_prefix(a, case):
+    return "%s_%sdeg_%smps_%sm_agl" % (case, _g(a.direction % 360.0), _g(a.speed), _g(a.height))
 
 
 def _case_name(lib):
@@ -162,6 +217,27 @@ def _case_name(lib):
 
 def _check_output_options(a):
     """Refuses output options that would be ignored, before anything is read or written."""
+    if a.command == "atm":
+        a.cloud_cover = None if a.cloud_cover is None else atm.check_cloud(a.cloud_cover, "--cloud-cover")
+        if a.prj and not os.path.isfile(a.prj):
+            raise LibraryError("--prj: %s not found" % a.prj)
+        if os.path.exists(a.grids) and not os.path.isdir(a.grids):
+            raise LibraryError("--grids: %s is a file, not a folder" % a.grids)
+        atm.units_keyword(a.speed_units, a.height)
+        if a.prefix:
+            atm.check_names(a.prefix)
+        return
+    if a.command == "query":
+        if a.time is not None and not a.atm:
+            raise LibraryError("--time: only used with --atm")
+        if (a.atm or a.cloud_cover is not None) and not a.grids:
+            raise LibraryError("%s: only used with --grids" % ("--atm" if a.atm else "--cloud-cover"))
+        if a.cloud_cover is not None:
+            a.cloud_cover = atm.check_cloud(a.cloud_cover, "--cloud-cover")
+        if a.atm:
+            atm.units_keyword(a.speed_units, a.height)
+        if a.prefix and (a.atm or a.cloud_cover is not None):
+            atm.check_names(a.prefix)
     if not a.grids:
         if a.prj:
             raise LibraryError("--prj: only used with --grids")
@@ -186,6 +262,8 @@ def _prepare_outputs(lib, a, point_values):
         points = grids.read_points(a.points)
         prepared["points"] = points
         prepared["values"] = point_values([(x, y) for _, x, y in points])
+    if getattr(a, "time", None) is not None:
+        prepared["time"] = atm.parse_time(a.time, "--time")
     return prepared
 
 
@@ -204,6 +282,21 @@ def _write_outputs(lib, a, prefix, fields, wind, extra, speed_names, prepared):
                                        prepared["values"], a.height)
     for f in written:
         print("wrote %s" % f)
+    return written
+
+
+def _atm(lib, a):
+    schedule = atm.read_schedule(a.schedule)
+    prefix = a.prefix or "%s_%sm_agl" % (_case_name(lib), _g(a.height))
+    atm.check_names(prefix)
+    files, geo, note = atm.export_series(lib, a.grids, prefix, a.height, schedule, a.speed_units, a.prj,
+                                         a.cloud_cover)
+    print("atm: %d lines, %d winds; corner and .prj from %s%s%s"
+          % (len(schedule), len({atm.wind_key(d, s) for _, d, s, _ in schedule}), geo.source,
+             "; .prj copied from %s" % a.prj if a.prj else "", "; " + note if note else ""))
+    for f in files:
+        print("wrote %s" % f)
+    return 0
 
 
 def _ensemble(lib, a):

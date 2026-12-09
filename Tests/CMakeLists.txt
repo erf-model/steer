@@ -4570,6 +4570,12 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_ensemble
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_ensemble_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Fire-behaviour files of a wind library (tools/steer_library/atm.py): the FARSITE/FlamMap atmosphere file
+    # and the cloud grid, on a library written in the test.
+    add_test(NAME steer_atm_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_atm
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_atm_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # Resumable sweeps: run.sh and the window skip a finished direction (tools/steer_case/resume.py), with a fake
     # steer; the run.sh tests skip on Windows.
     add_test(NAME steer_resume_selftest
@@ -4648,7 +4654,7 @@ if(_steer_case_python EQUAL 0)
     endif()
 else()
     message(STATUS "STEER: PyYAML or numpy not found for ${Python3_EXECUTABLE}; "
-                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_resume_selftest, steer_fetch_selftest, "
+                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_atm_selftest, steer_resume_selftest, steer_fetch_selftest, "
                    "steer_dem_selftest, steer_window_selftest, rt_case_setup_*, rt_library_ensemble and "
                    "rt_library_hill are not registered")
 endif()
