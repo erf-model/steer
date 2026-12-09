@@ -454,7 +454,7 @@ def same(a):
     """Every file holds the same coefficients as the first, case by case (one case with --case)."""
     files = [[r for r in read_rows(path) if not a.case or r["case"] == a.case] for path in [a.csv] + a.others]
     skip = {"case", "parameter", "iterations", "residual"}
-    worst, where = 0.0, ""
+    worst, where = -1.0, ""
     for rows, path in zip(files[1:], a.others):
         if not rows or [r["case"] for r in files[0]] != [r["case"] for r in rows]:
             sys.exit(f"{path}: not the cases of {a.csv}")
@@ -467,7 +467,8 @@ def same(a):
                     continue
                 # a change from row to row is a difference of two near-equal means: compared as it is
                 e = abs(u - v) / (1.0 if k.startswith("row_change_") else max(abs(u), abs(v), 1e-300))
-                if not e <= worst:
+                # a NaN replaces the largest so far, and nothing replaces a NaN
+                if not math.isnan(worst) and (math.isnan(e) or e > worst):
                     worst, where = e, f"{x['case']} {k} ({path})"
     print(f"largest relative difference {worst:.3e} at {where or 'no column'} (rtol {a.rtol:g})")
     return 0 if worst <= a.rtol else 1

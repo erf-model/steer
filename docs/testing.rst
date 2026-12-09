@@ -2204,6 +2204,157 @@ varies along x were added. S31 is the density the sweep's heat coefficient used 
    * - C16
      - The speed below the low edge to the top edge
 
+The one-line mutants of the moment table's reader (``tools/pv_moment_table.py``, R), each run against its unit tests
+(``tools/test_pv_moment_table.py``), and of the case's script
+(``Tests/Canonical_RANS/PV_Moment_Table/pv_moment.py``, M), each run against that script's ``selftest``, in a scratch
+copy by ``tools/pv_moment_mutants.py``. All 68 are killed. M22 and M23 survived a first run: a pitch that ends
+at cell centres and coefficients that need more than three digits were added to the self-test. M27 survived a first
+run: a case on finer cells was added to the made-up results. A script mutant counts as killed only when the self-test
+reports a failed expectation.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 8 92
+
+   * - Mutant
+     - Change
+   * - R1
+     - The nearest point in place of interpolation
+   * - R2
+     - An angle below the range takes the first point
+   * - R3
+     - An angle above the range takes the last line
+   * - R4
+     - The excluded range not refused
+   * - R5
+     - The ends of the excluded range refused too
+   * - R6
+     - The slope per degree
+   * - R7
+     - The slope across the excluded range counted
+   * - R8
+     - The slope at a point from the line below only
+   * - R9
+     - C_X and C_Z exchanged between points
+   * - R10
+     - A wind onto the back not mirrored
+   * - R11
+     - The mirrored force along x not reversed
+   * - R12
+     - The mirrored moment not reversed
+   * - R13
+     - The moment with one chord
+   * - R14
+     - The loads without the half
+   * - R15
+     - The loads without the density
+   * - R16
+     - A density of zero accepted
+   * - R17
+     - Angles that do not ascend accepted
+   * - R18
+     - One angle makes a row class
+   * - R19
+     - An excluded range that is not a gap of the table accepted
+   * - R20
+     - A NaN coefficient accepted
+   * - R21
+     - The geometry's pitch and chord exchanged
+   * - R22
+     - A NaN wind accepted
+   * - R23
+     - An unknown row class takes the first
+   * - R24
+     - Excluded ranges that meet accepted
+   * - R25
+     - An excluded range at an end of the table accepted
+   * - R26
+     - A byte-order mark read as text
+   * - R27
+     - The mirrored angle's refusal without the angle asked for
+   * - R28
+     - A table length of zero accepted
+   * - R29
+     - An angle of -90 degrees accepted
+   * - R30
+     - A line with five numbers accepted
+   * - R31
+     - The command line's default density 1
+   * - R32
+     - The bounds of the first row class for every class
+   * - R33
+     - The command line prints F_x as F_z
+   * - R34
+     - The listing prints C_X twice
+   * - M1
+     - The slab from the axis, not the low edge
+   * - M2
+     - The slab's half height by the cosine
+   * - M3
+     - A negative angle's slab upside down
+   * - M4
+     - The slab's \|U\| u without w
+   * - M5
+     - The slab's speed squared, without the sign of u
+   * - M6
+     - The slab over the next row's pitch
+   * - M7
+     - The slab's top edge included one layer more
+   * - M8
+     - The moment with the file's sign
+   * - M9
+     - C_M with one chord
+   * - M10
+     - The dynamic pressure without the half
+   * - M11
+     - The normal force with the lift's sign wrong
+   * - M12
+     - C_M by the reference speed from the slab's wind
+   * - M13
+     - A case that is not steady in the table
+   * - M14
+     - A case at another wind speed in the table
+   * - M15
+     - The interior rows' C_M from the first of them
+   * - M16
+     - The first row class from row 2
+   * - M17
+     - The table's angles in the order of the cases
+   * - M18
+     - No excluded range about a flat table
+   * - M31
+     - A case with an oblique wind in the table
+   * - M32
+     - The residual from the column before the last
+   * - M33
+     - Every run counted steady
+   * - M34
+     - The first iteration line's count kept
+   * - M24
+     - No excluded range about a case that is not steady
+   * - M25
+     - Excluded ranges that meet not joined
+   * - M26
+     - The angles inside an excluded range kept
+   * - M28
+     - A lone angle at the table's end kept
+   * - M29
+     - A NaN difference replaced by the next number
+   * - M30
+     - A NaN difference not counted
+   * - M27
+     - A case on finer cells in the table
+   * - M19
+     - The flat table's range from the widest angles
+   * - M20
+     - The geometry line with the pitch before the chord
+   * - M21
+     - The reference value from the nearest cell below
+   * - M22
+     - A column half inside the pitch counted whole
+   * - M23
+     - The table's coefficients written with 3 digits
+
 The one-line mutants of the MOST friction-velocity solve with a heat flux (``Source/SurfaceLayer.cpp``), each run
 against ``SurfaceLayer.*`` on two ranks with the unit-test flags by ``tools/most_ustar_mutants.py`` (macOS arm64,
 AppleClang). Four are killed. MU2 survives: the raised lower end keeps a bisection step from returning to an iterate
@@ -2785,6 +2936,23 @@ Current tests
        ``steady.sweep = lusgs`` and with one box per rank and small tiles (the same answer), and the forested
        escarpment (steep terrain, a canopy map, LU-SGS, three sequenced levels) with a ground flux and
        transpiration on 1 and 3 ranks (the same budget to 11 digits).
+   * - ``pv_moment_table_reader`` (unit), ``pv_moment_selftest``, ``pv_moment_table_current``,
+       ``pv_moment_table_reproduces_runs``, ``pv_moment_clean``, ``pv_moment_short_np1``, ``pv_moment_short_np2``,
+       ``pv_moment_short_np4`` (each with its ``_rows``), ``pv_moment_short_same``,
+       ``pv_moment_short_same_detects_change``; nightly: ``pv_moment_p25``, ``pv_moment_m25`` (each with its
+       ``_rows`` and ``_stored``)
+     - The moment table of a tracker table (:ref:`pv-moment-table`, ``Tests/Canonical_RANS/PV_Moment_Table``). The
+       reader returns the file's points bit for bit and a moment linear in the angle exactly between them (a
+       nearest-point reader fails), refuses an angle outside the range or inside an excluded range with the file's
+       name and the angle, mirrors a wind onto the back, and refuses files that are not tables, naming the line. The script's
+       closed forms: the slab's mean of \|U\| u_n in a sheared wind, in a row's own pitch, for a pitch that ends at
+       cell centres and for the two-layer slab at 5°; the moment's sign and the centre of pressure of a point force
+       at both signs of the angle; the table from made-up results, with the excluded ranges about the flat table
+       and about a case that is not steady, and a made-up log's iterations, residual and steady verdict. The stored table is the one the stored results give, and read back it
+       gives each run's first-row moment and force and the interior rows' coefficients (1e-8; 4.1e-10 measured). The
+       25° deck for 30 iterations on 1, 2 and 4 ranks gives the same rows (1e-6; the 10 digits written agree); the
+       same comparison against the stored steady rows reports a difference in a load or in the slab's wind. Nightly: 25° and −25° to the steady verdict
+       give the stored rows (1e-4). The other cases are run by hand (README).
    * - ``pv_sweep_selftest``, ``pv_sweep_fit_selftest``, ``pv_sweep_relations``, ``pv_sweep_clean``,
        ``pv_sweep_short_np3``, ``pv_sweep_short_np3_row``, ``pv_sweep_short_np2``, ``pv_sweep_short_np2_row``,
        ``pv_sweep_short_same``, ``pv_sweep_short_same_detects_change``; nightly: ``pv_sweep_base_np1``, ``pv_sweep_base_np2``, ``pv_sweep_base_np4`` (each
