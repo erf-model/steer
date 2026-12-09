@@ -7,6 +7,7 @@
     resample(x, y, field, xs, ys)                 a field on those cells
     export_grids(lib, out_dir, prefix, fields, wind, extra, speed_names, units, prj)
                                                   <prefix>_vel.asc, <prefix>_ang.asc and one grid per extra
+    read_prj(prj)                                 the text of a projection file, or None
     export_points(lib, path, points, values, height)                    a CSV at points
     read_points(path)                                                   [(name, x, y)] from 'x y [name]' lines
 
@@ -187,6 +188,17 @@ def resample(x, y, field, xs, ys):
     return np.array([np.interp(ys, y, along_x[i]) for i in range(len(xs))])               # (len(xs), len(ys))
 
 
+def read_prj(prj):
+    """The text of the projection file prj, or None when no file is given."""
+    if not prj:
+        return None
+    try:
+        with open(prj, encoding="utf-8") as fh:
+            return fh.read()
+    except (OSError, UnicodeDecodeError) as err:
+        raise LibraryError("--prj: cannot read %s (%s)" % (prj, err))
+
+
 def export_grids(lib, out_dir, prefix, fields, wind, extra=(), speed_names=(), units="mps", prj=None):
     """WindNinja-format grids in out_dir (made when missing): <prefix>_vel.asc (the speed field wind[0], in
     units) and <prefix>_ang.asc (the direction the wind of the components wind[1], wind[2] comes from), and
@@ -194,13 +206,7 @@ def export_grids(lib, out_dir, prefix, fields, wind, extra=(), speed_names=(), u
     copied beside each grid, else the georeference's own when it has one. Returns (files, georeference, note)."""
     if units not in SPEED_UNITS:
         raise LibraryError("--speed-units: %r; one of %s" % (units, ", ".join(SPEED_UNITS)))
-    prj_text = None
-    if prj:
-        try:
-            with open(prj, encoding="utf-8") as fh:                  # read once: it may be one of the outputs
-                prj_text = fh.read()
-        except OSError as err:
-            raise LibraryError("--prj: cannot read %s (%s)" % (prj, err))
+    prj_text = read_prj(prj)                                         # read once: it may be one of the outputs
     geo = georeference(lib)
     xs, ys, note = grid_of(lib.x, lib.y)
     if os.path.exists(out_dir) and not os.path.isdir(out_dir):

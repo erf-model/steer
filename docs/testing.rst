@@ -3848,6 +3848,30 @@ Current tests
        and values, the ``.prj`` (UTM zone 13N), the CSV at the hilltop, and the ground grid's centroid at the
        hill's top (1 m). Label ``regression``, about 16 s. Not on Windows; registered only when the configure's
        Python has PyYAML and numpy.
+   * - ``steer_atm_selftest``
+     - ``tools/steer_library/atm.py`` and the ``--atm``, ``--time`` and ``--cloud-cover`` options and the ``atm``
+       command of ``tools/make_steer_library.py`` (:doc:`case_setup`), on the hand-written two-sector library
+       with the heights 6.096 m and 10 m (16 tests): the text of the atmosphere file in both forms (``WINDS``
+       with two grids per line, ``WINDS_AND_CLOUDS`` with three; ``ENGLISH`` and ``METRIC``; the line with no
+       date; a schedule across a new year with a wind that comes back, also a turn of 360 degrees later), read
+       back by the module's reader (keyword, units, ``MM DD HHMM``, the grids beside the file with one header);
+       the speed grids against the closed form in mph and km/h; the cloud grid's value, header and ``.prj``; a
+       copied ``--prj`` beside every grid; 16 refused ``query`` options (no grid and no ``--out`` file written),
+       a case name outside ASCII, 23 refused schedules and options of ``atm``, 6 schedules refused by
+       ``export_series`` from Python, and the reader's 14 refusals. Needs PyYAML and numpy. Label ``unit``.
+       ``tools/atm_mutants.py`` runs the test without a mutant first, then 40 mutants of one statement each, in
+       a scratch copy; each fails it: F1 the earlier keyword in every file, F2 ``ENGLISH`` for km/h, F3 mph at
+       10 m, F4 any height, F5 day before month, F6 the time as ``HH MM``, F7 grids named with their folders,
+       F8 the line with no date at midnight, F9, F10 and F34 a cloud cover above 100 or below 0 accepted or 100
+       refused, F11 the cloud grid as a fraction, F12 equal times, F13 a schedule of any length, F14 a cloud
+       cover on some lines, F15 and F36 two winds or two cloud covers under one file name, F16 and F37 a
+       returning wind not wrapped at 360 or not rounded, F17 the first cloud cover on every line, F18 two
+       sources of cloud cover, F19 the direction grid named as the speed grid, F20 to F23 and F40 the reader
+       taking any keyword, unequal grid headers, a missing grid, any date or signed dates, F24 and F39 seconds
+       or short fields in a time, F25 and F29 the units or the prefix checked after files are written, F26
+       ``--time`` ignored, F27 ``--cloud-cover`` ignored, F28 ``--time`` without ``--atm``, F30 the schedule's
+       grids in the other units, F31 to F33 ``--prj`` dropped for a cloud or wind grid, F35 a name outside
+       ASCII, F38 a schedule from Python not checked. All 40 are killed.
    * - ``steer_input_checker_selftest``, ``steer_case_selftest``, ``steer_dem_selftest``, ``steer_window_selftest``,
        ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``
      - The Python unit tests of the deck checker (standard library only), the case set-up tool, the terrain

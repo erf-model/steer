@@ -652,7 +652,103 @@ relative to the grid's north (the projection's northing); the meridian convergen
 about :math:`\Delta\lambda \sin\phi`: 0.75 degree at 100 km from the central meridian at 40 degrees latitude,
 up to about 2 degrees at the edge of the zone, and more with a ``domain.utm_zone`` other than the centre's own.
 The members' directions are in the same grid frame, while station winds are reported from true north; the
-difference is the same convergence. The same is available from Python:
+difference is the same convergence.
+
+**Fire-behaviour files.** FARSITE and FlamMap read gridded winds through an atmosphere file (``.atm``): a text
+file that names a speed grid and a direction grid for each time. ``query --atm`` writes one beside the grids of
+``--grids``, and the ``atm`` command writes one for a schedule of winds:
+
+.. code-block:: bash
+
+   tools/make_steer_library.py query CASE_DIR --direction 240 --speed 8 --height 6.096 --grids DIR
+       --speed-units mph --atm [--time 2026-08-04T15:00] [--cloud-cover 20]
+   tools/make_steer_library.py atm CASE_DIR --height 10 --schedule schedule.txt --grids DIR --speed-units kph
+       [--cloud-cover 20] [--prefix TEXT] [--prj FILE]
+
+The file follows the one WindNinja writes (``farsiteAtm.cpp``); the FlamMap 6.2 help describes the same form. It
+has a keyword line ``WINDS``, a units line, and one line per time, ``MM DD HHMM`` (local time) and the two grids:
+
+.. code-block:: text
+
+   WINDS
+   ENGLISH
+   08 04 1500 butte_240deg_8mps_6p096m_agl_vel.asc butte_240deg_8mps_6p096m_agl_ang.asc
+
+WindNinja removed the cloud cover from its outputs on 29 May 2026 (commit ``dda8ea40``, firelab/windninja issue
+628, where the FlamMap developers say the cloud grids are not used). Before that commit WindNinja wrote the
+keyword ``WINDS_AND_CLOUDS`` and a third grid on each line, the cloud cover in percent. That earlier form is
+written here when a cloud cover is given, and only then, for a reader that still asks for it. WindNinja writes
+one file per run for runs with a given wind, and one file for all times of a weather-model run; ``atm`` writes
+the second kind. The units line is ``ENGLISH`` for mph at 20 ft (6.096 m) or ``METRIC`` for km/h at 10 m;
+as in WindNinja, any other pair of units and height is refused, so the library is built with that height
+(``build --heights 6.096 10``). The library's heights are above the ground; WindNinja's are above the vegetation.
+The file holds no year and no folders: the grids are named without their paths and stand beside it, which
+FlamMap requires, and all have the same cells. The times are written as given (WindNinja writes local time).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 14 56
+
+   * - Option
+     - Default
+     - Effect
+   * - ``--atm`` (``query``)
+     - off
+     - ``<prefix>.atm`` in ``DIR``, with one line for the wind of the query. Needs ``--grids`` and either
+       ``--speed-units mph`` with ``--height 6.096`` or ``--speed-units kph`` with ``--height 10``, a height
+       the library holds.
+   * - ``--time`` (``query``)
+     - none
+     - The local time of that line, ``YYYY-MM-DDTHH:MM`` (every field at its full width, no seconds; the year
+       checks the date and is not written). Without it the line is ``01 01 1200``, as WindNinja writes a run with no date. Refused without
+       ``--atm``.
+   * - ``--cloud-cover P`` (``query``, ``atm``)
+     - none
+     - A cloud cover in percent, 0 to 100: a grid ``<prefix>_cld.asc`` (``query``) or ``<prefix>_<P>pct_cld.asc``
+       (``atm``) holding that one value in every cell, with the other grids' header and ``.prj``, and the
+       ``WINDS_AND_CLOUDS`` form of the ``.atm``. The library holds no cloud field. Needs ``--grids``; with
+       ``query`` it can be given without ``--atm`` and then writes the grid alone.
+   * - ``--schedule FILE`` (``atm``)
+     - required
+     - One line per time: ``time direction speed [cloud]`` (spaces or commas; ``#`` starts a comment; UTF-8, with
+       or without a byte-order mark): the local
+       time ``YYYY-MM-DDTHH:MM``, the direction the wind comes from (degrees), the speed at the reference point
+       and first height (m/s, above 0; as in ``query``) and optionally a cloud cover (percent). The times
+       increase, and the last is less than 365 days after the first.
+   * - ``--grids DIR``, ``--speed-units`` (``atm``)
+     - required
+     - The folder of the ``.atm`` and its grids, and ``mph`` or ``kph`` (``mps`` is not a choice).
+   * - ``--height`` (``atm``)
+     - required
+     - 6.096 with ``mph``, 10 with ``kph``; one of the library's heights.
+   * - ``--prefix TEXT`` (``atm``)
+     - ``<case>_<H>m_agl``
+     - The file is ``<prefix>.atm`` and each wind's grids ``<prefix>_<D>deg_<S>mps_vel.asc`` and ``_ang.asc``. A
+       prefix with white space, a character outside ASCII or a folder in it is refused (also for ``query`` with
+       ``--atm`` or ``--cloud-cover``; a case name outside ASCII then needs ``--prefix``).
+
+``atm`` writes the grids of each wind once: a wind that comes back at a later time (the same direction modulo
+360, to :math:`10^{-9}` degree, and the same speed) is named again (the FlamMap help says a grid can be used on
+more than one line). Two winds, or two cloud covers, that differ but would share a file name (the names keep six
+digits) are refused. A cloud cover comes either from every line of the schedule or from
+``--cloud-cover``, not both, and not from some lines only. Each wind is the query's, with its limits; a sector
+without STEER's steady verdict is refused as there. Everything is checked, and every wind computed, before the
+first file is written; ``atm.export_series`` makes the same checks on a schedule given from Python. Files of an
+earlier run in ``DIR`` are left as they are. ``steer_library.atm.read_atm(path)`` reads an atmosphere file back
+with this module's own checks, taken from the two descriptions above: the keyword, the units line, the date and
+time and the number of grids on each line, and that the grids stand beside the file with one header. It has not
+been compared with FARSITE's or FlamMap's own reader.
+
+Limits. The files have not been loaded in FARSITE or FlamMap. FlamMap asks for wind grids with the cell size,
+extent, datum and projection of the landscape file; the grids here are on the library's columns, so the case
+is to be set up on the landscape's cells or the grids resampled in a GIS. The first line of the file is to be at
+or before the first burn period. Where the wind is calm the direction grid holds the no-data value. The grids'
+numbers are written with nine digits and spaces, where WindNinja writes fixed decimals and tabs. The cloud grid is
+uniform. The wind at 20 ft is sampled from the run at 6.096 m above the ground with no correction for
+vegetation. The file does not hold the time zone. The GeoTIFF grids the FlamMap help also lists are not written.
+The set-up window does not write the ``.atm``.
+
+The grids are also available from Python (and the atmosphere file through ``steer_library.atm``):
 
 .. code-block:: python
 
