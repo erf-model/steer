@@ -630,9 +630,32 @@ output grids, for fire models and GIS:
    * - ``--prj FILE``
      - none
      - A projection file copied beside each grid, in place of the one written from ``domain.center_lat_lon``. It
-       is read once before any grid is written, so it may be one of the outputs.
+       is read once before any grid is written, so it may be one of the outputs. An empty file is refused, and
+       so is ``--prj`` with ``--formats kmz`` alone: the KMZ takes its place from ``domain.center_lat_lon``.
+   * - ``--formats F [F ...]``
+     - ``asc``
+     - The files of ``--grids``, one or more of ``asc`` (the ESRI ASCII grids), ``tif`` (the same grids as
+       GeoTIFF), ``shp`` (a point shapefile of the wind) and ``kmz`` (arrows for Google Earth), each once.
+       ``kmz`` needs a case whose centre is given as ``domain.center_lat_lon``.
+   * - ``--resolution M``
+     - the columns
+     - The cell size of the files of ``--grids`` in m, above 0. At least 2 cells must fit each way and at most
+       100 million in all. Refused with ``--vector-resolution`` when neither ``asc`` nor ``tif`` is written.
+   * - ``--vector-resolution M``
+     - ``--resolution``
+     - The cell size of the shapefile and the KMZ in m, above 0, for fewer arrows than grid cells. Only with
+       ``shp`` or ``kmz``. The two hold at most 500 000 points; a finer set is refused.
+   * - ``--clip P``
+     - 0
+     - Percent of the extent left out on each side of every file of ``--grids``, 0 or more and below 50; at
+       least 2 cells must be left each way.
+   * - ``--kmz-max-speed S``
+     - the field's largest speed
+     - The top of the KMZ's colour scale in the speed units, 0.05 or more (the legend has two decimals). Give
+       the same value to several runs to compare them. Only with ``kmz``.
 
-``--prj`` and ``--speed-units`` other than ``mps`` without ``--grids``, ``--prefix`` without ``--grids`` or
+``--prj``, ``--formats``, ``--resolution``, ``--vector-resolution``, ``--clip``, ``--kmz-max-speed`` and
+``--speed-units`` other than ``mps`` without ``--grids``, ``--prefix`` without ``--grids`` or
 ``--points``, a ``--prj`` file that does not exist and a ``--grids`` that is a file are refused before anything
 is read. Everything else ``--grids`` and ``--points`` can refuse (the columns, the points file) is checked before
 the first file is written.
@@ -653,6 +676,79 @@ about :math:`\Delta\lambda \sin\phi`: 0.75 degree at 100 km from the central mer
 up to about 2 degrees at the edge of the zone, and more with a ``domain.utm_zone`` other than the centre's own.
 The members' directions are in the same grid frame, while station winds are reported from true north; the
 difference is the same convergence.
+
+**GeoTIFF, shapefile and KMZ.** ``--formats`` adds the formats WindNinja writes for GIS and Google Earth. They
+are written by the tool itself (the standard library and numpy; GDAL is not needed). What is said here of
+WindNinja is from its source (``ninja.cpp``, ``ascii_grid.cpp``, ``ShapeVector.cpp``, ``KmlVector.cpp``; the
+master branch of firelab/windninja as read on 9 December 2026); no WindNinja output file was compared.
+
+.. code-block:: bash
+
+   tools/make_steer_library.py query CASE_DIR --direction 240 --speed 8 --height 10 --grids DIR
+       --formats asc tif shp kmz [--speed-units mph] [--clip 10] [--resolution 100] [--vector-resolution 300]
+       [--kmz-max-speed 40]
+
+.. list-table::
+   :header-rows: 1
+   :widths: 14 30 56
+
+   * - Format
+     - Files
+     - Content
+   * - ``tif``
+     - ``<prefix>_vel.tif``, ``<prefix>_ang.tif``, and for ``ensemble`` one per statistic
+     - The cells and values of the ``.asc`` grids as 64-bit floats, the north row first, no data -9999. The
+       tags follow WindNinja's ``AsciiGrid::exportToTiff``: the corner and cell size, pixel-is-area, the band's
+       description (``Wind Speed``, ``Wind Direction``) and ``UNITS``. The projection is the EPSG code of
+       WGS 84 / UTM (326zz north, 327zz south) for a centre given in latitude and longitude. With ``--prj`` the
+       file has no code and the text goes to ``<name>.tif.aux.xml``, the sidecar GDAL and ArcGIS read. WindNinja
+       compresses the band (LZW, tiled); here it is one uncompressed strip, so the bytes differ and the content
+       does not.
+   * - ``shp``
+     - ``<prefix>.shp``, ``.shx``, ``.dbf``, ``.prj``
+     - One point per cell centre, the south row first, with WindNinja's attributes (``ShapeVector``):
+       ``speed`` (one decimal, in the speed units), ``dir`` (the direction the wind comes from), ``AM_dir`` (the
+       rotation for ArcMap's arithmetic style) and ``QGIS_dir`` (where the wind goes), whole degrees rounded as
+       WindNinja rounds them, so 360 can appear for a value just below it. A calm cell has a speed and empty
+       direction attributes. The ``.prj`` is written when the grids have one.
+   * - ``kmz``
+     - ``<prefix>.kmz`` (``doc.kml`` and ``legend.png``)
+     - One arrow per cell in WindNinja's five classes and default colours (blue, green, yellow, orange, red),
+       of equal width from 0 to the top speed, and a legend image of the classes' bounds. An arrow is longer in
+       a faster class (0.4, 0.6, 0.8, 1 and 1 of the cell); a calm cell is a small square. Each arrow carries
+       its ``Speed`` and its ``Angle``.
+
+The arrows of the KMZ are drawn in the UTM frame and their corners are taken to longitude and latitude
+(WGS 84), so they point along the wind on the globe. ``Angle`` is the direction the wind comes from clockwise
+from true north: the grid direction plus the meridian convergence at the cell. The grids and the shapefile keep
+directions from grid north, as above. By default the top of the colour scale is the largest speed of the field,
+as in WindNinja, so the colours of two runs do not compare; ``--kmz-max-speed`` fixes it, and a speed above it
+is drawn in the top class, whose legend line then reads ``> bound``. A speed on a bound is in the class below
+it, as in WindNinja; the legend prints each upper bound 0.01 lower. A field whose largest speed is below 0.05
+has no scale of its own and is refused unless ``--kmz-max-speed`` is given.
+
+``--clip`` and ``--resolution`` apply to every format. The clip is WindNinja's output buffer clipping: the
+number of cells left out on each side is the percent of the cell count, rounded to the nearest whole cell. Cells
+of the resolution are then laid from the south-west corner of what is left, as many as fit, so a strip narrower
+than one cell can remain uncovered on the east and north. The value of a cell is bilinear between the column
+centres at the cell's centre, a point value and not a mean over the cell (WindNinja takes the nearest cell's
+value), and the direction is taken from the components at that point. A resolution coarser than the columns
+therefore samples the field; it does not average it: for a feature shorter than about four output cells the
+sampled value can differ from the cell's mean by more than a tenth of the feature's amplitude. The speed is
+resampled on its own, so where the wind turns between two columns it is above the magnitude of the resampled
+components, by :math:`1/\cos` of half the turn; at an exact reversal sampled midway the components cancel and
+the cell is written as calm with its speed.
+
+Limits: the files have been read with GDAL (through rasterio), pyshp and pyproj, and not yet opened in ArcGIS
+Pro, QGIS or Google Earth. The shapefile and the KMZ hold one record per cell: 250 000 arrows take about 11 s
+and 105 MB of KML (14 MB as KMZ), so for a large domain give ``--vector-resolution``; more than 500 000 are
+refused. The shapefile and the KMZ hold the wind only, for ``ensemble`` the mean wind and no other statistic.
+The KMZ has no date and time overlay; the legend's text is drawn with a small built-in font. With columns that
+are not square, the cells of a resolution are laid on the extent of the square cells, which can be up to one
+cell short of the domain. A ``.prj`` or ``.tif.aux.xml`` of the same name left by an earlier export is removed
+when the new export writes none, since a reader would take it for the new file's. ``--atm`` and ``--cloud-cover``
+name the ``.asc`` grids, so ``asc`` must be among the formats, and a cloud grid is not written with ``--clip``
+or ``--resolution``.
 
 **Fire-behaviour files.** FARSITE and FlamMap read gridded winds through an atmosphere file (``.atm``): a text
 file that names a speed grid and a direction grid for each time. ``query --atm`` writes one beside the grids of

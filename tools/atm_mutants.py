@@ -65,6 +65,7 @@ M = [
  ("F29", C, "a query's prefix checked after --out and the grids", "        if a.atm or a.cloud_cover is not None:\n            atm.check_names(a.prefix or _query_prefix(a, _case_name(lib)))\n", ""),
 ]
 COPIED = ("steer_library", "steer_case", "make_steer_library.py", "test_steer_atm.py", "test_steer_ensemble.py")
+TEST = "test_steer_atm"          # tools/gis_mutants.py runs its own table through this file's run()
 
 
 def self_test(here, name=None, text=None):
@@ -84,7 +85,7 @@ def self_test(here, name=None, text=None):
         if name:
             with open(os.path.join(tools, name), "w") as fh:
                 fh.write(text)
-        r = subprocess.run([sys.executable, "-m", "unittest", "test_steer_atm"], cwd=tools,
+        r = subprocess.run([sys.executable, "-m", "unittest", TEST], cwd=tools,
                            capture_output=True, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
     return r.returncode, r.stdout + r.stderr
 
