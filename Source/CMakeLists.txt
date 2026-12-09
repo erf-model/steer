@@ -67,6 +67,7 @@ set(STEER_SOURCES
     PvForcing.cpp
     PvHeat.cpp
     PvLoads.cpp
+    PvPorous.cpp
     JointRecord.cpp
     JointRun.cpp
     NestDefect.cpp

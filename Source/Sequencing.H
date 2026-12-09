@@ -172,6 +172,8 @@ struct RunSetup
     PvForcing* pv{nullptr};
     //! The PV panels' theta terms (PvHeat.H; with pv); null: none.
     PvHeat* pv_heat{nullptr};
+    //! The porous PV array (PvPorous.H; level 0 only, which needs mesh.hierarchy_levels = 1); null: none.
+    PvPorous* pv_porous{nullptr};
     //! The ground's heat flux from the PV tables' shadow (GroundHeatFlux.H; level 0 only, with pv); null: none. It
     //! must outlive the solver.
     const amrex::MultiFab* shadow_heat_flux{nullptr};

@@ -1865,11 +1865,195 @@ reference was kept in the checkpoint).
      - Transpiration without vapour accepted
      - ``OptionsAreChecked``
 
-The one-line mutants of the PV array sweep's scripts (``Tests/Canonical_RANS/PV_Array_Sweep/pv_sweep.py``, S, and
-``pv_fit.py``, F), each run against that script's ``selftest`` in a scratch copy by ``tools/pv_sweep_mutants.py``. All
-33 are killed. S8 and S12 survived a first run: the tilted unit cell and the ground values outside the row's unit cell
-were added to the self-test. F9 survived a first run: the coefficient that changes sign only in the reversed case was
-added.
+The one-line mutants of the porous PV array (``Source/PvPorous_K.H``, ``Source/PvPorous.cpp``, its inputs in
+``Source/PvArray.cpp`` and its hooks in ``Source/Residual.cpp``), each run against ``PvPorous.*`` on two ranks with
+the unit-test flags by ``tools/pv_porous_mutants.py`` (macOS arm64, AppleClang). All 56 are killed.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 6 50 44
+
+   * - Mutant
+     - Change
+     - Failing tests
+   * - PP1
+     - The table not interpolated: the row below the angle
+     - ``ASlabInTheGroundsCellsGivesItsWholeLiftToTheFacesInside``, ``FixedPanelsExchangeHeatAtTheTablesRate`` and 3 more
+   * - PP2
+     - Below the table's first angle the second row's values
+     - ``FixedPanelsExchangeHeatAtTheTablesRate``, ``ForceInAUniformWindIsTheTablesAtTheWindsAngle`` and 2 more
+   * - PP3
+     - K_z not interpolated
+     - ``ASlabInTheGroundsCellsGivesItsWholeLiftToTheFacesInside``, ``ForceInAUniformWindIsTheTablesAtTheWindsAngle`` and 2 more
+   * - PP4
+     - The wind's angle signed (winds from the two sides of the rows differ)
+     - ``ForceInAUniformWindIsTheTablesAtTheWindsAngle``, ``SinkAtEachFaceInAShearedWind`` and one more
+   * - PP5
+     - The sink with the horizontal speed, without w
+     - ``ASlabInTheGroundsCellsGivesItsWholeLiftToTheFacesInside``, ``ForceInAUniformWindIsTheTablesAtTheWindsAngle`` and one more
+   * - PP6
+     - The sink without the factor 1/2
+     - ``ASlabInTheGroundsCellsGivesItsWholeLiftToTheFacesInside``, ``ForceInAUniformWindIsTheTablesAtTheWindsAngle`` and one more
+   * - PP7
+     - The tangential force along the wrong side
+     - ``ForceInAUniformWindIsTheTablesAtTheWindsAngle``, ``SinkAtEachFaceInAShearedWind``
+   * - PP8
+     - The y row without the tangential force
+     - ``ForceInAUniformWindIsTheTablesAtTheWindsAngle``, ``ResidualAndImplicitRowsCarryTheTerms`` and one more
+   * - PP9
+     - The vertical force with the normal wind's size (the same lift for a wind onto either edge)
+     - ``ForceInAUniformWindIsTheTablesAtTheWindsAngle``
+   * - PP10
+     - The x row's coefficient without K_t's share
+     - ``SinkAtEachFaceInAShearedWind``
+   * - PP11
+     - The y row's coefficient that of the x row
+     - ``SinkAtEachFaceInAShearedWind``
+   * - PP12
+     - The heat rate without the factor 2 of the panels' two faces
+     - ``FixedPanelsExchangeHeatAtTheTablesRate``
+   * - PP13
+     - The heat rate without the floor on the speed
+     - ``FixedPanelsExchangeHeatAtTheTablesRate``
+   * - PP14
+     - The balance's Newton step without the longwave's slope
+     - ``BalanceTemperatureIsTheRootOfTheBalance``
+   * - PP15
+     - The slab's height share not divided by the cell's height
+     - ``ASlabInTheGroundsCellsGivesItsWholeLiftToTheFacesInside``, ``BuildRefusesAFootprintOutsideTheDomain`` and 7 more
+   * - PP16
+     - The slab at heights above sea level, not above the ground
+     - ``CellsHoldThePanelsAreaInTheSlab``
+   * - PP17
+     - The slab's thickness without the floor for flat panels
+     - ``SlabOfTheInputs``
+   * - PP18
+     - A negative tilt facing as a positive one
+     - ``SlabOfTheInputs``
+   * - PP19
+     - The gaps between tables counted in the panels' area
+     - ``SlabOfTheInputs``
+   * - PP20
+     - A tracker's slab from the axis, not the low edge
+     - ``SlabOfTheInputs``, ``TableFileIsParsedAndCheckedAgainstTheInputs``
+   * - PP21
+     - The cells outside periodic sides without the slab (no ghost fill)
+     - ``ASlabInTheGroundsCellsGivesItsWholeLiftToTheFacesInside``, ``CellsHoldThePanelsAreaInTheSlab`` and one more
+   * - PP22
+     - A face's area that of the cell above it only
+     - ``CellsHoldThePanelsAreaInTheSlab``
+   * - PP23
+     - The footprint outside the domain accepted
+     - ``BuildRefusesAFootprintOutsideTheDomain``
+   * - PP24
+     - The u rows' residual without the sink
+     - ``ResidualAndImplicitRowsCarryTheTerms``, ``SinkAtEachFaceInAShearedWind``
+   * - PP25
+     - The u and v rows' coefficient not kept
+     - ``ResidualAndImplicitRowsCarryTheTerms``, ``SinkAtEachFaceInAShearedWind``
+   * - PP26
+     - The w rows without the vertical force
+     - ``ResidualAndImplicitRowsCarryTheTerms``, ``SinkAtEachFaceInAShearedWind``
+   * - PP27
+     - The cell's u for the heat rate from one face
+     - ``FixedPanelsExchangeHeatAtTheTablesRate``
+   * - PP28
+     - The exchange with the wrong sign
+     - ``EachColumnsTemperatureIsItsBalance``, ``FixedPanelsExchangeHeatAtTheTablesRate``
+   * - PP29
+     - No exchange in the theta rows' a_P
+     - ``EachColumnsTemperatureIsItsBalance``, ``FixedPanelsExchangeHeatAtTheTablesRate`` and one more
+   * - PP30
+     - No sink in the momentum rows' a_P
+     - ``ResidualAndImplicitRowsCarryTheTerms``, ``SinkAtEachFaceInAShearedWind``
+   * - PP31
+     - The electrical yield left in the panels
+     - ``EachColumnsTemperatureIsItsBalance``
+   * - PP32
+     - The longwave of one face only
+     - ``EachColumnsTemperatureIsItsBalance``
+   * - PP33
+     - The longwave's air temperature the exchange-weighted one
+     - ``EachColumnsTemperatureIsItsBalance``
+   * - PP34
+     - Pv.air_density read but ignored
+     - ``EachColumnsTemperatureIsItsBalance``, ``FixedPanelsExchangeHeatAtTheTablesRate``
+   * - PP35
+     - The heat into the air with the wrong sign
+     - ``EachColumnsTemperatureIsItsBalance``, ``FixedPanelsExchangeHeatAtTheTablesRate``
+   * - PP36
+     - The force summed over the faces two boxes share twice
+     - ``ASlabInTheGroundsCellsGivesItsWholeLiftToTheFacesInside``, ``ForceInAUniformWindIsTheTablesAtTheWindsAngle``
+   * - PP37
+     - The angles outside the table not counted
+     - ``ForceInAUniformWindIsTheTablesAtTheWindsAngle``
+   * - PP38
+     - A table with descending angles accepted
+     - ``TableFileIsParsedAndCheckedAgainstTheInputs``
+   * - PP39
+     - A negative K_n accepted
+     - ``TableFileIsParsedAndCheckedAgainstTheInputs``
+   * - PP40
+     - A table without a geometry line accepted
+     - ``TableFileIsParsedAndCheckedAgainstTheInputs``
+   * - PP41
+     - The table's pitch not checked against pv.pitch
+     - ``TableFileIsParsedAndCheckedAgainstTheInputs``
+   * - PP42
+     - Pv.z0 accepted with the porous type
+     - ``OptionsOfThePorousType``
+   * - PP43
+     - Pv.layout = file accepted with the porous type
+     - ``OptionsOfThePorousType``
+   * - PP44
+     - Pv.porous_table accepted with the resolved panels
+     - ``OptionsOfThePorousType``
+   * - PP45
+     - The residual without the array's sink
+     - ``ResidualAndImplicitRowsCarryTheTerms``
+   * - PP46
+     - The residual without the array's heat
+     - ``ResidualAndImplicitRowsCarryTheTerms``
+   * - PP47
+     - Implicit_rows without the sink's coefficient
+     - ``ResidualAndImplicitRowsCarryTheTerms``
+   * - PP48
+     - Implicit_rows without the exchange's rate
+     - ``ResidualAndImplicitRowsCarryTheTerms``
+   * - PP49
+     - The ground's w-faces take the ground cell's area
+     - ``ASlabInTheGroundsCellsGivesItsWholeLiftToTheFacesInside``
+   * - PP50
+     - The ground cell gives half its area to the first w-face inside
+     - ``ASlabInTheGroundsCellsGivesItsWholeLiftToTheFacesInside``
+   * - PP51
+     - The w-faces' mean not by volume
+     - ``CellsHoldThePanelsAreaInTheSlab``
+   * - PP52
+     - A slab beside a side that is not periodic accepted
+     - ``BuildRefusesAFootprintOutsideTheDomain``
+   * - PP53
+     - A table without heat exchange accepted with no longwave
+     - ``TableFileIsParsedAndCheckedAgainstTheInputs``
+   * - PP54
+     - The table linear in the angle, not in its cosine
+     - ``ASlabInTheGroundsCellsGivesItsWholeLiftToTheFacesInside``, ``FixedPanelsExchangeHeatAtTheTablesRate`` and 3 more
+   * - PP55
+     - The rows' implicit coefficient without the cross term's size
+     - ``SinkAtEachFaceInAShearedWind``
+   * - PP56
+     - The rows' implicit coefficient the Picard one (half)
+     - ``SinkAtEachFaceInAShearedWind``
+
+The one-line mutants of the PV array sweep's scripts (``Tests/Canonical_RANS/PV_Array_Sweep/pv_sweep.py``, S,
+``pv_fit.py``, F, and ``pv_porous_table.py``, T) and of the porous array's comparison
+(``Tests/Canonical_RANS/PV_Porous_Array/pv_porous_compare.py``, C), each run against that script's ``selftest`` in a
+scratch copy by ``tools/pv_sweep_mutants.py``. All 71 are killed. S8 and S12 survived a first run: the tilted
+unit cell and the ground values outside the row's unit cell were added to the self-test. F9 survived a first run: the
+coefficient that changes sign only in the reversed case was added. S28, S30, T3 and C15 survived a first run: loads
+along x that differ from the drag, a first row's slab value, a slab with the wind against x and a friction that
+varies along x were added. S31 is the density the sweep's heat coefficient used before the porous array was added
+(1.2 kg/m³; the solver's default is 1.225).
 
 .. list-table::
    :header-rows: 1
@@ -1912,7 +2096,7 @@ added.
    * - S17
      - The panels' heat left out of the layer's heat
    * - S18
-     - The mean of u* on the ground, not of its square
+     - The ground's mean of u\*, not of its square
    * - S19
      - The row change against the last row
    * - S20
@@ -1923,6 +2107,22 @@ added.
      - The ventilation one layer above the layer's top
    * - S23
      - A column half inside the unit cell counted whole
+   * - S24
+     - The slab from the ground, not the low edge
+   * - S25
+     - The slab's speed without w
+   * - S26
+     - The slab's \|U\| u from v
+   * - S27
+     - The slab's theta at 300 K
+   * - S28
+     - The load along x the drag along the wind
+   * - S29
+     - The first row's load an interior table's
+   * - S30
+     - The first row's slab the interior rows'
+   * - S31
+     - The air's density 1.2 kg/m3, not the solver's default
    * - F1
      - A power law in the value, not its ratio to the base
    * - F2
@@ -1943,6 +2143,66 @@ added.
      - The reversed case fitted as a base point
    * - F10
      - The count of cases without the base
+   * - T1
+     - The reversed wind's normal not turned
+   * - T2
+     - The wind's angle signed
+   * - T3
+     - K_z over the size of the normal wind
+   * - T4
+     - C_h against the inflow's temperature, not the slab's
+   * - T5
+     - C_h over the reference speed, not the slab's
+   * - T6
+     - K_t zero, not missing, for a wind across the rows
+   * - T7
+     - Cases with other parameters selected
+   * - T8
+     - Another array's cases selected
+   * - T9
+     - A missing K_t from the farthest angle
+   * - T10
+     - A case that is not steady accepted
+   * - T11
+     - A negative K_n accepted
+   * - T12
+     - The geometry line with the chord before the pitch
+   * - T13
+     - The table's rows not in the order of the angle
+   * - T14
+     - A stored table compared by its line count
+   * - C1
+     - The array's force over the dynamic pressure without the half
+   * - C2
+     - The lift read from the force's y component
+   * - C3
+     - The heat over the irradiance, not the absorbed light less the yield
+   * - C4
+     - The panel temperatures not referred to the inflow
+   * - C5
+     - The ground's friction the mean of u\*, squared
+   * - C6
+     - The mean over every row, the first two included
+   * - C7
+     - The wake's speed at the column before the point
+   * - C8
+     - The wake's distance from the first row
+   * - C9
+     - The rows of the sweep's eight
+   * - C10
+     - A difference beyond its tolerance not reported
+   * - C11
+     - A NaN within every tolerance
+   * - C12
+     - The difference relative to the run, not the reference
+   * - C13
+     - A NaN agrees between ranks
+   * - C14
+     - Only the second file compared with the first
+   * - C15
+     - The unit cell two pitches wide
+   * - C16
+     - The speed below the low edge to the top edge
 
 The one-line mutants of the MOST friction-velocity solve with a heat flux (``Source/SurfaceLayer.cpp``), each run
 against ``SurfaceLayer.*`` on two ranks with the unit-test flags by ``tools/most_ustar_mutants.py`` (macOS arm64,

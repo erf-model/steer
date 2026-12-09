@@ -3,6 +3,7 @@
 #include "BuildingForcing.H"
 #include "PvForcing.H"
 #include "PvHeat.H"
+#include "PvPorous.H"
 #include "BuildingTheta.H"
 #include "BuildingTke.H"
 #include "CanopyDrag.H"
@@ -418,6 +419,11 @@ void residual (const State& q, const ResidualInputs& in, const Mesh& mesh, const
         in.pv_heat->update(q.theta);
         in.pv_heat->add_exchange(q.theta, R.theta);
     }
+    // The porous PV array's sink and heat, before the boundary rows (PvPorous.H).
+    if (in.pv_porous != nullptr) {
+        in.pv_porous->add_sink(q.u, q.v, q.w, R.u, R.v, R.w);
+        if (in.pv_porous->heat()) { in.pv_porous->add_exchange(q.u, q.v, q.w, q.theta, R.theta); }
+    }
     if (in.bc != nullptr) {
         in.bc->add_damping(q, R);
         in.bc->apply_rows(q, R);
@@ -511,6 +517,9 @@ void implicit_rows (const amrex::Array<const amrex::MultiFab*, AMREX_SPACEDIM>& 
         }
         amrex::MultiFab::Add(A, canopy->theta, 0, coef_P, 1, 0);
     }
+    // The porous PV array's coefficients at the residual's state (PvPorous.H), before the rows made identity rows.
+    if (in.pv_porous != nullptr && momentum) { in.pv_porous->add_to_implicit((eq == Equation::u) ? 0 : (eq == Equation::v) ? 1 : 2, A); }
+    if (in.pv_porous != nullptr && eq == Equation::theta && in.pv_porous->heat()) { in.pv_porous->add_theta_to_implicit(A); }
     // The Dirichlet rows become identity rows.
     if (in.bc != nullptr) { in.bc->apply_to_implicit(eq, loc, z_nd, A); }
     if (in.buildings != nullptr && momentum) {

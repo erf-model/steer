@@ -1,0 +1,77 @@
+# PV_Porous_Hill: a 180 m x 160 m PV array as a porous slab on the windward slope of a round hill (README.md).
+# 600 tables in 30 rows; 8 m cells, so a cell holds parts of several tables. The wind blows 20 degrees off the row
+# normal. mesh.zlevels_file (zlevels.txt of this folder) and pv.porous_table (porous_table.txt of
+# Tests/Canonical_RANS/PV_Porous_Array) are given on the command line.
+
+mesh.n_cell        = 120 60 37
+mesh.prob_lo       = 0. 0. 0.
+# The heights are zlevels.txt's (top at 331.3 m); the z extent here is the count of layers.
+mesh.prob_hi       = 960. 480. 37.
+mesh.is_periodic   = 0 1 0
+mesh.max_grid_size = 30
+
+terrain.type            = agnesi
+terrain.hill_shape      = round
+terrain.hill_height     = 40.
+terrain.hill_half_width = 120.
+terrain.smoothing       = 0
+
+bc.xlo = inflow
+bc.xhi = outflow
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+
+bc.inflow_profile   = log_law
+bc.inflow_ustar     = 0.3
+bc.inflow_z0        = 0.03
+bc.inflow_direction = 20.
+bc.surface_z0       = 0.03
+bc.theta_profile_z  = 0.
+bc.theta_profile    = 300.
+bc.surface_stability = heat_flux
+bc.surface_heat_flux = 0.1
+forcing.gravity = 9.81
+
+# The recommended closure setting (docs/turbulence_model.rst)
+turb.tke_floor       = 1.e-6
+turb.max_geom_lscale = 100.
+turb.realizability   = 0.309
+turb.nut_relax       = 0.5
+convection.hybrid_sigma_max = 0.1
+convection.hybrid_height    = 6.
+
+# The array of Tests/Canonical_RANS/PV_Porous_Array's table: tilt 25 degrees, pitch 6 m, chord 2 m, low edge 0.8 m
+pv.type         = porous
+pv.layout       = rows
+pv.mount        = fixed
+pv.rows         = 30
+pv.pitch        = 6.
+pv.chord        = 2.
+pv.tables       = 20
+pv.table_length = 7.8
+pv.table_gap    = 0.2
+pv.tilt         = 25.
+pv.clearance    = 0.8
+pv.azimuth      = 270.
+pv.center       = 400. 240.
+pv.theta_mode     = energy_balance
+pv.poa_irradiance = 800.
+pv.absorptance    = 0.9
+pv.efficiency     = 0.2
+pv.emissivity     = 0.85
+# The sun in front of the panels: the ground in the tables' shadow gives a fifth of the sunlit ground's heat
+pv.sun_zenith       = 30.
+pv.sun_azimuth      = 270.
+pv.shaded_heat_flux = 0.02
+
+init.first_guess = profile
+
+steady.stage          = simplec
+steady.sweep          = zjacobi
+steady.zline_sweeps   = 3
+steady.cfl_max        = 8
+# steady.max_iterations (6000) is given on the command line.
+
+io.plot_file      = plt
+io.turb_plot_file = turb
+io.write_checkpoint = 0

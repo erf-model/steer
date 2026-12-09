@@ -297,7 +297,8 @@ A checkpoint holds a file ``PvArray`` with the SHA-256 of the panels' geometry: 
 written before this record) or with panels removed, is refused. ``pv.z0`` and the heat inputs (``pv.theta_mode`` and
 its keys) and the shadow's (``pv.sun_zenith``, ``pv.sun_azimuth``, ``pv.shaded_heat_flux``) are model coefficients and may change on a restart, as other coefficients may; ``pv.force_file`` is output
 and may change too. The panels' temperature with ``energy_balance`` is set from the state, so a checkpoint needs no
-record of it.
+record of it. A porous array (``pv.type = porous``) writes the same record, with the type in it: a restart that
+changes the type or the slab's geometry is refused, and the table's coefficients may change.
 
 .. _pv-array-sweep:
 
@@ -326,8 +327,8 @@ temperature at 10 m, and means over the unit cells (one pitch long) of rows 5 to
 
 - :math:`u_*`: the ground's friction velocity, under the panels' footprints and outside them;
 - :math:`F`: a table's drag or lift per unit density (``pv.force_file``), :math:`A` its area (one face);
-- :math:`H`: a table's heat into the air (W), :math:`T_p` its temperature, :math:`\rho` = 1.2 kg/m³ and
-  :math:`c_p` = 1004.5 J/(kg K);
+- :math:`H`: a table's heat into the air (W), :math:`T_p` its temperature, :math:`\rho` = 1.225 kg/m³
+  (the default of ``pv.air_density``) and :math:`c_p` = 1004.5 J/(kg K);
 - :math:`\overline{E}`, :math:`\overline{q}`: the ground's vapour and heat fluxes per unit plan area (sunlit and
   shaded shares); :math:`P` the pitch and :math:`L_y` the domain's width;
 - :math:`\overline{\,\cdot\,}^{\,l}`: the mean over the air below the panels' top edge (the layer).
@@ -379,6 +380,191 @@ irradiance changes the flow by less than 1 %, the ground's heat flux by up to 6 
 * No case changes two parameters, so a product of two factors is not tested.
 * The columns are a generic set, to be renamed to the variables of the model that reads them.
 
+.. _pv-porous:
+
+Porous array
+------------
+
+A utility-scale array holds thousands of tables. Resolving each as a plate needs cells of a metre or less over the
+whole array. ``pv.type = porous`` replaces the tables of ``pv.layout = rows`` by a slab of air in which the air
+loses the momentum and gains the heat the tables would give it, per unit volume. No face is blocked and the panels
+take no volume, so the cells can be several tables wide. The coefficients come from a resolved run of a few rows of
+the same array (``pv.porous_table``).
+
+**The slab.** In :math:`(x, y, \eta)`, with :math:`\beta` the panels' angle (``pv.tilt`` or ``pv.tracker_angle``),
+:math:`c` the chord, :math:`h_c` the low edge's height, :math:`P` the pitch, :math:`N_r` rows of :math:`N_t` tables
+of length :math:`L` a gap :math:`g` apart:
+
+- plan: the rectangle :math:`N_r P` across the rows by :math:`N_t (L + g)` along them (:math:`L` for one table a
+  row), centred on ``pv.center`` and turned with ``pv.azimuth``;
+- height: from :math:`h_c` to :math:`h_c + \max(c\,|\sin\beta|,\ 0.1\,c)` above the local ground (flat panels have
+  no height of their own);
+- panel area density: :math:`\alpha_0 = N_r N_t\,c\,L / V_\mathrm{slab}`, the tables' area (one face) per unit
+  volume of the slab (1/m).
+
+A cell holds :math:`\alpha = \alpha_0` times the share of its plan in the rectangle (the exact overlap, with the
+periodic images) times the share of its height in the slab (from the mean heights of its bottom and top nodes above
+the ground). The sum of :math:`\alpha V` over the cells is the tables' area; the run stops when it is not, which
+happens when the footprint leaves the domain or the slab reaches above the mesh. ``pv.rows`` must be at least 2.
+
+**Momentum.** Let :math:`\mathbf{e}_n` be the horizontal unit vector of a wind onto the panels' front (their low
+edge; opposite to the direction they face), :math:`\mathbf{e}_t = \mathbf{e}_z \times \mathbf{e}_n` along the rows,
+:math:`u_n = \mathbf{u}\cdot\mathbf{e}_n`, :math:`u_t = \mathbf{u}\cdot\mathbf{e}_t` and :math:`|\mathbf{u}|` the
+speed with :math:`w`. The force on the air per unit volume and unit density is
+
+.. math::
+
+   \mathbf{f} = -\tfrac{1}{2}\,\alpha\,|\mathbf{u}|\,\bigl(K_n\,u_n\,\mathbf{e}_n + K_t\,u_t\,\mathbf{e}_t
+                 + K_z\,u_n\,\mathbf{e}_z\bigr),
+
+with the coefficients :math:`K_n`, :math:`K_t` (both :math:`\ge 0`) and :math:`K_z` read from the table at the local
+wind angle :math:`\varphi = \operatorname{atan2}(|u_t|, u_n)`: 0° onto the low edge, 90° along the rows, 180° onto
+the high edge. Between two angles of the table the coefficients are linear in :math:`\cos\varphi`, the share of the wind
+that crosses the rows; below the first and above the last they keep the end value, and the log counts the faces
+where that happened. :math:`K_z` is negative for panels whose front is their low edge: a wind onto the low edge
+pushes the panels down and the air up, a wind onto the high edge the reverse, and the force vanishes with
+:math:`u_n` for a wind along the rows. The slab does not resist vertical motion.
+
+Each velocity face takes the term at its own point, as the canopy's drag does (:doc:`canopy`): :math:`\alpha` is the
+mean of the two cells' (for a :math:`w` face the mean by volume; the faces at the ground and the top hold a boundary
+value and take none, and the first face inside takes the boundary cell's area whole), the face's own component is
+exact and the other two are the four-point means of their faces. A slab in the cells beside a side of the domain
+that is not periodic is refused: keep the footprint one cell from the inflow and outflow faces. The whole term is in the residual. The rows' diagonal gains
+
+.. math::
+
+   d_x = \alpha\,|\mathbf{u}|\,\bigl(K_n n_x^2 + K_t n_y^2 + |K_n - K_t|\,|n_x n_y|\bigr)
+
+in the x rows (:math:`n_x`, :math:`n_y` the components of :math:`\mathbf{e}_n`) and its counterpart with
+:math:`n_x` and :math:`n_y` exchanged in the y rows: twice the coefficient of the face's own component, which is
+the derivative of :math:`|\mathbf{u}|u` along the wind, plus the size of the cross term, which stays explicit. It
+sets the path of the iteration, not the steady state. With the own coefficient alone an array turned from the grid
+does not converge once :math:`\tfrac{1}{2}\alpha|\mathbf{u}|K_n\,\Delta\tau > 2`: the 600-table array of
+``Tests/Canonical_RANS/PV_Porous_Hill``, turned 20° from the grid, then stays at a relative residual of 0.16 (0.026 after 300 iterations with the cross term). The
+vertical force is explicit (the bound :math:`|K_z| \le 10^4` of the table is a bound on input errors, not a
+stability bound), and the sink does not enter the local pseudo-time step.
+
+**Heat.** With ``pv.theta_mode = fixed`` or ``energy_balance`` each cell of the slab exchanges
+
+.. math::
+
+   R_\theta \mathrel{+}= \lambda\,(\theta - \theta_p),\qquad
+   \lambda = 2\,\alpha\,C_h \max(|\mathbf{u}|, u_{\min}),
+
+the 2 for the panels' two faces, :math:`C_h` from the table at the cell's wind angle, :math:`u_{\min} = 10^{-3}`
+m/s. The :math:`\theta` rows' diagonal gains :math:`\lambda`. With ``energy_balance`` each ground column of the slab
+has its own panel temperature, the root of the resolved tables' balance (Heat) written for the column's cells:
+the absorbed light less the electrical yield on the column's panel area equals the convective heat plus the
+longwave of both faces. Along the array the panel temperature therefore follows the local wind and air
+temperature. ``pv.theta_mode = ambient`` is not offered with the porous type yet.
+
+**Ground.** With the sun given (``pv.sun_zenith``), the ground's heat flux (and the vapour's, :doc:`vapour`) uses
+the shadow of the tables themselves, placed as ``pv.layout = rows`` places them: a column's shaded share is exact
+at any cell size, and a cell much wider than a table takes the array's mean shaded share.
+
+**The table** (``pv.porous_table``). A text file; ``#`` starts a comment, values are separated by blanks or commas:
+
+.. code-block:: text
+
+   geometry 25 6 2 0.8        # tilt (degrees), pitch, chord, low edge above the ground (m)
+   0      15.9  0.021  -10.4  0.0028    # wind angle (degrees), K_n, K_t, K_z, C_h
+   74.5    5.79 0.021   -3.85 0.0052
+   83.8    2.84 0.020   -1.60 0.0051
+   180    15.1  0.020  -10.7  0.0028
+
+The angles ascend in [0, 180]; :math:`K_n`, :math:`K_t` and :math:`C_h` are in [0, 10⁴] and :math:`|K_z| \le 10^4`.
+The geometry line is checked against the inputs (``pv.tilt`` or ``pv.tracker_angle``, ``pv.pitch``, ``pv.chord``,
+the low edge's height): a table made for another array stops the run. A table with one angle applies its
+coefficients to every wind. With ``energy_balance`` and ``pv.emissivity = 0`` every angle needs :math:`C_h > 0`
+(the panels must have a way to lose their heat). The coefficients are model coefficients: they are not in a
+checkpoint and may change on a restart, as ``pv.z0`` may; the slab's geometry and the type may not (Restart).
+
+**Where the coefficients come from.** ``Tests/Canonical_RANS/PV_Array_Sweep/pv_porous_table.py`` writes the table
+from the sweep's resolved runs (Array sweeps and transport coefficients). For the interior rows of a resolved run it
+equates the slab's sums with the tables' loads and heat:
+
+.. math::
+
+   K_n = \frac{F_n}{\tfrac{1}{2} A\,\overline{|\mathbf{u}|u_n}},\qquad
+   K_t = \frac{F_t}{\tfrac{1}{2} A\,\overline{|\mathbf{u}|u_t}},\qquad
+   K_z = \frac{F_z}{\tfrac{1}{2} A\,\overline{|\mathbf{u}|u_n}},\qquad
+   C_h = \frac{H}{\rho c_p\,2A\,\overline{|\mathbf{u}|}\,(T_p - \overline{\theta})},
+
+:math:`F` a table's load per unit density, :math:`H` its heat, :math:`A` its area and the overbars means over the
+slab of the table's unit cell. The table's angle is the slab's own mean wind angle,
+:math:`\operatorname{atan2}(|\overline{|\mathbf{u}|u_t}|, \overline{|\mathbf{u}|u_n})`, which differs from the wind's
+direction above the array: the rows turn the wind in the slab along themselves. The script writes tables for
+fixed-tilt arrays (the sweep's); for a tracker the geometry line holds the tracker angle and the low edge's height,
+``pv.axis_height`` less half the chord's rise, which the inputs must match to 1e-6.
+
+**Against resolved tables.** ``Tests/Canonical_RANS/PV_Porous_Array`` runs ten rows both ways, with the table made
+from the sweep's eight-row runs of the same panels at the same inflow. Differences of the porous run from the
+resolved one (speeds over the 10 m inflow speed; means over rows 3 to 10):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 15 15 15 15
+
+   * - Quantity
+     - Same mesh (1 m cells)
+     - 2 m cells, a ninth of the cells
+     - Wind 15° off the normal
+     - Wind 30° off
+   * - Array drag
+     - +1.0 %
+     - +3.0 %
+     - +1.3 %
+     - +1.4 %
+   * - Array heat
+     - −6.4 %
+     - −6.4 %
+     - −4.3 %
+     - +0.6 %
+   * - Panel temperature excess, coolest and warmest
+     - −1.7 %, −0.2 %
+     - −2.1 %, −0.2 %
+     - +2.4 %, +4.6 %
+     - +0.4 %, +2.5 %
+   * - Speed in the slab
+     - −0.3 %
+     - −0.5 %
+     - +3.0 %
+     - +6.5 %
+   * - Speed above the slab
+     - −2.3 %
+     - −7.0 %
+     - −2.0 %
+     - −0.9 %
+   * - :math:`\theta` excess below the top edge
+     - +4.5 %
+     - +3.2 %
+     - +1.5 %
+     - +1.7 %
+   * - Wake speed 30 m behind the array at 2 m
+     - −0.4 %
+     - −1.5 %
+     - −0.3 %
+     - +0.2 %
+   * - Array lift
+     - −14 %
+     - −25 %
+     - −13 %
+     - −13 %
+   * - Mean of the ground's :math:`u_*^2`
+     - −71 %
+     - −69 %
+     - −47 %
+     - −30 %
+
+The case's README has the values, the tolerances its tests check (5 % to 10 %; none for the last two rows of this
+table) and the rows one by one. The wind at 15° lies between two angles of the table. The resolved and porous runs
+take about the same number of iterations; the gain is in the cells.
+
+The run refuses ``pv.z0``, ``pv.force_file`` and ``pv.layout = file`` with the porous type, and
+``pv.porous_table`` with ``pv.type = panels``. It needs ``steady.stage = simplec`` and refuses ``buildings.type``,
+immersed and hybrid terrain, ``mesh.hierarchy_levels`` above 1 and ``nest.names``. Either sweep (``steady.sweep``)
+and any Poisson backend can be used: the slab closes no face. An array is resolved or porous, not both.
+
 Output
 ------
 
@@ -404,9 +590,48 @@ The plotfile of a run without ``steady.stage``, and the stage's plotfile, hold:
 The log gives the tables' area from the inputs, the area the cells hold, and the number of blocked faces in each
 direction.
 
+With ``pv.type = porous`` the stage's plotfile holds instead:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Field
+     - Meaning
+   * - ``pv_porous_area``
+     - The panels' area per unit volume of the cell, :math:`\alpha` (1/m)
+   * - ``pv_porous_theta``
+     - The panel temperature of the cell's ground column (K); 0 outside the slab and with ``pv.theta_mode = none``
+
+The log gives the slab's extent, the panel area the cells hold and the tables', and at the end of the run the force
+on the array per unit density (m⁴/s²), its heat into the air (W), the range of panel temperatures and, when some
+faces of the slab meet a wind angle outside the table's, their number.
+
 Limits
 ------
 
+- The porous array's coefficients hold for the array they were made from (the table's geometry line is checked)
+  and were made at one inflow on flat ground with 1 m cells; their dependence on the inflow, the stability and the
+  slope is not in the table. ``Tests/Canonical_RANS/PV_Array_Sweep`` reports how the resolved coefficients move
+  with those parameters.
+- The porous slab uses the interior rows' coefficients from its first row on: the wind in the slab is 36 % low at
+  the first row and 14 % low at the second in the ten-row comparison, and within 6 % from the third.
+- The porous slab carries the rows' mean wind, not the flow around each table, and adds no turbulence. The mean
+  wind below the slab agrees with the resolved run's within 1 %, but the ground's :math:`u_*^2` is 30 % to 71 %
+  lower, because the recirculation under each resolved table is absent. A ground flux that depends on
+  :math:`u_*` is underestimated under a porous array; prescribed fluxes are not affected.
+- The table's angle is that of the slab's mean wind, while the solver reads the table at each face's own angle.
+  Summed over a resolved run's slab with the local angles, the normal force is 1.00 times the table's head-on and
+  1.08 to 1.10 times it at inflows 30° and 15° off the normal, where the angle varies by 8° to 14° within the slab.
+- Between the head-on wind and the next angle of the sweep's table (74.5°) there is no resolved case: at 60.6° (the
+  inflow 15° off) the interpolation in :math:`\cos\varphi` gives a :math:`K_n` 8.5 % below the resolved run's
+  (21 % below with an interpolation linear in the angle).
+- The porous array's lift is 13 % to 25 % larger in magnitude than the resolved tables' in the comparison.
+- The porous slab is no source or sink of :math:`k` and exchanges no vapour with the air (the ground's vapour flux
+  under it uses the tables' shadow).
+- A porous slab must stay one cell from a side of the domain that is not periodic.
+- With the porous type the tables' own shadow is used for the ground, but there is no per-table output
+  (``pv.force_file``): the log gives the array's force, heat and the range of panel temperatures.
 - On a slope, the areas and normals are those of :math:`(x, y, \eta)`, not of physical space; they agree on flat
   ground.
 - A panel below the first cell centroid blocks no face: there is no segment below it. The log gives that area.

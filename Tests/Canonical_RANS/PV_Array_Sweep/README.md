@@ -57,7 +57,12 @@ edge.
 | `cd_ground_under`, `cd_ground_open` | mean u*^2 / U_ref^2 of the ground in the footprints and outside them (no sign) | - |
 | `cf_panel_drag`, `cf_panel_lift` | a table's drag (along the mean wind) and lift, per unit density, / (0.5 U_ref^2 A), A the table's area (one face) | - |
 | `dtheta_panel` | panel temperature - theta_ref | K |
-| `ch_panel` | a table's heat into the air / (rho c_p 2A U_ref (T_panel - theta_ref)): both faces | - |
+| `ch_panel` | a table's heat into the air / (rho c_p 2A U_ref (T_panel - theta_ref)): both faces; rho = 1.225 kg/m3 (the default of `pv.air_density`), c_p = 1004.5 J/(kg K) | - |
+| `cf_panel_x`, `cf_panel_y` | a table's load along x and along y, per unit density, / (0.5 U_ref^2 A) (signed) | - |
+| `slab_speed` | mean speed with w, / U_ref, in the slab: the air between the panels' low edge and H_top, the whole pitch | - |
+| `slab_speed_un`, `slab_speed_ut` | mean of speed x u and of speed x v in the slab, / U_ref^2 (signed): the wind's products the porous model's drag uses | - |
+| `slab_dtheta` | mean theta in the slab - theta_ref | K |
+| `cf_panel_x_edge`, `cf_panel_lift_edge`, `slab_speed_un_edge` | the same for the first row's table and unit cell | - |
 | `ce_layer` | ground vapour flux per plan area / (U_ref (q_v,layer - q_v,in)), the layer the air below H_top | - |
 | `ch_layer` | (ground + panel heat per plan area) / (U_ref (theta_layer - theta_ref)) | - |
 | `ventilation` | mean upward speed through the top of the last layer of cells below H_top (the mean of max(w, 0)) / U_ref | - |
@@ -76,7 +81,8 @@ cases, with the rms next to it. The applicability bounds are the swept ranges. N
 products of factors are not tested. A unit cell that ends inside a column of cells (the 9 m pitch on 1 m cells)
 takes that column by its share. Cases that did not reach the steady verdict and the grid cases are not fitted.
 The lift is negative (a downforce) with the wind onto the low edge and positive in the reversed case; it is in
-the table and has no fit.
+the table and has no fit. The slab columns, the loads along x and y and the first row's columns are in the table for
+`pv_porous_table.py` and have no fit.
 
 ## Files
 | File | Role |
@@ -87,6 +93,7 @@ the table and has no fit.
 | `pv_fit.py` | The fits (`fit`), the stored fits against the stored table (`check`) and a self-test on exact power laws (`selftest`). |
 | `sweep_results.csv` | The table of the runs described here. |
 | `relationships.csv` | The fits of that table: per coefficient its base value, one exponent with its swept range per parameter, the reversed wind's factor, the largest and rms error, the number of cases. |
+| `pv_porous_table.py` | The porous array model's table of coefficients (`pv.porous_table`, `docs/pv_arrays.rst`) from the table's slab columns: `write` (one array's cases: the base geometry's are `base`, `dir30`, `dir60` and `reverse`), `check` (a stored table against the one `write` would make), `list` (every case's coefficients) and `selftest`. `../PV_Porous_Array` uses the table it writes. |
 
 ## Data and acknowledgements
 No external data. The array, the wind and the fluxes are made up for the sweep.
@@ -124,29 +131,29 @@ second row's table, at 6000 iterations and again at `steady.cfl_max = 4` for 900
 
 | Case | Iterations | Steady | `speed_under` | `speed_between` | `speed_above` | `cf_panel_drag` | `dtheta_panel` (K) | `ch_panel` | `ce_layer` | `ch_layer` | `ventilation` | `row_change_speed_under` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `base` | 3615 | yes | 0.0662 | 0.0702 | 0.406 | 0.149 | 38.0 | 2.41e-04 | 0.0157 | 0.0181 | 9.68e-03 | +17 % |
-| `tilt10` | 3194 | yes | 0.127 | 0.138 | 0.442 | 0.101 | 26.9 | 9.37e-04 | 0.0137 | 0.0186 | 5.85e-03 | +5 % |
-| `tilt35` | 3516 | yes | 0.0557 | 0.0604 | 0.421 | 0.169 | 39.6 | 1.67e-04 | 0.0169 | 0.0188 | 1.06e-02 | +25 % |
-| `pitch4` | 4310 | yes | 0.0233 | 0.027 | 0.383 | 0.112 | 40.3 | 1.47e-04 | 0.0112 | 0.0137 | 6.66e-03 | +51 % |
-| `pitch9` | 3264 | yes | 0.113 | 0.112 | 0.43 | 0.193 | 35.8 | 3.43e-04 | 0.0165 | 0.0184 | 9.59e-03 | +5 % |
-| `clear05` | 3398 | yes | 0.0584 | 0.0706 | 0.399 | 0.134 | 37.5 | 2.67e-04 | 0.0144 | 0.0168 | 1.04e-02 | +9 % |
-| `clear15` | 4618 | yes | 0.071 | 0.0676 | 0.442 | 0.183 | 38.7 | 2.06e-04 | 0.0155 | 0.018 | 9.27e-03 | -4 % |
-| `ustar015` | 3529 | yes | 0.0718 | 0.074 | 0.419 | 0.178 | 41.2 | 2.35e-04 | 0.0206 | 0.0223 | 9.78e-03 | +15 % |
-| `ustar040` | 3626 | yes | 0.0654 | 0.0696 | 0.405 | 0.145 | 36.1 | 2.42e-04 | 0.0152 | 0.018 | 9.65e-03 | +18 % |
-| `ustar045` | 6000 | no | 0.0652 | 0.0695 | 0.404 | 0.145 | 35.3 | 2.43e-04 | 0.015 | 0.0181 | 9.64e-03 | +18 % |
-| `z001` | 3451 | yes | 0.0702 | 0.0733 | 0.405 | 0.146 | 38.1 | 2.34e-04 | 0.0156 | 0.0179 | 9.82e-03 | +23 % |
-| `z010` | 4086 | yes | 0.056 | 0.0624 | 0.407 | 0.156 | 37.9 | 2.45e-04 | 0.0163 | 0.0188 | 9.18e-03 | +11 % |
-| `sun400` | 3612 | yes | 0.066 | 0.0701 | 0.406 | 0.148 | 20.7 | 2.37e-04 | 0.0157 | 0.0171 | 9.67e-03 | +17 % |
-| `sun1000` | 3616 | yes | 0.0663 | 0.0703 | 0.406 | 0.149 | 45.8 | 2.42e-04 | 0.0158 | 0.0186 | 9.69e-03 | +17 % |
-| `dir30` | 2377 | yes | 0.224 | 0.25 | 0.489 | 0.106 | 22.2 | 1.41e-03 | 0.015 | 0.0205 | 8.93e-03 | +6 % |
-| `dir60` | 1847 | yes | 0.316 | 0.415 | 0.633 | 0.0369 | 17.5 | 2.16e-03 | 0.0129 | 0.0181 | 6.02e-03 | +3 % |
-| `reverse` | 4488 | yes | 0.0587 | 0.076 | 0.408 | 0.149 | 37.9 | 2.44e-04 | 0.016 | 0.0181 | 7.33e-03 | +21 % |
-| `q000` | 3629 | yes | 0.0652 | 0.0695 | 0.404 | 0.144 | 37.4 | 2.48e-04 | 0.0149 | 0.0295 | 9.66e-03 | +18 % |
-| `q005` | 3624 | yes | 0.0657 | 0.0698 | 0.405 | 0.146 | 37.7 | 2.44e-04 | 0.0153 | 0.0193 | 9.67e-03 | +17 % |
-| `q020` | 3597 | yes | 0.0671 | 0.0708 | 0.408 | 0.153 | 38.5 | 2.37e-04 | 0.0166 | 0.0179 | 9.69e-03 | +17 % |
-| `veg03` | 3748 | yes | 0.0552 | 0.0649 | 0.409 | 0.15 | 37.8 | 2.49e-04 | 0.0144 | 0.0168 | 9.64e-03 | +12 % |
-| `veg06` | 3486 | yes | 0.0581 | 0.0712 | 0.417 | 0.148 | 37.8 | 2.50e-04 | 0.015 | 0.0176 | 1.04e-02 | +10 % |
-| `fine` | 1314 | yes | 0.0954 | 0.102 | 0.443 | 0.137 | 34.2 | 4.25e-04 | 0.0165 | 0.0206 | 1.22e-02 | +12 % |
+| `base` | 3615 | yes | 0.0662 | 0.0702 | 0.406 | 0.149 | 38.0 | 2.36e-04 | 0.0157 | 0.0180 | 9.68e-03 | +17 % |
+| `tilt10` | 3194 | yes | 0.127 | 0.138 | 0.442 | 0.101 | 26.9 | 9.18e-04 | 0.0137 | 0.0184 | 5.85e-03 | +5 % |
+| `tilt35` | 3516 | yes | 0.0557 | 0.0604 | 0.421 | 0.169 | 39.6 | 1.64e-04 | 0.0169 | 0.0187 | 1.06e-02 | +25 % |
+| `pitch4` | 4310 | yes | 0.0233 | 0.027 | 0.383 | 0.112 | 40.3 | 1.44e-04 | 0.0112 | 0.0136 | 6.66e-03 | +51 % |
+| `pitch9` | 3264 | yes | 0.113 | 0.112 | 0.43 | 0.193 | 35.8 | 3.36e-04 | 0.0165 | 0.0183 | 9.59e-03 | +5 % |
+| `clear05` | 3398 | yes | 0.0584 | 0.0706 | 0.399 | 0.134 | 37.5 | 2.62e-04 | 0.0144 | 0.0167 | 1.04e-02 | +9 % |
+| `clear15` | 4618 | yes | 0.071 | 0.0676 | 0.442 | 0.183 | 38.7 | 2.01e-04 | 0.0155 | 0.018 | 9.27e-03 | -4 % |
+| `ustar015` | 3529 | yes | 0.0718 | 0.074 | 0.419 | 0.178 | 41.2 | 2.30e-04 | 0.0206 | 0.0222 | 9.78e-03 | +15 % |
+| `ustar040` | 3626 | yes | 0.0654 | 0.0696 | 0.405 | 0.145 | 36.1 | 2.37e-04 | 0.0152 | 0.018 | 9.65e-03 | +18 % |
+| `ustar045` | 6000 | no | 0.0652 | 0.0695 | 0.404 | 0.145 | 35.3 | 2.38e-04 | 0.015 | 0.0180 | 9.64e-03 | +18 % |
+| `z001` | 3451 | yes | 0.0702 | 0.0733 | 0.405 | 0.146 | 38.1 | 2.29e-04 | 0.0156 | 0.0178 | 9.82e-03 | +23 % |
+| `z010` | 4086 | yes | 0.056 | 0.0624 | 0.407 | 0.156 | 37.9 | 2.40e-04 | 0.0163 | 0.0187 | 9.18e-03 | +11 % |
+| `sun400` | 3612 | yes | 0.066 | 0.0701 | 0.406 | 0.148 | 20.7 | 2.32e-04 | 0.0157 | 0.0170 | 9.67e-03 | +17 % |
+| `sun1000` | 3616 | yes | 0.0663 | 0.0703 | 0.406 | 0.149 | 45.8 | 2.37e-04 | 0.0158 | 0.0185 | 9.69e-03 | +17 % |
+| `dir30` | 2377 | yes | 0.224 | 0.25 | 0.489 | 0.106 | 22.2 | 1.38e-03 | 0.015 | 0.0202 | 8.93e-03 | +6 % |
+| `dir60` | 1847 | yes | 0.316 | 0.415 | 0.633 | 0.0369 | 17.5 | 2.12e-03 | 0.0129 | 0.0179 | 6.02e-03 | +3 % |
+| `reverse` | 4488 | yes | 0.0587 | 0.076 | 0.408 | 0.149 | 37.9 | 2.39e-04 | 0.016 | 0.0180 | 7.33e-03 | +21 % |
+| `q000` | 3629 | yes | 0.0652 | 0.0695 | 0.404 | 0.144 | 37.4 | 2.42e-04 | 0.0149 | 0.0289 | 9.66e-03 | +18 % |
+| `q005` | 3624 | yes | 0.0657 | 0.0698 | 0.405 | 0.146 | 37.7 | 2.39e-04 | 0.0153 | 0.0192 | 9.67e-03 | +17 % |
+| `q020` | 3597 | yes | 0.0671 | 0.0708 | 0.408 | 0.153 | 38.5 | 2.32e-04 | 0.0166 | 0.0179 | 9.69e-03 | +17 % |
+| `veg03` | 3748 | yes | 0.0552 | 0.0649 | 0.409 | 0.15 | 37.8 | 2.43e-04 | 0.0144 | 0.0167 | 9.64e-03 | +12 % |
+| `veg06` | 3486 | yes | 0.0581 | 0.0712 | 0.417 | 0.148 | 37.8 | 2.45e-04 | 0.015 | 0.0175 | 1.04e-02 | +10 % |
+| `fine` | 1314 | yes | 0.0954 | 0.102 | 0.443 | 0.137 | 34.2 | 4.16e-04 | 0.0165 | 0.0204 | 1.22e-02 | +12 % |
 
 The last column is the change of `speed_under` from row 5 to row 7. It is 17 % in the base case and between -4 %
 and +51 % over the sweep (largest at the 4 m pitch), so eight rows do not reach a repeating state. In the base
@@ -169,9 +176,9 @@ as exponential rates, `reverse` as a factor; the last column is the change of th
 | `cd_ground_open` | 0.000632 | +0.48 | +2.16 | -0.99 | -0.33 | +0.56 | +0.01 | -3.07 | +0.03 | -0.40 | x0.65 | 107 % | 40 % | +21 % |
 | `cf_panel_drag` | 0.149 | +0.42 | +0.67 | +0.29 | -0.23 | +0.03 | +0.01 | +2.03 | +0.03 | -0.01 | x1.00 | 5 % | 2 % | -8 % |
 | `dtheta_panel` | 38 | +0.35 | -0.14 | +0.03 | -0.13 | -0.00 | +0.87 | +1.23 | +0.02 | -0.01 | x1.00 | 43 % | 10 % | -10 % |
-| `ch_panel` | 0.000241 | -1.43 | +1.04 | -0.24 | +0.03 | +0.02 | +0.02 | -3.54 | -0.02 | +0.07 | x1.01 | 71 % | 18 % | +76 % |
+| `ch_panel` | 0.000236 | -1.43 | +1.04 | -0.24 | +0.03 | +0.02 | +0.02 | -3.54 | -0.02 | +0.07 | x1.01 | 71 % | 18 % | +76 % |
 | `ce_layer` | 0.0157 | +0.16 | +0.47 | +0.05 | -0.35 | +0.02 | +0.01 | +0.29 | +0.05 | -0.12 | x1.02 | 16 % | 6 % | +5 % |
-| `ch_layer` | 0.0181 | -0.01 | +0.36 | +0.05 | -0.26 | +0.02 | +0.09 | -0.03 | -0.23 | -0.09 | x1.00 | 22 % | 9 % | +13 % |
+| `ch_layer` | 0.0180 | -0.01 | +0.36 | +0.05 | -0.26 | +0.02 | +0.09 | -0.03 | -0.23 | -0.09 | x1.00 | 22 % | 9 % | +13 % |
 | `ventilation` | 0.00968 | +0.52 | +0.45 | -0.10 | -0.01 | -0.03 | +0.00 | +0.68 | +0.00 | +0.09 | x0.76 | 21 % | 7 % | +26 % |
 | `speed_under_edge` | 0.307 | -0.02 | +0.10 | +0.64 | -0.03 | -0.24 | +0.00 | -0.33 | +0.00 | -0.82 | x0.78 | 11 % | 5 % | +12 % |
 | `cd_ground_open_edge` | 0.00503 | +0.30 | -0.73 | +0.61 | -0.23 | +0.11 | +0.00 | +0.26 | +0.03 | -3.07 | x0.92 | 175 % | 41 % | +1 % |
@@ -224,9 +231,9 @@ How to read some columns:
 | `cd_ground_open` | 0.000632 | 0.000762 | +21 % |
 | `cf_panel_drag` | 0.149 | 0.137 | -8 % |
 | `dtheta_panel` | 38 | 34.2 | -10 % |
-| `ch_panel` | 0.000241 | 0.000425 | +76 % |
+| `ch_panel` | 0.000236 | 0.000416 | +76 % |
 | `ce_layer` | 0.0157 | 0.0165 | +5 % |
-| `ch_layer` | 0.0181 | 0.0206 | +13 % |
+| `ch_layer` | 0.0180 | 0.0204 | +13 % |
 | `ventilation` | 0.00968 | 0.0122 | +26 % |
 
 The 1 m tables are not grid-independent: the wind inside the array, the ground's friction under the panels and
@@ -245,4 +252,6 @@ iterations on 3 and 2 ranks: the keys are accepted, the outputs are read, and th
 `pv_sweep_short_same_detects_change` (the 30-iteration row against the stored steady row fails, as it must). Nightly:
 `pv_sweep_base_np1`, `pv_sweep_base_np2`, `pv_sweep_base_np4` with their `_row` tests, `pv_sweep_base_ranks` (the
 steady base case gives the same row on 1, 2 and 4 ranks) and `pv_sweep_base_stored` (that row is the stored
-table's). The one-line mutants of the two scripts are in `tools/pv_sweep_mutants.py` (`docs/testing.rst`).
+table's). `pv_porous_table_selftest` and `pv_porous_table_current` (the table script's closed forms, and the table stored in
+`../PV_Porous_Array` is the one it writes from the stored sweep table). The one-line mutants of the three scripts
+are in `tools/pv_sweep_mutants.py` (`docs/testing.rst`).

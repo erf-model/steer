@@ -26,6 +26,9 @@ ERROR:
   solver.poisson_backend = mlmg, and pv.force_file with the unsteady stage; io.write_plotfile = 0 without a stage;
   immersed or hybrid terrain, a hierarchy, nests; pv.sun_zenith, pv.sun_azimuth and pv.shaded_heat_flux not
   given together, without a stage, without a heat-flux surface layer, or with bc.surface_heat_flux_file;
+  with pv.type = porous (Source/PvPorous.H): pv.porous_table missing, pv.z0, pv.force_file, pv.layout = file,
+  pv.theta_mode = ambient, pv.rows below 2, no stage, the Newton and unsteady stages, buildings, immersed or
+  hybrid terrain, a hierarchy, nests; pv.porous_table with pv.type = panels;
 - terrain.representation = immersed_forcing (Source/Inputs.cpp, Source/ImmersedTerrain.cpp
   check_immersed_terrain and check_immersed_terrain_height): terrain.type other than flat; terrain.flat_height
   missing, or outside the top of the first layer to the bottom of the top layer; the terrain keys that follow or
@@ -423,8 +426,15 @@ class PvChecker(Checker):
                 if key != "pv.type":
                     self.no_effect(key, "with pv.type = none")
             return
+        if kind == "porous":
+            self._porous()
+            self._heat()
+            self._shadow()
+            self._keys()
+            return
         if kind != "panels":
             return
+        self.no_effect("pv.porous_table", "unless pv.type = porous")
         if not c.solve:
             self.no_effect("pv.z0", "without steady.stage (the panels' wall law acts in a solve)")
             self.no_effect("pv.force_file", "without steady.stage (the load is the residual of a solved state)")
@@ -470,6 +480,46 @@ class PvChecker(Checker):
         self._heat()
         self._shadow()
         self._keys()
+
+    def _porous(self):
+        """The porous array (pv.type = porous; Source/PvPorous.H, check_pv_options, Source/App.cpp)."""
+        c = self.ctx
+        self._require("pv.porous_table", "with pv.type = porous")
+        self.no_effect("pv.z0", "with pv.type = porous (pv.porous_table holds the array's coefficients)")
+        self.no_effect("pv.force_file", "with pv.type = porous (the tables are not resolved; the log has the array's "
+                       "force)")
+        if c.s("pv.theta_mode") == "ambient":
+            self.error("pv.theta_mode", "STEER stops: pv.theta_mode = ambient is not supported with pv.type = porous "
+                       "yet.", "Use pv.theta_mode = none, fixed or energy_balance.")
+        if c.s("pv.layout") == "file":
+            self.error("pv.layout", "STEER stops: pv.layout = file is not supported with pv.type = porous yet (the "
+                       "slab is that of pv.layout = rows).", "Use pv.layout = rows.")
+        rows = c.i("pv.rows")
+        if c.s("pv.layout") == "rows" and self.given("pv.rows") and rows is not None and rows < 2:
+            self.error("pv.rows", "STEER stops: pv.rows must be at least 2 with pv.type = porous (pv.pitch sets the "
+                       "slab's extent across the rows).", "Give the array's rows, or use pv.type = panels.")
+        if not c.solve:
+            self.error("pv.type", "STEER stops: pv.type = porous needs steady.stage (the slab acts in a solve).",
+                       "Set steady.stage = simplec.")
+        else:
+            if c.theta_frozen and self.given("pv.theta_mode") and c.s("pv.theta_mode") != "none":
+                self.no_effect("pv.theta_mode", "with simplec.theta = frozen (theta is not solved)")
+            if c.newton or c.unsteady:
+                self.error("steady.stage", "STEER stops: pv.type = porous is not supported with steady.stage = %s yet."
+                           % ("simplec_newton" if c.newton else "unsteady"), "Use steady.stage = simplec.")
+        if c.s("buildings.type") not in (None, "none"):
+            self.error("buildings.type", "STEER stops: pv.type = porous is not supported with buildings.type yet.",
+                       "Remove the buildings or the array.")
+        rep = c.s("terrain.representation")
+        if rep in ("immersed_forcing", "hybrid"):
+            self.error("pv.type", "STEER stops: pv.type = porous is not supported with terrain.representation = %s yet."
+                       % rep, "Use terrain.representation = body_fitted.")
+        lev = c.i("mesh.hierarchy_levels")
+        if lev is not None and lev > 1:
+            self.error("mesh.hierarchy_levels", "STEER stops: pv.type = porous needs mesh.hierarchy_levels = 1.",
+                       "Set mesh.hierarchy_levels = 1.")
+        if self.given("nest.names"):
+            self.error("nest.names", "STEER stops: nest.names is not supported with pv.type yet.", "Remove the nests.")
 
     def _heat(self):
         """Which heat keys a pv.theta_mode needs or refuses (check_pv_options), with either layout."""
@@ -616,8 +666,8 @@ class VapourChecker(Checker):
             self.error("vapour.type", "STEER stops: vapour.type = passive is not supported with terrain.representation "
                        "= immersed_forcing or hybrid yet.", "Use terrain.representation = body_fitted.")
         shaded, mapped = self.given("vapour.shaded_ground_flux"), self.given("vapour.ground_flux_file")
-        if shaded and not (c.s("pv.type") == "panels" and self.given("pv.sun_zenith")):
-            self.error("vapour.shaded_ground_flux", "STEER stops: vapour.shaded_ground_flux needs pv.type = panels with "
+        if shaded and not (c.s("pv.type") in ("panels", "porous") and self.given("pv.sun_zenith")):
+            self.error("vapour.shaded_ground_flux", "STEER stops: vapour.shaded_ground_flux needs pv.type = panels or porous with "
                        "pv.sun_zenith and pv.sun_azimuth (the tables' shadow).",
                        "Give the panels and the sun's position, or remove the key.")
         if shaded and mapped:

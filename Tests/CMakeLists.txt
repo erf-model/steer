@@ -55,6 +55,7 @@ add_executable(unit_tests
     Unit_Tests/test_PvArray.cpp
     Unit_Tests/test_PvForcing.cpp
     Unit_Tests/test_PvHeat.cpp
+    Unit_Tests/test_PvPorous.cpp
     Unit_Tests/test_GroundHeatFlux.cpp
     Unit_Tests/test_Vapour.cpp
     Unit_Tests/test_Canopy.cpp
@@ -931,6 +932,242 @@ steer_add_test(NAME pv_sweep_base_stored NP 1 LABELS "nightly" RUN_DIR ${PVS_DIR
               FIXTURES_REQUIRED pv_sweep_base_np4_row
               COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py same np4/row.csv ${PVS_CASE}/sweep_results.csv
                       --case base --rtol ${PVS_STORED_RTOL})
+# The porous array (PvPorous.H). The table of coefficients beside the comparison's decks is the one
+# pv_porous_table.py writes from the sweep's stored table.
+set(PVP_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/PV_Porous_Array)
+set(PVH_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/PV_Porous_Hill)
+set(PVP_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/pv_porous)
+set(PVP_TABLE pv.porous_table=${PVP_CASE}/porous_table.txt)
+set(PVP_FINE mesh.zlevels_file=${PVP_CASE}/zlevels.txt)
+set(PVP_FULL steady.max_iterations=6000)
+set(PVP_COARSE mesh.zlevels_file=${PVP_CASE}/zlevels_coarse.txt)
+set(PVH_ARGS mesh.zlevels_file=${PVH_CASE}/zlevels.txt ${PVP_TABLE})
+# Measured: the 30-iteration numbers on 1, 2 and 4 ranks agree to the digits written.
+set(PVP_RANK_RTOL 1e-6)
+set(PVP_STORED_RTOL 1e-4)
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(PVP_RANK_RTOL 1e-3)
+    set(PVP_STORED_RTOL 1e-2)
+endif()
+add_test(NAME pv_porous_table_selftest COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_porous_table.py selftest)
+add_test(NAME pv_porous_compare_selftest COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py selftest)
+add_test(NAME pv_porous_hill_selftest COMMAND ${Python3_EXECUTABLE} ${PVH_CASE}/check_hill.py selftest)
+add_test(NAME pv_porous_table_current
+         COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_porous_table.py check ${PVS_CASE}/sweep_results.csv
+                 ${PVP_CASE}/porous_table.txt)
+set_tests_properties(pv_porous_table_selftest pv_porous_compare_selftest pv_porous_hill_selftest pv_porous_table_current
+                     PROPERTIES LABELS "regression;smoke" ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+add_test(NAME pv_porous_clean
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); [os.makedirs(os.path.join(sys.argv[1], d)) for d in sys.argv[2:]]"
+                 ${PVP_DIR} short1 short2 short4 coarse fine resolved hill1 hill2 hill4 hill hill300 restart)
+set_tests_properties(pv_porous_clean PROPERTIES LABELS "regression;smoke;nightly" FIXTURES_SETUP pv_porous_clean)
+# 30 iterations of the coarse deck and 20 of the hill's on 1, 2 and 4 ranks (eight boxes): the same numbers.
+foreach(np 1 2 4)
+    steer_add_test(NAME pv_porous_short_np${np} NP ${np} LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/short${np}
+                  FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_short_np${np}
+                  PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
+                  COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_TABLE}
+                          steady.max_iterations=30 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME pv_porous_short_np${np}_numbers NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/short${np}
+                  FIXTURES_REQUIRED pv_porous_short_np${np} FIXTURES_SETUP pv_porous_short_np${np}_numbers
+                  COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py numbers . --zlevels
+                          ${PVP_CASE}/zlevels_coarse.txt --out numbers.csv)
+    steer_add_test(NAME pv_porous_hill_short_np${np} NP ${np} LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/hill${np}
+                  FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_hill_short_np${np}
+                  PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
+                  COMMAND $<TARGET_FILE:steer> ${PVH_CASE}/inputs_hill ${PVH_ARGS} steady.max_iterations=20
+                          ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME pv_porous_hill_short_np${np}_numbers NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/hill${np}
+                  FIXTURES_REQUIRED pv_porous_hill_short_np${np} FIXTURES_SETUP pv_porous_hill_short_np${np}_numbers
+                  COMMAND ${Python3_EXECUTABLE} ${PVH_CASE}/check_hill.py numbers log --out numbers.csv)
+endforeach()
+steer_add_test(NAME pv_porous_short_ranks NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}
+              FIXTURES_REQUIRED "pv_porous_short_np1_numbers;pv_porous_short_np2_numbers;pv_porous_short_np4_numbers"
+              COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py same short1/numbers.csv short2/numbers.csv
+                      short4/numbers.csv --rtol ${PVP_RANK_RTOL})
+steer_add_test(NAME pv_porous_hill_short_ranks NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}
+              FIXTURES_REQUIRED "pv_porous_hill_short_np1_numbers;pv_porous_hill_short_np2_numbers;pv_porous_hill_short_np4_numbers"
+              COMMAND ${Python3_EXECUTABLE} ${PVH_CASE}/check_hill.py same hill1/numbers.csv hill2/numbers.csv
+                      hill4/numbers.csv --rtol ${PVP_RANK_RTOL})
+# The hill's array turned 20 degrees from the grid (the deck without pv.azimuth, which the command line then gives),
+# where the rows' implicit coefficient needs the cross term's size: with the own coefficient alone the relative
+# residual stays at 0.16; it is 0.026 after 300 iterations.
+file(STRINGS ${PVH_CASE}/inputs_hill _pvh_lines)
+set(_pvh_no_azimuth "")
+foreach(_line IN LISTS _pvh_lines)
+    if(NOT _line MATCHES "^pv\\.azimuth ")
+        string(APPEND _pvh_no_azimuth "${_line}\n")
+    endif()
+endforeach()
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/pv_porous_hill_deck_no_azimuth "${_pvh_no_azimuth}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PVH_CASE}/inputs_hill)
+steer_add_test(NAME pv_porous_hill_turned NP 4 LABELS "regression" RUN_DIR ${PVP_DIR}/hill300
+              FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_hill_turned
+              PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
+              COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/pv_porous_hill_deck_no_azimuth ${PVH_ARGS}
+                      pv.azimuth=250 steady.max_iterations=300
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_porous_hill_turned_residual NP 1 LABELS "regression" RUN_DIR ${PVP_DIR}/hill300
+              FIXTURES_REQUIRED pv_porous_hill_turned
+              COMMAND ${Python3_EXECUTABLE} ${PVH_CASE}/check_hill.py residual log --iteration 300 --below 0.05)
+# On the hill's slopes the cells hold the 600 tables' area.
+steer_add_test(NAME pv_porous_hill_area NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/hill4
+              FIXTURES_REQUIRED pv_porous_hill_short_np4
+              COMMAND ${Python3_EXECUTABLE} ${PVH_CASE}/check_hill.py area log)
+# The comparison must see a difference: 30 iterations are not the resolved run's steady state.
+steer_add_test(NAME pv_porous_compare_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/short4
+              FIXTURES_REQUIRED pv_porous_short_np4_numbers
+              COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py compare ${PVP_CASE}/resolved_numbers.csv
+                      numbers.csv --tolerance above_speed_mean=10)
+set_tests_properties(pv_porous_compare_detects_change PROPERTIES PASS_REGULAR_EXPRESSION "beyond the tolerance: ")
+# The coarse porous run (2 m cells) against the stored numbers of the resolved run, within the stated tolerances.
+steer_add_test(NAME pv_porous_coarse NP 4 LABELS "regression" RUN_DIR ${PVP_DIR}/coarse
+              FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_coarse
+              PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
+              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_TABLE} ${PVP_FULL} ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_porous_coarse_numbers NP 1 LABELS "regression" RUN_DIR ${PVP_DIR}/coarse
+              FIXTURES_REQUIRED pv_porous_coarse FIXTURES_SETUP pv_porous_coarse_numbers
+              COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py numbers . --zlevels
+                      ${PVP_CASE}/zlevels_coarse.txt --out numbers.csv)
+steer_add_test(NAME pv_porous_coarse_vs_resolved NP 1 LABELS "regression" RUN_DIR ${PVP_DIR}/coarse
+              FIXTURES_REQUIRED pv_porous_coarse_numbers
+              COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py compare ${PVP_CASE}/resolved_numbers.csv
+                      numbers.csv --tolerance above_speed_mean=10)
+set_tests_properties(pv_porous_coarse PROPERTIES TIMEOUT 1800)
+# Nightly: the resolved run and the porous run on its mesh, against each other; the resolved run against its
+# stored numbers; the array on the hill to its steady state.
+steer_add_test(NAME pv_porous_resolved NP 4 LABELS "nightly" RUN_DIR ${PVP_DIR}/resolved
+              FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_resolved
+              PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
+              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_resolved ${PVP_FINE} ${PVP_FULL} ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_porous_fine NP 4 LABELS "nightly" RUN_DIR ${PVP_DIR}/fine
+              FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_fine
+              PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
+              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous ${PVP_FINE} ${PVP_TABLE} ${PVP_FULL} ${STEER_TEST_AMREX_FLAGS})
+foreach(run resolved fine)
+    steer_add_test(NAME pv_porous_${run}_numbers NP 1 LABELS "nightly" RUN_DIR ${PVP_DIR}/${run}
+                  FIXTURES_REQUIRED pv_porous_${run} FIXTURES_SETUP pv_porous_${run}_numbers
+                  COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py numbers . --zlevels
+                          ${PVP_CASE}/zlevels.txt --out numbers.csv)
+    set_tests_properties(pv_porous_${run} PROPERTIES TIMEOUT 3600)
+endforeach()
+steer_add_test(NAME pv_porous_fine_vs_resolved NP 1 LABELS "nightly" RUN_DIR ${PVP_DIR}
+              FIXTURES_REQUIRED "pv_porous_resolved_numbers;pv_porous_fine_numbers"
+              COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py compare resolved/numbers.csv fine/numbers.csv)
+steer_add_test(NAME pv_porous_resolved_stored NP 1 LABELS "nightly" RUN_DIR ${PVP_DIR}
+              FIXTURES_REQUIRED pv_porous_resolved_numbers
+              COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py same resolved/numbers.csv
+                      ${PVP_CASE}/resolved_numbers.csv --rtol ${PVP_STORED_RTOL})
+steer_add_test(NAME pv_porous_hill NP 4 LABELS "nightly" RUN_DIR ${PVP_DIR}/hill
+              FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_hill
+              PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
+              COMMAND $<TARGET_FILE:steer> ${PVH_CASE}/inputs_hill ${PVH_ARGS} ${PVP_FULL} ${STEER_TEST_AMREX_FLAGS})
+set_tests_properties(pv_porous_hill PROPERTIES TIMEOUT 3600)
+steer_add_test(NAME pv_porous_hill_steady NP 1 LABELS "nightly" RUN_DIR ${PVP_DIR}/hill
+              FIXTURES_REQUIRED pv_porous_hill
+              COMMAND ${Python3_EXECUTABLE} ${PVH_CASE}/check_hill.py steady log)
+steer_add_test(NAME pv_porous_hill_numbers NP 1 LABELS "nightly" RUN_DIR ${PVP_DIR}/hill
+              FIXTURES_REQUIRED pv_porous_hill FIXTURES_SETUP pv_porous_hill_numbers
+              COMMAND ${Python3_EXECUTABLE} ${PVH_CASE}/check_hill.py numbers log --out numbers.csv)
+steer_add_test(NAME pv_porous_hill_stored NP 1 LABELS "nightly" RUN_DIR ${PVP_DIR}/hill
+              FIXTURES_REQUIRED pv_porous_hill_numbers
+              COMMAND ${Python3_EXECUTABLE} ${PVH_CASE}/check_hill.py same numbers.csv ${PVH_CASE}/hill_numbers.csv
+                      --rtol ${PVP_STORED_RTOL})
+steer_add_test(NAME pv_porous_hill_heat NP 1 LABELS "nightly" RUN_DIR ${PVP_DIR}/hill
+              FIXTURES_REQUIRED pv_porous_hill
+              COMMAND ${Python3_EXECUTABLE} ${PVH_CASE}/check_hill.py heat log)
+# The porous array's refusals. A key of the deck given again is an error of its own, so these give keys the deck
+# does not have, or use a copy of the coarse deck without the keys they change (pv_porous_deck_*).
+steer_add_test(NAME abort_pv_porous_inputs NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "pv\\.porous_table is required with pv\\.type = porous"
+                     "pv\\.z0 .*with pv\\.type = porous"
+                     "pv\\.force_file .*with pv\\.type = porous" --
+              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_FULL} pv.z0=1.e-3
+                      pv.force_file=loads.csv ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_porous_table_unused NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.porous_table .*unless pv\\.type = porous" --
+              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_resolved ${PVP_FINE} ${PVP_TABLE} ${PVP_FULL} ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_porous_stage_options NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "pv\\.type = porous is not supported with buildings\\.type"
+                     "pv\\.type = porous needs mesh\\.hierarchy_levels = 1"
+                     "nest\\.names is not supported with pv\\.type" --
+              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_TABLE} ${PVP_FULL}
+                      buildings.type=immersed_forcing
+                      buildings.file=${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Building_Cube/cube.txt
+                      mesh.hierarchy_levels=2 nest.names=a ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_porous_table_missing NP 2 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.porous_table = no_such_table\\.txt: cannot be read" --
+              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_FULL}
+                      pv.porous_table=no_such_table.txt ${STEER_TEST_AMREX_FLAGS})
+# The solve's refusals with the porous type: a copy of the coarse deck without steady.stage.
+file(STRINGS ${PVP_CASE}/inputs_porous_coarse _pvp_lines)
+set(_pvp_no_stage "")
+set(_pvp_no_type "")
+foreach(_line IN LISTS _pvp_lines)
+    if(NOT _line MATCHES "^steady\\.stage ")
+        string(APPEND _pvp_no_stage "${_line}\n")
+    endif()
+    if(NOT _line MATCHES "^(pv\\.type|pv\\.pitch|init\\.first_guess|convection\\.hybrid_sigma_max|convection\\.hybrid_height) ")
+        string(APPEND _pvp_no_type "${_line}\n")
+    endif()
+endforeach()
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/pv_porous_deck_no_stage "${_pvp_no_stage}")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/pv_porous_deck_no_type "${_pvp_no_type}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PVP_CASE}/inputs_porous_coarse)
+set(PVP_NO_STAGE ${CMAKE_CURRENT_BINARY_DIR}/pv_porous_deck_no_stage ${PVP_COARSE} ${PVP_TABLE})
+set(PVP_NO_TYPE ${CMAKE_CURRENT_BINARY_DIR}/pv_porous_deck_no_type ${PVP_COARSE})
+steer_add_test(NAME abort_pv_porous_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.type = porous needs steady\\.stage" --
+              COMMAND $<TARGET_FILE:steer> ${PVP_NO_STAGE} ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_porous_newton NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.type = porous is not supported with steady\\.stage = simplec_newton" --
+              COMMAND $<TARGET_FILE:steer> ${PVP_NO_STAGE} ${PVP_FULL} steady.stage=simplec_newton ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_porous_unsteady NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.type = porous is not supported with steady\\.stage = unsteady" --
+              COMMAND $<TARGET_FILE:steer> ${PVP_NO_STAGE} steady.stage=unsteady unsteady.dt=0.1 unsteady.stop_time=1
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_porous_immersed NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.type = porous is not supported with terrain\\.representation = immersed_forcing" --
+              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_TABLE} ${PVP_FULL}
+                      terrain.representation=immersed_forcing ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_porous_frozen_theta NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.theta_mode = energy_balance has no effect with simplec\\.theta = frozen" --
+              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_TABLE} ${PVP_FULL}
+                      simplec.theta=frozen ${STEER_TEST_AMREX_FLAGS})
+# A restart keeps the slab: a checkpoint after 5 iterations restarts; a restart as resolved panels or with another
+# pitch is refused (the table of another pitch is the one made for this test below). The deck's copy leaves out
+# pv.type and pv.pitch, and the first guess and the blend, which a restart refuses.
+set(PVP_FIRST init.first_guess=profile convection.hybrid_sigma_max=0.1 convection.hybrid_height=6.)
+steer_add_test(NAME pv_porous_restart_chk NP 2 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/restart
+              FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_restart_chk
+              COMMAND $<TARGET_FILE:steer> ${PVP_NO_TYPE} pv.type=porous pv.pitch=6 ${PVP_TABLE} ${PVP_FIRST} steady.max_iterations=5
+                      io.write_checkpoint=1 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_porous_restart_same NP 2 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/restart
+              FIXTURES_REQUIRED pv_porous_restart_chk
+              COMMAND $<TARGET_FILE:steer> ${PVP_NO_TYPE} pv.type=porous pv.pitch=6 ${PVP_TABLE} steady.max_iterations=10
+                      io.restart=chk00005 io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+set_tests_properties(pv_porous_restart_same PROPERTIES PASS_REGULAR_EXPRESSION "steer: pv: force on the porous array")
+steer_add_test(NAME abort_pv_porous_restart_as_panels NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/restart
+              FIXTURES_REQUIRED pv_porous_restart_chk
+              PREFIX ${EXPECT_ABORT} "the pv inputs differ from the checkpoint's" --
+              COMMAND $<TARGET_FILE:steer> ${PVP_NO_TYPE} pv.type=panels pv.pitch=6 steady.max_iterations=10
+                      io.restart=chk00005 io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_porous_restart_other_pitch NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/restart
+              FIXTURES_REQUIRED pv_porous_restart_chk
+              PREFIX ${EXPECT_ABORT} "the pv inputs differ from the checkpoint's" --
+              COMMAND $<TARGET_FILE:steer> ${PVP_NO_TYPE} pv.type=porous pv.pitch=7
+                      pv.porous_table=${CMAKE_CURRENT_BINARY_DIR}/pv_porous_other_table.txt steady.max_iterations=10
+                      io.restart=chk00005 io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+# A table made for another array: the sweep's base table has 8 rows of the same panels, so its geometry line fits;
+# a file whose geometry line has another pitch does not.
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/pv_porous_other_table.txt "geometry 25 7 2 0.8\n0 16 0.02 -10 0.003\n")
+steer_add_test(NAME abort_pv_porous_table_other_array NP 2 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "was made for another array: its pitch \\(pv\\.pitch\\) is 7, the inputs give 6" --
+              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_FULL}
+                      pv.porous_table=${CMAKE_CURRENT_BINARY_DIR}/pv_porous_other_table.txt ${STEER_TEST_AMREX_FLAGS})
 # The refusals.
 set(VAP_ON vapour.type=passive forcing.gravity=0)
 set(VAP_CYL ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Cylinder_Laminar)
@@ -999,7 +1236,7 @@ steer_add_test(NAME abort_vapour_no_open_face NP 1 LABELS "regression;smoke"
               COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_balance pv.tilt=25 init.first_guess=profile vapour.type=passive
                       vapour.ground_flux=1e-5 ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME abort_vapour_shadow_no_sun NP 1 LABELS "regression;smoke"
-              PREFIX ${EXPECT_ABORT} "vapour\\.shaded_ground_flux needs pv\\.type = panels with pv\\.sun_zenith and pv\\.sun_azimuth"
+              PREFIX ${EXPECT_ABORT} "vapour\\.shaded_ground_flux needs pv\\.type = panels or porous with pv\\.sun_zenith and pv\\.sun_azimuth"
                      "pv\\.sun_zenith is required with any of .*and with vapour\\.shaded_ground_flux" --
               COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${VAP_ON} vapour.shaded_ground_flux=1e-5
                       ${STEER_TEST_AMREX_FLAGS})

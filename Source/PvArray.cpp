@@ -22,7 +22,7 @@ namespace {
 const char* const kPvKeys[] = {"type", "layout", "mount", "file", "rows", "pitch", "chord", "table_length", "tables",
                                "table_gap", "azimuth", "tilt", "tracker_angle", "clearance", "axis_height", "center", "z0",
                                "force_file", "theta_mode", "theta_panel", "poa_irradiance", "absorptance", "efficiency",
-                               "emissivity", "air_density", "sun_zenith", "sun_azimuth", "shaded_heat_flux"};
+                               "emissivity", "air_density", "sun_zenith", "sun_azimuth", "shaded_heat_flux", "porous_table"};
 
 constexpr double kPi = 3.14159265358979323846;
 //! The most tables of a run: the host keeps each with its periodic images and scans them for every tile.
@@ -123,6 +123,7 @@ PvOptions read_pv_options ()
     pp.query("mount", opt.mount);
     pp.query("file", opt.file);
     pp.query("force_file", opt.force_file);
+    pp.query("porous_table", opt.porous_table);
     pp.query("theta_mode", opt.theta_mode_name);
     const std::pair<const char*, double*> numbers[] = {
         {"rows", &opt.rows}, {"pitch", &opt.pitch}, {"chord", &opt.chord}, {"table_length", &opt.table_length},
@@ -149,6 +150,7 @@ PvOptions read_pv_options ()
     }
     opt.vapour_shadow = amrex::ParmParse("vapour").contains("shaded_ground_flux");
     if (opt.type_name == "panels") { opt.type = PvType::panels; }
+    if (opt.type_name == "porous") { opt.type = PvType::porous; }
     return opt;
 }
 
@@ -159,8 +161,8 @@ std::vector<std::string> check_pv_options (const PvOptions& opt)
         return std::any_of(opt.parse_errors.begin(), opt.parse_errors.end(),
                            [&] (const std::string& e) { return e.rfind("pv." + key + " ", 0) == 0; });
     };
-    if (opt.type_name != "none" && opt.type_name != "panels") {
-        err.emplace_back("pv.type must be none or panels (got " + opt.type_name + ")");
+    if (opt.type_name != "none" && opt.type_name != "panels" && opt.type_name != "porous") {
+        err.emplace_back("pv.type must be none, panels or porous (got " + opt.type_name + ")");
         return err;
     }
     if (!opt.active()) {
@@ -176,6 +178,23 @@ std::vector<std::string> check_pv_options (const PvOptions& opt)
         if (!opt.has(k)) { err.emplace_back(std::string("pv.") + k + " is required " + why); return false; }
         return !parse_failed(k);
     };
+    // The porous slab (PvPorous.H): its table in place of the panels' wall law and loads, and the rows' layout.
+    if (opt.porous()) {
+        if (require("porous_table", "with pv.type = porous") && opt.porous_table.empty()) {
+            err.emplace_back("pv.porous_table must not be empty");
+        }
+        refuse("z0", "with pv.type = porous (pv.porous_table holds the array's coefficients)");
+        refuse("force_file", "with pv.type = porous (the tables are not resolved; the log has the array's force)");
+        if (opt.theta_mode_name == "ambient") {
+            err.emplace_back("pv.theta_mode = ambient is not supported with pv.type = porous yet (none, fixed or energy_balance)");
+        }
+        if (opt.layout == "file") {
+            err.emplace_back("pv.layout = file is not supported with pv.type = porous yet (the slab is that of pv.layout = rows)");
+            return err;
+        }
+    } else {
+        refuse("porous_table", "unless pv.type = porous");
+    }
     // The panels' wall law and loads (PvForcing.H, PvLoads.H), with either layout. Whether a stage reads them is the
     // application's check.
     if (opt.has("z0") && !parse_failed("z0") && !(std::isfinite(opt.z0) && opt.z0 > 0 && opt.z0 <= kMaxPvZ0)) {
@@ -323,6 +342,10 @@ std::vector<std::string> check_pv_options (const PvOptions& opt)
         }
     } else {
         refuse("table_gap", "with pv.tables = 1");
+    }
+    if (opt.porous() && rows_ok && is_count(opt.rows) && opt.rows < 2) {
+        err.emplace_back("pv.rows must be at least 2 with pv.type = porous (pv.pitch sets the slab's extent across the rows; got "
+                         + num(opt.rows) + ")");
     }
     if (is_count(opt.rows) && is_count(opt.tables) && opt.rows * opt.tables > kMaxTables) {
         err.emplace_back("pv.rows * pv.tables must be at most " + std::to_string(static_cast<long>(kMaxTables)) + " tables (got "
@@ -849,6 +872,18 @@ std::string PvArray::hash_inputs (const PvOptions& opt)
 void PvArray::write_checkpoint (const std::string& dir, const std::string& hash) const
 {
     if (m_active && amrex::ParallelDescriptor::IOProcessor()) {
+        const std::string name = pv_checkpoint_file(dir);
+        std::ofstream os(name);
+        if (!os.good()) { amrex::FileOpenFailed(name); }
+        os << kPvMagic << " " << kPvVersion << "\nsha256 " << hash << "\n";
+    }
+    amrex::ParallelDescriptor::Barrier();
+}
+
+void PvArray::write_record (const std::string& dir, const std::string& hash)
+{
+    if (hash.empty()) { amrex::Abort("steer: PvArray::write_record needs the inputs' hash"); }
+    if (amrex::ParallelDescriptor::IOProcessor()) {
         const std::string name = pv_checkpoint_file(dir);
         std::ofstream os(name);
         if (!os.good()) { amrex::FileOpenFailed(name); }

@@ -34,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "extern_erf"))
 import erf_plotfile  # noqa: E402
 
-RHO = 1.2          # pv.air_density's default (kg/m3)
+RHO = 1.225        # pv.air_density's default (kg/m3)
 CP = 1004.5        # J/(kg K), as the solver's panel heat
 CHORD = 2.0        # pv.chord of inputs_base (m)
 TABLE_LENGTH = 7.8  # pv.table_length of inputs_base (m)
@@ -234,6 +234,7 @@ def unit_cell(p, row, xc, zn, f, ustar, u_ref, th_ref, qv_in):
     nx, ny, nz = len(xc), len(ustar[0]), len(zn) - 1
     acc = {n: [0.0, 0.0, 0.0] for n in ("under", "between", "above")}   # volume, speed, k
     layer_v = layer_th = layer_q = 0.0
+    slab = [0.0, 0.0, 0.0, 0.0, 0.0]        # the panels' slab: volume, |U|, |U| u, |U| v, theta
     ust = {"under": [0.0, 0.0], "open": [0.0, 0.0]}
     vent = area = 0.0
     dx = xc[1] - xc[0]
@@ -269,6 +270,14 @@ def unit_cell(p, row, xc, zn, f, ustar, u_ref, th_ref, qv_in):
                     acc[name][0] += dz
                     acc[name][1] += dz * s
                     acc[name][2] += dz * f["tke"][i][j][k]
+                if p["clearance"] <= z < top:
+                    # the slab the panels stand in, from the low edge to the top edge over the whole pitch
+                    s3 = math.sqrt(f["u"][i][j][k] ** 2 + f["v"][i][j][k] ** 2 + f["w"][i][j][k] ** 2)
+                    slab[0] += dz
+                    slab[1] += dz * s3
+                    slab[2] += dz * s3 * f["u"][i][j][k]
+                    slab[3] += dz * s3 * f["v"][i][j][k]
+                    slab[4] += dz * f["theta"][i][j][k]
                 if z < top:
                     layer_v += dz
                     layer_th += dz * f["theta"][i][j][k]
@@ -282,13 +291,19 @@ def unit_cell(p, row, xc, zn, f, ustar, u_ref, th_ref, qv_in):
     out["dtheta_layer"] = layer_th / layer_v - th_ref
     out["dqv_layer"] = layer_q / layer_v - qv_in
     out["vent"] = (vent / area) / u_ref          # mean upward speed through the layer's top / U_ref
+    nan = float("nan")
+    out["slab_speed"] = slab[1] / slab[0] / u_ref if slab[0] else nan
+    out["slab_speed_un"] = slab[2] / slab[0] / u_ref ** 2 if slab[0] else nan     # the mean of |U| u
+    out["slab_speed_ut"] = slab[3] / slab[0] / u_ref ** 2 if slab[0] else nan     # the mean of |U| v
+    out["slab_dtheta"] = slab[4] / slab[0] - th_ref if slab[0] else nan
     return out
 
 
-def coefficients(p, cells, edge, tables, u_ref, th_ref, ly):
+def coefficients(p, cells, edge, tables, u_ref, th_ref, ly, edge_table=None):
     """The table's coefficient columns from the interior unit cells, the edge cell and the interior tables' loads.
 
-    tables: one dict per interior table with drag, lift (per unit density), theta_panel (K) and heat (W).
+    tables: one dict per interior table with Fx, Fy, drag, lift (per unit density), theta_panel (K) and heat (W);
+    edge_table: the first row's table (the *_edge load columns are NaN without it).
     """
     row = {k: sum(c[k] for c in cells) / len(cells) for k in cells[0]}
     area_t = CHORD * TABLE_LENGTH
@@ -319,6 +334,17 @@ def coefficients(p, cells, edge, tables, u_ref, th_ref, ly):
     # how far the interior rows are from a state that repeats from row to row
     out["row_change_speed_under"] = cells[-1]["speed_under"] / cells[0]["speed_under"] - 1
     out["row_change_dqv_layer"] = cells[-1]["dqv_layer"] / cells[0]["dqv_layer"] - 1
+    # the panels' slab (low edge to top edge, the whole pitch) and the loads along x and y: what the porous
+    # array model is made from (pv_porous_table.py)
+    q_dyn = 0.5 * u_ref ** 2 * area_t
+    for k in ("slab_speed", "slab_speed_un", "slab_speed_ut", "slab_dtheta"):
+        out[k] = row[k]
+    out["cf_panel_x"] = sum(t["Fx"] for t in tables) / n / q_dyn
+    out["cf_panel_y"] = sum(t["Fy"] for t in tables) / n / q_dyn
+    nan = float("nan")
+    out["cf_panel_x_edge"] = edge_table["Fx"] / q_dyn if edge_table else nan
+    out["cf_panel_lift_edge"] = edge_table["lift"] / q_dyn if edge_table else nan
+    out["slab_speed_un_edge"] = edge["slab_speed_un"]
     return out
 
 
@@ -373,7 +399,7 @@ def collect_case(case, d):
                ustar=p["ustar"], u_ref=u_ref, z0=p["z0"], irradiance=p["irradiance"], direction=p["direction"],
                reverse=p["reverse"], heat_flux=p["heat_flux"], canopy_height=p["canopy_height"], dx=p["dx"],
                iterations=its, converged=conv, residual=r, vapour_converged=vconv)
-    out.update(coefficients(p, cells, edge, tables, u_ref, th_ref, ly))
+    out.update(coefficients(p, cells, edge, tables, u_ref, th_ref, ly, loads[EDGE - 1]))
     return out
 
 
@@ -457,6 +483,8 @@ def selftest():
         print(f"{'ok  ' if good else 'FAIL'} {name}: {got:.12e}, exact {want:.12e}")
         ok = ok and good
 
+    # the air's rho c_p of the panels' heat: pv.air_density's default (Source/PvArray.H) times ERF's Cp_d
+    expect("rho c_p of the panels' heat", RHO * CP, 1230.5125)
     # geometry: the base case's panel, and the reversed one
     p = dict(BASE)
     beta = math.radians(25.0)
@@ -512,6 +540,14 @@ def selftest():
            cell_t["tke_between"] * u_ref ** 2, 0.8)
     expect("layer vapour excess, tilted (every column below 1.6 m)", cell_t["dqv_layer"], 0.8 * d)
     f["tke"] = [[[c for _ in zc] for _ in range(ny)] for _ in range(nx)]
+    # the slab of the tilted panels: the cells from 0.8 m to 1.6 m (centres 0.85 to 1.55), u = 0.6 a z, v = 0.8 a z,
+    # w = +-w0: |U| = sqrt(a^2 z^2 + w0^2)
+    zs = [0.85 + 0.1 * m for m in range(8)]
+    sp = [math.sqrt((a * z) ** 2 + w0 ** 2) for z in zs]
+    expect("slab speed", cell_t["slab_speed"], sum(sp) / 8 / u_ref)
+    expect("slab |U| u", cell_t["slab_speed_un"], sum(s * 0.6 * a * z for s, z in zip(sp, zs)) / 8 / u_ref ** 2)
+    expect("slab |U| v", cell_t["slab_speed_ut"], sum(s * 0.8 * a * z for s, z in zip(sp, zs)) / 8 / u_ref ** 2)
+    expect("slab theta excess", cell_t["slab_dtheta"], 300.0 + b * 1.2 - th_ref)
     # the top edge at 1.645 m: the air below it ends at the face at 1.6 m, where w = z is 1.6
     w_keep, f["w"] = f["w"], [[[z for z in zc] for _ in range(ny)] for _ in range(nx)]
     expect("upward flow at the face that ends the layer (tilted)",
@@ -525,9 +561,11 @@ def selftest():
            unit_cell(wide, 6, xc, zn, f, sq, u_ref, th_ref, QV_IN)["ustar2_open"], want / u_ref ** 2)
 
     area = CHORD * TABLE_LENGTH
-    tables = [dict(drag=3.0, lift=-1.0, theta_panel=330.5, heat=1500.0), dict(drag=5.0, lift=-3.0, theta_panel=340.5, heat=2500.0)]
+    tables = [dict(Fx=2.5, Fy=0.5, drag=3.0, lift=-1.0, theta_panel=330.5, heat=1500.0),
+              dict(Fx=4.5, Fy=1.5, drag=5.0, lift=-3.0, theta_panel=340.5, heat=2500.0)]
     later = dict(cell, speed_under=1.1 * cell["speed_under"], dqv_layer=0.9 * cell["dqv_layer"])
-    co = coefficients(p, [cell, later], other, tables, u_ref, th_ref, 8.0)
+    other = dict(other, slab_speed_un=0.25)
+    co = coefficients(p, [cell, later], other, tables, u_ref, th_ref, 8.0, dict(Fx=7.0, lift=-5.0))
     fs = 2.0 * TABLE_LENGTH / 8.0 / 6.0
     expect("panel drag coefficient", co["cf_panel_drag"], 4.0 / (0.5 * u_ref ** 2 * area))
     expect("panel lift coefficient", co["cf_panel_lift"], -2.0 / (0.5 * u_ref ** 2 * area))
@@ -537,6 +575,11 @@ def selftest():
     expect("layer vapour coefficient", co["ce_layer"], VAPOUR_FLUX * (1 - 0.8 * fs) / (0.95 * 0.4 * d) / u_ref)
     q = 0.1 * (1 - 0.8 * fs) + 2000.0 / (RHO * CP) / 48.0
     expect("layer heat coefficient", co["ch_layer"], q / (300.0 + 0.4 * b - th_ref) / u_ref)
+    expect("panel load along x", co["cf_panel_x"], 3.5 / (0.5 * u_ref ** 2 * area))
+    expect("first row's slab", co["slab_speed_un_edge"], 0.25)
+    expect("panel load along y", co["cf_panel_y"], 1.0 / (0.5 * u_ref ** 2 * area))
+    expect("first row's load along x", co["cf_panel_x_edge"], 7.0 / (0.5 * u_ref ** 2 * area))
+    expect("first row's lift", co["cf_panel_lift_edge"], -5.0 / (0.5 * u_ref ** 2 * area))
     expect("row change of the speed under", co["row_change_speed_under"], 0.1)
     expect("row change of the vapour excess", co["row_change_dqv_layer"], -0.1)
     expect("interpolation at the reference height", interp(zc, [2 * z for z in zc], Z_REF), 2 * Z_REF)

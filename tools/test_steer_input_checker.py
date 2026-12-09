@@ -306,6 +306,8 @@ OTHER_KEY = {
 RUN_OUTCOME = {
     "abort_nests_outer_not_steady",           # the outer domain stops at steady.max_iterations = 3
     "abort_nests_nest_not_steady",            # the hill nest stops at steady.max_iterations = 90
+    "abort_pv_porous_table_missing",          # the checker does not open pv.porous_table
+    "abort_pv_porous_table_other_array",      # the table's geometry line is read by STEER only
 }
 MIN_STARTING = 90     # decks of the CTests that must start and that the sweep can resolve (98 in November 2026)
 MIN_ABORTING = 95     # decks that must stop and whose message names a key (105 in November 2026)

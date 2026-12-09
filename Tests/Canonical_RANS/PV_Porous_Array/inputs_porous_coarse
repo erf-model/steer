@@ -1,0 +1,83 @@
+# PV_Porous_Array, the porous run: the ten rows of inputs_resolved as a porous slab (pv.type = porous; README.md).
+# This deck: 2 m cells in x and y and 0.2 m layers to 3 m (zlevels_coarse.txt, 42 layers), a ninth of the resolved
+# run's cells. mesh.zlevels_file (zlevels_coarse.txt of this folder) and pv.porous_table (porous_table.txt) are
+# given on the command line.
+
+mesh.prob_lo       = 0. 0. 0.
+# The heights are zlevels_coarse.txt's (top at 68.22 m); the z extent here is the count of layers.
+mesh.prob_hi       = 160. 8. 42.
+mesh.is_periodic   = 0 1 0
+
+terrain.type = flat
+
+bc.xlo = inflow
+bc.xhi = outflow
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+
+bc.inflow_profile  = log_law
+bc.theta_profile_z = 0.
+bc.theta_profile   = 300.
+bc.surface_stability = heat_flux
+
+# The recommended closure setting (docs/turbulence_model.rst)
+turb.tke_floor       = 1.e-6
+turb.max_geom_lscale = 100.
+turb.realizability   = 0.309
+turb.nut_relax       = 0.5
+convection.hybrid_sigma_max = 0.1
+convection.hybrid_height    = 6.
+
+# The array as a porous slab: the same inputs as the resolved run, the table in place of pv.z0
+pv.type         = porous
+pv.layout       = rows
+pv.mount        = fixed
+pv.rows         = 10
+pv.chord        = 2.
+pv.tables       = 1
+pv.table_length = 7.8
+pv.absorptance  = 0.9
+pv.efficiency   = 0.2
+pv.emissivity   = 0.85
+
+# The sun in front of the panels: the ground's shadow splits the heat and vapour fluxes
+pv.sun_zenith = 30
+
+# Water vapour: a passive scalar solved on the final flow
+vapour.type               = passive
+vapour.inflow_qv          = 0.008
+vapour.ground_flux        = 1.e-4
+vapour.shaded_ground_flux = 2.e-5
+vapour.budget_file        = vapour.csv
+
+init.first_guess = profile
+
+steady.stage          = simplec
+steady.sweep          = zjacobi
+steady.zline_sweeps   = 3
+
+# The case's keys that the sweep's script passes on its command line
+pv.tilt           = 25
+pv.pitch          = 6
+pv.clearance      = 0.8
+pv.azimuth        = 270
+pv.center         = 57 4
+pv.sun_azimuth    = 270
+pv.theta_mode     = energy_balance
+pv.poa_irradiance = 800
+pv.shaded_heat_flux = 0.02
+bc.inflow_ustar     = 0.3
+bc.inflow_z0        = 0.03
+bc.surface_z0       = 0.03
+# bc.inflow_direction is 0 (its default: the wind along x); the oblique comparison gives 30 on the command line.
+bc.surface_heat_flux = 0.1
+forcing.gravity = 9.81
+
+mesh.n_cell        = 80 4 42
+mesh.max_grid_size = 20
+steady.cfl_max        = 8
+# steady.max_iterations (6000) is given on the command line.
+
+io.plot_file      = plt
+io.chk_file       = chk
+io.turb_plot_file = turb
