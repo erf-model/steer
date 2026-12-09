@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""
+The mutants (one statement each) of the GeoTIFF, shapefile and KMZ outputs of a wind library
+(tools/steer_library/geotiff.py, shapefile.py, kmz.py, the clip and resolution of grids.py, utm_to_latlon of
+tools/steer_case/geo.py and the options of tools/make_steer_library.py), each run against the self-test
+(tools/test_steer_gis.py) in a scratch copy of the files. Every mutant must make the self-test fail. The table
+is in docs/testing.rst.
+
+    python3 tools/gis_mutants.py [G1 G4 ...]
+"""
+import os
+import sys
+
+import atm_mutants
+
+L = "steer_library"
+T, S, K, G = (os.path.join(L, n) for n in ("geotiff.py", "shapefile.py", "kmz.py", "grids.py"))
+U, C = os.path.join("steer_case", "geo.py"), "make_steer_library.py"
+M = [
+ ("G1", T, "the south row first in the GeoTIFF", "data = np.where(np.isfinite(field), field, nodata).T[::-1]",
+  "data = np.where(np.isfinite(field), field, nodata).T"),
+ ("G2", T, "the tie point at the first cell's centre", "west = origin[0] + float(x[0]) - 0.5 * h", "west = origin[0] + float(x[0])"),
+ ("G3", T, "the tie point at the south edge", "top = origin[1] + float(y[-1]) + 0.5 * h", "top = origin[1] + float(y[0]) - 0.5 * h"),
+ ("G4", T, "the case frame's origin left out", "top = origin[1] + float(y[-1]) + 0.5 * h", "top = float(y[-1]) + 0.5 * h"),
+ ("G5", T, "32-bit sample format stated", "(258, 3, [64])", "(258, 3, [32])"),
+ ("G6", T, "integer sample format stated", "(339, 3, [3])", "(339, 3, [1])"),
+ ("G7", T, "no projection code", "        keys.append((3072, 0, 1, int(epsg)))                       # ProjectedCSType\n", ""),
+ ("G8", T, "the code kept when a .prj is given", "keys = _geo_keys(None if wkt else epsg)", "keys = _geo_keys(epsg)"),
+ ("G9", T, "no sidecar for a .prj", "    if not wkt:\n        if os.path.isfile", "    if True:\n        if os.path.isfile"),
+ ("G10", T, "NaN written as it is", "data = np.where(np.isfinite(field), field, nodata).T[::-1]", "data = field.T[::-1]"),
+ ("G11", T, "no GDAL_NODATA tag", '    tags.append((42113, 2, "%.17g" % nodata))\n', ""),
+ ("G12", T, "the units left out of the metadata", "    if units:\n        items.append", "    if False:\n        items.append"),
+ ("G13", T, "pixel is point", "keys.append((1025, 0, 1, 1))", "keys.append((1025, 0, 1, 2))"),
+ ("G14", T, "tags not in ascending order", "            (33550, 12, [h, h, 0.0]), (33922, 12, [0.0, 0.0, 0.0, west, top, 0.0]), (34735, 3, keys)]",
+  "            (33922, 12, [0.0, 0.0, 0.0, west, top, 0.0]), (33550, 12, [h, h, 0.0]), (34735, 3, keys)]"),
+ ("G15", S, "the arithmetic direction without the quarter turn", "    arithmetic = to - 90.0", "    arithmetic = to"),
+ ("G16", S, "directions truncated, not rounded", "return int(frm + 0.5), int(arithmetic + 0.5), int(to + 0.5)", "return int(frm), int(arithmetic), int(to)"),
+ ("G17", S, "the direction the wind goes to as dir", "return int(frm + 0.5), int(arithmetic + 0.5), int(to + 0.5)", "return int(to + 0.5), int(arithmetic + 0.5), int(to + 0.5)"),
+ ("G18", S, "the wrap at 360 as >=", "    if to > 360.0:", "    if to >= 360.0:"),
+ ("G19", S, "the file length in bytes", "fh.write(_header(50 + 14 * n, box) + b\"\".join(shp))", "fh.write(_header(100 + 28 * n, box) + b\"\".join(shp))"),
+ ("G20", S, "record numbers from 0", 'shp.append(struct.pack(">ii", i + 1, 10)', 'shp.append(struct.pack(">ii", i, 10)'),
+ ("G21", S, "the index offsets in bytes", 'shx.append(struct.pack(">ii", 50 + 14 * i, 10))', 'shx.append(struct.pack(">ii", 100 + 28 * i, 10))'),
+ ("G22", S, "coordinates big-endian", 'struct.pack("<idd", POINT, east[i], north[i])', 'struct.pack(">idd", POINT, east[i], north[i])'),
+ ("G23", S, "the speed with two decimals", 'row = " %16.1f" % speed[i]', 'row = " %16.2f" % speed[i]'),
+ ("G24", S, "a calm cell as direction 0", "        if math.isfinite(direction[i]):", "        if True:\n            direction[i] = 0.0 if not math.isfinite(direction[i]) else direction[i]"),
+ ("G25", S, "a cell with no speed kept", "    keep = np.isfinite(speed)\n    east, north, speed, direction = east[keep], north[keep], speed[keep], direction[keep]\n    n = len(east)",
+  "    speed = np.where(np.isfinite(speed), speed, 0.0)\n    n = len(east)"),
+ ("G26", S, "no end-of-header mark in the .dbf", 'fh.write(b"\\r" + "".join(rows)', 'fh.write(b" " + "".join(rows)'),
+ ("G27", S, "the box as west, east, south, north", "box = (east.min(), north.min(), east.max(), north.max())", "box = (east.min(), east.max(), north.min(), north.max())"),
+ ("G28", S, "a speed too wide for the attribute accepted", "    if float(speed.min()) < 0.0 or float(speed.max()) >= limit:", "    if False:"),
+ ("G29", K, "six classes over the range", "return [i * float(top) / len(CLASSES) for i in range(len(CLASSES) + 1)]",
+  "return [i * float(top) / (len(CLASSES) + 1) for i in range(len(CLASSES) + 1)]"),
+ ("G30", K, "a bound in the class above", "        if speed <= splits[i]:", "        if speed < splits[i]:"),
+ ("G31", K, "the arrow along where the wind comes from", "None if calm else direction[i] + 180.0", "None if calm else direction[i]"),
+ ("G32", K, "the arrow's angle anticlockwise", "along, across = (math.sin(t), math.cos(t)), (math.cos(t), -math.sin(t))",
+  "along, across = (-math.sin(t), math.cos(t)), (math.cos(t), math.sin(t))"),
+ ("G33", K, "every arrow of full length", "half = cell * HALF_LENGTH * factor", "half = cell * HALF_LENGTH"),
+ ("G34", K, "latitude before longitude", '" ".join("%.8f,%.8f,0" % (lo, la) for lo, la in zip(lon, lat))', '" ".join("%.8f,%.8f,0" % (la, lo) for lo, la in zip(lon, lat))'),
+ ("G35", K, "the grid direction as the Angle", "round((direction[i] + bearing[i]) % 360.0, 4)", "round(direction[i] % 360.0, 4)"),
+ ("G36", K, "the convergence on a sphere", "bearing = np.degrees(np.arctan2(np.radians(lon1 - lon2) * np.cos(np.radians(lat0)) * stretch,",
+  "bearing = np.degrees(np.arctan2(np.radians(lon1 - lon2) * np.cos(np.radians(lat0)),"),
+ ("G80", K, "a top speed below the legend's decimals accepted", "    if not (math.isfinite(top) and top >= MIN_TOP):", "    if not (math.isfinite(top) and top > 0.0):"),
+ ("G37", K, "the convergence subtracted", "round((direction[i] + bearing[i]) % 360.0, 4)", "round((direction[i] - bearing[i]) % 360.0, 4)"),
+ ("G38", K, "the field's own top speed always", "top = float(speed.max()) if max_speed is None else float(max_speed)", "top = float(speed.max())"),
+ ("G39", K, "a top speed of 0 accepted", "    if not (math.isfinite(top) and top >= MIN_TOP):", "    if not math.isfinite(top):"),
+ ("G40", K, "red and blue exchanged (KML is aabbggrr)", '("blue", "ffff0000", (0, 0, 255), 0.4)', '("blue", "ff0000ff", (0, 0, 255), 0.4)'),
+ ("G41", K, "the legend with the slowest class first", "CLASSES[len(CLASSES) - 1 - i][2]", "CLASSES[i][2]"),
+ ("G42", K, "the legend's upper bounds not lowered", "splits[i + 1] - (0.0 if i == n - 1 else 0.01)", "splits[i + 1]"),
+ ("G43", K, "the archive stamped with today's date", "info = zipfile.ZipInfo(name, KML_DATE)", "import time\n            info = zipfile.ZipInfo(name, time.localtime()[:6])"),
+ ("G44", K, "a cell with no speed drawn", "    keep = np.isfinite(speed)\n    east, north, speed, direction = east[keep], north[keep], speed[keep], direction[keep]\n    if len(east) == 0:",
+  "    speed = np.where(np.isfinite(speed), speed, 0.0)\n    if len(east) == 0:"),
+ ("G45", K, "the calm square of the cell's size", "CALM = 16.0", "CALM = 2.0"),
+ ("G46", K, "the southern false northing ignored", "lat, lon = utm.utm_to_latlon([c[0] for c in corners], [c[1] for c in corners], zone, south)",
+  "lat, lon = utm.utm_to_latlon([c[0] for c in corners], [c[1] for c in corners], zone)"),
+ ("G47", U, "no false northing in the south", "xi = (north - (1.0e7 if south else 0.0)) / (K0 * big_a)", "xi = north / (K0 * big_a)"),
+ ("G48", U, "the scale factor left out", "eta = (east - 500000.0) / (K0 * big_a)", "eta = (east - 500000.0) / big_a"),
+ ("G49", U, "the first series term left out", "        xi1 = xi1 - b * np.sin(2 * j * xi) * np.cosh(2 * j * eta)", "        xi1 = xi1 - (j > 1) * b * np.sin(2 * j * xi) * np.cosh(2 * j * eta)"),
+ ("G50", U, "the conformal latitude returned", "        phi = phi + d * np.sin(2 * j * chi)", "        phi = phi + 0.0 * d"),
+ ("G51", U, "the next zone's meridian", "return np.degrees(phi), np.degrees(lam) + (6.0 * zone - 183.0)", "return np.degrees(phi), np.degrees(lam) + (6.0 * zone - 177.0)"),
+ ("G52", U, "the third series term left out", "            17.0 * n ** 3 / 480.0)", "            0.0)"),
+ ("G53", G, "the clip rounded down", "cut = [int(len(c) * clip / 100.0 + 0.5) for c in (xs, ys)]", "cut = [int(len(c) * clip / 100.0) for c in (xs, ys)]"),
+ ("G54", G, "a clip of 50 percent accepted", "    if not (0.0 <= clip < MAX_CLIP):", "    if not (0.0 <= clip <= MAX_CLIP):"),
+ ("G55", G, "a negative clip accepted", "    if not (0.0 <= clip < MAX_CLIP):", "    if not (clip < MAX_CLIP):"),
+ ("G56", G, "the clip off the west and south only", "xs, ys = xs[cut[0]:len(xs) - cut[0]], ys[cut[1]:len(ys) - cut[1]]", "xs, ys = xs[cut[0]:], ys[cut[1]:]"),
+ ("G57", G, "the new cells from the first centre", "out = [float(c[0]) - 0.5 * h + (np.arange(n) + 0.5) * resolution for", "out = [float(c[0]) + (np.arange(n) + 0.5) * resolution for"),
+ ("G58", G, "one cell more than fits", "counts = [int(math.floor(len(c) * h / resolution * (1.0 + 1.0e-9))) for c in (xs, ys)]",
+  "counts = [int(math.ceil(len(c) * h / resolution)) for c in (xs, ys)]"),
+ ("G59", G, "a resolution of 0 accepted", "if resolution is not None and not (math.isfinite(resolution) and resolution > 0.0):",
+  "if resolution is not None and not (math.isfinite(resolution) and resolution >= 0.0) and False:"),
+ ("G60", G, "one cell each way accepted", "        if len(out[0]) < 2 or len(out[1]) < 2:", "        if len(out[0]) < 1 or len(out[1]) < 1:"),
+ ("G61", G, "the resolution before the clip is ignored", 'plan["cells"] = output_cells(lib.x, lib.y, resolution, clip)', 'plan["cells"] = output_cells(lib.x, lib.y, resolution, 0.0)'),
+ ("G62", G, "the vectors on the grids' cells always", "resolution if vector_resolution is None\n                                            else vector_resolution, clip, named, MAX_VECTORS)",
+  "resolution, clip, named, MAX_VECTORS)"),
+ ("G63", G, "a KMZ with no UTM zone attempted", '    if "kmz" in formats and geo.zone is None:', "    if False:"),
+ ("G64", G, "a format named twice accepted", "    if not formats or len(set(formats)) != len(formats):", "    if not formats:"),
+ ("G65", G, "--vector-resolution with no vectors accepted", "    if vector_resolution is not None and not vectors:", "    if False:"),
+ ("G66", G, "--kmz-max-speed of 0 accepted", "        if not (math.isfinite(kmz_max_speed) and kmz_max_speed >= kmz.MIN_TOP):", "        if not math.isfinite(kmz_max_speed):"),
+ ("G67", G, "the northern code in the south", "epsg = None if geo.zone is None else (32700 if geo.south else 32600) + geo.zone", "epsg = None if geo.zone is None else 32600 + geo.zone"),
+ ("G68", G, "the points with the north row first", "north = geo.origin[1] + np.repeat(vy[:, None], len(vx), axis=1)", "north = geo.origin[1] + np.repeat(vy[::-1, None], len(vx), axis=1)"),
+ ("G69", G, "the vectors' fields not transposed", "files += shapefile.write_points(os.path.join(out_dir, prefix + \".shp\"), east, north, speed.T,\n                                            direction.T,",
+  "files += shapefile.write_points(os.path.join(out_dir, prefix + \".shp\"), east, north, speed,\n                                            direction,"),
+ ("G70", G, "the vectors' speed in m/s", "    speed, direction = wind_on(lib, fields, wind, units, plan[\"vector_cells\"])", "    speed, direction = wind_on(lib, fields, wind, \"mps\", plan[\"vector_cells\"])"),
+ ("G71", G, "the given .prj not written beside the shapefile", "direction.T, prj_text if prj_text is not None else geo.prj())", "direction.T, geo.prj())"),
+ ("G72", G, "the GeoTIFF of a speed statistic in m/s", "layers.append((name, resample(lib.x, lib.y, fields[name], xs, ys) * (factor if speedy else 1.0), name,",
+  "layers.append((name, resample(lib.x, lib.y, fields[name], xs, ys), name,"),
+ ("G73", G, "the KMZ's top speed not passed on", 'speed.T, direction.T, geo.zone, geo.south, units, plan["kmz_max_speed"], prefix)', "speed.T, direction.T, geo.zone, geo.south, units, None, prefix)"),
+ ("G74", G, "the KMZ in the northern hemisphere always", 'speed.T, direction.T, geo.zone, geo.south, units, plan["kmz_max_speed"], prefix)',
+  'speed.T, direction.T, geo.zone, False, units, plan["kmz_max_speed"], prefix)'),
+ ("G81", T, "a stale sidecar left beside a GeoTIFF with its own code", '        if os.path.isfile(path + ".aux.xml"):', "        if False:"),
+ ("G82", S, "a stale .prj left beside a shapefile with none", '    elif os.path.isfile(stem + ".prj"):', "    elif False:"),
+ ("G83", S, "a direction outside 0 to 360 written", "    if np.isinf(direction).any() or (len(given) and not (given.min() >= 0.0 and given.max() <= 360.0)):", "    if False:"),
+ ("G84", T, "cells that are not uniform squares accepted", "    if not (dx.min() > 0.0 and spread <= UNIFORM_TOL * dx[0]):", "    if False:"),
+ ("G85", G, "any number of cells accepted", "        if counts[0] * counts[1] > most:", "        if False:"),
+ ("G86", G, "any number of vectors on the columns", "    if len(xs) * len(ys) > most:", "    if False:"),
+ ("G87", G, "--resolution accepted where it is not used", "    if vector_resolution is not None and resolution is not None and not rasters:", "    if False:"),
+ ("G88", G, "--prj accepted for a KMZ alone", '    if prj and formats == ("kmz",):', "    if False:"),
+ ("G89", G, "the field's top speed checked by the writer, after the grids", '    if "kmz" in plan["formats"] and plan["kmz_max_speed"] is None:', "    if False:"),
+ ("G90", G, "a byte-order mark kept in the projection text", 'with open(prj, encoding="utf-8-sig") as fh:', 'with open(prj, encoding="utf-8") as fh:'),
+ ("G91", G, "an empty .prj accepted", "    if not text.strip():", "    if False:"),
+ ("G92", K, "the legend's top class never open", "above = bool(speed.max() > top)", "above = False"),
+ ("G93", K, "m/s in the KMZ's text whatever the units", '% (UNIT_TEXT[units], " ".join(', '% ("m/s", " ".join('),
+ ("G94", K, "m/s in the legend whatever the units", "    text(UNIT_TEXT[units], pad, pad)", '    text("m/s", pad, pad)'),
+ ("G95", K, "the title not escaped", '% _esc(title or "Wind"),', '% (title or "Wind"),'),
+ ("G75", C, "--atm without the ASCII grids accepted", '        if (a.atm or a.cloud_cover is not None) and "asc" not in a.formats:', "        if False:"),
+ ("G76", C, "a cloud grid with a clip accepted", "        if a.cloud_cover is not None and (a.clip != 0.0 or a.resolution is not None):", "        if False:"),
+ ("G77", C, "the options checked after --out is written", "        plan = grids.check_export(lib, a.formats, a.resolution, a.clip, a.vector_resolution, a.kmz_max_speed,\n                                  a.prj)\n        grids.check_fields(lib, plan, fields, wind, a.speed_units)\n", "        pass\n"),
+ ("G78", C, "--clip without --grids ignored", '("--vector-resolution", a.vector_resolution is not None), ("--clip", a.clip != 0.0),', '("--vector-resolution", a.vector_resolution is not None),'),
+ ("G79", C, "--formats not passed on", "a.speed_units, a.prj, a.formats, a.resolution, a.clip,", 'a.speed_units, a.prj, ("asc",), a.resolution, a.clip,'),
+]
+COPIED = atm_mutants.COPIED + ("test_steer_gis.py", "tiff_to_xyz.py")
+
+
+if __name__ == "__main__":
+    atm_mutants.M, atm_mutants.COPIED, atm_mutants.TEST = M, COPIED, "test_steer_gis"
+    atm_mutants.run(set(sys.argv[1:]))

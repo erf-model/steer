@@ -3872,6 +3872,44 @@ Current tests
        ``--time`` ignored, F27 ``--cloud-cover`` ignored, F28 ``--time`` without ``--atm``, F30 the schedule's
        grids in the other units, F31 to F33 ``--prj`` dropped for a cloud or wind grid, F35 a name outside
        ASCII, F38 a schedule from Python not checked. All 40 are killed.
+   * - ``steer_gis_selftest``
+     - ``tools/steer_library/geotiff.py``, ``shapefile.py`` and ``kmz.py``, the clip and resolution of
+       ``grids.py``, ``utm_to_latlon`` of ``tools/steer_case/geo.py`` and the options ``--formats``,
+       ``--resolution``, ``--vector-resolution``, ``--clip`` and ``--kmz-max-speed`` of
+       ``tools/make_steer_library.py`` (:doc:`case_setup`), on the hand-written two-sector library (37 tests,
+       3 of them skipped without the third-party readers named below).
+       The GeoTIFF: its tags read by ``struct`` from the TIFF 6.0 and GeoTIFF 1.0 tag numbers (size, 64-bit
+       float, one strip, pixel scale, tie point at the north-west corner, the EPSG code north and south, no
+       data, the metadata text), the values through ``tools/tiff_to_xyz.py`` and against the closed form and
+       the ``.asc`` grid, the sidecar for ``--prj`` (with a byte-order mark), the file with no projection, and
+       the sidecars of an earlier export removed. The shapefile: the three
+       direction attributes against WindNinja's ``ShapeVector::makeShapeFiles`` worked by hand (9 directions),
+       the bytes of ``.shp``, ``.shx`` and ``.dbf`` against the ESRI Shapefile Technical Description and dBASE
+       III, the point order and the column that blows back. The KMZ: the five classes against WindNinja's
+       equal-interval rule, the arrow's corners taken back to UTM with the forward projection (2 mm), the
+       ``Angle`` against :math:`\arctan(\tan\Delta\lambda\,\sin\phi)` north and south of the equator and
+       kept below 360, one colour scale for several runs with the open top class in the legend, the units and
+       the escaped name in the text, calm cells, the legend image's colours and the same bytes from two
+       exports. ``utm_to_latlon`` against three values stored from pyproj 3.8.0 (1e-8 degree) and there and
+       back in four zones. The clip's whole cells, the cells of a resolution, 22 refused ``query`` options (no
+       file written, ``--out`` included) and 5 options refused without ``--grids``. The 3 third-party tests
+       read the files with rasterio (GDAL), pyshp and pyproj and are skipped where those are not installed, as
+       in CI. Needs PyYAML and numpy. Label ``unit``. ``tools/gis_mutants.py`` runs the test without a mutant
+       first, then 95 mutants of one statement each, in a scratch copy; each fails it: G1 to G14, G81 and G84
+       the GeoTIFF (row order, tie point, origin, sample size and format, the projection code, the sidecar
+       written or left stale, no data, units, pixel-is-point, tag order, cells that are not squares), G15 to
+       G28, G82 and G83 the shapefile (the quarter turn, rounding, the wrap at 360, lengths and offsets in
+       bytes, record numbers, byte order, decimals, calm and empty cells, the header mark, the box, a speed or
+       a direction out of range, a stale ``.prj``), G29 to G46, G80 and G92 to G95 the KMZ (class count and
+       bounds, the arrow's direction, sense and length, longitude first, the convergence left out, on a sphere
+       or subtracted, the top speed and its floor, colours, the legend's order, bounds, open top class and
+       units, the name's escaping, the date, the hemisphere), G47 to G52 ``utm_to_latlon`` (false northing,
+       scale factor, series terms, the meridian), G53 to G74 and G85 to G91 the clip, the resolution and the
+       export (rounding, ranges, the sides clipped, the first centre, the cell count and its limits, the
+       vectors' cells, order, units and ``.prj``, the southern code, options that would not be used, the
+       field's top speed checked before the grids, the byte-order mark, an empty ``.prj``), G75 to G79 the
+       command line. All 95 are killed. One more (the archive's system byte left to the platform) is
+       equivalent on Linux and macOS and is not in the table.
    * - ``steer_input_checker_selftest``, ``steer_case_selftest``, ``steer_dem_selftest``, ``steer_window_selftest``,
        ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``
      - The Python unit tests of the deck checker (standard library only), the case set-up tool, the terrain

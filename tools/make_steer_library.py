@@ -31,6 +31,16 @@ file names. --prj, --speed-units and --prefix are refused without the
 options they apply to. Columns that are not square are resampled onto square
 cells (an ESRI ASCII grid has one cell size); the CSV is not resampled.
 
+--formats asc tif shp kmz picks the files of --grids (default asc): tif, the
+same grids as GeoTIFF; shp, <prefix>.shp, a point shapefile of the wind with
+WindNinja's attributes; kmz, <prefix>.kmz, arrows for Google Earth in five
+speed classes with a legend (needs domain.center_lat_lon). --clip P leaves
+out P percent of the extent on each side (0 to below 50) and --resolution M
+sets the cell size, for every format; --vector-resolution M sets that of
+the shapefile and the KMZ (both above 0, 2 or more cells each way).
+--kmz-max-speed S (0.05 or more, in the speed units) fixes the top of the
+KMZ's colour scale so that runs compare.
+
 query also writes the fire-behaviour files FARSITE and FlamMap read, beside
 the grids: --atm writes <prefix>.atm, the atmosphere file naming the speed and
 direction grids (--time YYYY-MM-DDTHH:MM for its line, local time; without it
@@ -158,8 +168,10 @@ def main(argv=None):
         if a.atm or a.cloud_cover is not None:
             atm.check_names(a.prefix or _query_prefix(a, _case_name(lib)))
         w = lib.wind(a.direction, a.speed, a.height)
+        fields = dict(speed=np.hypot(w["u"], w["v"]), u=w["u"], v=w["v"])
         prepared = _prepare_outputs(lib, a, lambda pts: ensemble.wind_at_points(lib, a.direction, a.speed,
-                                                                                 a.height, pts))
+                                                                                 a.height, pts),
+                                    fields, ("speed", "u", "v"))
         x, y = a.point if a.point else lib.index["reference_point"]
         vals = {f: float(at_point(lib.x, lib.y, w[f], x, y, "--point")) for f in ("u", "v", "w", "k")}
         sp = math.hypot(vals["u"], vals["v"])
@@ -173,7 +185,6 @@ def main(argv=None):
             print("wrote %s" % out)
         if a.grids or a.points:
             prefix = a.prefix or _query_prefix(a, _case_name(lib))
-            fields = dict(speed=np.hypot(w["u"], w["v"]), u=w["u"], v=w["v"])
             files = _write_outputs(lib, a, prefix, fields, ("speed", "u", "v"), (), (), prepared)
             if a.atm or a.cloud_cover is not None:
                 for f in atm.export_one(lib, a.grids, prefix, files, a.speed_units, a.height, prepared.get("time"),
@@ -192,6 +203,21 @@ def _output_options(p):
     p.add_argument("--prefix", help="the start of the output file names (default from the case and the options)")
     p.add_argument("--speed-units", choices=list(grids.SPEED_UNITS), default="mps",
                    help="units of the speed grids: mps, mph or kph (default mps; the CSV is in m/s)")
+    p.add_argument("--formats", nargs="+", choices=list(grids.FORMATS), default=["asc"], metavar="F",
+                   help="the files of --grids, one or more of: asc (ESRI ASCII grids, the default), tif (the "
+                        "same grids as GeoTIFF), shp (a point shapefile of the wind), kmz (arrows for Google "
+                        "Earth)")
+    p.add_argument("--resolution", type=float, metavar="M",
+                   help="the cell size of the files of --grids in m, above 0 (default the library's columns)")
+    p.add_argument("--vector-resolution", type=float, metavar="M",
+                   help="the cell size of the shapefile and the KMZ in m, above 0; only with --formats shp or "
+                        "kmz (default that of the grids)")
+    p.add_argument("--clip", type=float, default=0.0, metavar="P",
+                   help="percent of the extent left out on each side of the files of --grids, 0 to below 50 "
+                        "(default 0)")
+    p.add_argument("--kmz-max-speed", type=float, metavar="S",
+                   help="the top of the KMZ's colour scale, in the speed units, 0.05 or more (default the largest "
+                        "speed of the field); give one value to compare runs")
     p.add_argument("--prj", metavar="FILE", help="copy this projection file beside each grid (in place of the "
                                                  "WGS 84 / UTM one written for a centre given in latitude and "
                                                  "longitude)")
@@ -236,11 +262,22 @@ def _check_output_options(a):
             a.cloud_cover = atm.check_cloud(a.cloud_cover, "--cloud-cover")
         if a.atm:
             atm.units_keyword(a.speed_units, a.height)
+        if (a.atm or a.cloud_cover is not None) and "asc" not in a.formats:
+            raise LibraryError("%s: names the ESRI ASCII grids; add asc to --formats"
+                               % ("--atm" if a.atm else "--cloud-cover"))
+        if a.cloud_cover is not None and (a.clip != 0.0 or a.resolution is not None):
+            raise LibraryError("--cloud-cover: the cloud grid is on the library's cells; not with --clip or "
+                               "--resolution")
         if a.prefix and (a.atm or a.cloud_cover is not None):
             atm.check_names(a.prefix)
     if not a.grids:
         if a.prj:
             raise LibraryError("--prj: only used with --grids")
+        for option, given in (("--formats", a.formats != ["asc"]), ("--resolution", a.resolution is not None),
+                              ("--vector-resolution", a.vector_resolution is not None), ("--clip", a.clip != 0.0),
+                              ("--kmz-max-speed", a.kmz_max_speed is not None)):
+            if given:
+                raise LibraryError("%s: only used with --grids" % option)
         if a.speed_units != "mps":
             raise LibraryError("--speed-units: only used with --grids (the CSV is in m/s)")
     if a.prefix is not None and not (a.grids or a.points):
@@ -251,13 +288,15 @@ def _check_output_options(a):
         raise LibraryError("--grids: %s is a file, not a folder" % a.grids)
 
 
-def _prepare_outputs(lib, a, point_values):
+def _prepare_outputs(lib, a, point_values, fields, wind):
     """Everything --grids and --points can refuse, checked before any file is written: the grid's cells and
-    georeference, the points file and the values at its points (point_values(points) at [(x, y)])."""
+    georeference, the KMZ's colour scale on the fields (wind: the names of the speed and the two components),
+    the points file and the values at its points (point_values(points) at [(x, y)])."""
     prepared = {}
     if a.grids:
-        grids.grid_of(lib.x, lib.y)
-        grids.georeference(lib)
+        plan = grids.check_export(lib, a.formats, a.resolution, a.clip, a.vector_resolution, a.kmz_max_speed,
+                                  a.prj)
+        grids.check_fields(lib, plan, fields, wind, a.speed_units)
     if a.points:
         points = grids.read_points(a.points)
         prepared["points"] = points
@@ -272,7 +311,8 @@ def _write_outputs(lib, a, prefix, fields, wind, extra, speed_names, prepared):
     written = []
     if a.grids:
         files, geo, note = grids.export_grids(lib, a.grids, prefix, fields, wind, extra, speed_names,
-                                              a.speed_units, a.prj)
+                                              a.speed_units, a.prj, a.formats, a.resolution, a.clip,
+                                              a.vector_resolution, a.kmz_max_speed)
         written += files
         print("grids: corner and .prj from %s%s%s" % (geo.source, "; .prj copied from %s" % a.prj if a.prj else "",
                                                     "; " + note if note else ""))
@@ -312,7 +352,8 @@ def _ensemble(lib, a):
         raise LibraryError("ensemble: give --members FILE, or --directions and --speeds")
     stats = ensemble.ensemble(lib, members, a.height, a.percentiles, a.thresholds, source)
     prepared = _prepare_outputs(lib, a, lambda pts: ensemble.at_points(lib, members, a.height, pts, a.percentiles,
-                                                                        a.thresholds, source))
+                                                                        a.thresholds, source),
+                                stats, ("mean_speed", "mean_u", "mean_v"))
     x, y = lib.index["reference_point"]
     ref = ensemble.at_points(lib, members, a.height, [(x, y)], (), (), source)
     print("ensemble: %d members, %d directions; at the reference point (%g, %g) m, %g m above the ground: mean speed "
