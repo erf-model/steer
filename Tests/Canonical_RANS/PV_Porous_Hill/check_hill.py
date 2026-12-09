@@ -64,7 +64,7 @@ def need(d, *names):
 
 def write(d, path):
     with open(path, "w", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(["quantity", "value"])
         for n in ("Fx", "Fy", "Fz", "heat", "theta_min", "theta_max"):
             w.writerow([n, f"{d[n]:.9e}"])
