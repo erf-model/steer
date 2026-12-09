@@ -299,6 +299,86 @@ its keys) and the shadow's (``pv.sun_zenith``, ``pv.sun_azimuth``, ``pv.shaded_h
 and may change too. The panels' temperature with ``energy_balance`` is set from the state, so a checkpoint needs no
 record of it.
 
+.. _pv-array-sweep:
+
+Array sweeps and transport coefficients
+---------------------------------------
+
+``Tests/Canonical_RANS/PV_Array_Sweep`` holds a small domain around an array, a script that runs it with one
+parameter changed at a time, and the table of transport coefficients the runs give. No input is new: the case uses
+the panels' momentum and heat, the ground's shadow, the canopy and the vapour scalar as they are.
+
+**Domain.** Eight rows of fixed-tilt tables across the wind, periodic along the rows, an inflow face (a neutral log
+law) 30 m upstream of the first row and an outflow face behind the last; 1 m cells in the horizontal and 0.1 m layers
+up to 3 m, stretched by 1.1 above. Periodic unit cells in the wind's direction are not used: an empty periodic domain
+kept a slow mode of the whole column in earlier tests, and the inflow and outflow faces converge.
+
+**Coefficients.** With :math:`U_\mathrm{ref}` and :math:`\theta_\mathrm{ref}` the inflow's speed and potential
+temperature at 10 m, and means over the unit cells (one pitch long) of rows 5 to 7:
+
+.. math::
+
+   C_{D,g} = \frac{u_*^2}{U_\mathrm{ref}^2},\qquad
+   C_F = \frac{F}{\tfrac{1}{2} U_\mathrm{ref}^2 A},\qquad
+   C_{H,p} = \frac{H}{\rho c_p\,2A\,U_\mathrm{ref}\,(T_p - \theta_\mathrm{ref})},\qquad
+   C_{E,l} = \frac{\overline{E}}{U_\mathrm{ref}\,(\overline{q_v}^{\,l} - q_{v,\mathrm{in}})},\qquad
+   C_{H,l} = \frac{\overline{q} + H / (\rho c_p P L_y)}{U_\mathrm{ref}\,(\overline{\theta}^{\,l} - \theta_\mathrm{ref})},
+
+- :math:`u_*`: the ground's friction velocity, under the panels' footprints and outside them;
+- :math:`F`: a table's drag or lift per unit density (``pv.force_file``), :math:`A` its area (one face);
+- :math:`H`: a table's heat into the air (W), :math:`T_p` its temperature, :math:`\rho` = 1.2 kg/m³ and
+  :math:`c_p` = 1004.5 J/(kg K);
+- :math:`\overline{E}`, :math:`\overline{q}`: the ground's vapour and heat fluxes per unit plan area (sunlit and
+  shaded shares); :math:`P` the pitch and :math:`L_y` the domain's width;
+- :math:`\overline{\,\cdot\,}^{\,l}`: the mean over the air below the panels' top edge (the layer).
+
+The table also holds the mean speed and :math:`k` under the panels, between the rows and above them (over
+:math:`U_\mathrm{ref}` and :math:`U_\mathrm{ref}^2`), the mean upward speed through the layer's top (a ventilation
+rate), the first row's values, and the change from row 5 to row 7. An exchange's aerodynamic resistance is
+:math:`1/(C\,U_\mathrm{ref})`. The case's ``README.md`` defines every column.
+
+**Fits.** ``pv_fit.py`` fits each positive coefficient as
+:math:`C = C_\mathrm{base}\exp(\sum_p n_p\,\xi_p)`, one exponent per parameter by least squares through the base
+case, with :math:`\xi = \ln(p/p_\mathrm{base})` for tilt, pitch, clearance, speed, roughness and irradiance (a power
+law), :math:`\ln\cos` of the wind's angle from the row normal, the relative change of the ground's heat flux, and
+the vegetation's height. The residual stated for a coefficient is the largest relative error of its fit over the
+fitted cases (two or three a parameter): a misfit, not an uncertainty. The swept ranges are its applicability
+bounds.
+
+**What the runs give** (the README has the tables). Of the 22 cases on 1 m cells, 21 reach the steady state in
+1847 to 4618 iterations, about 4 minutes of solver time each on 4 ranks of a laptop; the case at
+:math:`u_* = 0.45` m/s does not converge (the residual of :math:`k` stays at 3e-3 beside a table's end) and is
+listed but not fitted. In the base case the wind under the interior rows is 0.066 of the reference wind at 10 m,
+against 0.31 under the first row; the drag coefficient of a table is 0.15 and the panel is 38 K warmer than the
+inflow. The fits hold within 10 % for the wind above the rows, :math:`k` in the three zones and the drag on a
+table, and within 22 % for the ventilation and the layer's exchange coefficients. The wind under and between the
+interior rows, the ground's friction, the panel's heat exchange and its temperature excess are not described by
+one power law per parameter (largest residuals 43 % to 107 %); the table's rows are the result for those. The
+irradiance changes the flow by less than 1 %, the ground's heat flux by up to 6 % between 0 and 0.2 K m/s.
+
+**Limits.** The coefficients are STEER's answer on this mesh, compared with no measurement.
+
+* They depend on the grid: on 0.5 m cells the base case gives a wind under the panels 44 % higher, a panel
+  heat-exchange coefficient 76 % higher, a table drag 8 % lower and layer exchange coefficients 5 % and 13 %
+  higher than on 1 m cells; a 0.25 m run was not taken to the steady state. For several columns this change is
+  larger than the fit's residual.
+* The interior rows are not a repeating state with eight rows: the wind under the panels still changes by 17 %
+  from row 5 to row 7 in the base case (-4 % to 51 % over the sweep) and rises to the last row, so the interior
+  means depend on the number of rows.
+* The layer's exchange coefficients are referred to the inflow, 30 m upstream of the first row over the same
+  heated and moist ground, so they hold that fetch as well as the array; no run without panels is in the sweep.
+  The heat coefficient adds the ground's and the panels' heat, which have different coefficients.
+* The ground's friction coefficient is the mean of :math:`u_*^2`, without a sign: the flow at the ground between
+  the rows is reversed in part, and where the first cell's speed is under the surface law's floor the friction
+  velocity is the floor's.
+* The roughness lengths and the heat flux are fixed, so the speed exponent is a stability effect.
+* The panels do not act on :math:`k` and their heat exchange has no free convection: in the interior rows
+  convection carries about a sixth of the absorbed power, so the panel's temperature excess and heat-exchange
+  coefficient are indicative only. The vegetation's transpiration is off in the sweep, and its two heights have
+  one leaf area index.
+* No case changes two parameters, so a product of two factors is not tested.
+* The columns are a generic set, to be renamed to the variables of the model that reads them.
+
 Output
 ------
 

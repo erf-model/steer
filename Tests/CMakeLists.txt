@@ -855,6 +855,82 @@ steer_add_test(NAME pv_flow_vapour_budget_detects_change NP 1 LABELS "regression
               COMMAND ${VAP_CHECK} budget pv_vapour.csv --ground 6.4e-2 --transpiration 5.966601590e-4
                       --transpiration-rtol 1e-4 ${VAP_RTOL})
 set_tests_properties(pv_flow_vapour_budget_detects_change PROPERTIES WILL_FAIL TRUE)
+# PV_Array_Sweep: the small-domain array sweep (Tests/Canonical_RANS/PV_Array_Sweep/README.md). The scripts'
+# self-tests pin closed forms: the table's arithmetic on made-up fields, the fits on exact power laws. The stored
+# relationships are refitted from the stored table. The base case's deck runs 30 iterations on 3 and on 2 ranks and
+# gives the same table row (a deck check: the keys are accepted and the outputs read; 30 iterations are not a
+# steady state). The nightly tests run the base case to its steady state on 1, 2 and 4 ranks: the same row, and
+# the stored table's base row.
+set(PVS_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/PV_Array_Sweep)
+set(PVS_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/pv_sweep)
+# Measured: the 30-iteration rows on 3 and 2 ranks agree to the 9 digits written; the steady rows on 1, 2 and
+# 4 ranks (four, two and one box a rank) to 2.8e-7. The stored table was made with AppleClang on arm64: 1e-4 for other compilers.
+set(PVS_SHORT_RTOL 1e-6)
+set(PVS_RANK_RTOL 1e-5)
+set(PVS_STORED_RTOL 1e-4)
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(PVS_SHORT_RTOL 1e-3)
+    set(PVS_RANK_RTOL 1e-2)
+    set(PVS_STORED_RTOL 1e-2)
+endif()
+add_test(NAME pv_sweep_selftest COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py selftest)
+add_test(NAME pv_sweep_fit_selftest COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_fit.py selftest)
+add_test(NAME pv_sweep_relations
+         COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_fit.py check ${PVS_CASE}/sweep_results.csv
+                 ${PVS_CASE}/relationships.csv)
+set_tests_properties(pv_sweep_selftest pv_sweep_fit_selftest pv_sweep_relations PROPERTIES
+                     LABELS "regression;smoke" ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+add_test(NAME pv_sweep_clean
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); [os.makedirs(os.path.join(sys.argv[1], d)) for d in sys.argv[2:]]"
+                 ${PVS_DIR} short3 short2 np1 np2 np4)
+set_tests_properties(pv_sweep_clean PROPERTIES LABELS "regression;smoke;nightly" FIXTURES_SETUP pv_sweep_clean)
+execute_process(COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py args base --lines --max-iterations 30
+                OUTPUT_VARIABLE _pvs_short OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _pvs_rc)
+execute_process(COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py args base --lines
+                OUTPUT_VARIABLE _pvs_full OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _pvs_rc_full)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PVS_CASE}/pv_sweep.py)
+if(NOT _pvs_rc EQUAL 0 OR NOT _pvs_rc_full EQUAL 0)
+    message(FATAL_ERROR "STEER: pv_sweep.py args base failed")
+endif()
+string(REPLACE "\n" ";" PVS_SHORT "${_pvs_short}")
+string(REPLACE "\n" ";" PVS_FULL "${_pvs_full}")
+foreach(np 3 2)
+    steer_add_test(NAME pv_sweep_short_np${np} NP ${np} LABELS "regression;smoke" RUN_DIR ${PVS_DIR}/short${np}
+                  FIXTURES_REQUIRED pv_sweep_clean FIXTURES_SETUP pv_sweep_short_np${np}
+                  PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
+                  COMMAND $<TARGET_FILE:steer> ${PVS_CASE}/inputs_base ${PVS_SHORT} ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME pv_sweep_short_np${np}_row NP 1 LABELS "regression;smoke" RUN_DIR ${PVS_DIR}/short${np}
+                  FIXTURES_REQUIRED pv_sweep_short_np${np} FIXTURES_SETUP pv_sweep_short_np${np}_row
+                  COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py row . base --out row.csv)
+endforeach()
+steer_add_test(NAME pv_sweep_short_same NP 1 LABELS "regression;smoke" RUN_DIR ${PVS_DIR}
+              FIXTURES_REQUIRED "pv_sweep_short_np3_row;pv_sweep_short_np2_row"
+              COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py same short3/row.csv short2/row.csv --rtol ${PVS_SHORT_RTOL})
+# The comparison must see a difference: the 30-iteration row is not the stored steady row.
+steer_add_test(NAME pv_sweep_short_same_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${PVS_DIR}
+              FIXTURES_REQUIRED pv_sweep_short_np3_row
+              COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py same short3/row.csv ${PVS_CASE}/sweep_results.csv
+                      --case base --rtol ${PVS_STORED_RTOL})
+set_tests_properties(pv_sweep_short_same_detects_change PROPERTIES WILL_FAIL TRUE)
+foreach(np 1 2 4)
+    steer_add_test(NAME pv_sweep_base_np${np} NP ${np} LABELS "nightly" RUN_DIR ${PVS_DIR}/np${np}
+                  FIXTURES_REQUIRED pv_sweep_clean FIXTURES_SETUP pv_sweep_base_np${np}
+                  PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
+                  COMMAND $<TARGET_FILE:steer> ${PVS_CASE}/inputs_base ${PVS_FULL} ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME pv_sweep_base_np${np}_row NP 1 LABELS "nightly" RUN_DIR ${PVS_DIR}/np${np}
+                  FIXTURES_REQUIRED pv_sweep_base_np${np} FIXTURES_SETUP pv_sweep_base_np${np}_row
+                  COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py row . base --out row.csv)
+    set_tests_properties(pv_sweep_base_np${np} PROPERTIES TIMEOUT 3600)
+endforeach()
+steer_add_test(NAME pv_sweep_base_ranks NP 1 LABELS "nightly" RUN_DIR ${PVS_DIR}
+              FIXTURES_REQUIRED "pv_sweep_base_np1_row;pv_sweep_base_np2_row;pv_sweep_base_np4_row"
+              COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py same np1/row.csv np2/row.csv np4/row.csv
+                      --rtol ${PVS_RANK_RTOL})
+steer_add_test(NAME pv_sweep_base_stored NP 1 LABELS "nightly" RUN_DIR ${PVS_DIR}
+              FIXTURES_REQUIRED pv_sweep_base_np4_row
+              COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py same np4/row.csv ${PVS_CASE}/sweep_results.csv
+                      --case base --rtol ${PVS_STORED_RTOL})
 # The refusals.
 set(VAP_ON vapour.type=passive forcing.gravity=0)
 set(VAP_CYL ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Cylinder_Laminar)

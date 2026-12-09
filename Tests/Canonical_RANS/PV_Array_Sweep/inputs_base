@@ -1,0 +1,62 @@
+# PV_Array_Sweep: the base case of the small-domain array sweep (README.md, pv_sweep.py).
+# Eight rows of fixed-tilt tables, periodic along the rows (y), inflow at low x and outflow at high x.
+# pv_sweep.py adds the keys it sweeps on the command line, so this deck leaves them out:
+#   pv.tilt, pv.pitch, pv.clearance, pv.azimuth, pv.sun_azimuth, pv.center, pv.poa_irradiance, pv.theta_mode,
+#   bc.inflow_ustar, bc.inflow_direction, bc.inflow_z0, bc.surface_z0, bc.surface_heat_flux,
+#   pv.shaded_heat_flux, forcing.gravity, canopy.*, mesh.n_cell (160 8 72), mesh.max_grid_size (40),
+#   mesh.zlevels_file, steady.cfl_max (8), steady.max_iterations (6000) and the output names.
+
+mesh.prob_lo       = 0. 0. 0.
+# The heights are zlevels.txt's (top at 62.14 m); the z extent here is the count of layers.
+mesh.prob_hi       = 160. 8. 72.
+mesh.is_periodic   = 0 1 0
+
+terrain.type = flat
+
+bc.xlo = inflow
+bc.xhi = outflow
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+
+bc.inflow_profile  = log_law
+bc.theta_profile_z = 0.
+bc.theta_profile   = 300.
+bc.surface_stability = heat_flux
+
+# The recommended closure setting (docs/turbulence_model.rst)
+turb.tke_floor       = 1.e-6
+turb.max_geom_lscale = 100.
+turb.realizability   = 0.309
+turb.nut_relax       = 0.5
+convection.hybrid_sigma_max = 0.1
+convection.hybrid_height    = 6.
+
+# The array: one table per row; a table may not be as long as the periodic domain is wide, so 0.2 m is left open
+pv.type         = panels
+pv.layout       = rows
+pv.mount        = fixed
+pv.rows         = 8
+pv.chord        = 2.
+pv.tables       = 1
+pv.table_length = 7.8
+pv.z0           = 1.e-3
+pv.absorptance  = 0.9
+pv.efficiency   = 0.2
+pv.emissivity   = 0.85
+pv.force_file   = loads.csv
+
+# The sun in front of the panels: the ground's shadow splits the heat and vapour fluxes
+pv.sun_zenith = 30
+
+# Water vapour: a passive scalar solved on the final flow
+vapour.type               = passive
+vapour.inflow_qv          = 0.008
+vapour.ground_flux        = 1.e-4
+vapour.shaded_ground_flux = 2.e-5
+vapour.budget_file        = vapour.csv
+
+init.first_guess = profile
+
+steady.stage          = simplec
+steady.sweep          = zjacobi
+steady.zline_sweeps   = 3
