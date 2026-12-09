@@ -203,7 +203,7 @@ TEST (Vapour, OptionsAreChecked)
         o.ground_flux_file = "e.xyz";
         const auto err = steer::check_vapour_options(o, solving());
         EXPECT_TRUE(has(err, "vapour.shaded_ground_flux must be finite with |E| <= 0.001"));
-        EXPECT_TRUE(has(err, "vapour.shaded_ground_flux needs pv.type = panels with pv.sun_zenith and pv.sun_azimuth"));
+        EXPECT_TRUE(has(err, "vapour.shaded_ground_flux needs pv.type = panels or porous with pv.sun_zenith and pv.sun_azimuth"));
         EXPECT_TRUE(has(err, "vapour.shaded_ground_flux and vapour.ground_flux_file cannot both be given"));
         EXPECT_TRUE(has(err, "vapour.ground_flux has no effect with vapour.ground_flux_file"));
         EXPECT_TRUE(has(err, "vapour.budget_file must name a file"));

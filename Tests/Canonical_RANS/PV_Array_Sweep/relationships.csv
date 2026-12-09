@@ -139,16 +139,16 @@ dtheta_panel,reverse,C_reverse / C_base,9.976724061e-01,,
 dtheta_panel,max_error,largest |C_fit/C - 1| over the sweep,4.310072409e-01,,
 dtheta_panel,rms_error,rms of C_fit/C - 1 over the sweep,1.020856003e-01,,
 dtheta_panel,cases,cases fitted,20,,
-ch_panel,base,C_base,2.413670370e-04,,
+ch_panel,base,C_base,2.364411791e-04,,
 ch_panel,tilt,C ~ (p/p_base)^n,-1.433880618e+00,10,35
-ch_panel,pitch,C ~ (p/p_base)^n,1.040441835e+00,4,9
-ch_panel,clearance,C ~ (p/p_base)^n,-2.412874518e-01,0.5,1.5
-ch_panel,speed,C ~ (p/p_base)^n,3.444070322e-02,2.12609798,5.66959856
-ch_panel,roughness,C ~ (p/p_base)^n,1.869132464e-02,0.01,0.1
-ch_panel,irradiance,C ~ (p/p_base)^n,2.365932165e-02,400,1000
+ch_panel,pitch,C ~ (p/p_base)^n,1.040441834e+00,4,9
+ch_panel,clearance,C ~ (p/p_base)^n,-2.412874520e-01,0.5,1.5
+ch_panel,speed,C ~ (p/p_base)^n,3.444070327e-02,2.12609798,5.66959856
+ch_panel,roughness,C ~ (p/p_base)^n,1.869132487e-02,0.01,0.1
+ch_panel,irradiance,C ~ (p/p_base)^n,2.365932174e-02,400,1000
 ch_panel,direction,C ~ cos(direction)^n,-3.538728715e+00,0,60
-ch_panel,heat_flux,C ~ exp(n (q - q_base)/|q_base|),-2.247075729e-02,0,0.2
-ch_panel,canopy,C ~ exp(n (h - h_base)),6.563114298e-02,0,0.6
+ch_panel,heat_flux,C ~ exp(n (q - q_base)/|q_base|),-2.247075736e-02,0,0.2
+ch_panel,canopy,C ~ exp(n (h - h_base)),6.563114305e-02,0,0.6
 ch_panel,reverse,C_reverse / C_base,1.010886362e+00,,
 ch_panel,max_error,largest |C_fit/C - 1| over the sweep,7.145392534e-01,,
 ch_panel,rms_error,rms of C_fit/C - 1 over the sweep,1.812487220e-01,,
@@ -167,19 +167,19 @@ ce_layer,reverse,C_reverse / C_base,1.015511431e+00,,
 ce_layer,max_error,largest |C_fit/C - 1| over the sweep,1.556994437e-01,,
 ce_layer,rms_error,rms of C_fit/C - 1 over the sweep,5.762747004e-02,,
 ce_layer,cases,cases fitted,20,,
-ch_layer,base,C_base,1.814453703e-02,,
-ch_layer,tilt,C ~ (p/p_base)^n,-9.387072143e-03,10,35
-ch_layer,pitch,C ~ (p/p_base)^n,3.610990106e-01,4,9
-ch_layer,clearance,C ~ (p/p_base)^n,4.868250081e-02,0.5,1.5
-ch_layer,speed,C ~ (p/p_base)^n,-2.551439939e-01,2.12609798,5.66959856
-ch_layer,roughness,C ~ (p/p_base)^n,2.171278882e-02,0.01,0.1
-ch_layer,irradiance,C ~ (p/p_base)^n,8.996211878e-02,400,1000
-ch_layer,direction,C ~ cos(direction)^n,-3.044713872e-02,0,60
-ch_layer,heat_flux,C ~ exp(n (q - q_base)/|q_base|),-2.345248200e-01,0,0.2
-ch_layer,canopy,C ~ exp(n (h - h_base)),-9.314676571e-02,0,0.6
-ch_layer,reverse,C_reverse / C_base,9.987615639e-01,,
-ch_layer,max_error,largest |C_fit/C - 1| over the sweep,2.212080976e-01,,
-ch_layer,rms_error,rms of C_fit/C - 1 over the sweep,9.179448858e-02,,
+ch_layer,base,C_base,1.804621973e-02,,
+ch_layer,tilt,C ~ (p/p_base)^n,-4.479595688e-03,10,35
+ch_layer,pitch,C ~ (p/p_base)^n,3.633323992e-01,4,9
+ch_layer,clearance,C ~ (p/p_base)^n,4.951787446e-02,0.5,1.5
+ch_layer,speed,C ~ (p/p_base)^n,-2.583174612e-01,2.12609798,5.66959856
+ch_layer,roughness,C ~ (p/p_base)^n,2.164889371e-02,0.01,0.1
+ch_layer,irradiance,C ~ (p/p_base)^n,8.686634117e-02,400,1000
+ch_layer,direction,C ~ cos(direction)^n,-1.927666432e-02,0,60
+ch_layer,heat_flux,C ~ exp(n (q - q_base)/|q_base|),-2.260371448e-01,0,0.2
+ch_layer,canopy,C ~ exp(n (h - h_base)),-9.336977194e-02,0,0.6
+ch_layer,reverse,C_reverse / C_base,9.987275385e-01,,
+ch_layer,max_error,largest |C_fit/C - 1| over the sweep,2.159739929e-01,,
+ch_layer,rms_error,rms of C_fit/C - 1 over the sweep,9.026048432e-02,,
 ch_layer,cases,cases fitted,20,,
 ventilation,base,C_base,9.683857722e-03,,
 ventilation,tilt,C ~ (p/p_base)^n,5.184867091e-01,10,35

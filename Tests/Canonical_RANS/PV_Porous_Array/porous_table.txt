@@ -1,0 +1,9 @@
+# pv.porous_table: the porous array model's coefficients (docs/pv_arrays.rst), written by pv_porous_table.py
+# from sweep_results.csv; cases: base, dir30, dir60, reverse
+# geometry: tilt (degrees), pitch, chord, low edge above the ground (m)
+geometry 25 6 2 0.8
+# wind angle from the direction onto the low edge (degrees), K_n, K_t, K_z, C_h
+0.000000 1.593870849e+01 2.121277022e-02 -1.041765397e+01 2.818881172e-03
+74.548737 5.792339541e+00 2.121277022e-02 -3.849230739e+00 5.232973982e-03
+83.835237 2.844758181e+00 2.010867272e-02 -1.597709642e+00 5.072799123e-03
+180.000000 1.511484687e+01 2.010867272e-02 -1.071276543e+01 2.847934271e-03

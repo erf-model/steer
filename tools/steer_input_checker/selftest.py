@@ -620,6 +620,15 @@ CASES = [
      "steady.sweep = zjacobi\n", [], ["E steady.sweep"], {"files": {"b.txt": "0 0 10 10 5\n"}}),
     # --- pv ---------------------------------------------------------------------------------------------
     ("pv_key_without_type", "guess", "pv.tilt = 20\n", ["E pv.tilt pv"], []),
+    ("pv_porous", "solve", "pv.type = porous\npv.porous_table = t.txt\nsteady.sweep = lusgs\nsolver.poisson_backend = mlmg\n"
+     "pv.rows = 3\npv.pitch = 6\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", [], ["E pv.type", "E pv.porous_table", "E steady.sweep", "E solver.poisson_backend", "E steady.stage"]),
+    ("pv_porous_refusals", "solve", "pv.type = porous\npv.z0 = 1.e-3\npv.force_file = loads.csv\npv.theta_mode = ambient\n"
+     "steady.stage = unsteady\nmesh.hierarchy_levels = 2\npv.rows = 3\npv.pitch = 6\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.porous_table pv", "E pv.z0 pv", "E pv.force_file pv", "E pv.theta_mode pv", "E steady.stage pv", "E mesh.hierarchy_levels pv"], []),
+    ("pv_porous_one_row", "solve", "pv.type = porous\npv.porous_table = t.txt\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.rows pv"], []),
+    ("pv_porous_no_stage", "guess", "steady.stage = none\npv.type = porous\npv.porous_table = t.txt\npv.rows = 3\npv.pitch = 6\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.type pv"], []),
+    ("pv_porous_table_with_panels", "solve", "steady.sweep = zjacobi\npv.type = panels\npv.porous_table = t.txt\npv.rows = 3\npv.pitch = 6\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.porous_table pv"], []),
     ("pv_solve_zjacobi", "solve", "steady.sweep = zjacobi\npv.z0 = 1.e-3\npv.force_file = loads.csv\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
      [], ["E pv.type", "E steady.sweep", "E pv.z0", "E pv.force_file"]),
     ("pv_solve_refusals", "solve", "steady.stage = simplec_newton\nsteady.sweep = lusgs\nsolver.poisson_backend = mlmg\n"

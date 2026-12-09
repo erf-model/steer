@@ -507,8 +507,8 @@ TEST (PvArray, OptionsRangeChecks)
     EXPECT_TRUE(steer::check_pv_options(rows_options()).empty());
     {
         steer::PvOptions o;
-        o.type_name = "porous";
-        EXPECT_TRUE(has_error(steer::check_pv_options(o), "pv.type must be none or panels"));
+        o.type_name = "slab";
+        EXPECT_TRUE(has_error(steer::check_pv_options(o), "pv.type must be none, panels or porous (got slab)"));
     }
     {
         steer::PvOptions o;

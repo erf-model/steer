@@ -22,6 +22,7 @@
 #include "PvForcing.H"
 #include "PvHeat.H"
 #include "PvLoads.H"
+#include "PvPorous.H"
 #include "NestDefect.H"
 #include "NestFaceFlux.H"
 #include "NestRelax.H"
@@ -276,7 +277,24 @@ std::string run_domain (const DomainRole& role)
     // geometry is written with the plotfile.
     const PvOptions pv_opt = read_pv_options();
     for (auto& e : check_pv_options(pv_opt)) { err.push_back(std::move(e)); }
-    if (pv_opt.active()) {
+    // The porous array (PvPorous.H): a solve on one level of the terrain-following mesh.
+    if (pv_opt.porous()) {
+        const std::string what = "pv.type = porous ";
+        if (!solve) { err.emplace_back(what + "needs steady.stage (the slab acts in a solve)"); }
+        if (solve && simplec.theta_frozen && pv_opt.has("theta_mode") && pv_opt.theta_mode() != PvThetaMode::none) {
+            err.emplace_back("pv.theta_mode = " + pv_opt.theta_mode_name + " has no effect with simplec.theta = frozen (theta is not solved)");
+        }
+        if (buildings_opt.active()) { err.emplace_back(what + "is not supported with buildings.type yet"); }
+        if (newton) { err.emplace_back(what + "is not supported with steady.stage = simplec_newton yet"); }
+        if (unsteady) { err.emplace_back(what + "is not supported with steady.stage = unsteady yet"); }
+        if (in.terrain.ground_immersed()) {
+            err.emplace_back(what + "is not supported with terrain.representation = " + in.terrain.representation
+                             + " yet (the slab stands on the terrain-following mesh's ground)");
+        }
+        if (in.mesh.hierarchy_levels > 1) { err.emplace_back(what + "needs mesh.hierarchy_levels = 1"); }
+        if (amrex::ParmParse("nest").contains("names")) { err.emplace_back("nest.names is not supported with pv.type yet"); }
+    }
+    if (pv_opt.panels()) {
         if (!solve) {
             if (pv_opt.has("z0")) { err.emplace_back("pv.z0 has no effect without steady.stage (the panels' wall law acts in a solve)"); }
             if (pv_opt.has("force_file")) {
@@ -735,7 +753,7 @@ std::string run_domain (const DomainRole& role)
             amrex::Print() << "\n";
         }
         if (restart) { PvArray::check_restart(in.io.restart, pv_hash); }
-        if (pv_opt.active()) {
+        if (pv_opt.panels()) {
             pv.build(pv_opt, geom, state.z_phys_nd, ba, dm);
             amrex::Print() << "steer: pv panels (pv.layout = " << pv_opt.layout << "): " << pv.summary(geom) << "\n";
             if (!solve) { amrex::Print() << "steer: pv: no stage; the geometry goes to the plotfile\n"; }
@@ -1084,10 +1102,21 @@ std::string run_domain (const DomainRole& role)
             amrex::Print() << "steer: pv: the panels exchange heat with the air (pv.theta_mode = " << pv_opt.theta_mode_name
                            << "); no heat is conducted through a panel\n";
         }
+        // The porous array (PvPorous.H), level 0 only: its slab, and its tables for the ground's shadow.
+        PvPorous pv_porous;
+        std::vector<PvPanel> porous_panels;
+        if (pv_opt.porous()) {
+            pv_porous.build(pv_opt, read_pv_porous_table(pv_opt), geom, state.z_phys_nd, mesh.detJ, ba, dm);
+            setup.pv_porous = &pv_porous;
+            for (const PvTable& t : pv_porous.layer().tables) { porous_panels.push_back(make_pv_panel(t)); }
+            amrex::Print() << "steer: pv: porous array (pv.porous_table = " << pv_opt.porous_table << "): " << pv_porous.summary()
+                           << "; heat: pv.theta_mode = " << pv_opt.theta_mode_name << "\n";
+        }
+        const std::vector<PvPanel>& shade_panels = pv_opt.porous() ? porous_panels : pv.panels();
         // The ground's heat flux from the tables' shadow (GroundHeatFlux.H), level 0 only; sunlit: bc.surface_heat_flux.
         amrex::MultiFab shade, shadow_q;
-        if (pv.active() && pv_opt.shadow()) {
-            shaded_fraction(pv.panels(), pv_opt.sun_zenith, pv_opt.sun_azimuth, geom, ba, dm, shade);
+        if (pv_opt.active() && pv_opt.shadow()) {
+            shaded_fraction(shade_panels, pv_opt.sun_zenith, pv_opt.sun_azimuth, geom, ba, dm, shade);
             shadow_heat_flux(shade, setup.surf.heat_flux, static_cast<amrex::Real>(pv_opt.shaded_heat_flux), shadow_q);
             setup.shadow_heat_flux = &shadow_q;
             amrex::Print() << "steer: pv: the tables shade " << shaded_area(shade, geom) << " m^2 of ground (sun zenith "
@@ -1099,7 +1128,7 @@ std::string run_domain (const DomainRole& role)
         Vapour vapour;
         if (vapour_opt.on()) {
             vapour.build(vapour_opt, geom, mesh, ba, dm);
-            set_vapour_ground_flux(vapour, vapour_opt, pv.active() ? &pv.panels() : nullptr, pv_opt.sun_zenith, pv_opt.sun_azimuth,
+            set_vapour_ground_flux(vapour, vapour_opt, pv_opt.active() ? &shade_panels : nullptr, pv_opt.sun_zenith, pv_opt.sun_azimuth,
                                    in.terrain.idw_neighbors, static_cast<double>(in.terrain.idw_power), geom, ba, dm);
             if (canopy.active() && canopy.transpiration().on()) {
                 vapour.set_transpiration(canopy.lad(), static_cast<amrex::Real>(canopy.heat().leaf_theta),
@@ -1280,6 +1309,7 @@ std::string run_domain (const DomainRole& role)
             canopy.write_checkpoint(name);
             buildings.write_checkpoint(name);
             pv.write_checkpoint(name, pv_hash);
+            if (pv_porous.active()) { PvArray::write_record(name, pv_hash); }
             vapour.write_checkpoint(name);
             write_immersed_terrain_checkpoint(name, immersed_hash);
             NestFaces::write_checkpoint(name, nest_hash);
@@ -1297,11 +1327,12 @@ std::string run_domain (const DomainRole& role)
             amrex::MultiFab avg_fields;
             std::vector<std::string> avg_names;
             if (averages) { averages->plot_fields(avg_fields, avg_names); }
-            if (pv.active()) {
-                // The panels' geometry after the averages (PvArray::plot_fields).
+            if (pv.active() || pv_porous.active()) {
+                // The panels' geometry, or the porous slab, after the averages (PvArray::plot_fields).
                 amrex::MultiFab pv_fields;
                 std::vector<std::string> pv_names;
-                pv.plot_fields(pv_fields, pv_names);
+                if (pv.active()) { pv.plot_fields(pv_fields, pv_names); }
+                else { pv_porous.plot_fields(pv_fields, pv_names); }
                 if (avg_fields.empty()) {
                     avg_fields = std::move(pv_fields);
                     avg_names = std::move(pv_names);
@@ -1487,6 +1518,12 @@ std::string run_domain (const DomainRole& role)
                                << "wind at the panels the log law carries little heat (no free convection); check pv.emissivity "
                                << "and the wind at the tables\n";
             }
+        }
+        // The porous array's force and heat at the final state (PvPorous::totals).
+        if (pv_porous.active() && v.status != SteadyStatus::Diverged) {
+            bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
+            amrex::Print() << pv_porous_report(pv_porous.totals(state.u, state.v, state.w, state.theta), pv_porous.heat(),
+                                               pv_porous.angle_lo(), pv_porous.angle_hi());
         }
         if (vapour.active() && v.status == SteadyStatus::Diverged) {
             amrex::Print() << "steer: vapour: warning: the flow diverged; q_v is not solved (the plotfile's qv is its starting "

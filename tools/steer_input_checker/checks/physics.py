@@ -77,7 +77,7 @@ class InitChecker(Checker):
                 self.error("bc.surface_heat_flux_file", "STEER stops: bc.surface_heat_flux_file is not supported with "
                            "init.column_stability = mol (the map replaces the column's flux).",
                            "Use init.column_stability = heat_flux.")
-            if self.given("pv.sun_zenith") and c.s("pv.type") == "panels":
+            if self.given("pv.sun_zenith") and c.s("pv.type") in ("panels", "porous"):
                 self.error("pv.sun_zenith", "STEER stops: pv.sun_zenith is not supported with init.column_stability = "
                            "mol (the column's flux would become the sunlit flux).", "Use init.column_stability = heat_flux.")
         if c.s("init.column_stability") == "surface_temperature" and not c.positive("init.column_surface_theta"):

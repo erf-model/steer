@@ -159,7 +159,7 @@ std::vector<std::string> check_vapour_options (const VapourOptions& opt, const V
                              + " kg/kg m/s (got " + num(opt.shaded_ground_flux) + ")");
         }
         if (!s.panels || !s.sun) {
-            err.emplace_back("vapour.shaded_ground_flux needs pv.type = panels with pv.sun_zenith and pv.sun_azimuth (the "
+            err.emplace_back("vapour.shaded_ground_flux needs pv.type = panels or porous with pv.sun_zenith and pv.sun_azimuth (the "
                              "tables' shadow; the sunlit ground's flux is vapour.ground_flux)");
         }
         if (!opt.ground_flux_file.empty()) {

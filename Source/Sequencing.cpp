@@ -367,6 +367,8 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
     if ((s.pv != nullptr || s.pv_heat != nullptr) && !label.empty()) { amrex::Abort("steer: LevelSolver: the PV panels are for level 0 only"); }
     res_in.pv = s.pv;
     res_in.pv_heat = s.pv_heat;
+    if (s.pv_porous != nullptr && !label.empty()) { amrex::Abort("steer: LevelSolver: the porous PV array is for level 0 only"); }
+    res_in.pv_porous = s.pv_porous;
     res_in.building_tke = building_tke;
     res_in.building_theta = building_theta;
     if (building_tke != nullptr) { res_in.ground_distance = &dist_ground; }

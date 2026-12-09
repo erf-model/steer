@@ -158,7 +158,7 @@ buildings.wall_k_speed law,cell_mean 1
 buildings.theta_mode none,ambient,fixed 1
 buildings.theta_surface real 1 >0
 buildings.limiter_zone real 1 0|>=0.5&<=20
-pv.type none,panels 1
+pv.type none,panels,porous 1
 pv.layout rows,file 1
 pv.mount fixed,tracker 1
 pv.file str 1
@@ -176,6 +176,7 @@ pv.clearance real 1 >0
 pv.axis_height real 1 >0
 pv.z0 real 1 >0&<=0.1
 pv.force_file str 1
+pv.porous_table str 1
 pv.theta_mode none,ambient,fixed,energy_balance 1
 pv.theta_panel real 1 >0
 pv.poa_irradiance real 1 >=0&<=2000

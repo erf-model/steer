@@ -50,7 +50,10 @@ FORM = {"log": "C ~ (p/p_base)^n", "logcos": "C ~ cos(direction)^n", "linear_rel
 # columns of sweep_results.csv that are not coefficients
 META = {"case", "parameter", "tilt", "pitch", "clearance", "ustar", "u_ref", "z0", "irradiance", "direction",
         "reverse", "heat_flux", "canopy_height", "dx", "iterations", "converged", "residual", "vapour_converged",
-        "row_change_speed_under", "row_change_dqv_layer"}
+        "row_change_speed_under", "row_change_dqv_layer",
+        # the porous array model's columns (pv_porous_table.py reads them from the table's rows)
+        "slab_speed", "slab_speed_un", "slab_speed_ut", "slab_dtheta", "cf_panel_x", "cf_panel_y",
+        "cf_panel_x_edge", "cf_panel_lift_edge", "slab_speed_un_edge"}
 
 
 def xi(kind, value, base):

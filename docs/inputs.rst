@@ -363,7 +363,7 @@ Quick reference
      -
    * - ``pv.type``
      - ``none``
-     - ``none`` or ``panels``
+     - ``none``, ``panels`` (each table a thin plate) or ``porous`` (the array as a porous slab)
    * - ``pv.layout``
      - ``rows``
      - ``rows`` (rows from the inputs) or ``file`` (one table per line of ``pv.file``)
@@ -400,6 +400,9 @@ Quick reference
    * - ``pv.force_file``
      - none
      - CSV of each table's load per unit density (m⁴/s²) and moment (m⁵/s²)
+   * - ``pv.porous_table``
+     - required for ``porous``
+     - File of the porous slab's coefficients per wind angle
    * - ``pv.theta_mode``
      - ``none``
      - How the panels exchange heat with the air: ``none``, ``ambient``, ``fixed`` or ``energy_balance``
@@ -1362,7 +1365,10 @@ faces; the stage's plotfile adds the same fields. In a stage ``pv.type = panels`
 ``steady.stage = simplec_newton``, a ``steady.sweep`` other than ``zjacobi`` and ``solver.poisson_backend = mlmg``. Always
 refused with ``terrain.representation`` other than ``body_fitted``, ``mesh.hierarchy_levels`` above 1 and
 ``nest.names``. A restart refuses another panel geometry than the checkpoint's (``pv.z0``, the heat inputs and
-``pv.force_file`` may change). A key that has no effect with the chosen
+``pv.force_file`` may change). With ``pv.type = porous`` the rows are a porous slab (:ref:`pv-porous`): it needs
+``steady.stage = simplec`` (either ``steady.sweep``, any ``solver.poisson_backend``) and ``pv.layout = rows``, and is
+refused with ``buildings.type``, ``terrain.representation`` other than ``body_fitted``, ``mesh.hierarchy_levels``
+above 1 and ``nest.names``; a restart refuses a change between ``panels`` and ``porous``. A key that has no effect with the chosen
 type, layout, mount or count is refused. A table must stay at least one cell from a non-periodic lateral domain face and
 below the top layer.
 
@@ -1375,7 +1381,7 @@ below the top layer.
      - Meaning and range
    * - ``pv.type``
      - ``none``
-     - ``none`` or ``panels``.
+     - ``none``, ``panels`` or ``porous``. ``panels``: each table is a thin plate. ``porous``: the rows of ``pv.layout = rows`` are a porous slab with the coefficients of ``pv.porous_table`` (:ref:`pv-porous`); it refuses ``pv.layout = file``, ``pv.z0``, ``pv.force_file`` and ``pv.theta_mode = ambient``, and needs ``pv.rows`` ≥ 2.
    * - ``pv.layout``
      - ``rows``
      - ``rows`` or ``file``. With ``file`` every key below other than ``pv.file`` is refused.
@@ -1427,9 +1433,12 @@ below the top layer.
    * - ``pv.force_file``
      - none
      - A file name, not empty: the CSV ``table,x,y,Fx,Fy,Fz,drag,lift,moment``, one row per table at the end of a steady run: the table's centre (m), its force per unit density (m⁴/s²), the drag along the run's mean horizontal wind, the lift (``Fz``) and the moment about the table's axis (m⁵/s²) (:doc:`pv_arrays`, Loads). With ``pv.theta_mode`` other than ``none`` two columns follow, ``theta_panel,heat``: the table's mean panel temperature (K) and its heat into the air (W). Refused without ``steady.stage`` and with ``steady.stage = unsteady``.
+   * - ``pv.porous_table``
+     - required with ``porous``
+     - A readable file (:ref:`pv-porous`): one line ``geometry tilt pitch chord clearance`` (degrees, m), which must agree with the inputs to 1e-6 (``pv.tilt`` or ``pv.tracker_angle``, ``pv.pitch``, ``pv.chord`` and the low edge's height), and one line ``angle K_n K_t K_z C_h`` per wind angle; comma or white-space separated, ``#`` comments. The angles ascend in [0, 180] degrees; :math:`K_n`, :math:`K_t` and :math:`C_h` in [0, 10⁴], :math:`|K_z|` ≤ 10⁴. At least one angle. With ``pv.theta_mode = energy_balance`` and ``pv.emissivity = 0`` every angle needs :math:`C_h` > 0. A relative path is taken from the directory the run starts in. The coefficients are not in a checkpoint and may change on a restart; the geometry may not. Refused unless ``pv.type = porous``.
    * - ``pv.theta_mode``
      - ``none``
-     - ``none``, ``ambient``, ``fixed`` or ``energy_balance`` (:doc:`pv_arrays`, Heat). ``none``: :math:`\theta` does not see the panels. Otherwise each panel cell exchanges heat with the panel's two faces by the log law of the stress, and :math:`\theta` does not diffuse through blocked faces: ``ambient`` with panels at the reference profile at their height, ``fixed`` at ``pv.theta_panel``, ``energy_balance`` at each table's temperature from its energy balance. Refused without ``steady.stage``, with ``simplec.theta = frozen``, and ``energy_balance`` with ``steady.stage = unsteady``.
+     - ``none``, ``ambient``, ``fixed`` or ``energy_balance`` (:doc:`pv_arrays`, Heat). ``none``: :math:`\theta` does not see the panels. Otherwise each panel cell exchanges heat with the panel's two faces by the log law of the stress, and :math:`\theta` does not diffuse through blocked faces: ``ambient`` with panels at the reference profile at their height, ``fixed`` at ``pv.theta_panel``, ``energy_balance`` at each table's temperature from its energy balance. With ``pv.type = porous`` the rate is the table's :math:`C_h` in the slab's cells, ``energy_balance`` gives each ground column of the slab its own panel temperature, and ``ambient`` is refused. Refused without ``steady.stage``, with ``simplec.theta = frozen``, and ``energy_balance`` with ``steady.stage = unsteady``.
    * - ``pv.theta_panel``
      - none
      - Finite and > 0 (K). Required with ``pv.theta_mode = fixed``; refused otherwise.
@@ -1504,7 +1513,7 @@ and written to the plotfile as ``qv``. Any ``vapour.*`` key other than ``vapour.
    * - ``vapour.shaded_ground_flux``
      - none
      - Finite with :math:`|E| \le 10^{-3}` (kg/kg m/s): the flux of ground fully shaded by PV tables; each column
-       takes the mean of the two fluxes weighted by its shaded share. Needs ``pv.type = panels`` with
+       takes the mean of the two fluxes weighted by its shaded share. Needs ``pv.type = panels`` or ``porous`` with
        ``pv.sun_zenith`` and ``pv.sun_azimuth``.
    * - ``vapour.max_iterations``
      - ``2000``
