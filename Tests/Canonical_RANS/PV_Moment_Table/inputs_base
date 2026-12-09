@@ -1,0 +1,56 @@
+# PV_Moment_Table: the moment of a tracker table about its axis, over its angle (README.md, pv_moment.py).
+# Eight rows of tracker tables, periodic along the rows (y), inflow at low x and outflow at high x, neutral.
+# pv_moment.py adds the keys it changes on the command line, so this deck leaves them out:
+#   pv.tracker_angle, bc.inflow_ustar, bc.inflow_direction, mesh.n_cell (160 8 72), mesh.max_grid_size (40),
+#   mesh.zlevels_file, steady.max_iterations
+#   and the output names.
+
+mesh.prob_lo       = 0. 0. 0.
+# The heights are zlevels.txt's (top at 62.14 m); the z extent here is the count of layers.
+mesh.prob_hi       = 160. 8. 72.
+mesh.is_periodic   = 0 1 0
+
+terrain.type = flat
+
+bc.xlo = inflow
+bc.xhi = outflow
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+
+bc.inflow_profile  = log_law
+bc.inflow_z0       = 0.03
+bc.surface_z0      = 0.03
+bc.theta_profile_z = 0.
+bc.theta_profile   = 300.
+
+# The recommended closure setting (docs/turbulence_model.rst)
+turb.tke_floor       = 1.e-6
+turb.max_geom_lscale = 100.
+turb.realizability   = 0.309
+turb.nut_relax       = 0.5
+convection.hybrid_sigma_max = 0.1
+convection.hybrid_height    = 6.
+
+# The array: one table per row, each turning about an axis 1.5 m above the ground at the middle of its chord.
+# A table may not be as long as the periodic domain is wide, so 0.2 m is left open. The first row's axis is at
+# x = 30 m.
+pv.type         = panels
+pv.layout       = rows
+pv.mount        = tracker
+pv.rows         = 8
+pv.pitch        = 6.
+pv.chord        = 2.
+pv.axis_height  = 1.5
+pv.azimuth      = 270
+pv.center       = 51. 4.
+pv.tables       = 1
+pv.table_length = 7.8
+pv.z0           = 1.e-3
+pv.force_file   = loads.csv
+
+init.first_guess = profile
+
+steady.stage          = simplec
+steady.sweep          = zjacobi
+steady.zline_sweeps   = 3
+steady.cfl_max        = 8

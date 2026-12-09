@@ -130,7 +130,8 @@ give the CTest names.
      - ``Building_Cube``, ``Building_Courtyard``, ``Building_Hill``, ``Snyder_Lawson_Cube``,
        ``Castro_Cube_Array``, ``Cylinder_Laminar``
    * - PV arrays (:doc:`pv_arrays`) and water vapour (:doc:`vapour`)
-     - ``PV_Geometry`` (under ``Tests/Infrastructure``), ``PV_Array_Flow``, ``PV_Array_Sweep``, ``Vapour_Plate``
+     - ``PV_Geometry`` (under ``Tests/Infrastructure``), ``PV_Array_Flow``, ``PV_Array_Sweep``, ``PV_Porous_Array``,
+       ``PV_Porous_Hill``, ``PV_Moment_Table``, ``Vapour_Plate``
    * - Nests (:ref:`nests-one-run`, :ref:`two-way-nests`)
      - ``Nest_Faces``, ``Nest_Validation``, ``Nest_Shapes``, ``Nests_One_Process``, ``Nests_Two_Way``,
        ``Nests_Flat_ABL``, and ``Askervein_Nest`` and ``Columbia_Gorge`` on real terrain

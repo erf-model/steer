@@ -932,6 +932,91 @@ steer_add_test(NAME pv_sweep_base_stored NP 1 LABELS "nightly" RUN_DIR ${PVS_DIR
               FIXTURES_REQUIRED pv_sweep_base_np4_row
               COMMAND ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py same np4/row.csv ${PVS_CASE}/sweep_results.csv
                       --case base --rtol ${PVS_STORED_RTOL})
+# PV_Moment_Table: the moment of a tracker table about its axis over its angle
+# (Tests/Canonical_RANS/PV_Moment_Table/README.md), and the table's reader (tools/pv_moment_table.py).
+set(PVM_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/PV_Moment_Table)
+set(PVM_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/pv_moment)
+# Measured: the 30-iteration rows on 1, 2 and 4 ranks agree to the 10 digits written (fy, zero but for round-off,
+# is compared against fx). The stored results were made
+# with AppleClang on arm64: 1e-4 for other compilers.
+set(PVM_SHORT_RTOL 1e-6)
+set(PVM_STORED_RTOL 1e-4)
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(PVM_SHORT_RTOL 1e-3)
+    set(PVM_STORED_RTOL 1e-2)
+endif()
+add_test(NAME pv_moment_table_reader
+         COMMAND ${Python3_EXECUTABLE} -m unittest -v test_pv_moment_table
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+set_tests_properties(pv_moment_table_reader PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+add_test(NAME pv_moment_selftest COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py selftest)
+# The stored table is the one the stored results give, and read back it gives every run's moment and force.
+add_test(NAME pv_moment_table_current
+         COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py check ${PVM_CASE}/moment_results.csv
+                 ${PVM_CASE}/moment_table.txt)
+add_test(NAME pv_moment_table_reproduces_runs
+         COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py reproduce ${PVM_CASE}/moment_results.csv
+                 ${PVM_CASE}/moment_table.txt)
+set_tests_properties(pv_moment_selftest pv_moment_table_current pv_moment_table_reproduces_runs
+                     PROPERTIES LABELS "regression;smoke" ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+add_test(NAME pv_moment_clean
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); [os.makedirs(os.path.join(sys.argv[1], d)) for d in sys.argv[2:]]"
+                 ${PVM_DIR} short1 short2 short4 p25 m25)
+set_tests_properties(pv_moment_clean PROPERTIES LABELS "regression;smoke;nightly" FIXTURES_SETUP pv_moment_clean)
+foreach(case p25 m25)
+    execute_process(COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py args ${case} --lines
+                    OUTPUT_VARIABLE _pvm_full OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _pvm_rc)
+    if(NOT _pvm_rc EQUAL 0)
+        message(FATAL_ERROR "STEER: pv_moment.py args ${case} failed")
+    endif()
+    string(REPLACE "\n" ";" PVM_FULL_${case} "${_pvm_full}")
+endforeach()
+execute_process(COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py args p25 --lines --max-iterations 30
+                OUTPUT_VARIABLE _pvm_short OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _pvm_rc)
+if(NOT _pvm_rc EQUAL 0)
+    message(FATAL_ERROR "STEER: pv_moment.py args p25 failed")
+endif()
+string(REPLACE "\n" ";" PVM_SHORT "${_pvm_short}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PVM_CASE}/pv_moment.py)
+# 30 iterations of the 25 degree case on 1, 2 and 4 ranks (four boxes): the same rows.
+foreach(np 1 2 4)
+    steer_add_test(NAME pv_moment_short_np${np} NP ${np} LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short${np}
+                  FIXTURES_REQUIRED pv_moment_clean FIXTURES_SETUP pv_moment_short_np${np}
+                  PREFIX ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py exec --
+                  COMMAND $<TARGET_FILE:steer> ${PVM_CASE}/inputs_base ${PVM_SHORT} ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME pv_moment_short_np${np}_rows NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short${np}
+                  FIXTURES_REQUIRED pv_moment_short_np${np} FIXTURES_SETUP pv_moment_short_np${np}_rows
+                  COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py rows . p25 --out rows.csv)
+endforeach()
+steer_add_test(NAME pv_moment_short_same NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}
+              FIXTURES_REQUIRED "pv_moment_short_np1_rows;pv_moment_short_np2_rows;pv_moment_short_np4_rows"
+              COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py same short1/rows.csv short2/rows.csv short4/rows.csv
+                      --rtol ${PVM_SHORT_RTOL})
+# The comparison must see a difference in a number: the 30-iteration rows are not the stored steady rows (the
+# steady flag is left out, so the difference reported is a load's or the slab wind's).
+steer_add_test(NAME pv_moment_short_same_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}
+              FIXTURES_REQUIRED pv_moment_short_np4_rows
+              COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py same short4/rows.csv ${PVM_CASE}/moment_results.csv
+                      --case p25 --skip converged --rtol ${PVM_STORED_RTOL})
+set_tests_properties(pv_moment_short_same_detects_change PROPERTIES PASS_REGULAR_EXPRESSION
+                     "largest relative difference [0-9.e+-]+ at p25 row [0-9]+ (un2|fx|fz|moment|cm|cx|cz|cm_ref|xcp)")
+# Nightly: the 25 degree case with the wind onto the front and onto the back, to the steady state, against the
+# stored rows.
+foreach(case p25 m25)
+    steer_add_test(NAME pv_moment_${case} NP 4 LABELS "nightly" RUN_DIR ${PVM_DIR}/${case}
+                  FIXTURES_REQUIRED pv_moment_clean FIXTURES_SETUP pv_moment_${case}
+                  PREFIX ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py exec --
+                  COMMAND $<TARGET_FILE:steer> ${PVM_CASE}/inputs_base ${PVM_FULL_${case}} ${STEER_TEST_AMREX_FLAGS})
+    set_tests_properties(pv_moment_${case} PROPERTIES TIMEOUT 3600)
+    steer_add_test(NAME pv_moment_${case}_rows NP 1 LABELS "nightly" RUN_DIR ${PVM_DIR}/${case}
+                  FIXTURES_REQUIRED pv_moment_${case} FIXTURES_SETUP pv_moment_${case}_rows
+                  COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py rows . ${case} --out rows.csv)
+    steer_add_test(NAME pv_moment_${case}_stored NP 1 LABELS "nightly" RUN_DIR ${PVM_DIR}/${case}
+                  FIXTURES_REQUIRED pv_moment_${case}_rows
+                  COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py same rows.csv ${PVM_CASE}/moment_results.csv
+                          --case ${case} --rtol ${PVM_STORED_RTOL})
+endforeach()
 # The porous array (PvPorous.H). The table of coefficients beside the comparison's decks is the one
 # pv_porous_table.py writes from the sweep's stored table.
 set(PVP_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/PV_Porous_Array)
