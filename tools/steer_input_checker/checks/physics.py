@@ -41,7 +41,7 @@ from .files import inflow_table_theta
 
 COLUMN_KEYS = ("column_tol", "column_max_iterations", "column_stability", "column_mol", "column_surface_theta",
                "column_target_u", "column_target_v", "column_target_height", "column_rib_max", "column_rib_min",
-               "column_time", "column_dt", "column_wall_k", "column_z0")
+               "column_time", "column_dt", "column_wall_k", "column_z0", "column_cooling_rate", "column_finish")
 LAMINAR_KEYS = ("turb.closure", "turb.nu_molecular", "turb.alpha_molecular", "turb.tke_floor")
 
 
@@ -72,14 +72,17 @@ class InitChecker(Checker):
             self.error(key, "STEER stops: init.column_target_u, init.column_target_v are both 0: no target wind.",
                        "Leave them out.")
         mol = c.r("init.column_mol")
-        if guess == "column" and c.s("init.column_stability") in ("", "mol") and mol is not None and mol != 0:
+        takes_flux = (c.s("init.column_stability") in ("", "mol") and mol is not None and mol != 0) \
+            or c.s("init.column_stability") == "surface_cooling"
+        if guess == "column" and takes_flux:
             if self.given("bc.surface_heat_flux_file"):
                 self.error("bc.surface_heat_flux_file", "STEER stops: bc.surface_heat_flux_file is not supported with "
-                           "init.column_stability = mol (the map replaces the column's flux).",
+                           "init.column_stability = mol or surface_cooling (the map replaces the column's flux).",
                            "Use init.column_stability = heat_flux.")
             if self.given("pv.sun_zenith") and c.s("pv.type") in ("panels", "porous"):
                 self.error("pv.sun_zenith", "STEER stops: pv.sun_zenith is not supported with init.column_stability = "
-                           "mol (the column's flux would become the sunlit flux).", "Use init.column_stability = heat_flux.")
+                           "mol or surface_cooling (the column's flux would become the sunlit flux).",
+                           "Use init.column_stability = heat_flux.")
         if c.s("init.column_stability") == "surface_temperature" and not c.positive("init.column_surface_theta"):
             self.error("init.column_surface_theta", "STEER stops: init.column_stability = surface_temperature needs "
                                                     "init.column_surface_theta > 0 (K).", "Give the surface's theta.")
@@ -114,26 +117,60 @@ class InitChecker(Checker):
                 self.no_effect("init." + k, "without init.first_guess = column")
         else:
             mode, mol = c.s("init.column_stability"), c.r("init.column_mol")
+            hold = c.s("init.column_finish") == "hold_theta"
             if marching:
-                for k in ("column_tol", "column_max_iterations"):
-                    self.no_effect("init." + k, "with init.column_time > 0 (the column marches to that time)")
-                if target:
-                    self.error("init.column_time", "STEER stops: init.column_target_u, init.column_target_v need the "
-                                                   "steady column (init.column_time = 0).",
-                               "Remove the target, or init.column_time.")
-                if mode == "mol" and mol:
-                    self.error("init.column_mol", "STEER stops: init.column_mol with init.column_time > 0: the "
-                                                  "time-marching column takes a fixed surface.",
-                               "Use init.column_stability = heat_flux or surface_temperature.")
+                if not hold:
+                    for k in ("column_tol", "column_max_iterations"):
+                        self.no_effect("init." + k, "with init.column_time > 0 (the column marches to that time) unless "
+                                                    "init.column_finish = hold_theta")
+                if target and not hold:
+                    self.error("init.column_time", "STEER stops: init.column_target_u, init.column_target_v with "
+                                                   "init.column_time > 0 need init.column_finish = hold_theta.",
+                               "Set init.column_finish = hold_theta, or remove init.column_time.")
+                if hold and mode not in ("surface_temperature", "surface_cooling"):
+                    self.error("init.column_finish", "STEER stops: init.column_finish = hold_theta needs "
+                                                     "init.column_stability = surface_temperature or surface_cooling.",
+                               "Set init.column_stability, or remove init.column_finish.")
+                if hold and c.s("init.column_wall_k") == "solved":
+                    self.error("init.column_wall_k", "STEER stops: init.column_wall_k = solved with init.column_finish = "
+                                                     "hold_theta (the held finish keeps the wall value of k).",
+                               "Remove init.column_wall_k.")
+                if mode in ("", "mol") and mol:
+                    self.error("init.column_mol", "STEER stops: init.column_mol with init.column_stability = mol and "
+                                                  "init.column_time > 0: the time-marching column takes a fixed surface.",
+                               "Use init.column_stability = heat_flux, surface_temperature or surface_cooling.")
             else:
-                for k in ("column_dt", "column_wall_k"):
+                for k in ("column_dt", "column_wall_k", "column_finish"):
                     self.no_effect("init." + k, "without init.column_time > 0")
+                if mode == "surface_cooling":
+                    self.error("init.column_stability", "STEER stops: init.column_stability = surface_cooling needs "
+                                                        "init.column_time > 0 (the surface temperature changes with "
+                                                        "time).", "Give init.column_time and init.column_dt.")
+            if mode == "surface_cooling":
+                rate_given, mol_given = self.given("init.column_cooling_rate"), bool(mol)
+                if not c.positive("init.column_surface_theta"):
+                    self.error("init.column_surface_theta", "STEER stops: init.column_stability = surface_cooling needs "
+                                                            "init.column_surface_theta > 0 (K, at t = 0).",
+                               "Give the surface's theta at t = 0.")
+                if rate_given == mol_given:
+                    self.error("init.column_cooling_rate", "STEER stops: init.column_stability = surface_cooling needs "
+                                                           "one of init.column_cooling_rate and init.column_mol.",
+                               "Give the rate (K/h) or the Obukhov length (m), not both.")
+                if mol_given and not mol > 0:
+                    self.error("init.column_mol", "STEER stops: init.column_mol with init.column_stability = "
+                                                  "surface_cooling must be > 0 (stable).", "Give a positive length.")
+                if mol_given and not hold:
+                    self.error("init.column_mol", "STEER stops: init.column_mol with init.column_stability = "
+                                                  "surface_cooling needs init.column_finish = hold_theta.",
+                               "Set init.column_finish = hold_theta.")
             if self.given("init.k_decay_height"):
                 self.error("init.k_decay_height", "STEER stops: init.k_decay_height would decay the column's converged k "
                                                   "again: not with init.first_guess = column.", "Remove it.")
-            for k, own in (("column_mol", "mol"), ("column_surface_theta", "surface_temperature")):
-                if mode != own:
-                    self.no_effect("init." + k, "with init.column_stability = %s" % mode)
+            for k, own in (("column_mol", ("", "mol", "surface_cooling")),
+                           ("column_surface_theta", ("surface_temperature", "surface_cooling")),
+                           ("column_cooling_rate", ("surface_cooling",))):
+                if mode not in own:
+                    self.no_effect("init." + k, "with init.column_stability = %s" % (mode or "mol"))
         if c.i("init.projection") == 0:
             for k in ("alpha_h", "alpha_v"):
                 self.no_effect("init." + k, "with init.projection = 0")
@@ -155,7 +192,8 @@ class InitChecker(Checker):
             self.error(key, "STEER stops: init.first_guess = column needs bc.zlo = surface_layer (the column's wall law).",
                        "Set bc.zlo = surface_layer.")
         else:
-            flux_mode, mol_flux = mode == "heat_flux", mode == "mol" and bool(mol)
+            flux_mode, mol_flux = mode == "heat_flux", mode in ("", "mol") and bool(mol)
+            cooling = mode == "surface_cooling"
             if self.given("bc.surface_z0_file") and not self.given("init.column_z0"):
                 self.error("init.column_z0", "STEER stops: init.first_guess = column with bc.surface_z0_file needs "
                                              "init.column_z0: the column takes one roughness, the 3-D run keeps the map.",
@@ -163,14 +201,20 @@ class InitChecker(Checker):
             if self.given("init.column_z0") and not self.given("bc.surface_z0_file"):
                 self.error("init.column_z0", "STEER stops: init.column_z0 has no effect without bc.surface_z0_file (the "
                                              "column takes bc.surface_z0).", "Remove init.column_z0.")
-            if c.heat_flux_surface and not flux_mode and not mol_flux:
+            if c.heat_flux_surface and not flux_mode and not mol_flux and not cooling:
                 self.error("init.column_stability", "STEER stops: init.first_guess = column with bc.surface_stability = "
-                                                    "heat_flux needs init.column_stability = heat_flux, or mol with "
-                                                    "init.column_mol.", "Set init.column_stability = heat_flux.")
-            if c.heat_flux_surface and mol_flux and self.given("bc.surface_heat_flux"):
-                self.error("bc.surface_heat_flux", "STEER stops: bc.surface_heat_flux with init.column_stability = mol: "
-                                                   "the 3-D run takes the column's flux for init.column_mol.",
+                                                    "heat_flux needs init.column_stability = heat_flux, mol with "
+                                                    "init.column_mol, or surface_cooling.",
+                           "Set init.column_stability = heat_flux.")
+            if c.heat_flux_surface and (mol_flux or cooling) and self.given("bc.surface_heat_flux"):
+                self.error("bc.surface_heat_flux", "STEER stops: bc.surface_heat_flux with init.column_stability = %s: "
+                                                   "the 3-D run takes the column's flux." % (mode or "mol"),
                            "Leave bc.surface_heat_flux out.")
+            if c.heat_flux_surface and cooling and c.s("init.column_finish") != "hold_theta":
+                self.error("init.column_finish", "STEER stops: init.column_stability = surface_cooling with "
+                                                 "bc.surface_stability = heat_flux needs init.column_finish = hold_theta "
+                                                 "(the 3-D run takes the flux of the held column).",
+                           "Set init.column_finish = hold_theta.")
             if flux_mode and not c.heat_flux_surface:
                 self.error("init.column_stability", "STEER stops: init.column_stability = heat_flux needs "
                                                     "bc.surface_stability = heat_flux.",

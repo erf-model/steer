@@ -201,8 +201,9 @@ faces and the sponge then take the target column itself.
 steps of ``init.column_dt`` (the last step ends at ``init.column_time``), :math:`\nu_t` taken from the closure at
 each step without the steady column's relaxation, and no convergence test. It is the form of ERF's near-1-D column
 with a stratified inflow: a column heated or cooled at a fixed rate has no steady state, so it needs no
-Rayleigh layer on :math:`\theta`, and the table is its state at ``init.column_time``. The surface is fixed: the
-neutral wall law (``mol`` with ``init.column_mol = 0``, :math:`\theta` held), ``surface_temperature``, or
+Rayleigh layer on :math:`\theta`, and the table is its state at ``init.column_time``. The surface is the
+neutral wall law (``mol`` with ``init.column_mol = 0``, :math:`\theta` held), ``surface_temperature``,
+``surface_cooling`` (a surface temperature that changes at a rate, :ref:`below <column-cooling>`), or
 ``heat_flux``, where the flux :math:`q` = ``bc.surface_heat_flux`` enters the first cell as given (explicit, no search
 for :math:`\theta_s`) and MOST gives :math:`u_*` and :math:`L` from it, as ERF's flux surface:
 
@@ -216,7 +217,8 @@ fails, to :math:`10^{-10}`),
 :math:`\theta_* = -q/u_*`. A downward flux too large for the wind has no root and stops the run, naming
 ``bc.surface_heat_flux`` (at any step, and at the final state). With a slip top, ``bc.zhi_theta_grad = 0`` and no Rayleigh layer on :math:`\theta` the
 column's heat content :math:`\sum \theta\,\Delta z` then grows by :math:`q t` to round-off (the unit test
-``ColumnMarching.SurfaceFluxBudget``). The target wind and a non-zero ``init.column_mol`` need the steady column; the
+``ColumnMarching.SurfaceFluxBudget``). The target wind and a non-zero ``init.column_mol`` need the steady column or
+the held finish (:ref:`below <column-cooling>`); the
 bulk Richardson bounds are refused with ``heat_flux`` (no bulk Richardson number is solved). The log and the table
 header give the surface of the final state; with ``surface_temperature`` the flux printed is the one at
 ``init.column_time`` only. The 3-D run is steady and has no such time: a marched :math:`\theta` with a fixed flux and
@@ -226,7 +228,8 @@ stops after one iteration, ``steady.max_iterations = 1``).
 On four stratified columns (240 × 10 m levels, 9 h, ``Tests/Canonical_RANS/Column_Marching``) the
 column is within 9 % of ERF's bulk Richardson number between 46 and 73 m and within 1 % of its speed at 300 m, the
 same for steps of 1, 10 and 60 s; a 9 h column of 1 s steps takes about 2 s. The march is first order in time and
-stayed stable up to 3600 s steps; steps up to about 300 s keep the bulk Richardson number within 0.002 of the 1 s
+on these four columns stayed stable up to 3600 s steps (not on every column: a weakly stable surface runs away at
+180 s steps, :ref:`below <column-cooling>`); steps up to about 300 s keep the bulk Richardson number within 0.002 of the 1 s
 column, while 3600 s steps damp the inertial oscillation (U(300 m) 1–3 % low).
 
 **The first cell's k.** By default (``init.column_wall_k = fixed``) the marching column holds the first cell's
@@ -248,6 +251,62 @@ evidence that the solved value is the more physical one. In the four columns
 the solved first-cell :math:`k` is 1.2–1.3 times ERF's (the wall value is about 1.9 times), and the bulk Richardson
 number moves 1–2 % of its value towards ERF's (6.5–8 % below it, from 8–9 %). The speed at 300 m and :math:`\theta`
 change by at most 0.01 m/s and 0.01 K. The 3-D run keeps the wall value either way.
+
+.. _column-cooling:
+
+**Cooled surface and the held finish.** ``init.column_stability = surface_cooling`` (time-marching only) changes the
+surface temperature at a rate :math:`r` (``init.column_cooling_rate``, K/h, negative cools) from
+``init.column_surface_theta``, as in the GABLS1 set-up and amrTerrain's ``surfaceCoolingRate``:
+
+.. math::
+
+   \theta_s(t_{n+1}) = \theta_{s,0} + r\,\frac{t_{n+1}}{3600\ \mathrm{s/h}},
+
+taken at the end of each backward Euler step, with the flux :math:`q = -c_h(\theta_1 - \theta_s)` implicit in
+:math:`\theta_1` as for ``surface_temperature``. The Obukhov length is then a result, not an input.
+
+``init.column_finish = hold_theta`` ends the march with a steady solve: :math:`\theta` and :math:`\theta_s` are held
+at their values at ``init.column_time``, and :math:`u, v, k` are solved to steady state by the steady column's steps
+(``init.column_tol``, ``init.column_max_iterations``), with the surface's MOST from :math:`\theta_1` and the held
+:math:`\theta_s`. The marched :math:`\theta` keeps the stable layer that grew from the ground in that time (its depth
+is set by the time and :math:`1/f`, not by a Rayleigh layer on :math:`\theta`), and the wind and :math:`k` are in
+balance with it. The held column has a fixed flux and Obukhov length, so the 3-D run can take them: with
+``bc.surface_stability = heat_flux`` it takes the column's flux as ``bc.surface_heat_flux``, as with ``mol``
+(``bc.surface_heat_flux`` is then refused, and ``surface_cooling`` needs the held finish). The held finish takes a
+temperature surface (``surface_temperature`` or ``surface_cooling``) and the wall value of :math:`k`. A target wind
+with a marched column needs the held finish and ``surface_cooling``: a stratified column's target needs the 3-D run to
+take its flux, which ``surface_temperature`` does not give.
+
+**The rate for an Obukhov length.** With ``surface_cooling`` and ``init.column_mol`` :math:`= L_t > 0` in place of
+the rate (amrTerrain's ``molLengthFromCoolingRate``), the column finds the rate whose held column ends at
+:math:`L_t` within 2 %. :math:`L` falls as the cooling strengthens, steeply near the collapse of the stable layer,
+and past it the surface has no Monin–Obukhov solution. The search works in :math:`x = \ln(-r)` and
+:math:`f = \ln(L/L_t)`, starting at :math:`-0.25` K/h. Until both signs of :math:`f` are seen it steps :math:`x` up
+by :math:`f` (at least :math:`\ln 1.25`, at most :math:`\ln 2`) or down by :math:`|f|` (at least :math:`\ln 2`;
+also after a collapse). With a bracket it takes regula falsi steps, Illinois variant (when the same end moves twice
+the other end's :math:`f` is halved), which stay inside it; where the short end is a collapse it bisects, and once
+that bracket is narrower than :math:`10^{-3}` in :math:`x` the run stops, naming the smallest :math:`L` reached (a
+length more stable than the column reaches). It also stops after 25 tries or outside 0.001 to 10 K/h. Each try
+marches from :math:`t = 0` and runs the target wind's adjustments (each also marching from :math:`t = 0`), so the
+accepted column has both the length and the target wind. The log prints each try's rate and :math:`L`, the rate
+found, the tries and the held finish's steps; the table header gives the rate.
+
+On the GABLS1 column (``Tests/Canonical_RANS/Column_Cooling``: 128 layers of 3.125 m to 400 m, 8 m/s geostrophic,
+:math:`f = 1.39\times10^{-4}` 1/s) cooled at :math:`-0.25` K/h for 9 h the column ends with :math:`u_*` = 0.301 m/s,
+:math:`q = -0.0116` K m/s and :math:`L` = 155 m. Steps of 1 to 120 s give the same column (:math:`q` within 0.05 %,
+first order in the step); steps of 180 s and longer run away without a message (:math:`L` 110–116 m, a top wind
+of 11 m/s under an 8 m/s geostrophic wind). The march does the same with a fixed, weakly stable surface
+(``surface_temperature`` 264.95 K: :math:`L` = 907 m at 10 s steps, 195 m at 180 s steps), so it is the time-marching
+column's step limit, not the cooling's: the march lags :math:`\nu_t` and the surface exchange coefficient over each
+step, and a cooled surface passes through the weakly stable range. Keep ``init.column_dt`` at 60 s or less on such a
+column; the search marches it once per try and adjustment. For :math:`L_t` = 100 m and 6 m/s at 79.7 m the search takes 4
+tries (rate :math:`-0.299` K/h, :math:`L` = 100.7 m) and the target 12 adjustments in the last try: about 4 s on a laptop. Each try
+starts from the deck's forcing, so a run with the rate found gives the same column. A try that stalls, does not
+converge, produces a NaN or has no Monin–Obukhov solution counts as a collapse; a neutral or unstable try (the
+surface not yet cooler than the air) means a stronger rate. A column that goes from unstable straight to a collapse
+stops the run. On the
+unit test's 64 m column (Rayleigh layer on :math:`u, v` above 48 m) the held column cannot go below
+:math:`L \approx 44` m before the surface collapses at about 5.9 K/h.
 
 **Restart.** The checkpoint holds the state, not the adjusted forcing or the column's flux, and ``init.*`` keys are
 refused on a restart. The log lists the inputs a restart deck needs in their place (``forcing.ug``,

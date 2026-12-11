@@ -66,7 +66,7 @@ init.k_decay_height real 1 >=0
 init.obrien flag 1
 init.column_tol real 1 >0
 init.column_max_iterations int 1 >=1
-init.column_stability mol,heat_flux,surface_temperature 1
+init.column_stability mol,heat_flux,surface_temperature,surface_cooling 1
 init.column_mol real 1 0|>=1|<=-1
 init.column_surface_theta real 1 >=0
 init.column_target_u real 1
@@ -77,6 +77,8 @@ init.column_rib_min real 1 <0
 init.column_time real 1 >=0
 init.column_dt real 1 >0
 init.column_wall_k fixed,solved 1
+init.column_cooling_rate real 1 <0|>0
+init.column_finish none,hold_theta 1
 init.column_z0 real 1 >0
 bc.xlo FACES 1
 bc.xhi FACES 1

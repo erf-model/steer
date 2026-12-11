@@ -368,14 +368,14 @@ std::vector<std::string> check_ground_heat_flux (const GroundHeatFluxSetting& g)
         if (!g.solve) { err.emplace_back("bc.surface_heat_flux_file has no effect without steady.stage (the ground's flux acts in a solve)"); }
         if (g.nests) { err.emplace_back("bc.surface_heat_flux_file is not supported with nests yet"); }
     }
-    // With init.column_stability = mol the 3-D run takes the column's flux as bc.surface_heat_flux: the shadow's sunlit
+    // With init.column_stability = mol (or surface_cooling) the 3-D run takes the column's flux as bc.surface_heat_flux: the shadow's sunlit
     // flux would change, and a file would replace the flux the column was solved for.
     if (g.column_flux && g.shadow) {
-        err.emplace_back("pv.sun_zenith is not supported with init.column_stability = mol (the column's flux would become "
+        err.emplace_back("pv.sun_zenith is not supported with init.column_stability = mol or surface_cooling (the column's flux would become "
                          "the sunlit flux); use init.column_stability = heat_flux");
     }
     if (g.column_flux && g.file) {
-        err.emplace_back("bc.surface_heat_flux_file is not supported with init.column_stability = mol (the map replaces the "
+        err.emplace_back("bc.surface_heat_flux_file is not supported with init.column_stability = mol or surface_cooling (the map replaces the "
                          "column's flux); use init.column_stability = heat_flux");
     }
     return err;

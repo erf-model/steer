@@ -350,7 +350,7 @@ class RunContext:
             return mol is not None and mol != 0
         if mode == "heat_flux":
             return self.heat_flux_surface
-        return mode == "surface_temperature"
+        return mode in ("surface_temperature", "surface_cooling")
 
     @property
     def aspect_ratio(self):

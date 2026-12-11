@@ -340,7 +340,8 @@ std::string run_domain (const DomainRole& role)
         g.heat_flux_surface = surface_layer && surf.stability == SurfaceLayerOptions::Stability::heat_flux;
         g.nests = amrex::ParmParse("nest").contains("names") || role.nests != nullptr || nest != nullptr;
         g.column_flux = iopt.first_guess == InitOptions::FirstGuess::column
-                        && iopt.column_stability == InitOptions::ColumnStability::mol && iopt.column_mol != 0;
+                        && ((iopt.column_stability == InitOptions::ColumnStability::mol && iopt.column_mol != 0)
+                            || iopt.column_stability == InitOptions::ColumnStability::surface_cooling);
         for (auto& e : check_ground_heat_flux(g)) { err.push_back(std::move(e)); }
     }
     // The water vapour (Vapour.H): a passive scalar solved on the flow of a steady stage.
@@ -845,8 +846,9 @@ std::string run_domain (const DomainRole& role)
                                                             in.io.column_guess_file, ccan);
                 char cl[512];
                 if (cg.time > 0) {
-                    std::snprintf(cl, sizeof(cl), "steer: column guess: marched to t = %.6g s in %d steps (%.3f s)%s, %d levels, "
-                                  "u* %.4f m/s, u %.4f v %.4f m/s at the top\n", cg.time, cg.iterations, cg.wall_seconds,
+                    std::snprintf(cl, sizeof(cl), "steer: column guess: marched to t = %.6g s in %d steps (%d steps in %d columns "
+                                  "in all, %.3f s)%s, %d levels, u* %.4f m/s, u %.4f v %.4f m/s at the top\n", cg.time,
+                                  cg.march_steps, cg.iterations, cg.columns, cg.wall_seconds,
                                   iopt.column_wall_k == InitOptions::ColumnWallK::solved ? " with the first cell's k solved" : "",
                                   static_cast<int>(cg.z.size()) - 1, static_cast<double>(cg.ustar),
                                   static_cast<double>(cg.u.back()), static_cast<double>(cg.v.back()));
@@ -857,6 +859,20 @@ std::string run_domain (const DomainRole& role)
                                   static_cast<double>(cg.u.back()), static_cast<double>(cg.v.back()));
                 }
                 amrex::Print() << cl;
+                if (cg.hold_steps > 0) {
+                    std::snprintf(cl, sizeof(cl), "steer: column guess: then theta held and u, v, k steady after %d steps "
+                                  "(init.column_finish = hold_theta)\n", cg.hold_steps);
+                    amrex::Print() << cl;
+                }
+                if (iopt.column_stability == InitOptions::ColumnStability::surface_cooling) {
+                    if (cg.cooling_tries > 0) {
+                        std::snprintf(cl, sizeof(cl), "steer: column guess: surface cooling rate %.6g K/h, found for init.column_mol "
+                                      "= %g m in %d tries\n", cg.cooling_rate, static_cast<double>(iopt.column_mol), cg.cooling_tries);
+                    } else {
+                        std::snprintf(cl, sizeof(cl), "steer: column guess: surface cooling rate %.6g K/h\n", cg.cooling_rate);
+                    }
+                    amrex::Print() << cl;
+                }
                 if (!surf.z0_file.empty()) {
                     std::snprintf(cl, sizeof(cl), "steer: column guess: z0 %.6g m (init.column_z0); the 3-D run keeps the map of "
                                   "bc.surface_z0_file\n", static_cast<double>(iopt.column_z0));
@@ -877,13 +893,16 @@ std::string run_domain (const DomainRole& role)
                     }
                     amrex::Print() << cl;
                     const bool mol = iopt.column_stability == InitOptions::ColumnStability::mol;
+                    const bool cooling = iopt.column_stability == InitOptions::ColumnStability::surface_cooling;
                     if (surf.stability == SurfaceLayerOptions::Stability::heat_flux) {
-                        if (mol) {   // the 3-D surface takes the column's flux (check_column_guess)
+                        if (mol || cooling) {   // the 3-D surface takes the column's flux (check_column_guess)
                             surf.heat_flux = cg.heat_flux;
                             amrex::Print() << "steer: column guess: the run takes this flux as bc.surface_heat_flux\n";
                             std::snprintf(cl, sizeof(cl), "  bc.surface_heat_flux = %.9g\n", static_cast<double>(cg.heat_flux));
                             restart_lines += cl;
                         }
+                    } else if (cg.time > 0 && cg.hold_steps > 0) {
+                        amrex::Print() << "steer: column guess: the 3-D surface is neutral; the flux above is the held column's\n";
                     } else if (cg.time > 0) {
                         amrex::Print() << "steer: column guess: the 3-D surface is neutral; the flux above is the time-marching "
                                           "column's at init.column_time only\n";

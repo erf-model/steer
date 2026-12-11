@@ -1,0 +1,44 @@
+# The rate search of the cooled time-marching column with a target wind: the column of inputs_column_cooling with
+# init.column_mol = 100 m in place of the rate, so the rate is found (each try marches to 9 h, holds theta and solves
+# u, v and k to steady state, init.column_finish = hold_theta), and 6 m/s along x at 79.6875 m (a cell centre); the
+# 3-D surface takes the column's flux (bc.surface_stability = heat_flux). The 3-D field is not needed.
+mesh.n_cell        = 4 4 128
+mesh.prob_hi       = 50. 50. 400.
+mesh.is_periodic   = 1 1 0
+mesh.max_grid_size = 4 4
+
+terrain.type = flat
+
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+bc.zhi_theta_grad = 0.01
+bc.surface_z0     = 0.1
+bc.surface_stability = heat_flux
+bc.theta_profile_z = 0.   100.  400.
+bc.theta_profile   = 265. 265.  268.
+
+init.first_guess          = column
+init.column_stability     = surface_cooling
+init.column_surface_theta = 265.
+init.column_mol           = 100.
+init.column_finish        = hold_theta
+init.column_target_u      = 6.
+init.column_target_v      = 0.
+init.column_target_height = 79.6875
+init.column_time          = 32400.
+init.column_dt            = 10.
+
+forcing.coriolis    = 1
+forcing.latitude    = 72.6
+forcing.geostrophic = 1
+forcing.ug          = 8.
+forcing.vg          = 0.
+forcing.theta0      = 265.
+
+steady.stage          = simplec
+steady.max_iterations = 1
+
+io.column_guess_file = column_cooling_mol_table.dat
+io.plot_file         = column_cooling_mol_plt
+io.turb_plot_file    = column_cooling_mol_turb
+io.chk_file          = column_cooling_mol_chk

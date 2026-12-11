@@ -71,13 +71,18 @@ struct InitOptions
     enum class FirstGuess { none, profile, column, nest };
     //! init.column_stability: how the column's surface sets theta (ColumnGuess.H): a Monin-Obukhov length
     //! (mol, the default; init.column_mol = 0 is neutral, theta held at the sounding), the surface heat
-    //! flux (heat_flux: bc.surface_heat_flux) or a surface temperature (surface_temperature). Forms of
+    //! flux (heat_flux: bc.surface_heat_flux), a surface temperature (surface_temperature) or a surface temperature
+    //! that changes at a rate from init.column_surface_theta (surface_cooling, time-marching only). Forms of
     //! amrTerrain's 1-D column solver.
-    enum class ColumnStability { mol, heat_flux, surface_temperature };
+    enum class ColumnStability { mol, heat_flux, surface_temperature, surface_cooling };
     //! init.column_wall_k: the first cell's k in the time-marching column (ColumnGuess.H): held at the surface
     //! layer's wall value (fixed, the default; the steady column and the 3-D wall model always do this), or solved
     //! with the k equation of the other cells and no k flux through the ground (solved, init.column_time > 0 only).
     enum class ColumnWallK { fixed, solved };
+    //! init.column_finish: what the time-marching column does at init.column_time (ColumnGuess.H): nothing (none,
+    //! the default: the table is the state at that time), or hold theta and the surface temperature there and solve
+    //! u, v and k to steady state (hold_theta).
+    enum class ColumnFinish { none, hold_theta };
     FirstGuess first_guess{FirstGuess::none};
     //! init.projection (0 or 1): the mass-consistent correction of the first
     //! guess; 0 keeps the first guess as it is (the stage's own pressure
@@ -90,7 +95,10 @@ struct InitOptions
     int column_max_iterations{5000};
     ColumnStability column_stability{ColumnStability::mol};
     amrex::Real column_mol{0};             //!< init.column_mol (m): 0 neutral, else |L| >= 1
-    amrex::Real column_surface_theta{0};   //!< init.column_surface_theta (K, > 0), surface_temperature only
+    amrex::Real column_surface_theta{0};   //!< init.column_surface_theta (K, > 0), surface_temperature and surface_cooling
+    //! init.column_cooling_rate (K/h, finite, non-zero; negative cools): surface_cooling's rate of change of the
+    //! surface temperature from init.column_surface_theta. 0: not given (found from init.column_mol instead).
+    amrex::Real column_cooling_rate{0};
     //! init.column_target_u, _v (m/s; both 0: off) at init.column_target_height (m, > 0 when on): the forcing is
     //! adjusted until the column's wind there is this one (ColumnGuess.H).
     amrex::Real column_target_u{0}, column_target_v{0}, column_target_height{0};
@@ -103,6 +111,7 @@ struct InitOptions
     //! form of ERF's near-1-D column for a stratified column that has no steady state.
     amrex::Real column_time{0}, column_dt{1};
     ColumnWallK column_wall_k{ColumnWallK::fixed};
+    ColumnFinish column_finish{ColumnFinish::none};
     //! init.column_z0 (m, > 0 when given): the column's roughness when bc.surface_z0_file gives the 3-D run a map
     //! (ColumnGuess.H); required then, refused without a map (the column takes bc.surface_z0). 0: not given.
     amrex::Real column_z0{0};
