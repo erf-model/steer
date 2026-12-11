@@ -1,6 +1,7 @@
 #include "ColumnGuess.H"
 
 #include "Closure_K.H"
+#include "ColumnCooling.H"
 #include "InflowProfile.H"
 #include "Mesh.H"
 #include "StabilityFunctions.H"
@@ -147,6 +148,7 @@ bool column_theta_evolves (const InitOptions& iopt, const SurfaceLayerOptions& s
     case CS::mol: return iopt.column_mol != 0;
     case CS::heat_flux: return surf.stability == SurfaceLayerOptions::Stability::heat_flux;
     case CS::surface_temperature: return true;
+    case CS::surface_cooling: return true;
     }
     return false;
 }
@@ -190,6 +192,9 @@ std::vector<std::string> check_column_guess (const InitOptions& iopt, const Stea
         using CS = InitOptions::ColumnStability;
         const bool flux_mode = iopt.column_stability == CS::heat_flux;
         const bool mol_flux = iopt.column_stability == CS::mol && iopt.column_mol != 0;
+        // surface_cooling: the 3-D run takes the held column's flux (init.column_finish = hold_theta), as with mol
+        const bool cooling = iopt.column_stability == CS::surface_cooling;
+        const bool held = iopt.column_finish == InitOptions::ColumnFinish::hold_theta;
         const bool flux_given = std::find(bin.given.begin(), bin.given.end(), "surface_heat_flux") != bin.given.end();
         const bool z0_given = std::find(iopt.given.begin(), iopt.given.end(), "column_z0") != iopt.given.end();
         if (!surf.z0_file.empty() && !z0_given) {
@@ -199,14 +204,18 @@ std::vector<std::string> check_column_guess (const InitOptions& iopt, const Stea
         if (surf.z0_file.empty() && z0_given) {
             err.emplace_back("init.column_z0 has no effect without bc.surface_z0_file (the column takes bc.surface_z0)");
         }
-        if (surf.stability == SurfaceLayerOptions::Stability::heat_flux && !flux_mode && !mol_flux) {
+        if (surf.stability == SurfaceLayerOptions::Stability::heat_flux && !flux_mode && !mol_flux && !cooling) {
             err.emplace_back("init.first_guess = column with bc.surface_stability = heat_flux needs init.column_stability = heat_flux "
-                             "(the column takes the deck's bc.surface_heat_flux) or mol with init.column_mol (the run takes the "
-                             "column's flux)");
+                             "(the column takes the deck's bc.surface_heat_flux), mol with init.column_mol or surface_cooling (the "
+                             "run takes the column's flux)");
         }
-        if (surf.stability == SurfaceLayerOptions::Stability::heat_flux && mol_flux && flux_given) {
-            err.emplace_back("bc.surface_heat_flux with init.column_stability = mol: the 3-D run takes the column's flux for "
-                             "init.column_mol; leave bc.surface_heat_flux out");
+        if (surf.stability == SurfaceLayerOptions::Stability::heat_flux && (mol_flux || cooling) && flux_given) {
+            err.emplace_back(std::string("bc.surface_heat_flux with init.column_stability = ") + (cooling ? "surface_cooling" : "mol")
+                             + ": the 3-D run takes the column's flux; leave bc.surface_heat_flux out");
+        }
+        if (surf.stability == SurfaceLayerOptions::Stability::heat_flux && cooling && !held) {
+            err.emplace_back("init.column_stability = surface_cooling with bc.surface_stability = heat_flux needs init.column_finish = "
+                             "hold_theta: the 3-D run takes the flux of the held, steady column");
         }
         if (flux_mode && surf.stability != SurfaceLayerOptions::Stability::heat_flux) {
             err.emplace_back("init.column_stability = heat_flux needs bc.surface_stability = heat_flux (the column takes "
@@ -263,8 +272,8 @@ std::vector<std::string> check_column_guess (const InitOptions& iopt, const Stea
         }
         if (evolve && surf.stability != SurfaceLayerOptions::Stability::heat_flux) {
             err.emplace_back("init.column_target_u, init.column_target_v with a stratified column need the same surface in the "
-                             "3-D run: bc.surface_stability = heat_flux (with init.column_stability = mol the run takes the "
-                             "column's flux)");
+                             "3-D run: bc.surface_stability = heat_flux (with init.column_stability = mol or surface_cooling "
+                             "the run takes the column's flux)");
         }
     }
     const FaceType top = bin.face[amrex::Orientation(2, amrex::Orientation::high)];
@@ -285,7 +294,8 @@ std::vector<std::string> check_column_guess (const InitOptions& iopt, const Stea
         neutral = neutral && (bin.theta_ref.theta[i] == bin.theta_ref.theta[0]);
     }
     const bool held = bin.rayleigh_zdamp > 0 && bin.rayleigh_fields[0] && bin.rayleigh_fields[1];
-    if (driven && !coriolis_driven && !neutral && !held && !marching) {
+    const bool steady_end = !marching || iopt.column_finish == InitOptions::ColumnFinish::hold_theta;
+    if (driven && !coriolis_driven && !neutral && !held && steady_end) {
         err.emplace_back("init.first_guess = column with forcing.pressure_gradient alone needs a neutral bc.theta_profile or a "
                          "Rayleigh layer holding u and v (bc.rayleigh_fields): above an inversion the column has no steady state");
     }
@@ -467,11 +477,25 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     // the search can tell a requested stability the column cannot reach. At steady state the surface flux is
     // balanced by the Rayleigh layer on theta (check_column_guess requires it).
     double qs = 0, invL = 0, ch = 0;
-    double theta_s = (iopt.column_stability == CS::surface_temperature) ? static_cast<double>(iopt.column_surface_theta) : th[0];
+    const bool cooling = iopt.column_stability == CS::surface_cooling;
+    double theta_s = (iopt.column_stability == CS::surface_temperature || cooling) ? static_cast<double>(iopt.column_surface_theta)
+                                                                                   : th[0];
+    // surface_cooling: theta_s = init.column_surface_theta + rate t / 3600 at the end of each step (rate in K/h), the
+    // rate init.column_cooling_rate or the search's (init.column_mol, below).
+    const double theta_s0 = theta_s;
+    double rate = cooling ? static_cast<double>(iopt.column_cooling_rate) : 0.0;
     // The time-marching column (init.column_time > 0): fixed steps of init.column_dt to init.column_time, one column;
     // with heat_flux the surface takes bc.surface_heat_flux itself (an explicit flux, column_surface_most_flux), no
     // search for theta_s.
     const bool marching = iopt.column_time > 0;
+    // init.column_finish = hold_theta: after the march theta and theta_s are held and u, v, k solved to steady state
+    // (solve() with holding set: the steady column's steps, theta not updated, the surface's MOST from theta_1 and the
+    // held theta_s).
+    const bool hold_finish = marching && iopt.column_finish == InitOptions::ColumnFinish::hold_theta;
+    bool holding = false;
+    // The search for the cooling rate (surface_cooling with init.column_mol): a column without a MOST solution or that
+    // stalls is returned to the search as a collapse instead of stopping the run.
+    const bool search = cooling && iopt.column_mol != 0;
     const bool solved_k1 = marching && iopt.column_wall_k == InitOptions::ColumnWallK::solved;
     const bool fixed_flux = marching && evolve && iopt.column_stability == CS::heat_flux;
     const double q_fixed = fixed_flux ? static_cast<double>(surf.heat_flux) : 0.0;
@@ -501,8 +525,10 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     // solve(): one converged column. A stall, or a converged column without a MOST solution at its surface, is
     // returned in a flux mode (the search backs off) and aborts otherwise; the iteration limit always aborts.
     enum class Outcome { ok, stall, no_most };
+    int steps_last = 0;   // the steps of the last solve()
     auto solve = [&] () -> Outcome {
-    double dt = marching ? dt_fixed : 10.0;
+    const bool m = marching && !holding;   // this solve marches (else: the steady column, or the held finish)
+    double dt = m ? dt_fixed : 10.0;
     const double dt_max = 1.0e5;
     bool converged = false;
     double last_change = 0, best_change = std::numeric_limits<double>::infinity();
@@ -510,10 +536,15 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     bool most_ok = true;
     int steps = 0;
     res.columns += 1;
-    const int max_steps = marching ? n_steps : iopt.column_max_iterations;
+    const int max_steps = m ? n_steps : iopt.column_max_iterations;
     for (int it = 0; it < max_steps; ++it) {
         // the last step of the time-marching column ends at init.column_time
-        if (marching && it == n_steps - 1) { dt = t_end - static_cast<double>(n_steps - 1) * dt_fixed; }
+        if (m && it == n_steps - 1) { dt = t_end - static_cast<double>(n_steps - 1) * dt_fixed; }
+        // surface_cooling: the surface temperature at the end of this step (backward Euler)
+        if (m && cooling) {
+            const double t_new = (it == n_steps - 1) ? t_end : static_cast<double>(it + 1) * dt_fixed;
+            theta_s = theta_s0 + rate * t_new / 3600.0;
+        }
         // 1. the wall law from the first cell (neutral, or MOST with the column's surface)
         const double U1 = std::max(std::abs(W[0]), 1.0e-12);
         double thstar = 0;
@@ -535,11 +566,14 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             most_ok = column_surface_most(kappa, z0, zc[0], U1, th[0], theta_s, grav, theta0, den_floor, qnse, sc,
                                           static_cast<double>(iopt.column_rib_min), static_cast<double>(iopt.column_rib_max),
                                           ustar, thstar, qs, invL, ch);
-            if (marching && !most_ok) {   // the time-marching column stops at the first step without a MOST solution
-                char msg[320];
-                std::snprintf(msg, sizeof(msg), "steer: column guess: at t = %.6g s the surface (init.column_surface_theta = %.4f K) "
+            if (m && !most_ok) {   // the time-marching column stops at the first step without a MOST solution
+                if (search) { return Outcome::no_most; }
+                char msg[384];
+                std::snprintf(msg, sizeof(msg), "steer: column guess: in the step from t = %.6g s the surface (%s, theta_s = %.4f K) "
                               "has no Monin-Obukhov solution for the first cell's wind %.4g m/s: a warmer "
-                              "init.column_surface_theta or a stronger wind", static_cast<double>(it) * dt_fixed, theta_s, U1);
+                              "surface, %sor a stronger wind", static_cast<double>(it) * dt_fixed,
+                              cooling ? "init.column_surface_theta and init.column_cooling_rate" : "init.column_surface_theta",
+                              theta_s, U1, cooling ? "a weaker cooling rate " : "");
                 amrex::Abort(msg);
             }
         }
@@ -572,7 +606,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             // nu_t relaxed against the previous step's (the lagged closure
             // of a fixed-point iteration cycles at large steps otherwise)
             // (the time-marching column takes the closure's nu_t as it is: time accuracy, as ERF's)
-            const double nut = (it == 0 || marching) ? static_cast<double>(p.nut)
+            const double nut = (it == 0 || m) ? static_cast<double>(p.nut)
                                                      : 0.5 * (nut_prev[k] + static_cast<double>(p.nut));
             nut_prev[k] = nut;
             nu[k] = copt.nu_molecular + nut;
@@ -624,7 +658,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         // bc.zhi_theta_grad at the top, and the Rayleigh layer when it damps theta; the flux modes search
         // theta_s (converge_flux, below).
         std::vector<double> th_new = th;
-        if (evolve) {
+        if (evolve && !holding) {
             faces(gth, lo, up, da);
             std::vector<double> dT(nz), rT(nz);
             for (int k = 0; k < nz; ++k) {
@@ -657,14 +691,14 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         }
         // init.column_wall_k = solved (time-marching only): the first cell keeps its k equation, with no k flux
         // through the ground (faces() gives the ground face none) and the shear of the wall law at face 0 in S^2
-        if (!solved_k1) { dK[0] = 1.0; up[0] = 0.0; rK[0] = kw; }
+        if (!(solved_k1 && m)) { dK[0] = 1.0; up[0] = 0.0; rK[0] = kw; }
         thomas(lo, dK, up, rK);
         // 4. the change, the update, the step
         const double uscale = std::max(std::abs(Wg), std::max(std::abs(F) * 1.0e3, U1));
         double kmax = 0;
         for (int k = 0; k < nz; ++k) { kmax = std::max(kmax, tk[k]); }
         double change = 0;
-        if (evolve) {   // theta's change over the step, against its spread over the column (at least 0.1 K)
+        if (evolve && !holding) {   // theta's change over the step, against its spread over the column (at least 0.1 K)
             double t_lo = th_new[0], t_hi = th_new[0];
             for (double t : th_new) { t_lo = std::min(t_lo, t); t_hi = std::max(t_hi, t); }
             const double tscale = std::max(t_hi - t_lo, 0.1);
@@ -682,10 +716,11 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         steps = it + 1;
         last_change = change;
         if (!(change == change)) {
-            amrex::Abort(marching ? "steer: column guess: the time-marching column produced a NaN (init.column_dt, the deck's forcing)"
+            if (search) { return Outcome::stall; }   // a try of the cooling-rate search: a collapse
+            amrex::Abort(m ? "steer: column guess: the time-marching column produced a NaN (init.column_dt, the deck's forcing)"
                                   : "steer: column guess: the column produced a NaN (init.column_tol, the deck's forcing)");
         }
-        if (marching) {
+        if (m) {
             if (it == n_steps - 1) { converged = true; }
             continue;
         }
@@ -697,13 +732,15 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             char msg[256];
             std::snprintf(msg, sizeof(msg), "steer: column guess: the column is not converging (the change %.3e has not decreased "
                           "over 200 steps): the deck's forcing has no steady column", change);
-            if (flux_mode) { return Outcome::stall; }
+            if (flux_mode || search) { return Outcome::stall; }
             amrex::Abort(msg);
         }
         dt = std::min(dt * 1.3, dt_max);
     }
-    res.steady = converged && !marching;
+    res.steady = converged && !m;
+    steps_last = steps;
     if (!converged) {
+        if (search) { return Outcome::stall; }   // a try of the cooling-rate search: a collapse
         char msg[256];
         std::snprintf(msg, sizeof(msg), "steer: column guess: the column did not converge to the tolerance %.3e (init.column_tol) in %d "
                       "iterations (the last step's scaled change %.3e; init.column_max_iterations, per column)", tol, steps,
@@ -711,7 +748,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         amrex::Abort(msg);
     }
     if (!most_ok) {
-        if (flux_mode) { return Outcome::no_most; }
+        if (flux_mode || search) { return Outcome::no_most; }
         amrex::Abort("steer: column guess: the surface has no Monin-Obukhov solution (the first cell's bulk Richardson number is "
                      "beyond the stable functions' limit): a warmer init.column_surface_theta or a stronger wind");
     }
@@ -832,8 +869,31 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             }
         }
     };
+    // One column for the current forcing. The steady column: the surface search (converge_flux). The time-marching
+    // column: a march from the initial state (each adjustment of the target wind and each try of the cooling-rate
+    // search marches again from t = 0), then the held finish (init.column_finish = hold_theta).
+    std::vector<cplx> W_start = W;
+    const std::vector<double> th_start = th, tk_start = tk;
+    auto one_column = [&] () -> Outcome {
+        if (!marching) { converge_flux(); return Outcome::ok; }
+        W = W_start; th = th_start; tk = tk_start;
+        nut_prev.assign(static_cast<std::size_t>(nz), 0.0);
+        theta_s = theta_s0; invL = 0; qs = 0; ch = 0;
+        holding = false;
+        Outcome o = solve();
+        res.march_steps = steps_last;
+        if (o == Outcome::ok && hold_finish) {
+            holding = true;
+            o = solve();
+            res.hold_steps = steps_last;
+        }
+        return o;
+    };
+    // The target wind's adjustments of the forcing (init.column_target_*), each from the column of the last forcing.
+    auto target_loop = [&] () -> Outcome {
     for (int outer = 0;; ++outer) {
-        converge_flux();
+        const Outcome o = one_column();
+        if (o != Outcome::ok) { return o; }
         if (!target) { break; }
         const cplx Wz = wind_at(static_cast<double>(iopt.column_target_height));
         if (!(std::abs(Wz) > 1.0e-6) || !std::isfinite(std::abs(Wz))) {
@@ -853,8 +913,42 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             const cplx ref = R * cplx(uref[k], vref[k]);
             uref[k] = ref.real(); vref[k] = ref.imag();
             W[k] *= R;
+            W_start[k] *= R;
         }
     }
+    return Outcome::ok;
+    };
+    if (search) {
+        // surface_cooling with init.column_mol: the cooling rate whose held column ends at that Obukhov length
+        // (ColumnCooling.H); each try runs the target wind's adjustments, so the accepted column has both.
+        const double L_t = static_cast<double>(iopt.column_mol);
+        // Each try starts from the deck's forcing, so the accepted column is the one a run with its rate gives.
+        const cplx Wg0 = Wg, F0 = F;
+        const std::vector<double> uref0 = uref, vref0 = vref;
+        const std::vector<cplx> W_start0 = W_start;
+        auto L_of_rate = [&] (double r) {
+            r = static_cast<double>(static_cast<amrex::Real>(r));   // a rate an input can give (single precision)
+            rate = r;
+            Wg = Wg0; F = F0; uref = uref0; vref = vref0; W_start = W_start0;
+            CoolingTry t;
+            if (target_loop() != Outcome::ok) {
+                t.collapsed = true;
+                amrex::Print() << "steer: column guess: cooling rate " << r << " K/h: no steady held column or no Monin-Obukhov "
+                                  "solution (a collapse; init.column_mol = " << L_t << " m)\n";
+                return t;
+            }
+            t.L = invL != 0 ? 1.0 / invL : std::numeric_limits<double>::infinity();
+            amrex::Print() << "steer: column guess: cooling rate " << r << " K/h: L " << t.L << " m (init.column_mol = " << L_t
+                           << " m)\n";
+            return t;
+        };
+        const CoolingSearch cs = find_cooling_rate(L_of_rate, L_t);
+        res.cooling_tries = cs.tries;
+        if (!cs.ok) { amrex::Abort("steer: column guess: init.column_mol with init.column_stability = surface_cooling: " + cs.message); }
+    } else if (target_loop() != Outcome::ok) {
+        amrex::Abort("steer: column guess: the column has no steady state or no Monin-Obukhov solution at its surface");
+    }
+    res.cooling_rate = rate;
     if (marching) {   // the surface of the final state (the loop's is the state before the last step)
         const double U1 = std::max(std::abs(W[0]), 1.0e-12);
         double thstar = 0;
@@ -909,10 +1003,14 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         bool ok = fh != nullptr;
         if (ok) {
             if (marching) {
-                std::fprintf(fh, "# the column at t = %.6g s (init.first_guess = column, init.column_time%s): z u v theta k; "
-                             "u* %.6e m/s, %d steps; surface heat flux %.6e K m/s, 1/L %.6e 1/m, surface theta %.6f K\n",
-                             res.time, solved_k1 ? ", init.column_wall_k = solved" : "", static_cast<double>(res.ustar), res.iterations, static_cast<double>(res.heat_flux),
-                             static_cast<double>(res.inv_L), static_cast<double>(res.theta_surface));
+                std::fprintf(fh, "# the column at t = %.6g s (init.first_guess = column, init.column_time%s%s): z u v theta k; "
+                             "u* %.6e m/s, %d steps; surface heat flux %.6e K m/s, 1/L %.6e 1/m, surface theta %.6f K",
+                             res.time, solved_k1 ? ", init.column_wall_k = solved" : "",
+                             hold_finish ? ", init.column_finish = hold_theta" : "", static_cast<double>(res.ustar), res.march_steps,
+                             static_cast<double>(res.heat_flux), static_cast<double>(res.inv_L),
+                             static_cast<double>(res.theta_surface));
+                if (cooling) { std::fprintf(fh, "; surface cooling rate %.17g K/h", res.cooling_rate); }
+                std::fprintf(fh, "\n");
             } else {
                 std::fprintf(fh, "# the converged column (init.first_guess = column): z u v theta k; u* %.6e m/s, %d steps; "
                              "surface heat flux %.6e K m/s, 1/L %.6e 1/m, surface theta %.6f K\n",

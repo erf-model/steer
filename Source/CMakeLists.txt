@@ -54,6 +54,7 @@ set(STEER_SOURCES
     Closure.cpp
     ClosureWake.cpp
     HybridConvection.cpp
+    ColumnCooling.cpp
     ColumnGuess.cpp
     Initializer.cpp
     PseudoTime.cpp

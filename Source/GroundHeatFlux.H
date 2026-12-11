@@ -106,7 +106,7 @@ struct GroundHeatFluxSetting
     bool solve = false;               //!< steady.stage other than none
     bool heat_flux_surface = false;   //!< bc.zlo = surface_layer with bc.surface_stability = heat_flux
     bool nests = false;               //!< nest.names, or a run inside a nest
-    bool column_flux = false;         //!< init.first_guess = column, init.column_stability = mol, init.column_mol != 0
+    bool column_flux = false;         //!< init.first_guess = column with mol (init.column_mol != 0) or surface_cooling
 };
 
 //! The refusals of the shadow and the file, each naming its input (empty: none). Immersed and hybrid grounds are

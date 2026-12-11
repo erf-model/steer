@@ -62,11 +62,18 @@
 // The time-marching column (init.column_time > 0, the form of ERF's near-1-D column): the
 // same equations and closure in physical time, init.column_dt per backward Euler step (the last step ends at
 // init.column_time), nu_t not relaxed between steps, no convergence test and no Rayleigh layer on theta needed (a
-// stratified column need not be steady: the table is its state at init.column_time). Its surface is fixed: the neutral
-// wall law (init.column_mol = 0), init.column_surface_theta (surface_temperature) or bc.surface_heat_flux itself
-// (heat_flux: an explicit flux q into the first cell, MOST from column_surface_most_flux, no search for theta_s), so
-// with a slip top, bc.zhi_theta_grad = 0 and no Rayleigh layer on theta the column's heat content
-// sum(theta dz) grows by q t to round-off. No target wind (init.column_target_*) and no init.column_mol.
+// stratified column need not be steady: the table is its state at init.column_time). Its surface is the neutral
+// wall law (init.column_mol = 0), init.column_surface_theta (surface_temperature), a surface temperature changing at
+// init.column_cooling_rate K/h from init.column_surface_theta (surface_cooling: theta_s = theta_s0 + rate t / 3600 at
+// the end of each step), or bc.surface_heat_flux itself (heat_flux: an explicit flux q into the first cell, MOST from
+// column_surface_most_flux, no search for theta_s), so with a slip top, bc.zhi_theta_grad = 0 and no Rayleigh layer on
+// theta the column's heat content sum(theta dz) grows by q t to round-off.
+// init.column_finish = hold_theta (surface_temperature or surface_cooling, wall-value k) ends the march with a steady
+// solve of u, v, k with theta and theta_s held (init.column_tol, init.column_max_iterations). With surface_cooling it
+// allows a target wind (the 3-D surface takes the column's flux) and an init.column_mol > 0 in place of the rate:
+// find_cooling_rate (ColumnCooling.H) searches the rate, each try from the deck's forcing, marching from t = 0 and
+// running the target-wind adjustments (each also from t = 0); a try that stalls, does not converge, produces a NaN or
+// has no Monin-Obukhov solution is a collapse for the search.
 // init.column_wall_k = solved (time-marching only) solves the first cell's k with the others' equation and no k flux
 // through the ground, in place of the wall-k Dirichlet row (fixed, the default).
 //
@@ -101,6 +108,7 @@ struct ColumnGuessResult
 {
     bool steady{false};
     int iterations{0};   //!< the backward Euler steps of all the columns solved
+    int march_steps{0};  //!< the time-marching column's steps to init.column_time (the last march; 0 when steady)
     int columns{0};      //!< the columns solved (the surface search and the target wind solve several)
     double wall_seconds{0};
     double tol{0};   //!< the tolerance used: init.column_tol lifted to 100 epsilon of Real
@@ -113,6 +121,9 @@ struct ColumnGuessResult
     int target_iterations{0};   //!< the target-wind checks (the forcing adjustments plus one; 0 without a target)
     int flux_iterations{0};     //!< the surface-temperature adjustments of the flux modes (0 otherwise)
     double time{0};             //!< the time-marching column's end time (s; init.column_time), 0 for the steady column
+    int hold_steps{0};          //!< the steps of the held finish (init.column_finish = hold_theta), 0 without it
+    double cooling_rate{0};     //!< surface_cooling: the rate of the column (K/h; found with init.column_mol), else 0
+    int cooling_tries{0};       //!< the cooling-rate search's tries (init.column_mol with surface_cooling), else 0
     //! The table: the ground row (z = 0: u = v = 0, the first cell's theta and
     //! k) then the cell-centre heights above the ground.
     amrex::Vector<amrex::Real> z, u, v, theta, tke;

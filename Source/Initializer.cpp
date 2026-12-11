@@ -11,6 +11,7 @@
 #include <cmath>
 #include <limits>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace steer {
@@ -21,7 +22,7 @@ const char* const kKeys[] = {"first_guess", "z_agl_min", "alpha_h", "alpha_v", "
                              "column_tol", "column_max_iterations", "column_stability", "column_mol",
                              "column_surface_theta", "column_target_u", "column_target_v", "column_target_height",
                              "column_rib_max", "column_rib_min", "column_time", "column_dt", "column_wall_k",
-                             "column_z0"};
+                             "column_z0", "column_cooling_rate", "column_finish"};
 
 //! A profile component at every point (ghosts included) of a field of type
 //! T, at the point's height above its column's ground floored at h_min.
@@ -83,9 +84,13 @@ InitOptions read_init_options ()
     if (cs == "mol") { opt.column_stability = InitOptions::ColumnStability::mol; }
     else if (cs == "heat_flux") { opt.column_stability = InitOptions::ColumnStability::heat_flux; }
     else if (cs == "surface_temperature") { opt.column_stability = InitOptions::ColumnStability::surface_temperature; }
-    else { amrex::Abort("steer: init.column_stability = " + cs + ": must be mol, heat_flux or surface_temperature"); }
+    else if (cs == "surface_cooling") { opt.column_stability = InitOptions::ColumnStability::surface_cooling; }
+    else {
+        amrex::Abort("steer: init.column_stability = " + cs + ": must be mol, heat_flux, surface_temperature or surface_cooling");
+    }
     pp.query("column_mol", opt.column_mol);
     pp.query("column_surface_theta", opt.column_surface_theta);
+    pp.query("column_cooling_rate", opt.column_cooling_rate);
     pp.query("column_target_u", opt.column_target_u);
     pp.query("column_target_v", opt.column_target_v);
     pp.query("column_target_height", opt.column_target_height);
@@ -98,6 +103,11 @@ InitOptions read_init_options ()
     if (wk == "fixed") { opt.column_wall_k = InitOptions::ColumnWallK::fixed; }
     else if (wk == "solved") { opt.column_wall_k = InitOptions::ColumnWallK::solved; }
     else { amrex::Abort("steer: init.column_wall_k = " + wk + ": must be fixed or solved"); }
+    std::string fin = "none";
+    pp.query("column_finish", fin);
+    if (fin == "none") { opt.column_finish = InitOptions::ColumnFinish::none; }
+    else if (fin == "hold_theta") { opt.column_finish = InitOptions::ColumnFinish::hold_theta; }
+    else { amrex::Abort("steer: init.column_finish = " + fin + ": must be none or hold_theta"); }
     pp.query("column_z0", opt.column_z0);
     pp.query("z_agl_min", opt.z_agl_min);
     pp.query("alpha_h", opt.alpha_h);
@@ -140,6 +150,11 @@ std::vector<std::string> check_init_options (const InitOptions& opt)
     if (opt.column_stability == CS::surface_temperature && !(opt.column_surface_theta > 0)) {
         err.emplace_back("init.column_stability = surface_temperature needs init.column_surface_theta > 0 (K)");
     }
+    bad(opt.column_cooling_rate, "column_cooling_rate", "finite and non-zero (K/h; negative cools)",
+        [&] {
+            const bool rate_given = std::find(opt.given.begin(), opt.given.end(), "column_cooling_rate") != opt.given.end();
+            return opt.column_cooling_rate != 0 || !rate_given;
+        });
     bad(opt.column_rib_max, "column_rib_max", "finite and > 0", [&] { return opt.column_rib_max > 0; });
     bad(opt.column_rib_min, "column_rib_min", "finite and < 0", [&] { return opt.column_rib_min < 0; });
     bad(opt.column_target_u, "column_target_u", "finite (m/s)", [&] { return true; });
@@ -183,35 +198,77 @@ std::vector<std::string> check_init_options (const InitOptions& opt)
         if (opt.first_guess != InitOptions::FirstGuess::column) {
             for (const char* k : {"column_tol", "column_max_iterations", "column_stability", "column_mol",
                                   "column_surface_theta", "column_target_u", "column_target_v", "column_target_height",
-                                  "column_rib_max", "column_rib_min", "column_time", "column_dt", "column_wall_k", "column_z0"}) {
+                                  "column_rib_max", "column_rib_min", "column_time", "column_dt", "column_wall_k", "column_z0",
+                                  "column_cooling_rate", "column_finish"}) {
                 if (given(k)) { err.emplace_back(std::string("init.") + k + " has no effect without init.first_guess = column"); }
             }
         } else {
             // The time-marching column (init.column_time > 0) runs a fixed number of steps: no tolerance, no
             // iteration limit, one column (no surface search, no target wind).
+            const bool hold = opt.column_finish == InitOptions::ColumnFinish::hold_theta;
             if (marching) {
+                // init.column_finish = hold_theta ends the march with a steady solve of u, v and k: the tolerance and
+                // the iteration limit apply to it, and the target wind adjusts the forcing of its columns.
                 for (const char* k : {"column_tol", "column_max_iterations"}) {
-                    if (given(k)) { err.emplace_back(std::string("init.") + k + " has no effect with init.column_time > 0 (the column marches to that time)"); }
+                    if (given(k) && !hold) {
+                        err.emplace_back(std::string("init.") + k + " has no effect with init.column_time > 0 (the column marches to "
+                                         "that time) unless init.column_finish = hold_theta");
+                    }
                 }
-                if (target) {
-                    err.emplace_back("init.column_target_u, init.column_target_v need the steady column (init.column_time = 0): "
-                                     "the target adjusts the forcing of converged columns");
+                if (target && !hold) {
+                    err.emplace_back("init.column_target_u, init.column_target_v with init.column_time > 0 need init.column_finish = "
+                                     "hold_theta: the target adjusts the forcing of steady columns");
+                }
+                if (hold && opt.column_stability != CS::surface_temperature && opt.column_stability != CS::surface_cooling) {
+                    err.emplace_back("init.column_finish = hold_theta needs init.column_stability = surface_temperature or "
+                                     "surface_cooling (the held surface is a temperature)");
+                }
+                if (hold && opt.column_wall_k == InitOptions::ColumnWallK::solved) {
+                    err.emplace_back("init.column_wall_k = solved with init.column_finish = hold_theta: the steady finish holds the "
+                                     "wall value of k, as the steady column does");
                 }
                 if (opt.column_stability == CS::mol && opt.column_mol != 0) {
-                    err.emplace_back("init.column_mol with init.column_time > 0: the time-marching column takes a fixed surface "
-                                     "(init.column_stability = heat_flux or surface_temperature, or the neutral mol with init.column_mol = 0)");
+                    err.emplace_back("init.column_mol with init.column_stability = mol and init.column_time > 0: the time-marching "
+                                     "column takes its surface from init.column_stability = heat_flux, surface_temperature or "
+                                     "surface_cooling (which finds a cooling rate for init.column_mol), or the neutral mol with "
+                                     "init.column_mol = 0");
                 }
             } else {
-                for (const char* k : {"column_dt", "column_wall_k"}) {
+                for (const char* k : {"column_dt", "column_wall_k", "column_finish"}) {
                     if (given(k)) { err.emplace_back(std::string("init.") + k + " has no effect without init.column_time > 0"); }
+                }
+                if (opt.column_stability == CS::surface_cooling) {
+                    err.emplace_back("init.column_stability = surface_cooling needs init.column_time > 0 (the surface temperature "
+                                     "changes with time)");
+                }
+            }
+            if (opt.column_stability == CS::surface_cooling) {
+                const bool rate = given("column_cooling_rate"), mol = opt.column_mol != 0;
+                if (!(opt.column_surface_theta > 0)) {
+                    err.emplace_back("init.column_stability = surface_cooling needs init.column_surface_theta > 0 (K, the surface "
+                                     "temperature at t = 0)");
+                }
+                if (rate == mol) {
+                    err.emplace_back("init.column_stability = surface_cooling needs one of init.column_cooling_rate (the rate) and "
+                                     "init.column_mol (the Obukhov length the rate is found for)");
+                }
+                if (mol && !(opt.column_mol > 0)) {
+                    err.emplace_back("init.column_mol with init.column_stability = surface_cooling must be > 0 (stable): a cooling "
+                                     "rate is found for it");
+                }
+                if (mol && !hold) {
+                    err.emplace_back("init.column_mol with init.column_stability = surface_cooling needs init.column_finish = "
+                                     "hold_theta: the held column ends at a fixed Obukhov length");
                 }
             }
             if (given("k_decay_height")) {
                 err.emplace_back("init.k_decay_height would decay the column's converged k again: not with init.first_guess = column");
             }
-            const std::pair<const char*, CS> own[] = {{"column_mol", CS::mol}, {"column_surface_theta", CS::surface_temperature}};
-            for (const auto& [k, mode] : own) {
-                if (given(k) && opt.column_stability != mode) {
+            const std::tuple<const char*, CS, CS> own[] = {{"column_mol", CS::mol, CS::surface_cooling},
+                                                           {"column_surface_theta", CS::surface_temperature, CS::surface_cooling},
+                                                           {"column_cooling_rate", CS::surface_cooling, CS::surface_cooling}};
+            for (const auto& [k, mode, mode2] : own) {
+                if (given(k) && opt.column_stability != mode && opt.column_stability != mode2) {
                     err.emplace_back(std::string("init.") + k + " has no effect with this init.column_stability");
                 }
             }

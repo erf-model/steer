@@ -3971,6 +3971,15 @@ Current tests
        ``check_column_target.py``, ``init.column_target_*``): the 3-D wind at 10 m is the target of 8 m/s to
        0.5 %; with a stable column (:math:`L` = 1000 m, ``bc.surface_stability = heat_flux``) the 3-D surface's
        :math:`L` is 1000 m to 2 %. Label ``regression``.
+   * - ``rt_column_cooling_rate``, ``rt_column_cooling_mol_target``, ``abort_column_cooling_steady``,
+       ``abort_column_finish_value``
+     - The cooled time-marching column (``Tests/Canonical_RANS/Column_Cooling``, ``check_column_cooling.py``, the
+       GABLS1 set-up of Beare et al. 2006, labels ``regression;smoke``): with −0.25 K/h for 9 h the surface θ is
+       262.75 K to 1e-6 K and the surface buoyancy flux is inside the GABLS1 LES range, −5.5e-4 to −3.5e-4
+       m² s⁻³ (−4.25e-4); with ``init.column_mol = 100`` and 6 m/s at 79.6875 m the rate found gives :math:`L`
+       within 2 %, the log names the rate and the held finish, the 3-D run takes the column's flux, and the wind at the
+       target height is the target to 1e-3 m/s; ``surface_cooling`` without ``init.column_time`` and an unknown
+       ``init.column_finish`` stop the run.
    * - ``rt_column_inflow_*``, ``abort_column_inflow_no_record``, ``abort_column_inflow_no_face``
      - ``bc.inflow_profile = column`` (``Tests/Canonical_RANS/Column_Inflow``, ``check_inflow_column.py``, 1-2 ranks,
        about 5 s, labels ``regression;smoke``): a hill run with inflow faces and a target wind gives the column table
@@ -4966,6 +4975,17 @@ GoogleTest suite
        ``column_canopy`` returns it; a map with LAI 3 on one half of the domain and 6 on the other gives the mean of
        LAI 4.5 and the spread 3/4.5, and ``column_canopy`` refuses it, naming ``init.first_guess``; on terrain it
        refuses the uniform one too, naming ``terrain.type``. On 1, 2 and 4 ranks (the halves in different boxes).
+   * - ``FindCoolingRate.*``
+     - The cooling-rate search (``find_cooling_rate``) on synthetic :math:`L(r)`: targets 400, 250, 100 and 30 m on a
+       power law with a collapse reached within 2 % in at most 3, 4, 10 and 9 tries, every try inside the bracket once
+       one is seen; Illinois on a convex length (at most 7 tries, 16–18 without the halving); an unstable try means a
+       stronger rate; the 0.001 K/h limit itself is tried; the smallest-:math:`L` message near a collapse; failures
+       (outside the range, unstable to a collapse, the try limit).
+   * - ``ColumnCooling.*``
+     - The cooled column on the 64 × 1 m column: the surface θ at the end is θ_s0 + r t/3600 for ±2 K/h, with MOST's
+       θ difference at the end; the held finish keeps θ bit for bit and changes u; the search reaches
+       :math:`L` = 100 m and a run with the rate found gives the same table; on a Coriolis column
+       :math:`L` = 300 m and 5 m/s at 40.5 m together, and the same column again from the rate found; the input checks.
    * - ``ColumnMarching.*``
      - The time-marching column (``init.column_time``) on the same 64 × 1 m column without the Rayleigh layer on θ:
        with a fixed flux (0.02 and −0.002 K m/s) for 3605 s in 10 s steps (361 steps, the last of 5 s) the heat
