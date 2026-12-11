@@ -61,8 +61,9 @@
 //
 // The time-marching column (init.column_time > 0, the form of ERF's near-1-D column): the
 // same equations and closure in physical time, init.column_dt per backward Euler step (the last step ends at
-// init.column_time), nu_t not relaxed between steps, no convergence test and no Rayleigh layer on theta needed (a
-// stratified column need not be steady: the table is its state at init.column_time). Its surface is the neutral
+// init.column_time), nu_t not relaxed between steps, the shear and buoyancy production of k from the step's new wind
+// and theta, no convergence test and no Rayleigh layer on theta needed (a stratified column need not be steady: the
+// table is its state at init.column_time). Its surface is the neutral
 // wall law (init.column_mol = 0), init.column_surface_theta (surface_temperature), a surface temperature changing at
 // init.column_cooling_rate K/h from init.column_surface_theta (surface_cooling: theta_s = theta_s0 + rate t / 3600 at
 // the end of each step), or bc.surface_heat_flux itself (heat_flux: an explicit flux q into the first cell, MOST from

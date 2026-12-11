@@ -62,4 +62,5 @@ m and theta change by at most 0.01 m/s and 0.01 K, and steps of 10 and 60 s give
 ## CTest
 None: the ERF columns are not in the repository. The marching mode is pinned by the unit tests
 `ColumnMarching.*` (the surface-flux budget, the neutral steady limit, the flux surface's closed form,
-the solved first-cell k balance of `init.column_wall_k = solved`, the inputs).
+the solved first-cell k balance of `init.column_wall_k = solved`, large steps on weakly stable and convective
+columns, the inputs).

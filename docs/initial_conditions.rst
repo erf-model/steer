@@ -199,7 +199,8 @@ faces and the sponge then take the target column itself.
 
 **Time-marching column.** ``init.column_time`` > 0 marches the same column in physical time instead: backward Euler
 steps of ``init.column_dt`` (the last step ends at ``init.column_time``), :math:`\nu_t` taken from the closure at
-each step without the steady column's relaxation, and no convergence test. It is the form of ERF's near-1-D column
+each step without the steady column's relaxation, the shear and buoyancy production of :math:`k` from the step's
+new wind and :math:`\theta` (:ref:`below <column-march-production>`), and no convergence test. It is the form of ERF's near-1-D column
 with a stratified inflow: a column heated or cooled at a fixed rate has no steady state, so it needs no
 Rayleigh layer on :math:`\theta`, and the table is its state at ``init.column_time``. The surface is the
 neutral wall law (``mol`` with ``init.column_mol = 0``, :math:`\theta` held), ``surface_temperature``,
@@ -228,9 +229,45 @@ stops after one iteration, ``steady.max_iterations = 1``).
 On four stratified columns (240 × 10 m levels, 9 h, ``Tests/Canonical_RANS/Column_Marching``) the
 column is within 9 % of ERF's bulk Richardson number between 46 and 73 m and within 1 % of its speed at 300 m, the
 same for steps of 1, 10 and 60 s; a 9 h column of 1 s steps takes about 2 s. The march is first order in time and
-on these four columns stayed stable up to 3600 s steps (not on every column: a weakly stable surface runs away at
-180 s steps, :ref:`below <column-cooling>`); steps up to about 300 s keep the bulk Richardson number within 0.002 of the 1 s
-column, while 3600 s steps damp the inertial oscillation (U(300 m) 1–3 % low).
+on these four columns (and the GABLS1 column :ref:`below <column-cooling>`) stays stable up to 3600 s steps; steps
+up to about 300 s keep the bulk Richardson number within 0.0025 of the 1 s column, while 3600 s steps damp the
+inertial oscillation (U(300 m) 1.5–2 % low). Stable is not accurate: on the GABLS1 column with a fixed, weakly
+stable surface (264.95 K) the first-order step error at 1800 s puts :math:`L` at 1.6 times the 10 s value under an
+8 m/s geostrophic wind and 3.7 times under 12 m/s. Check a large ``init.column_dt`` against a run with a tenth of it.
+
+.. _column-march-production:
+
+**The production of k in the march.** The closure is lagged over a step: :math:`\nu_t`, :math:`\nu_t'/\nu_t` and
+the dissipation come from the state at the start of the step (:math:`\nu_t'` the eddy diffusivity of heat). The shear and buoyancy production take :math:`S^2`
+and :math:`N^2` from the wind and :math:`\theta` at the end of the step instead (the cell's two faces; at the
+ground the wall law's gradients, at the top none for the wind and ``bc.zhi_theta_grad`` for :math:`\theta`):
+
+.. math::
+
+   P_s^{n+1} = \nu_t^{\,n}\, \tfrac12 \left(|\partial_z \mathbf{U}^{n+1}|^2_{k-1/2} + |\partial_z \mathbf{U}^{n+1}|^2_{k+1/2}\right),
+   \qquad
+   P_b^{n+1} = -\nu_t'^{\,n}\, \frac{g}{\theta_0}\, \tfrac12
+   \left(\partial_z \theta^{n+1}_{k-1/2} + \partial_z \theta^{n+1}_{k+1/2}\right),
+
+where :math:`\nu_t^{\,n}` and :math:`\nu_t'^{\,n}` are the step's eddy viscosity and eddy diffusivity of heat, :math:`g` gravity, :math:`\theta_0` the reference temperature, and :math:`\mathbf{U}^{n+1} = (u, v)` and
+:math:`\theta^{n+1}` the results of the implicit momentum and :math:`\theta` steps. :math:`P_b > 0` is a source
+and :math:`P_b < 0` a sink on the Patankar diagonal, as before. The implicit momentum step That step can remove a wind jump within one step, such as the one at the edge of the
+turbulent layer; :math:`S^2` from :math:`\mathbf{U}^{n}` would then give :math:`k` production for shear that is
+gone. Before this, steps of 180 s and longer on a weakly stable column (``Tests/Canonical_RANS/Column_Cooling``,
+``surface_temperature`` 264.95 K) grew :math:`k` at that edge by about 2.7 m²/s² per step. :math:`\nu_t` reached
+about 100 m²/s at 100–200 m and the column ran away without a message: :math:`L` = 192 m at 180 s steps against
+936 m at 10 s, and a top wind of 11.4 m/s under an 8 m/s geostrophic wind. Now :math:`L` = 937, 944 and 1097 m at
+10, 180 and 600 s (``ColumnMarching.LargeStepsOnAWeaklyStableSurface``). At 1 to 60 s steps the change is
+:math:`10^{-4}` or less in the bulk Richardson number of the four ERF columns above. The steady column and the held
+finish keep :math:`S^2` from the start of the step; at convergence the two are the same.
+
+The buoyancy production had the same lag on a convective column: the implicit :math:`\theta` step removes an
+unstable gradient within one step, and :math:`N^2` from :math:`\theta^n` gave :math:`k` production for it. On the
+GABLS1 column with an upward flux of 0.1 K m/s, the largest :math:`k` was 0.82 m²/s² at 10 s steps, 9.4 at 300 s
+and 121 at 1800 s, and the top wind 10.5 m/s at 300 s. With :math:`N^2` from :math:`\theta^{n+1}` it is 0.82 and
+0.74 m²/s², and 7.58 m/s against 7.62 m/s at 10 s (``ColumnMarching.LargeStepsOnAConvectiveColumn``). The four ERF
+columns, two of them convective, did not show this; their bulk Richardson numbers moved by :math:`10^{-4}` or less
+at 1 to 60 s steps.
 
 **The first cell's k.** By default (``init.column_wall_k = fixed``) the marching column holds the first cell's
 :math:`k` at the surface layer's wall value, as the steady column and the 3-D run do:
@@ -299,13 +336,12 @@ and :math:`L` = 156 m. Against the paper's large-eddy simulations after 9 h: the
 about 6 % above theirs (0.24–0.28 m/s); the jet, 9.8 m/s at 208 m, is about 0.3 m/s faster and higher than theirs
 (about 9.5 m/s at 150–200 m); :math:`k` falls to 5 % of its near-surface value at 202 m, where their stress-based
 depth is 157–182 m. Differences in set-up: the column has no damping layer above 300 m and its stable functions take
-:math:`\beta` = 5 where the paper recommends 4.8 for momentum and 7.8 for heat. Steps of 1 to 120 s give the same column (:math:`q` within 0.05 %,
-first order in the step); steps of 180 s and longer run away without a message (:math:`L` 115–129 m, a top wind
-of 11 m/s under an 8 m/s geostrophic wind). The march does the same with a fixed, weakly stable surface
-(``surface_temperature`` 264.95 K: :math:`L` = 907 m at 10 s steps, 195 m at 180 s steps), so it is the time-marching
-column's step limit, not the cooling's: the march lags :math:`\nu_t` and the surface exchange coefficient over each
-step, and a cooled surface passes through the weakly stable range. Keep ``init.column_dt`` at 60 s or less on such a
-column; the search marches it once per try and adjustment. For :math:`L_t` = 100 m and 6 m/s at 79.7 m the search takes 4
+:math:`\beta` = 5 where the paper recommends 4.8 for momentum and 7.8 for heat. Steps of 1 to 180 s give the same column (:math:`q` within 0.25 %,
+first order in the step), 600 s within 0.7 % and 1800 s within 5 % (:math:`L` 156, 159 and 159 m at 180, 600 and
+1800 s). Before the
+march took the shear production from the step's new wind (:ref:`above <column-march-production>`), steps of 180 s
+and longer ran away here (:math:`L` 115–129 m, a top wind of 11 m/s). The search marches the column once per try
+and adjustment, so a larger ``init.column_dt`` makes it faster at the cost of that step error. For :math:`L_t` = 100 m and 6 m/s at 79.7 m the search takes 4
 tries (rate :math:`-0.293` K/h, :math:`L` = 100.5 m) and the target 12 adjustments in the last try: about 4 s on a laptop. Each try
 starts from the deck's forcing, so a run with the rate found gives the same column. A try that stalls, does not
 converge, produces a NaN or has no Monin–Obukhov solution counts as a collapse; a neutral or unstable try (the

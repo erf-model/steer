@@ -4998,11 +4998,19 @@ GoogleTest suite
        below one step is one step); with ``init.column_wall_k = solved`` the neutral column marched to its steady
        state satisfies the first cell's discrete k balance with no ground flux, rebuilt with the closure's point
        kernels (1e-6 of the production; ``SolvedWallK``), and the heated column keeps the heat budget; the input
-       checks (and ``Initializer.ColumnGuessAndProjectionSwitch`` reads ``init.column_wall_k``). Fourteen one-line
+       checks (and ``Initializer.ColumnGuessAndProjectionSwitch`` reads ``init.column_wall_k``); on the GABLS1 column of
+       ``Column_Cooling`` (``LargeStepsOnAWeaklyStableSurface``), fixed at 264.95 K and cooled at −0.25 K/h for 9 h,
+       180 s steps give the 10 s column's :math:`L` and :math:`u_*` within 2 %, its jet within 1 % and its top wind
+       within 0.05 m/s, and 600 s steps :math:`L` within 20 %, the jet within 5 % and the top wind within 0.05 m/s (the shear production from the wind before the step ran
+       away: :math:`L` 0.21 of the 10 s one, top wind 11.4 m/s); on the same column with an upward flux of 0.1 K m/s
+       (``LargeStepsOnAConvectiveColumn``), the largest :math:`k` at 300 and 1800 s steps within 15 % of the 10 s
+       column's, and at 300 s the top wind within 0.2 m/s and :math:`L` within 25 % (the buoyancy production from θ
+       before the step: :math:`k` 11 and 148 times, top wind 10.5 m/s). Sixteen one-line
        mutants are caught (the flux term, the last step's length, the sign of ζ, the Rayleigh check, the retry seed,
        the one-step floor, the final surface, the Richardson-bound refusal, the solved k ignored, a ground k flux, no
        wall shear at the ground face, the ``init.column_wall_k`` refusal without ``init.column_time``, ``solved`` read
-       as ``fixed``, the final state's MOST check).
+       as ``fixed``, the final state's MOST check, the shear production from the wind before the step, the
+       buoyancy production from θ before the step).
    * - ``StabilityFunctions.*``, ``SurfaceLayer.QnseFrictionVelocity``, ``SurfaceLayer.StableFunctionsKeysAreRead``,
        ``BoundaryFill.GroundGradientIsTheWallLaw``
      - QNSE's φ and ψ against Python values at ζ = 0.1–100 (φ to 1e-14, ψ to 1e-13) and with distinct coefficients per function, ψ
