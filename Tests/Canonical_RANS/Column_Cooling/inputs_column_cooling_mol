@@ -33,7 +33,9 @@ forcing.latitude    = 72.6
 forcing.geostrophic = 1
 forcing.ug          = 8.
 forcing.vg          = 0.
-forcing.theta0      = 265.
+forcing.theta0      = 263.5
+
+turb.kappa = 0.4
 
 steady.stage          = simplec
 steady.max_iterations = 1

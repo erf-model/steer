@@ -2,7 +2,7 @@
 """Run STEER's cooled time-marching column and check its table and log.
 
     check_column_cooling.py --theta-s0 T0 --time T [--rate R] [--mol L] [--target U --height Z]
-                            [--table FILE] -- COMMAND [ARGS ...]
+                            [--gabls1 THETA0] [--table FILE] -- COMMAND [ARGS ...]
 
 Runs COMMAND (the application on Tests/Canonical_RANS/Column_Cooling/inputs_column_cooling, with keys added on the
 command line) and checks the column table (--table, the run's io.column_guess_file, default column_cooling_table.dat;
@@ -13,7 +13,11 @@ a table left by an earlier run is deleted first):
   * with --mol L: the header's 1/L is 1/L to 2 %, the log names the rate found ("found for init.column_mol") and the
     held finish ("theta held"), and the 3-D run takes the column's flux ("the run takes this flux as
     bc.surface_heat_flux", with the flux the header gives in the restart line);
-  * with --target U --height Z: the column's wind at the table's row at height Z (a cell centre) is U along x to 1e-3.
+  * with --target U --height Z: the column's wind at the table's row at height Z (a cell centre) is U along x to 1e-3;
+  * with --gabls1 THETA0 (the deck's forcing.theta0): the surface buoyancy flux g q / THETA0 is inside the range of the
+    GABLS1 large-eddy simulations after 9 h, -5.5e-4 to -3.5e-4 m^2 s^-3 (Beare et al. 2006, Boundary-Layer Meteorol.
+    118:247-272, doi:10.1007/s10546-004-2820-6, p. 253; g = 9.81 m/s^2). u* is printed, not checked: the paper's range
+    is 0.24 to 0.28 m/s.
 Prints one row per check; the exit code is the verdict. Python standard library only.
 """
 import os
@@ -23,7 +27,8 @@ import sys
 
 
 def main(argv):
-    opts = {"--theta-s0": None, "--time": None, "--rate": None, "--mol": None, "--target": None, "--height": None}
+    opts = {"--theta-s0": None, "--time": None, "--rate": None, "--mol": None, "--target": None, "--height": None,
+            "--gabls1": None}
     table = "column_cooling_table.dat"
     i = 1
     while i < len(argv) and argv[i] != "--":
@@ -86,6 +91,10 @@ def main(argv):
         m = re.search(r"bc\.surface_heat_flux = (\S+)", run.stdout)
         check("the restart line holds the column's flux", m is not None and abs(float(m.group(1)) - q) <= 1e-6 * abs(q),
               m.group(0) if m else "no restart line")
+    if opts["--gabls1"] is not None:
+        b = 9.81 * q / opts["--gabls1"]
+        check("GABLS1 LES buoyancy flux range", -5.5e-4 <= b <= -3.5e-4, "%.3e m^2 s^-3 (LES -5.5e-4 to -3.5e-4)" % b)
+        print("u* %.4f m/s (GABLS1 LES 0.24 to 0.28 m/s, not checked)" % num(r"u\* (\S+) m/s"))
     if opts["--target"] is not None:
         z = opts["--height"]
         row = [r for r in rows if abs(r[0] - z) < 1e-9]

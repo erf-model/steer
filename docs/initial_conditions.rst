@@ -291,16 +291,22 @@ marches from :math:`t = 0` and runs the target wind's adjustments (each also mar
 accepted column has both the length and the target wind. The log prints each try's rate and :math:`L`, the rate
 found, the tries and the held finish's steps; the table header gives the rate.
 
-On the GABLS1 column (``Tests/Canonical_RANS/Column_Cooling``: 128 layers of 3.125 m to 400 m, 8 m/s geostrophic,
-:math:`f = 1.39\times10^{-4}` 1/s) cooled at :math:`-0.25` K/h for 9 h the column ends with :math:`u_*` = 0.301 m/s,
-:math:`q = -0.0116` K m/s and :math:`L` = 155 m. Steps of 1 to 120 s give the same column (:math:`q` within 0.05 %,
-first order in the step); steps of 180 s and longer run away without a message (:math:`L` 110–116 m, a top wind
+On the GABLS1 column (Beare et al. 2006; ``Tests/Canonical_RANS/Column_Cooling``: 128 layers of 3.125 m to 400 m,
+8 m/s geostrophic, :math:`f = 1.39\times10^{-4}` 1/s, :math:`\theta_0` = 263.5 K and :math:`\kappa` = 0.4 as in the
+paper) cooled at :math:`-0.25` K/h for 9 h the column ends with :math:`u_*` = 0.298 m/s, :math:`q = -0.0114` K m/s
+and :math:`L` = 156 m. Against the paper's large-eddy simulations after 9 h: the surface buoyancy flux,
+:math:`-4.25\times10^{-4}` m² s⁻³, is inside their range (:math:`-3.5` to :math:`-5.5\times10^{-4}`); :math:`u_*` is
+about 6 % above theirs (0.24–0.28 m/s); the jet, 9.8 m/s at 208 m, is about 0.3 m/s faster and higher than theirs
+(about 9.5 m/s at 150–200 m); :math:`k` falls to 5 % of its near-surface value at 202 m, where their stress-based
+depth is 157–182 m. Differences in set-up: the column has no damping layer above 300 m and its stable functions take
+:math:`\beta` = 5 where the paper recommends 4.8 for momentum and 7.8 for heat. Steps of 1 to 120 s give the same column (:math:`q` within 0.05 %,
+first order in the step); steps of 180 s and longer run away without a message (:math:`L` 115–129 m, a top wind
 of 11 m/s under an 8 m/s geostrophic wind). The march does the same with a fixed, weakly stable surface
 (``surface_temperature`` 264.95 K: :math:`L` = 907 m at 10 s steps, 195 m at 180 s steps), so it is the time-marching
 column's step limit, not the cooling's: the march lags :math:`\nu_t` and the surface exchange coefficient over each
 step, and a cooled surface passes through the weakly stable range. Keep ``init.column_dt`` at 60 s or less on such a
 column; the search marches it once per try and adjustment. For :math:`L_t` = 100 m and 6 m/s at 79.7 m the search takes 4
-tries (rate :math:`-0.299` K/h, :math:`L` = 100.7 m) and the target 12 adjustments in the last try: about 4 s on a laptop. Each try
+tries (rate :math:`-0.293` K/h, :math:`L` = 100.5 m) and the target 12 adjustments in the last try: about 4 s on a laptop. Each try
 starts from the deck's forcing, so a run with the rate found gives the same column. A try that stalls, does not
 converge, produces a NaN or has no Monin–Obukhov solution counts as a collapse; a neutral or unstable try (the
 surface not yet cooler than the air) means a stronger rate. A column that goes from unstable straight to a collapse

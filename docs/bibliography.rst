@@ -7,6 +7,11 @@ local defect correction method for diffusion equations. *Numerische Mathematik* 
 Axell, L. B., Liungman, O. (2001). A one-equation turbulence model for geophysical applications: comparison with
 data and the k–ε model. *Environmental Fluid Mechanics* 1, 71–106.
 
+Beare, R. J., MacVean, M. K., Holtslag, A. A. M., Cuxart, J., Esau, I., Golaz, J.-C., Jimenez, M. A., Khairoutdinov,
+M., Kosovic, B., Lewellen, D., Lund, T. S., Lundquist, J. K., McCabe, A., Moene, A. F., Noh, Y., Raasch, S.,
+Sullivan, P. (2006). An intercomparison of large-eddy simulations of the stable boundary layer. *Boundary-Layer
+Meteorology* 118, 247–272. doi:10.1007/s10546-004-2820-6.
+
 Bechmann, A., Sørensen, N. N., Berg, J., Mann, J., Réthoré, P.-E. (2011). The Bolund experiment, part II: blind
 comparison of microscale flow models. *Boundary-Layer Meteorology* 141, 245–271. The case definitions, roughness
 and water level are in Bolund_Validation.pdf of the Bolund measurement archive (DTU Wind Energy).

@@ -3722,13 +3722,14 @@ steer_add_test(NAME rt_column_target_mol NP 1 LABELS "regression"
                       bc.surface_stability=heat_flux io.column_guess_file=column_target_mol_table.dat
                       ${STEER_TEST_AMREX_FLAGS})
 # A cooled surface in the time-marching column (init.column_stability = surface_cooling), Tests/Canonical_RANS/
-# Column_Cooling: the rate given (the surface temperature at the end is 265 K + rate t / 3600), and an Obukhov length
+# Column_Cooling: the rate given (the surface temperature at the end is 265 K + rate t / 3600, and the surface
+# buoyancy flux inside the GABLS1 LES range of Beare et al. 2006), and an Obukhov length
 # of 100 m with 6 m/s at 79.6875 m (a cell centre) reached together by the rate search and the held finish, the 3-D
 # run taking the column's flux. check_column_cooling.py.
 set(COLUMN_COOLING_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Column_Cooling)
 steer_add_test(NAME rt_column_cooling_rate NP 1 LABELS "regression;smoke"
               PREFIX ${Python3_EXECUTABLE} ${COLUMN_COOLING_CASE}/check_column_cooling.py --theta-s0 265 --time 32400
-                     --rate -0.25 --
+                     --rate -0.25 --gabls1 263.5 --
               COMMAND $<TARGET_FILE:steer> ${COLUMN_COOLING_CASE}/inputs_column_cooling ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME rt_column_cooling_mol_target NP 1 LABELS "regression;smoke"
               PREFIX ${Python3_EXECUTABLE} ${COLUMN_COOLING_CASE}/check_column_cooling.py --theta-s0 265 --time 32400
