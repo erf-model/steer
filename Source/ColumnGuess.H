@@ -66,12 +66,15 @@
 // table is its state at init.column_time). Its surface is the neutral
 // wall law (init.column_mol = 0), init.column_surface_theta (surface_temperature), a surface temperature changing at
 // init.column_cooling_rate K/h from init.column_surface_theta (surface_cooling: theta_s = theta_s0 + rate t / 3600 at
-// the end of each step), or bc.surface_heat_flux itself (heat_flux: an explicit flux q into the first cell, MOST from
-// column_surface_most_flux, no search for theta_s), so with a slip top, bc.zhi_theta_grad = 0 and no Rayleigh layer on
-// theta the column's heat content sum(theta dz) grows by q t to round-off.
-// init.column_finish = hold_theta (surface_temperature or surface_cooling, wall-value k) ends the march with a steady
-// solve of u, v, k with theta and theta_s held (init.column_tol, init.column_max_iterations). With surface_cooling it
-// allows a target wind (the 3-D surface takes the column's flux) and an init.column_mol > 0 in place of the rate:
+// the end of each step), bc.surface_heat_flux itself (heat_flux: an explicit flux q into the first cell, MOST from
+// column_surface_most_flux, no search for theta_s), or a fixed Obukhov length (mol with a non-zero init.column_mol:
+// MOST for that L, column_surface_most_length, its flux explicit as heat_flux's), so with a slip top,
+// bc.zhi_theta_grad = 0 and no Rayleigh layer on theta the column's heat content sum(theta dz) grows by the time
+// integral of q to round-off.
+// init.column_finish = hold_theta (a non-neutral surface, wall-value k) ends the march with a steady solve of u, v, k
+// with theta held, and theta_s, the flux or L kept (init.column_tol, init.column_max_iterations). With a surface the
+// 3-D run shares (surface_cooling or mol, whose flux it takes, or heat_flux) it allows a target wind; with
+// surface_cooling also an init.column_mol > 0 in place of the rate:
 // find_cooling_rate (ColumnCooling.H) searches the rate, each try from the deck's forcing, marching from t = 0 and
 // running the target-wind adjustments (each also from t = 0); a try that stalls, does not converge, produces a NaN or
 // has no Monin-Obukhov solution is a collapse for the search.
@@ -90,6 +93,7 @@
 
 #include "BoundaryConditions.H"
 #include "Canopy.H"
+#include "ColumnSurface.H"
 #include "Closure.H"
 #include "Driver.H"
 #include "Forcing.H"
@@ -134,48 +138,9 @@ struct ColumnGuessResult
 //! sounding, the neutral column).
 bool column_theta_evolves (const InitOptions& iopt, const SurfaceLayerOptions& surf);
 
-//! Businger-Dyer's stable side has a MOST root only for a bulk Richardson number below 1/beta = 0.2
-//! (zeta = Rib ln / (1 - 5 Rib)); the column's surface holds it at this value, zeta = 3.8 ln((z1 + z0)/z0).
-constexpr double kRibMaxBusingerDyer = 0.19;
-
-//! MOST at the column's surface for a surface temperature theta_s, from the first cell's speed U1 and theta th1 at
-//! height z1, as ERF's surface_temp (ERF_MOSTStress.H): the bulk Richardson number
-//! Rib = z1 g (theta_1 - theta_s) / (U1^2 theta0), held in [rib_min, rib_max] (init.column_rib_min, _max; and at
-//! most kRibMaxBusingerDyer with Businger-Dyer), gives zeta = z1/L from zeta = Rib (ln - psi_m)^2 / (ln - psi_h)
-//! (ln = ln((z1 + z0)/z0), zeta as the 3-D wall model's d/L, clamped to [-100, 100]), solved by ERF's fixed point
-//! under-relaxed by a half from the zeta of invL on entry (the previous step's) until the step is within
-//! 1e-10 max(1, |zeta|), or (single precision only) until it cycles: within 64 amrex::Real roundings of |zeta|,
-//! not shrinking for 50 passes and changing sign in at least 25 of them (ZetaStop, ColumnGuess.cpp). Then
-//! u* = kappa U1 / (ln - psi_m) (above 1e-3 m/s), theta* = kappa (theta_1 - theta_s) / (ln - psi_h), q = -u* theta*,
-//! 1/L = zeta/z1, and the transfer coefficient ch = kappa u* / (ln - psi_h) (q = -ch (theta_1 - theta_s)). The psi
-//! functions are ERF's Businger-Dyer forms, or QNSE's on the stable side (qnse, StabilityFunctions.H); the denominators
-//! are kept above the wall law's floor m (min(ln, 1), or 1 with bc.surface_denominator_floor = one). False when the
-//! fixed point does not converge in 20000 passes or zeta reaches the clamp.
-bool column_surface_most (double kappa, double z0, double z1, double U1, double th1, double theta_s, double grav,
-                          double theta0, double den_floor, bool qnse, const StableCoefficients& sc, double rib_min,
-                          double rib_max, double& ustar, double& thstar, double& qs, double& invL, double& ch);
-
-//! MOST at the column's surface for a given kinematic heat flux qs (K m/s, upward > 0), the time-marching column's
-//! heat_flux surface (ERF's surface_flux, ERF_MOSTStress.H): zeta = z1/L = -kappa g qs z1 / (theta0 u*^3) with
-//! u* = kappa U1 / (ln - psi_m(zeta)) (above 1e-3 m/s; the denominator above the wall law's floor, as
-//! column_surface_most), solved by the fixed point under-relaxed by a half from the zeta of invL on entry, to the
-//! stop of column_surface_most (zeta clamped to [-100, 100]), and once more from zeta = 0 when that fails (a seed
-//! above the upper stable root). Then theta* = -qs/u* and 1/L = zeta/z1. False when the fixed point does not
-//! converge in 20000 passes or zeta reaches the clamp (a downward flux too large for the wind has no root).
-bool column_surface_most_flux (double kappa, double z0, double z1, double U1, double qs, double grav, double theta0,
-                               double den_floor, bool qnse, const StableCoefficients& sc, double& ustar, double& thstar,
-                               double& invL);
-
 //! Whether the 3-D first guess takes theta from the column: a stratified column (column_theta_evolves) whose surface
 //! the 3-D run shares (bc.surface_stability = heat_flux). Otherwise theta is the sounding.
 bool column_sets_theta (const InitOptions& iopt, const SurfaceLayerOptions& surf);
-
-//! MOST's gradients at the first centre, a distance d above the ground, as the 3-D ground fill's (BoundaryConditions.cpp):
-//! dU/dz = u* phi_m(zeta) / (kappa (d + z0)) and dtheta/dz = theta* phi_h(zeta) / (kappa (d + z0)), zeta = d / L clamped
-//! to [-100, 100], with the stable side sc (StabilityFunctions.H most_phi; the default Businger-Dyer). The column's
-//! closure takes them on the wall face.
-void column_wall_gradients (double ustar, double thstar, double invL, double d, double z0, double kappa, double& dUdz,
-                            double& dthdz, const StableCoefficients& sc = {});
 
 //! bc.surface_stable_functions = qnse with nothing for it to act on (a neutral surface and no stratified
 //! column): one message naming the key, else empty.

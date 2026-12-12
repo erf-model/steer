@@ -127,18 +127,14 @@ class InitChecker(Checker):
                     self.error("init.column_time", "STEER stops: init.column_target_u, init.column_target_v with "
                                                    "init.column_time > 0 need init.column_finish = hold_theta.",
                                "Set init.column_finish = hold_theta, or remove init.column_time.")
-                if hold and mode not in ("surface_temperature", "surface_cooling"):
-                    self.error("init.column_finish", "STEER stops: init.column_finish = hold_theta needs "
-                                                     "init.column_stability = surface_temperature or surface_cooling.",
-                               "Set init.column_stability, or remove init.column_finish.")
+                if hold and mode in ("", "mol") and not mol:
+                    self.error("init.column_finish", "STEER stops: init.column_finish = hold_theta with the neutral "
+                                                     "surface (init.column_stability = mol, init.column_mol = 0).",
+                               "Give init.column_mol, or set init.column_stability, or remove init.column_finish.")
                 if hold and c.s("init.column_wall_k") == "solved":
                     self.error("init.column_wall_k", "STEER stops: init.column_wall_k = solved with init.column_finish = "
                                                      "hold_theta (the held finish keeps the wall value of k).",
                                "Remove init.column_wall_k.")
-                if mode in ("", "mol") and mol:
-                    self.error("init.column_mol", "STEER stops: init.column_mol with init.column_stability = mol and "
-                                                  "init.column_time > 0: the time-marching column takes a fixed surface.",
-                               "Use init.column_stability = heat_flux, surface_temperature or surface_cooling.")
             else:
                 for k in ("column_dt", "column_wall_k", "column_finish"):
                     self.no_effect("init." + k, "without init.column_time > 0")
@@ -215,6 +211,11 @@ class InitChecker(Checker):
                                                  "bc.surface_stability = heat_flux needs init.column_finish = hold_theta "
                                                  "(the 3-D run takes the flux of the held column).",
                            "Set init.column_finish = hold_theta.")
+            if c.heat_flux_surface and mol_flux and marching and c.s("init.column_finish") != "hold_theta":
+                self.error("init.column_finish", "STEER stops: init.column_mol with init.column_time > 0 and "
+                                                 "bc.surface_stability = heat_flux needs init.column_finish = hold_theta "
+                                                 "(the 3-D run takes the flux of the held column).",
+                           "Set init.column_finish = hold_theta.")
             if flux_mode and not c.heat_flux_surface:
                 self.error("init.column_stability", "STEER stops: init.column_stability = heat_flux needs "
                                                     "bc.surface_stability = heat_flux.",
@@ -232,8 +233,8 @@ class InitChecker(Checker):
         for k in ("init.column_rib_max", "init.column_rib_min"):
             if not evolve:
                 self.no_effect(k, ": the column's surface is neutral (init.column_stability)")
-            elif marching and mode == "heat_flux":
-                self.no_effect(k, "with init.column_time > 0 and init.column_stability = heat_flux")
+            elif marching and mode in ("heat_flux", "", "mol"):
+                self.no_effect(k, "with init.column_time > 0 and init.column_stability = " + (mode or "mol"))
         theta_layer = c.positive("bc.rayleigh_zdamp") and c.rayleigh_field("theta")
         if evolve and not marching and not theta_layer:
             self.error("bc.rayleigh_zdamp", "STEER stops: init.column_stability with a non-neutral surface needs a "
