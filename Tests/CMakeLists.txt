@@ -69,6 +69,7 @@ add_executable(unit_tests
     Unit_Tests/test_ColumnMarching.cpp
     Unit_Tests/test_ColumnCooling.cpp
     Unit_Tests/test_ColumnFixedLength.cpp
+    Unit_Tests/test_LongTail.cpp
     Unit_Tests/test_ColumnCanopy.cpp
     Unit_Tests/test_StabilityFunctions.cpp
     Unit_Tests/test_Driver.cpp
@@ -2171,6 +2172,10 @@ steer_add_test(NAME abort_ri_gate_range NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "turb\\.ri_gate = 2\\.0+: must be 0 \\(off\\) or finite, >= 1e-6 and <= 1" --
               COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
                       turb.ri_gate=2 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_long_tail_length_range NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.long_tail_length = -1\\.0+: must be 0 \\(off\\) or finite and > 0 \\(m\\)" --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      turb.long_tail_length=-1 ${STEER_TEST_AMREX_FLAGS})
 # simplec.theta: a bad value aborts naming the key; frozen aborts with the
 # Newton stage, with a restart and without grid sequencing or a parent run.
 # Frozen with a stratified column first guess and with nests runs in

@@ -226,6 +226,7 @@ turb.nut_relax_end real 1 0|>0&<1
 turb.frozen_switch flag 1
 turb.ri_gate real 1 0|>=1e-6&<=1
 turb.realizability real 1 0|>=0.01&<=10
+turb.long_tail_length real 1 >=0
 turb.face_mean arithmetic,logarithmic 1
 turb.wall_distance terrain_height,tucker 1
 turb.shear_stencil central,log_law 1

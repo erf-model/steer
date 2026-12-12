@@ -355,6 +355,108 @@ reads follows the cap (:math:`\mathrm{d}\,\mathrm{cap}/\mathrm{d}k = \mathrm{cap
 (``init.first_guess = column``) does not apply it. Around buildings, whose edges fix their separation, the cap fades
 out within ``buildings.limiter_zone`` building heights (:doc:`buildings`).
 
+.. _long-tail:
+
+Long-tail stable mixing
+-----------------------
+
+In a stable layer the k–L closure's mixing stops: :math:`k` falls to its floor where the buoyancy sink exceeds the
+shear production, and :math:`\nu_t` and :math:`\nu_t'` vanish with it. With ``turb.long_tail_length``
+:math:`= \lambda > 0` the closure keeps at least the mixing of the ECMWF model's long-tail functions (ECMWF 2023,
+IFS documentation Cy48r1 Part IV, Eqs. 3.50, 3.52 and 3.53) in every stable cell:
+
+.. math::
+
+   K_m = \frac{l^2 S}{1 + 2bRi/\sqrt{1 + dRi}}, \qquad
+   K_h = \frac{l^2 S}{1 + 2bRi\sqrt{1 + dRi}}, \qquad
+   \frac{1}{l} = \frac{1}{\kappa z} + \frac{1}{\lambda}, \qquad b = 5,\ d = 1,
+
+with :math:`Ri = N^2/S^2`, :math:`S = \sqrt{2 S_{ij} S_{ij}}` the closure's strain, :math:`N^2` the squared buoyancy
+frequency as the :math:`\theta` equation sees it (not gated by ``turb.ri_gate``), :math:`z = d + z_0` the distance
+of the closure's geometric length (:math:`z_0` the map's value with ``bc.surface_z0_file``) and :math:`\kappa` =
+``turb.kappa``. Then, with :math:`\nu_c = \min(\nu_t^\mathrm{new}, C_r k/S)` the closure's capped value and
+:math:`c_\mu'/c_\mu` its ratio,
+
+.. math::
+
+   \nu_t = w\,\max(\nu_c,\ K_m) + (1 - w)\,\nu_t^\mathrm{old},
+   \qquad \frac{\nu_t'}{\nu_t} = \frac{\max\bigl((c_\mu'/c_\mu)\,\nu_c,\ K_h\bigr)}{\max(\nu_c,\ K_m)},
+
+with :math:`w` = ``turb.nut_relax`` and :math:`C_r` = ``turb.realizability`` (no cap without it), so the floor applies
+after the cap and before the relaxation, as in ERF (``erf.rans_long_tail_length``) and kynema-sgf
+(``KLAxell_coeffs.long_tail_length``). The shear and buoyancy production of :math:`k` take the raised values,
+:math:`P_s = \nu_t S^2` and :math:`P_b = -\nu_t' N^2`. Unlike the closure, :math:`K_m` and :math:`K_h` do not vanish
+when :math:`k` reaches its floor or at a critical :math:`Ri`: :math:`f_m` decays as :math:`Ri^{-1/2}` and :math:`f_h`
+as :math:`Ri^{-3/2}`, and :math:`K_h \le K_m` for every :math:`Ri \ge 0`. In neutral and unstable cells
+:math:`K_m = K_h = 0`, and where the closure's values are larger every field is the closure's bit for bit, as it is
+everywhere without the option. The column first guess (``init.first_guess = column``) and the inflow column made from
+it (``bc.inflow_profile = column``) apply the same floor, with :math:`z` the cell's height above the ground plus
+:math:`z_0`, so a flat run starts from a column of its own closure; a restart keeps the inflow column it recorded, as
+for the other ``turb`` inputs. The turbulence plotfile's ``Kmv`` and ``Khv`` hold the raised values, while its
+``cmu``, ``cmu_prime``, ``Rt`` and ``Lturb`` stay the k–L closure's, so in a raised cell ``cmu_prime/cmu`` is not
+``Khv/Kmv``. The IFS takes :math:`\lambda` = 30 m in stable layers above the boundary layer and 10 % of the
+boundary-layer height inside it; STEER takes one :math:`\lambda` everywhere.
+
+The floor is not a cap: in local equilibrium :math:`K_m S/k` is 0.24–0.29 for :math:`Ri \le 1`, below
+:math:`C_r` = 0.309, and passes the cap only near :math:`Ri \approx 1` and above (``cap_ratio`` in the plotfile is
+the closure's value before the floor). Where both :math:`K` set the values, the net production
+:math:`K_m S^2 - K_h N^2` turns negative above :math:`Ri \approx 101` (the flux Richardson number passes 1), and
+the floor becomes a :math:`k` sink, which the Patankar treatment keeps positive. :math:`K_m` and :math:`K_h` grow
+faster than the shear (:math:`\mathrm{d}\ln K/\mathrm{d}\ln S` up to 2.3 and 4), so a lagged update with weight
+:math:`w` contracts only for :math:`w \lesssim 0.4`: the column first guess relaxes by 0.3 with the option, and a
+3-D stable case that cycles may need ``turb.nut_relax = 0.3`` (the GABLS1 runs below did not). Where
+:math:`K_m` sets :math:`\nu_t`, the derivative the Newton stage reads is zero (:math:`K_m` does not depend on
+:math:`k`); where :math:`K_h` sets :math:`\nu_t'`, the ratio is :math:`K_h/\nu_t`.
+
+On the GABLS1 column (``Tests/Canonical_RANS/Column_Cooling``, the surface cooled by 0.25 K/h for 9 h; Beare et
+al. 2006) the long tail mixes more:
+
+.. list-table::
+   :header-rows: 1
+
+   * - ``turb.long_tail_length``
+     - Surface flux (K m/s)
+     - Depth where :math:`k` falls to 5 % of the first cell's
+     - Low-level jet
+   * - **0 (off)**
+     - **-0.0114**
+     - **202 m**
+     - **9.8 m/s at 208 m**
+   * - 30 m
+     - -0.0154
+     - 217 m
+     - 9.2 m/s at 286 m
+   * - 150 m
+     - -0.0197
+     - 233 m
+     - 9.7 m/s at 398 m
+
+The large-eddy simulations put the surface buoyancy flux between -5.5e-4 and -3.5e-4 m² s⁻³, a heat flux of
+-0.0148 to -0.0094 K m/s at :math:`\theta_0` = 263.5 K: the column without the option is inside that range,
+:math:`\lambda` = 30 m just beyond its strong end and 150 m well beyond it. The option is therefore off by default; it
+is meant for stable layers where the closure's mixing stops altogether, as above a strong inversion. The 3-D stable
+flat case of ``Tests/Canonical_RANS/Nests_Flat_ABL`` (``inputs_stable_gabls1`` without its nest; 16 × 16 × 64 cells,
+2 ranks) reaches the steady verdict in every run below, so the relaxation of the recommended setting
+(``turb.nut_relax = 0.5``) does not cycle with the floor on this case:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Setting
+     - Off
+     - 30 m
+     - 150 m
+   * - The deck's (``turb.nut_relax = 1``)
+     - 567
+     - 1496
+     - —
+   * - Recommended (cap 0.309, ``turb.nut_relax = 0.5``, blend below 100 m)
+     - 1985
+     - 1494
+     - 395
+
+(steady iterations; the column first guess is the column of the same closure in each run.)
+
 .. _nut-relax-end:
 
 Ending the relaxation of :math:`\nu_t`

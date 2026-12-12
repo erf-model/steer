@@ -95,7 +95,8 @@ the final state under ERF's variable names, so ERF's Canonical_RANS check script
 (``Source/TurbulenceOutput.H``): ``x_velocity``, ``y_velocity``, ``z_velocity`` (cell means of the face velocities),
 ``theta``, ``KE`` (k), ``Kmv`` (:math:`\nu_t`; the density is 1), ``Khv`` (:math:`\gamma_\theta` less the molecular
 diffusivity), ``Lturb``, ``walldist`` (the closure's wall distance; with ``buildings.wall_tke = on`` the smaller of the ground's and the nearest building wall's, the latter plus ``buildings.z0`` less the ground's roughness, which can be below zero, :doc:`buildings`), ``diss`` (:math:`\varepsilon`), ``density`` (1), ``Rt``, ``cmu`` and
-``cmu_prime`` (the stability functions of :math:`R_t`, AL01 Eqs. 31–32, as ERF writes them), ``ustar`` (the ground
+``cmu_prime`` (the stability functions of :math:`R_t`, AL01 Eqs. 31–32, as ERF writes them; with
+``turb.long_tail_length`` they stay the k–L closure's where ``Kmv`` and ``Khv`` are raised, :ref:`long-tail`), ``ustar`` (the ground
 cells; 0 above), ``z_phys`` (the cell-centre height), and the residual at the final state, ``R_u``, ``R_v``, ``R_w`` (cell means of the face
 residuals), ``R_p``, ``R_theta``, ``R_tke``: where the iteration has not converged. After them, in this order, come
 ``z0`` with a roughness map (``bc.surface_z0_file``) and ``surface_heat_flux`` (K m/s) with a heat-flux map

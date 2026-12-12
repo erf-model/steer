@@ -24,6 +24,9 @@ Royal Meteorological Society* 102, 405–418.
 
 Dyer, A. J. (1974). A review of flux-profile relationships. *Boundary-Layer Meteorology* 7, 363–372.
 
+ECMWF (2023). *IFS Documentation Cy48r1, Part IV: Physical Processes*. European Centre for Medium-Range Weather
+Forecasts, Reading. Creative Commons Attribution 4.0.
+
 Elliott, W. P. (1958). The growth of the atmospheric internal boundary layer. *Transactions, American Geophysical
 Union* 39, 1048–1054.
 

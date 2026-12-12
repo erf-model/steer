@@ -5004,6 +5004,22 @@ GoogleTest suite
        finish's old :math:`k` production), and so does the GABLS1 column cooled at −2 K/h for 1 h and −0.5 K/h for
        9 h (it cycled with held steps of :math:`10^5` s); a 3-D run on the column's flux needs the held finish; the
        input checks.
+   * - ``LongTail.*``, CTest ``abort_long_tail_length_range``
+     - Long-tail stable mixing (``turb.long_tail_length``, :ref:`long-tail`): the ECMWF functions at
+       :math:`Ri` = 0.25, :math:`\lambda` = 30 m, :math:`z` = 500 m (:math:`K_m` = 4.2328, :math:`K_h` = 3.6093 m²/s,
+       the closed form, the same values as kynema-sgf's unit test); no invalid operation when the shear vanishes and against the formula written out again over five heights and five
+       :math:`Ri`; the length's limits :math:`\kappa z` and :math:`\lambda`; the tails :math:`Ri^{-1/2}` and
+       :math:`Ri^{-3/2}`; :math:`K_h \le K_m`; zero when off, unstable, without shear or at the wall; the larger of
+       each pair taken. The 3-D closure on a flat sheared stable layer with :math:`k` near zero gives :math:`\nu_t =
+       K_m`, :math:`\nu_t' = K_h`, :math:`P_s`, :math:`P_b` and :math:`\mathrm{d}\nu_t/\mathrm{d}k = 0` in all 512
+       cells; with a large :math:`k`, and in an unstable layer, every field equals the run without the option bit for
+       bit. With ``turb.realizability = 0.309``, ``turb.nut_relax = 0.5`` and a history, :math:`\nu_t = w\max(\min(\nu_t,
+       C_r k/S), K_m) + (1-w)\nu_t^\mathrm{old}` (the floor after the cap and before the relaxation). The exact
+       :math:`\mathrm{d}S_k/\mathrm{d}k` against central differences at five :math:`k` (double
+       precision). The steady stable column carries the same heat flux through every face below its Rayleigh layer
+       only with the floor in its diffusivities, and reaches its steady state at :math:`\lambda` = 5 and 10 m and three
+       surface temperatures (with the 0.5 relaxation of the plain closure it cycled). The range check and the refusal with ``turb.closure = none``; the
+       application's message.
    * - ``ColumnMarching.*``
      - The time-marching column (``init.column_time``) on the same 64 × 1 m column without the Rayleigh layer on θ:
        with a fixed flux (0.02 and −0.002 K m/s) for 3605 s in 10 s steps (361 steps, the last of 5 s) the heat

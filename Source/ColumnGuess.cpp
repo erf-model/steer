@@ -1,6 +1,7 @@
 #include "ColumnGuess.H"
 
 #include "Closure_K.H"
+#include "LongTail.H"
 #include "ColumnCooling.H"
 #include "InflowProfile.H"
 #include "Mesh.H"
@@ -299,6 +300,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
 
     // The physics.
     const ClosureConstants cc = closure_constants(copt);
+    const bool use_long_tail = (copt.long_tail_length > 0);
     // The column's roughness: init.column_z0 under a map (bc.surface_z0_file, check_column_guess), else bc.surface_z0.
     const double kappa = cc.kappa;
     const double z0 = surf.z0_file.empty() ? static_cast<double>(surf.z0) : static_cast<double>(iopt.column_z0);
@@ -513,14 +515,27 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             // nu_t relaxed against the previous step's (the lagged closure
             // of a fixed-point iteration cycles at large steps otherwise)
             // (the time-marching column takes the closure's nu_t as it is: time accuracy, as ERF's)
-            const double nut = (it == 0 || m) ? static_cast<double>(p.nut)
-                                                     : 0.5 * (nut_prev[k] + static_cast<double>(p.nut));
+            // turb.long_tail_length: nu_t >= K_m and nu_t' >= K_h in stable cells (LongTail.H), z = the cell's
+            // height above the ground plus z0 (the distance of l_g), as the 3-D closure (Closure.cpp) applies it.
+            amrex::Real nut_k = p.nut, ratio_k = p.nut_prime / p.nut;
+            if (use_long_tail) {
+                const long_tail::Raised r = long_tail::raise(p.nut, ratio_k, long_tail::diffusivities(
+                    copt.long_tail_length, static_cast<amrex::Real>(kappa), static_cast<amrex::Real>(zc[k] + z0), N2, S2));
+                nut_k = r.nut;
+                ratio_k = r.ratio;
+            }
+            // With the long tail the steady column relaxes by 0.3: K_m and K_h grow faster than S
+            // (d ln K / d ln S up to 2.3 and 4), so a lagged pass contracts only for a weight below about
+            // 2 / (1 + 4) = 0.4, and 0.5 cycled at lambda 5 to 10 m (docs/turbulence_model.rst).
+            const double nut = (it == 0 || m) ? static_cast<double>(nut_k)
+                             : use_long_tail ? nut_prev[k] + 0.3 * (static_cast<double>(nut_k) - nut_prev[k])
+                                             : 0.5 * (nut_prev[k] + static_cast<double>(nut_k));
             nut_prev[k] = nut;
             nu[k] = copt.nu_molecular + nut;
             gk[k] = copt.nu_molecular + nut / copt.sigma_k;
-            gth[k] = copt.alpha_molecular + static_cast<double>(p.nut_prime / p.nut) * nut;
-            Ps[k] = nut * S2; Pb[k] = -static_cast<double>(p.nut_prime / p.nut) * nut * N2; eps[k] = p.eps;
-            rpr[k] = static_cast<double>(p.nut_prime / p.nut);   // nu_t' / nu_t and the k of the point, for the
+            gth[k] = copt.alpha_molecular + static_cast<double>(ratio_k) * nut;
+            Ps[k] = nut * S2; Pb[k] = -static_cast<double>(ratio_k) * nut * N2; eps[k] = p.eps;
+            rpr[k] = static_cast<double>(ratio_k);   // nu_t' / nu_t and the k of the point, for the
             kpt[k] = static_cast<double>(p.k);                    // march's buoyancy terms from the new theta (below)
             pat[k] = (eps[k] + std::max(-Pb[k], 0.0)) / static_cast<double>(p.k);
             // The canopy's short-circuit sink D_c = beta_d f |W| k on the Patankar diagonal (CanopyTke.H).
