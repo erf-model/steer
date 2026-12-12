@@ -437,7 +437,14 @@ TEST(ColumnCooling, InputChecks)
     h.first_guess = InitOptions::FirstGuess::column;
     h.column_time = 3600;
     h.column_finish = InitOptions::ColumnFinish::hold_theta;
-    EXPECT_TRUE(mentions(steer::check_init_options(h), "hold_theta needs init.column_stability = surface_temperature or"));
+    // the held finish needs a non-neutral surface: the neutral mol is refused, a fixed L or a flux accepted
+    EXPECT_TRUE(mentions(steer::check_init_options(h), "init.column_finish = hold_theta with the neutral surface"));
+    h.column_mol = -200;
+    EXPECT_FALSE(mentions(steer::check_init_options(h), "init.column_finish"));
+    h.column_mol = 0;
+    h.column_stability = InitOptions::ColumnStability::heat_flux;
+    EXPECT_FALSE(mentions(steer::check_init_options(h), "init.column_finish"));
+    h.column_stability = InitOptions::ColumnStability::mol;
     h.column_time = 0;
     h.given = {"column_finish"};
     EXPECT_TRUE(mentions(steer::check_init_options(h), "init.column_finish has no effect without init.column_time > 0"));
