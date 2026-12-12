@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <limits>
@@ -372,4 +373,121 @@ TEST(ColumnMarching, InputChecks)
     EXPECT_TRUE(steer::check_column_guess(c.io, c.so, c.fopt, c.bin, c.surf, true).empty());
     c.io.column_time = 0;
     EXPECT_TRUE(mentions(steer::check_column_guess(c.io, c.so, c.fopt, c.bin, c.surf, true), "a Rayleigh layer on theta"));
+}
+
+namespace {
+// The GABLS1 column of Tests/Canonical_RANS/Column_Cooling, marched for 9 h in steps of dt (the surface set by the caller).
+Column gabls_column (double dt)
+{
+    Column c;
+    c.in.mesh.n_cell = amrex::IntVect(4, 4, 128);
+    c.in.mesh.prob_hi = {50, 50, 400};
+    c.bin.theta_ref.z = {0, 100, 400};
+    c.bin.theta_ref.theta = {265, 265, 268};
+    c.bin.zhi_theta_grad = amrex::Real(0.01);
+    c.bin.rayleigh_zdamp = 0;
+    c.bin.rayleigh_fields = {false, false, false, false, false};
+    c.bin.inflow.kappa = amrex::Real(0.4);
+    c.surf.kappa = amrex::Real(0.4);
+    c.copt.kappa = amrex::Real(0.4);
+    c.fopt.pressure_gradient = {0, 0, 0};
+    c.fopt.buoyancy.theta0 = amrex::Real(263.5);
+    c.fopt.coriolis.enabled = true;
+    c.fopt.coriolis.latitude = amrex::Real(72.6);
+    c.fopt.coriolis.geostrophic = true;
+    c.fopt.coriolis.ug = 8;
+    c.io.column_time = 32400;
+    c.io.column_dt = static_cast<amrex::Real>(dt);
+    return c;
+}
+
+double max_speed (const steer::ColumnGuessResult& r)
+{
+    double s = 0;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(r.u.size()); ++i) {
+        s = std::max(s, std::hypot(static_cast<double>(r.u[i]), static_cast<double>(r.v[i])));
+    }
+    return s;
+}
+
+double top_speed (const steer::ColumnGuessResult& r)
+{
+    return std::hypot(static_cast<double>(r.u.back()), static_cast<double>(r.v.back()));
+}
+
+double max_tke (const steer::ColumnGuessResult& r)
+{
+    double m = 0;
+    for (const auto k : r.tke) { m = std::max(m, static_cast<double>(k)); }
+    return m;
+}
+} // namespace
+
+// Large steps on a weakly stable surface. The column of Tests/Canonical_RANS/Column_Cooling (GABLS1: 128 x 3.125 m
+// to 400 m, z0 = 0.1 m, f at 72.6 N, a geostrophic wind of 8 m/s, theta 265 K to 100 m then 0.01 K/m, a slip top with
+// that gradient, kappa = 0.4, theta0 = 263.5 K, no Rayleigh layer), 9 h with a fixed surface 0.05 K below the
+// sounding and with the surface cooled at -0.25 K/h from 265 K. The shear production nu_t S^2 takes S^2 from the
+// step's new wind: with S^2 from the wind before the step, k at the edge of the turbulent layer grew with each step of
+// 180 s or more (nu_t near 100 m^2/s at 100-200 m) and the column ran away: L 192 m instead of 936 m (fixed surface)
+// and 115 m instead of 156 m (cooled surface), the top wind 11.4 m/s. Now the 180 s column is within 2 % of the 10 s
+// one in L and u*, the 600 s column within 20 % in L, and the low-level jet and the top wind stay those of the 10 s
+// column.
+TEST(ColumnMarching, LargeStepsOnAWeaklyStableSurface)
+{
+    auto gabls = [] (bool cooled, double dt) {
+        Column c = gabls_column(dt);
+        if (cooled) {
+            c.io.column_stability = CS::surface_cooling;
+            c.io.column_surface_theta = 265;
+            c.io.column_cooling_rate = amrex::Real(-0.25);
+            c.io.given = {"column_cooling_rate"};
+        } else {
+            c.io.column_stability = CS::surface_temperature;
+            c.io.column_surface_theta = amrex::Real(264.95);
+        }
+        EXPECT_TRUE(steer::check_column_guess(c.io, c.so, c.fopt, c.bin, c.surf, true).empty());
+        return c.run();
+    };
+    for (const bool cooled : {false, true}) {
+        const auto r10 = gabls(cooled, 10), r180 = gabls(cooled, 180), r600 = gabls(cooled, 600);
+        const double L10 = 1 / static_cast<double>(r10.inv_L);
+        ASSERT_GT(L10, 0) << cooled;
+        EXPECT_NEAR(L10, cooled ? 156 : 937, cooled ? 2 : 10) << cooled;   // the 10 s columns (stable, as in the docs)
+        EXPECT_NEAR(1 / static_cast<double>(r180.inv_L) / L10, 1, 0.02) << cooled;
+        EXPECT_NEAR(static_cast<double>(r180.ustar / r10.ustar), 1, 0.02) << cooled;
+        EXPECT_NEAR(1 / static_cast<double>(r600.inv_L) / L10, 1, 0.2) << cooled;
+        // the low-level jet (9-10 m/s at 10 s steps) within 1 % (180 s) and 5 % (600 s: the first-order step damps
+        // the inertial oscillation), the top wind within 0.05 m/s
+        const double top10 = top_speed(r10);
+        for (const auto* r : {&r180, &r600}) {
+            EXPECT_NEAR(max_speed(*r) / max_speed(r10), 1, r == &r180 ? 0.01 : 0.05) << cooled;
+            EXPECT_NEAR(top_speed(*r), top10, 0.05) << cooled;
+        }
+    }
+}
+
+// Large steps on a convective column: the GABLS1 column of LargeStepsOnAWeaklyStableSurface with an upward surface
+// flux of 0.1 K m/s (heat_flux) for 9 h. The buoyancy production takes N^2 from the step's new theta: with N^2 from
+// theta before the step, k grew in the mixed layer at steps of 300 s and more (k_max 9.4 m^2/s^2 at 300 s and 121 at
+// 1800 s against 0.82 at 10 s; a top wind of 10.5 m/s under the 8 m/s geostrophic wind at 300 s). Now k_max at 300 and
+// 1800 s is within 15 % of the 10 s column's, and at 300 s the top wind within 0.2 m/s and L within 25 %. (The mixed
+// layer reaches the slip top after about 6 h; a warmer surface that reaches it after 3-4 h leaves an undamped
+// inertial oscillation whose phase depends on that time, so such a column is no test of the step.)
+TEST(ColumnMarching, LargeStepsOnAConvectiveColumn)
+{
+    auto convective = [] (double dt) {
+        Column c = gabls_column(dt);
+        c.io.column_stability = CS::heat_flux;
+        c.surf.stability = steer::SurfaceLayerOptions::Stability::heat_flux;
+        c.surf.heat_flux = amrex::Real(0.1);
+        EXPECT_TRUE(steer::check_column_guess(c.io, c.so, c.fopt, c.bin, c.surf, true).empty());
+        return c.run();
+    };
+    const auto r10 = convective(10), r300 = convective(300), r1800 = convective(1800);
+    const double L10 = 1 / static_cast<double>(r10.inv_L);
+    ASSERT_LT(L10, 0);
+    EXPECT_NEAR(L10, -74.4, 1);   // the 10 s column
+    EXPECT_NEAR(1 / static_cast<double>(r300.inv_L) / L10, 1, 0.25);
+    EXPECT_NEAR(top_speed(r300), top_speed(r10), 0.2);
+    for (const auto* r : {&r300, &r1800}) { EXPECT_NEAR(max_tke(*r) / max_tke(r10), 1, 0.15); }
 }

@@ -466,7 +466,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         cr[k] = rayleigh(zc[k]);
     }
     // Closure fields per cell (lagged one step).
-    std::vector<double> nu(nz), gk(nz), Ps(nz), Pb(nz), eps(nz), pat(nz), nut_prev(nz, 0.0), gth(nz);
+    std::vector<double> nu(nz), gk(nz), Ps(nz), Pb(nz), eps(nz), pat(nz), nut_prev(nz, 0.0), gth(nz), rpr(nz), kpt(nz);
     // The surface of theta (init.column_stability): theta evolves for any surface but the neutral one.
     using CS = InitOptions::ColumnStability;
     const bool evolve = column_theta_evolves(iopt, surf);
@@ -613,6 +613,8 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             gk[k] = copt.nu_molecular + nut / copt.sigma_k;
             gth[k] = copt.alpha_molecular + static_cast<double>(p.nut_prime / p.nut) * nut;
             Ps[k] = nut * S2; Pb[k] = -static_cast<double>(p.nut_prime / p.nut) * nut * N2; eps[k] = p.eps;
+            rpr[k] = static_cast<double>(p.nut_prime / p.nut);   // nu_t' / nu_t and the k of the point, for the
+            kpt[k] = static_cast<double>(p.k);                    // march's buoyancy terms from the new theta (below)
             pat[k] = (eps[k] + std::max(-Pb[k], 0.0)) / static_cast<double>(p.k);
             // The canopy's short-circuit sink D_c = beta_d f |W| k on the Patankar diagonal (CanopyTke.H).
             pat[k] += beta_d * f_at(k) * std::abs(W[k]);
@@ -652,6 +654,19 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             rW[nz - 1] += gf * Wt;
         }
         thomas(lo, dW, up, rW);
+        // The time-marching column's shear production from the step's new wind: P_s = nu_t S^2 with S^2 from W at the
+        // end of the step (the faces as above: the wall law's gradient at the ground, none at the top), nu_t the
+        // step's. The implicit momentum step removes a wind jump within the step (the edge of the turbulent layer);
+        // S^2 from the wind before the step gives k production for shear that is gone: with that S^2, steps of
+        // 180 s or more on a weakly stable column grew the layer without bound. The steady column and the
+        // held finish keep S^2 from the start of the step (the same at convergence).
+        if (m) {
+            for (int k = 0; k < nz; ++k) {
+                const double s_lo = (k == 0) ? dWdz2[0] : std::norm((rW[k] - rW[k - 1]) / dzf[k - 1]);
+                const double s_hi = (k == nz - 1) ? 0.0 : std::norm((rW[k + 1] - rW[k]) / dzf[k]);
+                Ps[k] = nut_prev[k] * 0.5 * (s_lo + s_hi);   // nut_prev: this step's nu_t (not relaxed when marching)
+            }
+        }
         // theta: held at the sounding with the neutral surface (the first guess takes theta from it, and a
         // column with an inversion warms without end: the entrainment drift of docs/results.rst); otherwise
         // the surface flux q at the ground (or the implicit flux of the surface temperature), the deck's gradient
@@ -672,6 +687,22 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             rT[nz - 1] += gth[nz - 1] * static_cast<double>(bin.zhi_theta_grad) / dzc[nz - 1];
             thomas(lo, dT, up, rT);
             th_new = rT;
+        }
+        // The time-marching column's buoyancy terms from the step's new theta, for the same reason as the shear
+        // production above: P_b = -(nu_t'/nu_t) nu_t N^2 with N^2 from theta at the end of the step (the faces as in
+        // the closure: the wall gradient at the ground, bc.zhi_theta_grad at the top), its positive part a source and
+        // its negative part on the Patankar diagonal. The implicit theta step removes an unstable gradient within the
+        // step; N^2 from theta before the step gave a convective column k production for that gradient after it was gone.
+        if (m && evolve) {
+            std::vector<double> dtn(nz + 1);
+            dtn[0] = dthdz[0];
+            for (int k = 0; k < nz - 1; ++k) { dtn[k + 1] = (th_new[k + 1] - th_new[k]) / dzf[k]; }
+            dtn[nz] = dthdz[nz];
+            for (int k = 0; k < nz; ++k) {
+                const double N2 = g_over_theta0 * 0.5 * (dtn[k] + dtn[k + 1]);
+                Pb[k] = -rpr[k] * nut_prev[k] * N2;
+                pat[k] = (eps[k] + std::max(-Pb[k], 0.0)) / kpt[k] + beta_d * f_at(k) * std::abs(W[k]);
+            }
         }
         // k: the wall-k Dirichlet row (init.column_wall_k = fixed), the Patankar sinks
         faces(gk, lo, up, da);
