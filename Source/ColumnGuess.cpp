@@ -21,126 +21,6 @@
 
 namespace steer {
 
-namespace {
-// The fixed points' stopping test. psi_m and psi_h are evaluated in amrex::Real, so in single precision the map is
-// constant on each float interval of zeta: the iterate either settles exactly or cycles between two neighbouring
-// intervals, the step changing sign each pass and a few float roundings of zeta in size, above 1e-10; the loop would
-// report no root where there is one. The test: the step |next - zeta| within 1e-10 max(1, |zeta|); or within 64
-// roundings of amrex::Real of |zeta|, with the smallest step not cut by 1 % for 50 passes (a cycle, not a slow
-// approach: the stable side's rate reaches 0.975 at Rb = 0.19) and the step changing sign in at least 25 of them
-// (a cycle, not a stall without a root: just past Businger-Dyer's fold the step stays below 64 eps |zeta| and keeps
-// its sign). In double precision 64 eps |zeta| (1.4e-14 |zeta|) is always below 1e-10 max(1, |zeta|): the test is
-// the 1e-10 one, bit for bit.
-struct ZetaStop
-{
-    double best = std::numeric_limits<double>::infinity();
-    double last = 0;
-    int since = 0;
-    int flips = 0;
-    bool operator() (double next, double zeta)
-    {
-        constexpr double eps64 = 64 * static_cast<double>(std::numeric_limits<amrex::Real>::epsilon());
-        const double a = std::abs(next), d = next - zeta, r = std::abs(d);
-        if (r <= 1.0e-10 * std::max(1.0, a)) { return true; }
-        const bool flip = d * last < 0;
-        last = d;
-        if (r < 0.99 * best) {
-            best = r;
-            since = 0;
-            flips = 0;
-        } else {
-            ++since;
-            if (flip) { ++flips; }
-        }
-        return r <= eps64 * a && since >= 50 && flips >= 25;
-    }
-};
-} // namespace
-
-void column_wall_gradients (double ustar, double thstar, double invL, double d, double z0, double kappa, double& dUdz,
-                            double& dthdz, const StableCoefficients& sc)
-{
-    amrex::Real phm, phh;
-    most_phi(static_cast<amrex::Real>(std::max(std::min(d * invL, 100.0), -100.0)), sc, phm, phh);
-    dUdz = ustar * static_cast<double>(phm) / (kappa * (d + z0));
-    dthdz = thstar * static_cast<double>(phh) / (kappa * (d + z0));
-}
-
-bool column_surface_most (double kappa, double z0, double z1, double U1, double th1, double theta_s, double grav,
-                          double theta0, double den_floor, bool qnse, const StableCoefficients& sc, double rib_min,
-                          double rib_max, double& ustar, double& thstar, double& qs, double& invL, double& ch)
-{
-    const double lz = std::log((z1 + z0) / z0);
-    const double m = (den_floor > 0) ? 1.0 : std::min(lz, 1.0);
-    auto clamp_zeta = [] (double z) { return std::max(std::min(z, 100.0), -100.0); };
-    auto psim = [&] (double z) {
-        const auto zr = static_cast<amrex::Real>(clamp_zeta(z));
-        return static_cast<double>(qnse ? most_psi_m<true>(zr, sc) : most_psi_m<false>(zr, sc));
-    };
-    auto psih = [&] (double z) {
-        const auto zr = static_cast<amrex::Real>(clamp_zeta(z));
-        return static_cast<double>(qnse ? most_psi_h<true>(zr, sc) : most_psi_h<false>(zr, sc));
-    };
-    // The bulk Richardson number, bounded (ERF's surface_temp, ERF_MOSTStress.H); Businger-Dyer's stable side has a
-    // root only below 1/beta = 0.2, so it is held at 0.19 there.
-    const double rb_hi = qnse ? rib_max : std::min(rib_max, kRibMaxBusingerDyer);
-    const double rib = std::max(std::min(z1 * grav * (th1 - theta_s) / (U1 * U1 * theta0), rb_hi), rib_min);
-    // zeta = Rib (ln - psi_m)^2 / (ln - psi_h), ERF's fixed point under-relaxed by a half, from the previous zeta
-    // (invL on entry: the column's last step), to 1e-10 in zeta (ZetaStop).
-    double zeta = clamp_zeta(z1 * invL);
-    bool converged = false;
-    ZetaStop stop;
-    for (int it = 0; it < 20000 && !converged; ++it) {
-        const double cm = std::max(lz - psim(zeta), m), chh = std::max(lz - psih(zeta), m);
-        const double next = clamp_zeta(0.5 * zeta + 0.5 * rib * cm * cm / chh);
-        converged = stop(next, zeta);
-        zeta = next;
-    }
-    const double cm = std::max(lz - psim(zeta), m), chh = std::max(lz - psih(zeta), m);
-    const double us = std::max(kappa * U1 / cm, 1.0e-3);
-    thstar = kappa * (th1 - theta_s) / chh;
-    invL = zeta / z1;
-    qs = -us * thstar;
-    ch = kappa * us / chh;
-    ustar = us;
-    return converged && std::abs(zeta) < 100.0;
-}
-
-bool column_surface_most_flux (double kappa, double z0, double z1, double U1, double qs, double grav, double theta0,
-                               double den_floor, bool qnse, const StableCoefficients& sc, double& ustar, double& thstar,
-                               double& invL)
-{
-    const double lz = std::log((z1 + z0) / z0);
-    const double m = (den_floor > 0) ? 1.0 : std::min(lz, 1.0);
-    auto clamp_zeta = [] (double z) { return std::max(std::min(z, 100.0), -100.0); };
-    auto psim = [&] (double z) {
-        const auto zr = static_cast<amrex::Real>(clamp_zeta(z));
-        return static_cast<double>(qnse ? most_psi_m<true>(zr, sc) : most_psi_m<false>(zr, sc));
-    };
-    // zeta = -kappa g q z1 / (theta0 u*^3) with u* = kappa U1 / (ln - psi_m(zeta)), the fixed point under-relaxed by a
-    // half from the zeta of invL on entry (the previous step's), to 1e-10 in zeta (ZetaStop).
-    // A seed above the upper (repelling) stable root runs to the clamp: then once more from zeta = 0.
-    double zeta = 0;
-    bool converged = false;
-    for (const double seed : {clamp_zeta(z1 * invL), 0.0}) {
-        zeta = seed;
-        converged = false;
-        ZetaStop stop;
-        for (int it = 0; it < 20000 && !converged; ++it) {
-            const double us = std::max(kappa * U1 / std::max(lz - psim(zeta), m), 1.0e-3);
-            const double next = clamp_zeta(0.5 * zeta - 0.5 * kappa * grav * qs * z1 / (theta0 * us * us * us));
-            converged = stop(next, zeta);
-            zeta = next;
-        }
-        if (converged && std::abs(zeta) < 100.0) { break; }
-    }
-    ustar = std::max(kappa * U1 / std::max(lz - psim(zeta), m), 1.0e-3);
-    thstar = -qs / ustar;
-    invL = zeta / z1;
-    return converged && std::abs(zeta) < 100.0;
-}
-
-
 bool column_theta_evolves (const InitOptions& iopt, const SurfaceLayerOptions& surf)
 {
     using CS = InitOptions::ColumnStability;
@@ -217,6 +97,11 @@ std::vector<std::string> check_column_guess (const InitOptions& iopt, const Stea
             err.emplace_back("init.column_stability = surface_cooling with bc.surface_stability = heat_flux needs init.column_finish = "
                              "hold_theta: the 3-D run takes the flux of the held, steady column");
         }
+        // a marched fixed L: the flux at init.column_time follows a wind still in its inertial oscillation
+        if (surf.stability == SurfaceLayerOptions::Stability::heat_flux && mol_flux && iopt.column_time > 0 && !held) {
+            err.emplace_back("init.column_mol with init.column_time > 0 and bc.surface_stability = heat_flux needs init.column_finish = "
+                             "hold_theta: the 3-D run takes the flux of the held, steady column");
+        }
         if (flux_mode && surf.stability != SurfaceLayerOptions::Stability::heat_flux) {
             err.emplace_back("init.column_stability = heat_flux needs bc.surface_stability = heat_flux (the column takes "
                              "bc.surface_heat_flux)");
@@ -237,9 +122,13 @@ std::vector<std::string> check_column_guess (const InitOptions& iopt, const Stea
         if (!evolve && k_given) {
             err.emplace_back(std::string("init.") + k + " has no effect: the column's surface is neutral (init.column_stability)");
         }
-        if (evolve && k_given && iopt.column_time > 0 && iopt.column_stability == InitOptions::ColumnStability::heat_flux) {
+        const bool given_surface = iopt.column_stability == InitOptions::ColumnStability::heat_flux
+                                   || iopt.column_stability == InitOptions::ColumnStability::mol;
+        if (evolve && k_given && iopt.column_time > 0 && given_surface) {
             err.emplace_back(std::string("init.") + k + " has no effect with init.column_time > 0 and init.column_stability = "
-                             "heat_flux (the flux is given; no bulk Richardson number is solved)");
+                             + (iopt.column_stability == InitOptions::ColumnStability::mol ? "mol (the Obukhov length is given"
+                                                                                            : "heat_flux (the flux is given")
+                             + "; no bulk Richardson number is solved)");
         }
     }
     // The column's heat budget: at steady state the surface flux leaves (or enters) the column through the Rayleigh
@@ -499,6 +388,10 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     const bool solved_k1 = marching && iopt.column_wall_k == InitOptions::ColumnWallK::solved;
     const bool fixed_flux = marching && evolve && iopt.column_stability == CS::heat_flux;
     const double q_fixed = fixed_flux ? static_cast<double>(surf.heat_flux) : 0.0;
+    // mol with init.column_mol != 0 in the time-marching column: MOST for that Obukhov length at every step
+    // (column_surface_most_length), the flux q into the first cell explicit as with heat_flux.
+    const bool fixed_L = marching && evolve && iopt.column_stability == CS::mol;
+    const double invL_fixed = fixed_L ? 1.0 / static_cast<double>(iopt.column_mol) : 0.0;
     const double t_end = static_cast<double>(iopt.column_time), dt_fixed = static_cast<double>(iopt.column_dt);
     // The steps: ceil(T / dt) less a slack for the rounding of T / dt (in Real: T, dt are inputs), at least one; the
     // last step is then T - (n - 1) dt, in (0, dt (1 + slack)].
@@ -529,7 +422,9 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     auto solve = [&] () -> Outcome {
     const bool m = marching && !holding;   // this solve marches (else: the steady column, or the held finish)
     double dt = m ? dt_fixed : 10.0;
-    const double dt_max = 1.0e5;
+    // The held finish caps its step at 1e4 s: with S^2 from the step's new wind (below) the steps of up to 1e5 s
+    // left strongly stable held columns in a cycle near a change of 1e-4.
+    const double dt_max = holding ? 1.0e4 : 1.0e5;
     bool converged = false;
     double last_change = 0, best_change = std::numeric_limits<double>::infinity();
     int best_at = 0;
@@ -560,6 +455,18 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
                 std::snprintf(msg, sizeof(msg), "steer: column guess: at t = %.6g s the surface flux %.4e K m/s "
                               "(bc.surface_heat_flux) has no Monin-Obukhov solution for the first cell's wind %.4g m/s: a "
                               "smaller flux (downward or upward) or a stronger wind", static_cast<double>(it) * dt_fixed, qs, U1);
+                amrex::Abort(msg);
+            }
+        } else if (fixed_L) {
+            ch = 0;
+            invL = invL_fixed;
+            most_ok = column_surface_most_length(kappa, z0, zc[0], U1, invL, grav, theta0, den_floor, qnse, sc, ustar, thstar,
+                                                 qs);
+            if (!most_ok) {
+                char msg[320];
+                std::snprintf(msg, sizeof(msg), "steer: column guess: init.column_mol = %.6g m puts the first cell centre (%.4g m) at "
+                              "|z/L| >= 100, beyond Monin-Obukhov theory: a larger |init.column_mol| or a finer first cell",
+                              static_cast<double>(iopt.column_mol), zc[0]);
                 amrex::Abort(msg);
             }
         } else {
@@ -658,13 +565,15 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         // end of the step (the faces as above: the wall law's gradient at the ground, none at the top), nu_t the
         // step's. The implicit momentum step removes a wind jump within the step (the edge of the turbulent layer);
         // S^2 from the wind before the step gives k production for shear that is gone: with that S^2, steps of
-        // 180 s or more on a weakly stable column grew the layer without bound. The steady column and the
-        // held finish keep S^2 from the start of the step (the same at convergence).
-        if (m) {
+        // 180 s or more on a weakly stable column grew the layer without bound. The held finish takes it too: its
+        // steps grow to 1e4 s, and over an inversion the old S^2 fed k at the inversion's edge after the shear had moved
+        // (the change stalled near 0.1). The steady column keeps S^2 from the start of the step (the same at
+        // convergence).
+        if (m || holding) {
             for (int k = 0; k < nz; ++k) {
                 const double s_lo = (k == 0) ? dWdz2[0] : std::norm((rW[k] - rW[k - 1]) / dzf[k - 1]);
                 const double s_hi = (k == nz - 1) ? 0.0 : std::norm((rW[k + 1] - rW[k]) / dzf[k]);
-                Ps[k] = nut_prev[k] * 0.5 * (s_lo + s_hi);   // nut_prev: this step's nu_t (not relaxed when marching)
+                Ps[k] = nut_prev[k] * 0.5 * (s_lo + s_hi);   // nut_prev: this step's nu_t (relaxed in the held finish, not when marching)
             }
         }
         // theta: held at the sounding with the neutral surface (the first guess takes theta from it, and a
@@ -684,6 +593,7 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             dT[0] += ch / dzc[0];   // q = -ch (theta_1 - theta_s), implicit (ch = 0 with the fixed flux)
             rT[0] += ch * theta_s / dzc[0];
             if (fixed_flux) { rT[0] += q_fixed / dzc[0]; }   // the fixed flux q, explicit
+            if (fixed_L) { rT[0] += qs / dzc[0]; }           // the flux of the fixed Obukhov length, explicit
             rT[nz - 1] += gth[nz - 1] * static_cast<double>(bin.zhi_theta_grad) / dzc[nz - 1];
             thomas(lo, dT, up, rT);
             th_new = rT;
@@ -987,7 +897,9 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             ustar = kappa * U1 / std::max(std::log((zc[0] + z0) / z0), den_floor);
         } else {
             // the final state's surface has a MOST solution too (the last step's may not carry over to it)
-            const bool ok = fixed_flux
+            const bool ok = fixed_L
+                ? column_surface_most_length(kappa, z0, zc[0], U1, invL, grav, theta0, den_floor, qnse, sc, ustar, thstar, qs)
+                : fixed_flux
                 ? column_surface_most_flux(kappa, z0, zc[0], U1, qs, grav, theta0, den_floor, qnse, sc, ustar, thstar, invL)
                 : column_surface_most(kappa, z0, zc[0], U1, th[0], theta_s, grav, theta0, den_floor, qnse, sc,
                                       static_cast<double>(iopt.column_rib_min), static_cast<double>(iopt.column_rib_max),
@@ -996,12 +908,13 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
                 char msg[320];
                 std::snprintf(msg, sizeof(msg), "steer: column guess: at t = %.6g s (the end) the first cell's wind %.4g m/s has "
                               "no Monin-Obukhov solution for the surface (%s): a smaller init.column_dt, or a smaller flux "
-                              "or a stronger wind", t_end, U1, fixed_flux ? "bc.surface_heat_flux" : "init.column_surface_theta");
+                              "or a stronger wind", t_end, U1, fixed_L ? "init.column_mol" : fixed_flux ? "bc.surface_heat_flux" : "init.column_surface_theta");
                 amrex::Abort(msg);
             }
         }
     }
-    if (fixed_flux) {   // the surface temperature MOST gives the fixed flux, for the report: theta_1 - theta* (ln - psi_h) / kappa
+    // heat_flux or a fixed L: the surface temperature MOST gives the flux, for the report: theta_1 - theta* (ln - psi_h) / kappa
+    if (fixed_flux || fixed_L) {
         const double lz = std::log((zc[0] + z0) / z0), m = (den_floor > 0) ? 1.0 : std::min(lz, 1.0);
         const auto zeta = static_cast<amrex::Real>(std::max(std::min(zc[0] * invL, 100.0), -100.0));
         const double psih = static_cast<double>(qnse ? most_psi_h<true>(zeta, sc) : most_psi_h<false>(zeta, sc));

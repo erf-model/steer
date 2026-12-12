@@ -197,6 +197,19 @@ CASES = [
     ("column_z0_without_map", "solve", COLUMN + "init.column_z0 = 0.05\n", ["E init.column_z0 init"], []),
     ("column_z0_negative", "solve", COLUMN + "bc.surface_z0_file = z0.xyz\ninit.column_z0 = -0.05\n",
      ["E init.column_z0"], [], {"files": {"z0.xyz": "0 0 0.03\n1600 0 0.3\n"}}),
+    # The time-marching column: a given Obukhov length marches and holds; the held finish needs a non-neutral
+    # surface; a marched L has no bulk Richardson bounds, and a heat-flux 3-D run takes the flux of the held column only.
+    ("column_hold_neutral", "solve", COLUMN + "init.column_time = 3600\ninit.column_finish = hold_theta\n",
+     ["E init.column_finish init"], []),
+    ("column_hold_fixed_length", "solve", COLUMN + "init.column_stability = mol\ninit.column_mol = -200\n"
+     "init.column_time = 3600\ninit.column_finish = hold_theta\n", [], ["E init.column_finish", "E init.column_mol"]),
+    ("column_march_length_rib", "solve", COLUMN + "init.column_stability = mol\ninit.column_mol = -200\n"
+     "init.column_time = 3600\ninit.column_rib_max = 0.1\n", ["E init.column_rib_max init"], []),
+    ("column_march_length_flux_no_hold", "solve", COLUMN + "init.column_stability = mol\ninit.column_mol = -200\n"
+     "init.column_time = 3600\nbc.surface_stability = heat_flux\n", ["E init.column_finish init"], []),
+    ("column_march_length_flux_held", "solve", COLUMN + "init.column_stability = mol\ninit.column_mol = -200\n"
+     "init.column_time = 3600\nbc.surface_stability = heat_flux\ninit.column_finish = hold_theta\n", [],
+     ["E init.column_finish"]),
     ("immersed_column_guess", "solve", IMMERSED + "init.first_guess = column\n",
      ["E init.first_guess immersed_terrain"], [], {"dedupe": "init.first_guess"}),
     ("lee_turn_body_fitted", "solve", "terrain.lee_turn = 0.25\n", ["E terrain.lee_turn immersed_terrain"], []),

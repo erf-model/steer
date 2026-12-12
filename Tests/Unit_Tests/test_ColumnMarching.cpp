@@ -339,8 +339,9 @@ TEST(ColumnMarching, InputChecks)
     EXPECT_TRUE(mentions(steer::check_init_options(io), "need init.column_finish = hold_theta"));
     io.column_target_u = 0;
     io.column_target_height = 0;
+    // a fixed Obukhov length marches (MOST for that L at every step): accepted
     io.column_mol = 100;
-    EXPECT_TRUE(mentions(steer::check_init_options(io), "init.column_mol with init.column_stability = mol and init.column_time"));
+    EXPECT_FALSE(mentions(steer::check_init_options(io), "init.column_mol"));
     io.column_mol = 0;
     io.column_time = 0;
     io.given = {"column_dt"};

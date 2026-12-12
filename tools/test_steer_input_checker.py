@@ -32,7 +32,7 @@ TESTS = os.path.join(REPO, "Tests")
 STEER = "$<TARGET_FILE:steer>"
 # PREFIX scripts that run the command as CMake wrote it (read: each calls subprocess.run(cmd) with no added key).
 TRANSPARENT = ("check_mesh.py", "check_steady_hill.py", "check_steady_column.py", "check_column_target.py",
-               "check_steady_neutral.py")
+               "check_steady_neutral.py", "check_column_held_length.py")
 BUILD = "<build>"
 
 

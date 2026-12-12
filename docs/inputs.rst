@@ -945,7 +945,8 @@ A restart cannot be combined with ``init.*`` keys.
        ``init.column_mol`` (:ref:`cooled surface <column-cooling>`); with ``bc.surface_stability = heat_flux`` the 3-D
        run takes the column's flux and needs ``init.column_finish = hold_theta``. Any non-neutral surface needs
        ``forcing.gravity`` > 0 and, in the steady column, a Rayleigh layer on θ (``bc.rayleigh_zdamp`` > 0, ``theta``
-       in ``bc.rayleigh_fields``).
+       in ``bc.rayleigh_fields``). ``mol`` with a non-zero ``init.column_mol`` and ``init.column_time`` > 0: the
+       marched surface keeps that Obukhov length (:ref:`time-marching column <column-marching>`).
    * - ``init.column_mol``
      - ``0``
      - 0 (neutral: θ held at the sounding, the column before this input) or finite with \|L\| ≥ 1 (m); ``mol`` and
@@ -953,7 +954,10 @@ A restart cannot be combined with ``init.*`` keys.
        heat_flux`` the 3-D run takes the column's flux (``bc.surface_heat_flux`` is then refused). With
        ``surface_cooling``: > 0, in place of ``init.column_cooling_rate`` (one of the two), with
        ``init.column_finish = hold_theta``: the cooling rate is found so that the held column ends at L within 2 %.
-       With ``mol`` it needs the steady column (``init.column_time = 0``).
+       With ``mol`` and ``init.column_time`` > 0 the marched surface keeps this L at every step (MOST for a given L,
+       :ref:`time-marching column <column-marching>`); with ``init.column_finish = hold_theta`` also through the
+       held finish, which a 3-D run with ``bc.surface_stability = heat_flux`` needs (it takes the held column's
+       flux).
    * - ``init.column_surface_theta``
      - ``0``
      - Finite, ≥ 0; > 0 (K) and required with ``surface_temperature`` and ``surface_cooling``, and given only there:
@@ -971,8 +975,8 @@ A restart cannot be combined with ``init.*`` keys.
        inflow profile: a Rayleigh layer on u and v, a sponge or an inflow face (the sponge and the inflow face are
        accepted with ``bc.inflow_profile = column``, which makes them take the target column); and with a stratified column unless
        ``bc.surface_stability = heat_flux``. With ``init.column_time`` > 0 only with ``init.column_finish = hold_theta``
-       and ``surface_cooling`` (the 3-D surface then takes the column's flux): each adjustment marches again from
-       t = 0.
+       and a surface the 3-D run shares (``surface_cooling`` or ``mol``, whose flux it takes, or ``heat_flux``): each
+       adjustment marches again from t = 0.
    * - ``init.column_target_height``
      - ``0``
      - Finite, > 0 (m) with a target wind, and only then: its height above the ground, at most the top cell centre.
@@ -981,18 +985,20 @@ A restart cannot be combined with ``init.*`` keys.
      - ``4``
      - Finite, > 0; a stratified column only. The upper bound of the bulk Richardson number of the column's surface
        solve (ERF's value). With Businger–Dyer's stable functions the bound used is min(``init.column_rib_max``, 0.19),
-       below their 0.2 limit (:ref:`stratified column <column-stability>`).
+       below their 0.2 limit (:ref:`stratified column <column-stability>`). Refused with ``init.column_time`` > 0 and
+       ``heat_flux`` or ``mol`` (no bulk Richardson number is solved).
    * - ``init.column_rib_min``
      - ``-4``
      - Finite, < 0; a stratified column only. The lower bound (ERF's value). Both bounds are refused with
-       ``init.column_time`` > 0 and ``heat_flux`` (the flux is given; no bulk Richardson number is solved).
+       ``init.column_time`` > 0 and ``heat_flux`` or ``mol`` (the flux or L is given; no bulk Richardson number is
+       solved).
    * - ``init.column_time``
      - ``0``
      - Finite, ≥ 0 (s); ``column`` only. 0: the steady column. > 0: the time-marching column
        (:ref:`time-marching column <column-marching>`), backward Euler steps of ``init.column_dt`` in physical time
        to this time; the table is the column at that time. Refused with ``init.column_tol``,
-       ``init.column_max_iterations`` and a target wind unless ``init.column_finish = hold_theta``, and with a non-zero
-       ``init.column_mol`` with ``mol``. Required by ``surface_cooling``.
+       ``init.column_max_iterations`` and a target wind unless ``init.column_finish = hold_theta``. Required by
+       ``surface_cooling``.
    * - ``init.column_dt``
      - ``1``
      - Finite, > 0 (s); with ``init.column_time`` > 0 only. The step; the last step ends at ``init.column_time``.
@@ -1007,8 +1013,9 @@ A restart cannot be combined with ``init.*`` keys.
      - ``none``
      - ``none`` or ``hold_theta``; with ``init.column_time`` > 0 only. ``none``: the table is the column at
        ``init.column_time``. ``hold_theta``: then θ and the surface θ are held and u, v, k solved to steady state
-       (:ref:`held finish <column-cooling>`); needs ``surface_temperature`` or ``surface_cooling`` and
-       ``init.column_wall_k = fixed``.
+       (:ref:`held finish <column-cooling>`); with ``mol`` (a non-zero ``init.column_mol``) and ``heat_flux`` the
+       surface keeps its L or flux. Needs a non-neutral surface (refused with ``mol`` and ``init.column_mol = 0``)
+       and ``init.column_wall_k = fixed``.
    * - ``init.column_z0``
      - none
      - Finite, > 0 (m); ``column`` only. The roughness length of the column when ``bc.surface_z0_file`` gives the

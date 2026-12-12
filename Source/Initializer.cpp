@@ -219,19 +219,14 @@ std::vector<std::string> check_init_options (const InitOptions& opt)
                     err.emplace_back("init.column_target_u, init.column_target_v with init.column_time > 0 need init.column_finish = "
                                      "hold_theta: the target adjusts the forcing of steady columns");
                 }
-                if (hold && opt.column_stability != CS::surface_temperature && opt.column_stability != CS::surface_cooling) {
-                    err.emplace_back("init.column_finish = hold_theta needs init.column_stability = surface_temperature or "
-                                     "surface_cooling (the held surface is a temperature)");
+                if (hold && opt.column_stability == CS::mol && opt.column_mol == 0) {
+                    err.emplace_back("init.column_finish = hold_theta with the neutral surface (init.column_stability = mol, "
+                                     "init.column_mol = 0): theta is held at the sounding already; give init.column_mol, or "
+                                     "init.column_stability = heat_flux, surface_temperature or surface_cooling");
                 }
                 if (hold && opt.column_wall_k == InitOptions::ColumnWallK::solved) {
                     err.emplace_back("init.column_wall_k = solved with init.column_finish = hold_theta: the steady finish holds the "
                                      "wall value of k, as the steady column does");
-                }
-                if (opt.column_stability == CS::mol && opt.column_mol != 0) {
-                    err.emplace_back("init.column_mol with init.column_stability = mol and init.column_time > 0: the time-marching "
-                                     "column takes its surface from init.column_stability = heat_flux, surface_temperature or "
-                                     "surface_cooling (which finds a cooling rate for init.column_mol), or the neutral mol with "
-                                     "init.column_mol = 0");
                 }
             } else {
                 for (const char* k : {"column_dt", "column_wall_k", "column_finish"}) {

@@ -68,6 +68,7 @@ add_executable(unit_tests
     Unit_Tests/test_ColumnStability.cpp
     Unit_Tests/test_ColumnMarching.cpp
     Unit_Tests/test_ColumnCooling.cpp
+    Unit_Tests/test_ColumnFixedLength.cpp
     Unit_Tests/test_ColumnCanopy.cpp
     Unit_Tests/test_StabilityFunctions.cpp
     Unit_Tests/test_Driver.cpp
@@ -3743,6 +3744,18 @@ steer_add_test(NAME abort_column_finish_value NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "init\\.column_finish = held: must be none or hold_theta" --
               COMMAND $<TARGET_FILE:steer> ${COLUMN_COOLING_CASE}/inputs_column_cooling init.column_finish=held
                       ${STEER_TEST_AMREX_FLAGS})
+# The held time-marching column with a given Obukhov length (Tests/Canonical_RANS/Column_Held_Length): an unstable
+# surface (L = -200 m) marched 3 h over an inversion, theta held, a target wind, the 3-D run taking the column's flux.
+# check_column_held_length.py.
+set(COLUMN_HELD_LENGTH_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Column_Held_Length)
+steer_add_test(NAME rt_column_held_length NP 1 LABELS "regression;smoke"
+              PREFIX ${Python3_EXECUTABLE} ${COLUMN_HELD_LENGTH_CASE}/check_column_held_length.py --mol -200 --time 10800
+                     --sounding 0,300,200,300,250,305,400,305.45 --target 6 --height 79.6875 --
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_HELD_LENGTH_CASE}/inputs_column_held_length ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_column_finish_neutral NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "init\\.column_finish = hold_theta with the neutral surface" --
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_TARGET_CASE}/inputs_column_target init.column_time=600
+                      init.column_finish=hold_theta ${STEER_TEST_AMREX_FLAGS})
 # bc.inflow_profile = column (Tests/Canonical_RANS/Column_Inflow): the single run solves its own column with the
 # target wind and takes it as the inflow faces' profile, with the adjusted geostrophic wind. Its column is the
 # periodic column run's to the last bit (the two tables, written in %.17g) with the same wind (the logs, %.9g); its

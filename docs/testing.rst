@@ -3980,6 +3980,14 @@ Current tests
        within 2 %, the log names the rate and the held finish, the 3-D run takes the column's flux, and the wind at the
        target height is the target to 1e-3 m/s; ``surface_cooling`` without ``init.column_time`` and an unknown
        ``init.column_finish`` stop the run.
+   * - ``rt_column_held_length``, ``abort_column_finish_neutral``
+     - The held time-marching column with a given Obukhov length (``Tests/Canonical_RANS/Column_Held_Length``,
+       ``check_column_held_length.py``, labels ``regression;smoke``, about 1 s): :math:`L` = −200 m marched 3 h over an
+       inversion, :math:`\theta` held, 6 m/s at 79.6875 m; the table's :math:`1/L` is the input's to 1e-6, its
+       :math:`u_*` and flux give :math:`L` back to 1e-5, the flux is upward and enters the column (the first cell
+       warmer than the second, the heat content 0.6 to 1.1 of :math:`qT`, a bound), the log names the held finish and the
+       3-D run taking the flux, and the wind at the target height is the target to 1e-3 m/s; ``hold_theta`` with the
+       neutral surface stops the run.
    * - ``rt_column_inflow_*``, ``abort_column_inflow_no_record``, ``abort_column_inflow_no_face``
      - ``bc.inflow_profile = column`` (``Tests/Canonical_RANS/Column_Inflow``, ``check_inflow_column.py``, 1-2 ranks,
        about 5 s, labels ``regression;smoke``): a hill run with inflow faces and a target wind gives the column table
@@ -4986,6 +4994,16 @@ GoogleTest suite
        θ difference at the end; the held finish keeps θ bit for bit and changes u; the search reaches
        :math:`L` = 100 m and a run with the rate found gives the same table; on a Coriolis column
        :math:`L` = 300 m and 5 m/s at 40.5 m together, and the same column again from the rate found; the input checks.
+   * - ``ColumnSurface.LengthMatchesTheClosedForm``, ``ColumnFixedLength.*``
+     - A given Obukhov length in the time-marching column: ``column_surface_most_length`` against the closed form
+       for :math:`L` from −500 to 300 m (:math:`u_*` with ERF's :math:`\psi_m`, :math:`L` back from :math:`u_*` and
+       :math:`q`, the flux surface finding the same :math:`1/L`) and :math:`|z/L| \ge 100` refused; the march keeps
+       :math:`1/L` exactly and one step adds :math:`q\,\Delta t` of heat to round-off; the held finish keeps θ bit for
+       bit and the surface's :math:`L` (or a given flux) with :math:`u_*` from the held wind; :math:`L` = −200 m with
+       5 m/s at 40.5 m on a Coriolis column; a held column over an inversion converges (it stalled with the held
+       finish's old :math:`k` production), and so does the GABLS1 column cooled at −2 K/h for 1 h and −0.5 K/h for
+       9 h (it cycled with held steps of :math:`10^5` s); a 3-D run on the column's flux needs the held finish; the
+       input checks.
    * - ``ColumnMarching.*``
      - The time-marching column (``init.column_time``) on the same 64 × 1 m column without the Rayleigh layer on θ:
        with a fixed flux (0.02 and −0.002 K m/s) for 3605 s in 10 s steps (361 steps, the last of 5 s) the heat

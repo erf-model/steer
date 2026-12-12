@@ -1,0 +1,45 @@
+# The held time-marching column with a given Obukhov length (an unstable surface): 128 layers of 3.125 m to 400 m over
+# flat ground, z0 = 0.1 m, f at 45 N, a geostrophic wind of 8 m/s, theta 300 K to 200 m, a 5 K inversion to 250 m and
+# then 0.003 K/m. The surface keeps L = -200 m (MOST for that L at every step); the column marches 3 h in 10 s steps,
+# then theta is held and u, v and k are solved to steady state (init.column_finish = hold_theta), with 6 m/s along x at
+# 79.6875 m (a cell centre). The 3-D surface takes the column's flux (bc.surface_stability = heat_flux). The 3-D field
+# is not needed.
+mesh.n_cell        = 4 4 128
+mesh.prob_hi       = 50. 50. 400.
+mesh.is_periodic   = 1 1 0
+mesh.max_grid_size = 4 4
+
+terrain.type = flat
+
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+bc.zhi_theta_grad = 0.003
+bc.surface_z0     = 0.1
+bc.surface_stability = heat_flux
+bc.theta_profile_z = 0.   200.  250.  400.
+bc.theta_profile   = 300. 300.  305.  305.45
+
+init.first_guess          = column
+init.column_stability     = mol
+init.column_mol           = -200.
+init.column_finish        = hold_theta
+init.column_target_u      = 6.
+init.column_target_v      = 0.
+init.column_target_height = 79.6875
+init.column_time          = 10800.
+init.column_dt            = 10.
+
+forcing.coriolis    = 1
+forcing.latitude    = 45.
+forcing.geostrophic = 1
+forcing.ug          = 8.
+forcing.vg          = 0.
+forcing.theta0      = 300.
+
+steady.stage          = simplec
+steady.max_iterations = 1
+
+io.column_guess_file = column_held_length_table.dat
+io.plot_file         = column_held_length_plt
+io.turb_plot_file    = column_held_length_turb
+io.chk_file          = column_held_length_chk
