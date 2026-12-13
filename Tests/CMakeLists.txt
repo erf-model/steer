@@ -69,6 +69,7 @@ add_executable(unit_tests
     Unit_Tests/test_ColumnMarching.cpp
     Unit_Tests/test_ColumnCooling.cpp
     Unit_Tests/test_ColumnFixedLength.cpp
+    Unit_Tests/test_ColumnSponge.cpp
     Unit_Tests/test_LongTail.cpp
     Unit_Tests/test_ColumnCanopy.cpp
     Unit_Tests/test_StabilityFunctions.cpp
@@ -3836,6 +3837,74 @@ add_test(NAME rt_column_inflow_nostage_record
          WORKING_DIRECTORY ${COLUMN_INFLOW_DIR})
 set_tests_properties(rt_column_inflow_nostage_record PROPERTIES LABELS "regression;smoke"
                      FIXTURES_REQUIRED column_inflow_nostage ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+# The low-latitude column (Tests/Canonical_RANS/Low_Latitude): at 1.35 degrees, below
+# init.column_low_latitude_cutoff (default 5), the column has no Coriolis term and is driven by its velocity sponge;
+# its table has no veer and reaches the target at 100 m (check_low_latitude.py column). At the equator the column is
+# the 1.35-degree column to the last bit (same), and geostrophic forcing at latitude 0 is accepted for the column's
+# run and for its restart: 2 iterations and a restart to 4 match 4 straight iterations to the last bit. Latitude 0
+# without the column, and the column below the cutoff without a sponge, are refused with the keys named.
+set(LOW_LATITUDE_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Low_Latitude)
+set(LOW_LATITUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_low_latitude)
+add_test(NAME rt_low_latitude_clean
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); [os.makedirs(os.path.join(sys.argv[1], d)) for d in ('sg', 'eq', 'eqr')]"
+                 ${LOW_LATITUDE_DIR})
+set_tests_properties(rt_low_latitude_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP low_latitude_clean)
+steer_add_test(NAME rt_low_latitude_sg NP 2 LABELS "regression;smoke" RUN_DIR ${LOW_LATITUDE_DIR}/sg
+              FIXTURES_REQUIRED low_latitude_clean FIXTURES_SETUP low_latitude_sg
+              PREFIX ${EXPECT_ABORT} --success --log ${LOW_LATITUDE_DIR}/sg/run.log
+                     "steer: column guess: \\|forcing\\.latitude\\| < init\\.column_low_latitude_cutoff: no Coriolis term"
+                     "steer: not steady after 4 iterations" --
+              COMMAND $<TARGET_FILE:steer> ${LOW_LATITUDE_CASE}/inputs_low_latitude steady.max_iterations=4
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_low_latitude_equator NP 2 LABELS "regression;smoke" RUN_DIR ${LOW_LATITUDE_DIR}/eq
+              FIXTURES_REQUIRED low_latitude_clean FIXTURES_SETUP low_latitude_eq
+              PREFIX ${EXPECT_ABORT} --success --log ${LOW_LATITUDE_DIR}/eq/run.log "steer: not steady after 4 iterations" --
+              COMMAND $<TARGET_FILE:steer> ${LOW_LATITUDE_CASE}/inputs_low_latitude_equator steady.max_iterations=4
+                      ${STEER_TEST_AMREX_FLAGS})
+add_test(NAME rt_low_latitude_column
+         COMMAND ${Python3_EXECUTABLE} ${LOW_LATITUDE_CASE}/check_low_latitude.py column sg/low_latitude_inflow.txt sg/run.log
+                 12 2 100 0.05
+         WORKING_DIRECTORY ${LOW_LATITUDE_DIR})
+add_test(NAME rt_low_latitude_same
+         COMMAND ${Python3_EXECUTABLE} ${LOW_LATITUDE_CASE}/check_low_latitude.py same sg/low_latitude_inflow.txt
+                 eq/equator_inflow.txt
+         WORKING_DIRECTORY ${LOW_LATITUDE_DIR})
+set_tests_properties(rt_low_latitude_column rt_low_latitude_same PROPERTIES LABELS "regression;smoke"
+                     FIXTURES_REQUIRED "low_latitude_sg;low_latitude_eq" ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+steer_add_test(NAME rt_low_latitude_equator_first NP 2 LABELS "regression;smoke" RUN_DIR ${LOW_LATITUDE_DIR}/eqr
+              FIXTURES_REQUIRED low_latitude_clean FIXTURES_SETUP low_latitude_eq_first
+              COMMAND $<TARGET_FILE:steer> ${LOW_LATITUDE_CASE}/inputs_low_latitude_equator steady.max_iterations=2
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_low_latitude_equator_restart NP 2 LABELS "regression;smoke" RUN_DIR ${LOW_LATITUDE_DIR}/eqr
+              FIXTURES_REQUIRED low_latitude_eq_first FIXTURES_SETUP low_latitude_eq_restart
+              PREFIX ${EXPECT_ABORT} --success "steer: not steady after 2 iterations \\(4 over the run\\)" --
+              COMMAND $<TARGET_FILE:steer> ${LOW_LATITUDE_CASE}/inputs_low_latitude_equator_restart steady.max_iterations=4
+                      io.restart=chk00002 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME rt_low_latitude_equator_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${LOW_LATITUDE_DIR}
+              FIXTURES_REQUIRED "low_latitude_eq_restart;low_latitude_eq"
+              COMMAND ${FCOMPARE} --rel_tol 0 --abs_tol 0 eq/plt00004 eqr/restart_plt00004)
+# The column before the cutoff (init.column_low_latitude_cutoff = 0, no sponge) is the gold written before it was added.
+steer_add_test(NAME rt_low_latitude_coriolis NP 1 LABELS "regression;smoke" RUN_DIR ${LOW_LATITUDE_DIR}/sg
+              FIXTURES_REQUIRED low_latitude_clean FIXTURES_SETUP low_latitude_coriolis
+              PREFIX ${EXPECT_ABORT} --success "steer: not steady after 1 iterations" --
+              COMMAND $<TARGET_FILE:steer> ${LOW_LATITUDE_CASE}/inputs_low_latitude_coriolis steady.max_iterations=1
+                      ${STEER_TEST_AMREX_FLAGS})
+add_test(NAME rt_low_latitude_coriolis_gold
+         COMMAND ${Python3_EXECUTABLE} ${LOW_LATITUDE_CASE}/check_low_latitude.py gold sg/coriolis_inflow.txt
+                 ${LOW_LATITUDE_CASE}/Gold/coriolis_column.txt
+         WORKING_DIRECTORY ${LOW_LATITUDE_DIR})
+set_tests_properties(rt_low_latitude_coriolis_gold PROPERTIES LABELS "regression;smoke" FIXTURES_REQUIRED low_latitude_coriolis
+                     ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+steer_add_test(NAME abort_low_latitude_equator_no_column NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "forcing\\.geostrophic = 1 at forcing\\.latitude = 0: f = 0" --
+              COMMAND $<TARGET_FILE:steer> ${LOW_LATITUDE_CASE}/inputs_low_latitude_equator_restart steady.max_iterations=1
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_low_latitude_no_sponge NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "forcing\\.latitude = 0 is below init\\.column_low_latitude_cutoff = 5: the column has no Coriolis term and needs init\\.column_velocity_sponge_height" --
+              COMMAND $<TARGET_FILE:steer> ${LOW_LATITUDE_CASE}/inputs_low_latitude_equator_restart init.first_guess=column
+                      steady.max_iterations=1 ${STEER_TEST_AMREX_FLAGS})
 # bc.inflow_profile = column on the periodic column deck: no inflow face, refused with the key named.
 steer_add_test(NAME abort_column_inflow_no_face NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "bc\\.inflow_profile = column needs an inflow face" --

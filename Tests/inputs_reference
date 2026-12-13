@@ -278,6 +278,23 @@
 #     then takes bc.surface_z0). The 3-D run keeps the map; the column only seeds the first guess (and, with
 #     init.column_target_u/_v, the adjusted forcing). A value near the map's upstream roughness keeps the first
 #     guess close to the flow that arrives at the domain.
+#
+# init.column_low_latitude_cutoff = 5
+#     Finite, ≥ 0 and ≤ 30 (degrees); column only. When forcing.coriolis = 1 and the absolute value of
+#     forcing.latitude is below it, the column has no Coriolis and no geostrophic term and is driven by its velocity
+#     sponge towards the geostrophic wind (low-latitude column, docs/initial_conditions.rst). Below it the column
+#     needs forcing.geostrophic = 1 and init.column_velocity_sponge_height; the run stops otherwise, naming both
+#     keys. 0: Coriolis in the column at every latitude (the behaviour before this key). Refused without
+#     forcing.coriolis = 1. The 3-D run keeps Coriolis at the deck's latitude.
+#
+# init.column_velocity_sponge_height =    # none
+#     Finite, > 0 (m above the ground); column only; at or below the column's top cell centre (checked when the
+#     column is solved). At and above it the column's u and v relax to the geostrophic wind (forcing.ug, forcing.vg,
+#     adjusted by a target wind) at 1/init.column_velocity_sponge_timescale. Needs forcing.geostrophic = 1. The
+#     column only: the 3-D run is not damped by it.
+#
+# init.column_velocity_sponge_timescale = 60
+#     Finite, > 0 (s); column only, with init.column_velocity_sponge_height. The sponge's relaxation time.
 
 # ==================================================================================================================
 # bc
@@ -882,7 +899,10 @@
 #     0 or 1: the cos φ terms on u and w. With coriolis = 1 only.
 #
 # forcing.geostrophic = 0
-#     0 or 1: geostrophic forcing. Needs coriolis = 1 and a non-zero latitude.
+#     0 or 1: geostrophic forcing. Needs coriolis = 1 and a non-zero latitude, except where the geostrophic wind is
+#     the top wind of the low-latitude column, docs/initial_conditions.rst (init.first_guess = column below
+#     init.column_low_latitude_cutoff, or a restart of such a run with bc.inflow_profile = column), with an inflow
+#     face and without nest.names.
 #
 # forcing.ug = 0
 # forcing.vg = 0

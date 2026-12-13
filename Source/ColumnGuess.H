@@ -38,6 +38,9 @@
 // the surface flux is returned by the Rayleigh layer on theta, the column's only heat source or sink (required);
 // the most stable column it allows (the smallest L, the largest downward flux) depends on that layer and the wind,
 // and a request beyond it stops the run, naming it.
+// The velocity sponge and the low-latitude column (ColumnSponge.H): above init.column_velocity_sponge_height u and v
+// relax to the geostrophic wind, -c_s (W - W_g); below init.column_low_latitude_cutoff the column has f = 0 and is
+// driven by the sponge alone.
 // Target wind (init.column_target_u, _v at init.column_target_height; amrTerrain's met-mast forcing): the
 // geostrophic wind and the Rayleigh layer's reference are multiplied by R = U_target / U(z_t) (U(z_t) from MOST's
 // profile below the first centre, linear in ln(z + z0) above), the pressure gradient by R |R|, and the column

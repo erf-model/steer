@@ -1,0 +1,52 @@
+# inputs_low_latitude at the equator (forcing.latitude = 0): geostrophic forcing at latitude 0 is allowed here because
+# the geostrophic wind is the low-latitude column's top wind. The column is the 1.35-degree column to the last bit (f = 0
+# in both columns); the 3-D run has f = 0 and keeps the cos(latitude) terms (forcing.coriolis_3d).
+mesh.n_cell        = 16 16 32
+mesh.prob_lo       = -1600. -1600. 0.
+mesh.prob_hi       =  1600.  1600. 1600.
+mesh.max_grid_size = 8
+
+terrain.type            = agnesi
+terrain.hill_height     = 100.
+terrain.hill_half_width = 400.
+terrain.hill_shape      = round
+
+bc.xlo = inflow
+bc.ylo = inflow
+bc.xhi = outflow
+bc.yhi = outflow
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+bc.surface_z0      = 0.05
+bc.theta_profile_z = 0.
+bc.theta_profile   = 300.
+bc.inflow_profile  = column
+bc.rayleigh_zdamp    = 1200.
+bc.rayleigh_dampcoef = 0.2
+bc.rayleigh_fields   = w
+
+abl.drive = geostrophic_inflow
+forcing.latitude = 0.
+forcing.ug       = 12.   # the first guess of the top wind; the run takes the adjusted wind
+forcing.vg       = 2.
+forcing.gravity  = 0.
+
+init.first_guess = column
+init.column_target_u      = 12.
+init.column_target_v      = 2.
+init.column_target_height = 100.
+init.column_velocity_sponge_height    = 600.
+init.column_velocity_sponge_timescale = 60.
+
+# the recommended setting (docs/turbulence_model.rst)
+turb.max_geom_lscale = 100.
+turb.realizability   = 0.309
+turb.nut_relax       = 0.5
+
+steady.stage = simplec
+# steady.max_iterations is given on the command line
+
+io.column_guess_file = equator_inflow.txt
+io.plot_file         = plt
+io.turb_plot_file    = turb
+io.chk_file          = chk

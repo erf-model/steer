@@ -80,6 +80,9 @@ init.column_wall_k fixed,solved 1
 init.column_cooling_rate real 1 <0|>0
 init.column_finish none,hold_theta 1
 init.column_z0 real 1 >0
+init.column_low_latitude_cutoff real 1 >=0&<=30
+init.column_velocity_sponge_height real 1 >0
+init.column_velocity_sponge_timescale real 1 >0
 bc.xlo FACES 1
 bc.xhi FACES 1
 bc.ylo FACES 1

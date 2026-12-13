@@ -3995,6 +3995,19 @@ Current tests
        and forcing; a restart from iteration 2 to 4 equals the uninterrupted run bit for bit; a restart with no stage
        keeps the record in its own checkpoint; a checkpoint without the record and a deck without an inflow face are
        refused.
+   * - ``rt_low_latitude_*``, ``abort_low_latitude_equator_no_column``, ``abort_low_latitude_no_sponge``
+     - The low-latitude column (``Tests/Canonical_RANS/Low_Latitude``, ``check_low_latitude.py``, 1-2 ranks, about
+       6 s, labels ``regression;smoke``): at 1.35° the column has no Coriolis term (the log says so), its table has no
+       veer from the top wind (1e-6 rad) and the wind at 100 m is the target to 2e-3 m/s; the equator column (latitude
+       0, geostrophic forcing accepted) is the 1.35° column to the last bit; at the equator a restart from iteration 2
+       to 4 equals the uninterrupted run bit for bit; geostrophic forcing at latitude 0 without the column, and the
+       column below the cutoff without a sponge, are refused with the keys named; the cutoff-0 column without a sponge
+       matches the gold written before the cutoff was added (``rt_low_latitude_coriolis_gold``, 1e-6).
+   * - ``ColumnSponge.*``
+     - The column's velocity sponge (:ref:`low-latitude column <column-low-latitude>`): the sponge's rate by height;
+       at 1.35° no veer (1e-6 rad) and the ground stress equal to the sponge's integral (1e-5 of :math:`u_*^2`); at
+       45° the sponge keeps Coriolis (veer above 5°); the target wind scales the top wind along the target; latitude 0
+       accepted only for the column and its restart, its column equal to the 1.35° column; input checks.
    * - ``abort_no_stage``, ``abort_stage_no_guess``, ``abort_newton_keys_no_stage``,
        ``abort_inflow_tke_length_value``, ``abort_sequencing_overlap``
      - Input checks. Without ``steady.stage`` the solver keys (forcing, convection, SIMPLEC, closure, driver,
@@ -4305,8 +4318,9 @@ GoogleTest suite
      - Sources in closed form: Coriolis with the :math:`\cos\varphi` terms and geostrophic forcing
        on a uniform wind (:math:`f = 7.27221\times10^{-5}` 1/s at 30°, T = 86400 s), buoyancy of a uniform excess;
        the geostrophic wind is balanced. The residual equals its operators applied one by one (momentum, continuity,
-       θ, k) on the hill with a general state. Invalid options (latitude, period, geostrophic forcing at latitude 0 or with
-       the forcing off, θ₀, gravity, profiles that do not increase) and missing inputs stop with a message.
+       θ, k) on the hill with a general state. Invalid options (latitude, period,
+       geostrophic forcing with the forcing off; at latitude 0 it is refused by ``check_column_sponge``,
+       ``ColumnSponge.LatitudeZeroOnlyWithTheColumn``, θ₀, gravity, profiles that do not increase) and missing inputs stop with a message.
    * - ``Mesh.SharedNodesAgree``
      - Node heights shared by two boxes (or periodic images) are equal, for BTF, STF and Sullivan,
        periodic and not (under gcc each box's copy differed by up to 1e-13 m before ``Mesh`` synchronised them).

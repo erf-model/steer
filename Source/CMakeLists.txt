@@ -56,6 +56,7 @@ set(STEER_SOURCES
     HybridConvection.cpp
     ColumnCooling.cpp
     ColumnGuess.cpp
+    ColumnSponge.cpp
     ColumnSurface.cpp
     Initializer.cpp
     PseudoTime.cpp

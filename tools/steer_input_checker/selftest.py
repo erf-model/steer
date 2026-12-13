@@ -68,6 +68,10 @@ IMMERSED = "terrain.representation = immersed_forcing\nterrain.flat_height = 250
 COLUMN = ("init.first_guess = column\nforcing.coriolis = 1\nforcing.latitude = 45\nforcing.geostrophic = 1\n"
           "forcing.ug = 10\nforcing.vg = 0\n")
 
+LOWLAT = COLUMN.replace("forcing.latitude = 45", "forcing.latitude = 1.35")
+EQUATOR = COLUMN.replace("forcing.latitude = 45", "forcing.latitude = 0")
+SPONGE = "init.column_velocity_sponge_height = 600\n"
+
 HYBRID_HILL = "terrain.type = agnesi\nterrain.hill_height = 100\nterrain.hill_half_width = 500\n"
 
 CASES = [
@@ -197,6 +201,19 @@ CASES = [
     ("column_z0_without_map", "solve", COLUMN + "init.column_z0 = 0.05\n", ["E init.column_z0 init"], []),
     ("column_z0_negative", "solve", COLUMN + "bc.surface_z0_file = z0.xyz\ninit.column_z0 = -0.05\n",
      ["E init.column_z0"], [], {"files": {"z0.xyz": "0 0 0.03\n1600 0 0.3\n"}}),
+    # The low-latitude column (ColumnSponge.H): below the cutoff it needs a sponge; cutoff 0 keeps Coriolis; latitude 0
+    # is accepted for the sponge-driven column with an inflow face; a steady stable column is refused.
+    ("lowlat_no_sponge", "solve", LOWLAT, ["E init.column_velocity_sponge_height init"], []),
+    ("lowlat_sponge", "solve", LOWLAT + SPONGE, [], ["E init.column_velocity_sponge_height", "E forcing.latitude"]),
+    ("lowlat_cutoff_zero", "solve", LOWLAT + "init.column_low_latitude_cutoff = 0\n", [],
+     ["E init.column_velocity_sponge_height"]),
+    ("lowlat_cutoff_range", "solve", LOWLAT + SPONGE + "init.column_low_latitude_cutoff = 31\n",
+     ["E init.column_low_latitude_cutoff"], []),
+    ("lowlat_stable_steady", "solve", LOWLAT + SPONGE + "init.column_mol = 200\n", ["E init.column_mol init"], []),
+    ("equator_no_inflow", "solve", EQUATOR + SPONGE, ["E forcing.latitude forcing"], []),
+    ("equator_inflow", "inflow", EQUATOR + SPONGE, [], ["E forcing.latitude"]),
+    ("equator_no_column", "solve", "forcing.coriolis = 1\nforcing.geostrophic = 1\nforcing.ug = 10\n",
+     ["E forcing.latitude forcing"], []),
     # The time-marching column: a given Obukhov length marches and holds; the held finish needs a non-neutral
     # surface; a marched L has no bulk Richardson bounds, and a heat-flux 3-D run takes the flux of the held column only.
     ("column_hold_neutral", "solve", COLUMN + "init.column_time = 3600\ninit.column_finish = hold_theta\n",
