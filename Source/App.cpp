@@ -11,6 +11,7 @@
 #include "CanopyDrag.H"
 #include "Closure.H"
 #include "ColumnGuess.H"
+#include "ColumnSponge.H"
 #include "Convection.H"
 #include "Driver.H"
 #include "Forcing.H"
@@ -459,6 +460,7 @@ std::string run_domain (const DomainRole& role)
                          "(a held theta in an unsteady patch is not tested)");
     }
     for (const auto& e : check_column_guess(iopt, sopt, fopt, bin, surf, surface_layer)) { err.push_back(e); }
+    for (const auto& e : check_column_sponge(iopt, fopt, bin, !in.io.restart.empty())) { err.push_back(e); }
     for (const auto& e : check_inflow_column(bin, iopt, !in.io.restart.empty(), role.nests != nullptr)) { err.push_back(e); }
     if (nest == nullptr && amrex::ParmParse("io").contains("column_guess_file") && iopt.first_guess != InitOptions::FirstGuess::column) {
         err.emplace_back("io.column_guess_file has no effect without init.first_guess = column");

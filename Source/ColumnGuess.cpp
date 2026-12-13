@@ -1,4 +1,5 @@
 #include "ColumnGuess.H"
+#include "ColumnSponge.H"
 
 #include "Closure_K.H"
 #include "LongTail.H"
@@ -18,6 +19,7 @@
 #include <complex>
 #include <cstdio>
 #include <limits>
+#include <utility>
 #include <vector>
 
 namespace steer {
@@ -276,7 +278,11 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
                                     const ColumnCanopy& canopy)
 {
     {
-        const auto err = check_column_guess(iopt, sopt, fopt, bin, surf, surface_layer);
+        auto err = check_column_guess(iopt, sopt, fopt, bin, surf, surface_layer);
+        // the sponge and the cutoff (the restart and inflow-face rules of latitude 0 are the application's)
+        for (auto& e : check_column_sponge(iopt, fopt, bin, true)) {
+            if (e.find("needs an inflow face") == std::string::npos) { err.push_back(std::move(e)); }
+        }
         if (!err.empty()) { amrex::Abort("steer: column guess: " + err.front()); }
     }
     const double t0 = amrex::second();
@@ -310,7 +316,10 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     // The stable side of the stability functions (bc.surface_stable_functions).
     const bool qnse = surf.stable_functions == SurfaceLayerOptions::StableFunctions::qnse;
     const StableCoefficients sc = surf.stable_coefficients();
-    const double f = fopt.coriolis.enabled ? static_cast<double>(coriolis_parameter(fopt.coriolis)) : 0.0;
+    // Below init.column_low_latitude_cutoff the column has no Coriolis term (f = 0) and is driven by its velocity
+    // sponge towards the geostrophic wind (ColumnSponge.H).
+    const bool sponge_driven = column_sponge_driven(iopt, fopt);
+    const double f = (fopt.coriolis.enabled && !sponge_driven) ? static_cast<double>(coriolis_parameter(fopt.coriolis)) : 0.0;
     const bool geo = fopt.coriolis.enabled && fopt.coriolis.geostrophic;
     // The forcing (scaled and turned by the target wind, init.column_target_*, below).
     cplx Wg(geo ? fopt.coriolis.ug : 0.0, geo ? fopt.coriolis.vg : 0.0);
@@ -355,6 +364,12 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         th[k] = t; thref[k] = t; uref[k] = u; vref[k] = v; kref[k] = std::max(kk, static_cast<double>(cc.tke_floor));
         tk[k] = kref[k];
         cr[k] = rayleigh(zc[k]);
+    }
+    // The velocity sponge (init.column_velocity_sponge_*): u, v relax to the geostrophic wind Wg (scaled by the target).
+    const std::vector<double> csp = column_sponge_rates(iopt, zc);
+    if (sponge_driven) {
+        amrex::Print() << "steer: column guess: |forcing.latitude| < init.column_low_latitude_cutoff: no Coriolis term; driven by "
+                          "the velocity sponge above " << iopt.column_velocity_sponge_height << " m towards the geostrophic wind\n";
     }
     // Closure fields per cell (lagged one step).
     std::vector<double> nu(nz), gk(nz), Ps(nz), Pb(nz), eps(nz), pat(nz), nut_prev(nz, 0.0), gth(nz), rpr(nz), kpt(nz);
@@ -558,8 +573,8 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         std::vector<cplx> dW(nz), rW(nz);
         for (int k = 0; k < nz; ++k) {
             const double cuv = damp_uv ? cr[k] : 0.0;
-            dW[k] = cplx(1.0 / dt + da[k] + cuv, f);
-            rW[k] = W[k] / dt + cplx(0.0, f) * Wg + F + cuv * cplx(uref[k], vref[k]);
+            dW[k] = cplx(1.0 / dt + da[k] + cuv + csp[k], f);
+            rW[k] = W[k] / dt + cplx(0.0, f) * Wg + F + cuv * cplx(uref[k], vref[k]) + csp[k] * Wg;
         }
         dW[0] += drag / dzc[0];   // the ground stress -u*^2 U_1/|U_1|
         // The canopy's drag -f |W| W, linearised along the wind (the header): -f |W_n| W_n - 2 f |W_n| (W - W_n).

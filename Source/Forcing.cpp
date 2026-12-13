@@ -64,9 +64,9 @@ std::vector<std::string> check_coriolis_options (const CoriolisOptions& opt)
     }
     if (opt.geostrophic && !opt.enabled) {
         err.emplace_back("coriolis geostrophic forcing needs Coriolis enabled (it is f times the geostrophic wind)");
-    } else if (opt.geostrophic && opt.latitude == 0) {
-        err.emplace_back("coriolis geostrophic forcing at latitude 0: f = 0, so it would not drive the flow");
     }
+    // Geostrophic forcing at latitude 0 (f = 0) is refused by check_column_sponge (ColumnSponge.H), which knows when
+    // the geostrophic wind is the low-latitude column's top wind.
     if (!opt.geostrophic && (opt.ug != 0 || opt.vg != 0)) {
         err.emplace_back("coriolis ug, vg are set but geostrophic forcing is off; they would be ignored");
     }

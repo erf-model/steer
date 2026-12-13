@@ -687,8 +687,8 @@ TEST(Residual, InvalidInputsAreRefused)
     co.rotation_period = 86164;
     co.geostrophic = true;
     EXPECT_NE(steer::check_coriolis_options(co).at(0).find("geostrophic"), std::string::npos);
-    co.enabled = true;   // latitude 0: f = 0
-    EXPECT_NE(steer::check_coriolis_options(co).at(0).find("latitude 0"), std::string::npos);
+    co.enabled = true;   // latitude 0: f = 0; refused by check_column_sponge unless it is the column's top wind
+    EXPECT_TRUE(steer::check_coriolis_options(co).empty());
     co.geostrophic = false;
     co.ug = 3;           // set but unused
     EXPECT_NE(steer::check_coriolis_options(co).at(0).find("ignored"), std::string::npos);

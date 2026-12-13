@@ -41,12 +41,21 @@ from .files import inflow_table_theta
 
 COLUMN_KEYS = ("column_tol", "column_max_iterations", "column_stability", "column_mol", "column_surface_theta",
                "column_target_u", "column_target_v", "column_target_height", "column_rib_max", "column_rib_min",
-               "column_time", "column_dt", "column_wall_k", "column_z0", "column_cooling_rate", "column_finish")
+               "column_time", "column_dt", "column_wall_k", "column_z0", "column_cooling_rate", "column_finish",
+               "column_low_latitude_cutoff", "column_velocity_sponge_height", "column_velocity_sponge_timescale")
 LAMINAR_KEYS = ("turb.closure", "turb.nu_molecular", "turb.alpha_molecular", "turb.tke_floor")
 
 
 def _g(x):
     return "%.6g" % x
+
+
+def sponge_driven(c):
+    """ColumnSponge.cpp column_sponge_driven: the column, Coriolis on, |latitude| below the cutoff (default 5)."""
+    lat, cut = c.r("forcing.latitude"), c.r("init.column_low_latitude_cutoff")
+    lat = 0.0 if lat is None else lat
+    cut = 5.0 if cut is None else cut
+    return c.first_guess == "column" and c.flag("forcing.coriolis") and abs(lat) < cut
 
 
 @register
@@ -106,6 +115,36 @@ class InitChecker(Checker):
                                      "state).", "Remove init.first_guess (and the init.* keys) on a restart.")
         if guess == "column":
             self._column(marching, target)
+        if guess == "column":
+            self._sponge(marching)
+
+    def _sponge(self, marching):
+        """ColumnSponge.cpp check_column_sponge and Initializer.cpp: the velocity sponge and the cutoff."""
+        c = self.ctx
+        geo = c.flag("forcing.coriolis") and c.flag("forcing.geostrophic")
+        h = c.r("init.column_velocity_sponge_height")
+        sponge = h is not None and h > 0
+        driven = sponge_driven(c)
+        if self.given("init.column_low_latitude_cutoff") and not c.flag("forcing.coriolis"):
+            self.no_effect("init.column_low_latitude_cutoff", "without forcing.coriolis = 1")
+        if self.given("init.column_velocity_sponge_timescale") and not sponge:
+            self.no_effect("init.column_velocity_sponge_timescale", "without init.column_velocity_sponge_height")
+        if sponge and not geo:
+            self.error("init.column_velocity_sponge_height", "STEER stops: init.column_velocity_sponge_height needs "
+                       "forcing.geostrophic = 1 (the sponge relaxes u and v to the geostrophic wind).",
+                       "Set forcing.geostrophic = 1 with forcing.ug, forcing.vg.")
+        if driven and not geo:
+            self.error("forcing.latitude", "STEER stops: forcing.latitude is below init.column_low_latitude_cutoff: the "
+                       "column is driven by its velocity sponge towards the geostrophic wind.",
+                       "Set forcing.geostrophic = 1, or init.column_low_latitude_cutoff = 0.")
+        if driven and not sponge:
+            self.error("init.column_velocity_sponge_height", "STEER stops: forcing.latitude is below "
+                       "init.column_low_latitude_cutoff: the column has no Coriolis term and needs "
+                       "init.column_velocity_sponge_height.", "Give the sponge height, or init.column_low_latitude_cutoff = 0.")
+        mol = c.r("init.column_mol")
+        if driven and c.s("init.column_stability") in ("", "mol") and mol is not None and mol > 0 and not marching:
+            self.error("init.column_mol", "STEER stops: a steady stable column driven by the sponge does not converge.",
+                       "Set init.column_time > 0 with init.column_finish = hold_theta.")
 
     def _with_guess(self, guess, marching, target):
         c = self.ctx
@@ -280,9 +319,18 @@ class ForcingChecker(Checker):
         if geo and not cor:
             self.error("forcing.geostrophic", "STEER stops: forcing.geostrophic = 1 needs forcing.coriolis = 1 (the "
                                               "forcing is f times the geostrophic wind).", "Set forcing.coriolis = 1.")
-        elif geo and lat == 0:
-            self.error("forcing.latitude", "STEER stops: geostrophic forcing at forcing.latitude = 0: f = 0, so it would "
-                                           "not drive the flow.", "Give the site's latitude (degrees).")
+        elif geo and (lat or 0) == 0:
+            # ColumnSponge.cpp check_column_sponge: allowed as the low-latitude column's top wind, with an inflow face
+            own = sponge_driven(c) or (bool(c.restart) and c.inflow_profile == "column")
+            if not own:
+                self.error("forcing.latitude", "STEER stops: forcing.geostrophic = 1 at forcing.latitude = 0: f = 0, so "
+                                               "it would not drive the flow.",
+                           "Give the site's latitude (degrees), or use init.first_guess = column below "
+                           "init.column_low_latitude_cutoff with a velocity sponge.")
+            elif not c.inflow_faces:
+                self.error("forcing.latitude", "STEER stops: forcing.geostrophic = 1 at forcing.latitude = 0 needs an "
+                                               "inflow face (with f = 0 the 3-D run has no force of its own).",
+                           "Set an inflow face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = inflow).")
         ug, vg = c.r("forcing.ug"), c.r("forcing.vg")
         if not geo and (ug or vg):
             self.error("forcing.ug" if ug else "forcing.vg", "STEER stops: forcing.ug, forcing.vg are set but "

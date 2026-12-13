@@ -22,7 +22,8 @@ const char* const kKeys[] = {"first_guess", "z_agl_min", "alpha_h", "alpha_v", "
                              "column_tol", "column_max_iterations", "column_stability", "column_mol",
                              "column_surface_theta", "column_target_u", "column_target_v", "column_target_height",
                              "column_rib_max", "column_rib_min", "column_time", "column_dt", "column_wall_k",
-                             "column_z0", "column_cooling_rate", "column_finish"};
+                             "column_z0", "column_cooling_rate", "column_finish", "column_low_latitude_cutoff",
+                             "column_velocity_sponge_height", "column_velocity_sponge_timescale"};
 
 //! A profile component at every point (ghosts included) of a field of type
 //! T, at the point's height above its column's ground floored at h_min.
@@ -109,6 +110,9 @@ InitOptions read_init_options ()
     else if (fin == "hold_theta") { opt.column_finish = InitOptions::ColumnFinish::hold_theta; }
     else { amrex::Abort("steer: init.column_finish = " + fin + ": must be none or hold_theta"); }
     pp.query("column_z0", opt.column_z0);
+    pp.query("column_low_latitude_cutoff", opt.column_low_latitude_cutoff);
+    pp.query("column_velocity_sponge_height", opt.column_velocity_sponge_height);
+    pp.query("column_velocity_sponge_timescale", opt.column_velocity_sponge_timescale);
     pp.query("z_agl_min", opt.z_agl_min);
     pp.query("alpha_h", opt.alpha_h);
     pp.query("alpha_v", opt.alpha_v);
@@ -168,6 +172,16 @@ std::vector<std::string> check_init_options (const InitOptions& opt)
             const bool z0_given = std::find(opt.given.begin(), opt.given.end(), "column_z0") != opt.given.end();
             return opt.column_z0 > 0 || (opt.column_z0 == 0 && !z0_given);
         });
+    bad(opt.column_low_latitude_cutoff, "column_low_latitude_cutoff", "finite, >= 0 and <= 30 (degrees; 0: Coriolis in the "
+        "column at every latitude)", [&] { return opt.column_low_latitude_cutoff >= 0 && opt.column_low_latitude_cutoff <= 30; });
+    bad(opt.column_velocity_sponge_height, "column_velocity_sponge_height", "finite and > 0 (m above the ground; 0, the default, "
+        "is not given)",
+        [&] {
+            const bool h_given = std::find(opt.given.begin(), opt.given.end(), "column_velocity_sponge_height") != opt.given.end();
+            return opt.column_velocity_sponge_height > 0 || (opt.column_velocity_sponge_height == 0 && !h_given);
+        });
+    bad(opt.column_velocity_sponge_timescale, "column_velocity_sponge_timescale", "finite and > 0 (s)",
+        [&] { return opt.column_velocity_sponge_timescale > 0; });
     const bool marching = std::isfinite(opt.column_time) && opt.column_time > 0;
     if (marching && std::isfinite(opt.column_dt) && opt.column_dt > 0
         && !(opt.column_time / opt.column_dt <= amrex::Real(1.0e7))) {
@@ -199,7 +213,8 @@ std::vector<std::string> check_init_options (const InitOptions& opt)
             for (const char* k : {"column_tol", "column_max_iterations", "column_stability", "column_mol",
                                   "column_surface_theta", "column_target_u", "column_target_v", "column_target_height",
                                   "column_rib_max", "column_rib_min", "column_time", "column_dt", "column_wall_k", "column_z0",
-                                  "column_cooling_rate", "column_finish"}) {
+                                  "column_cooling_rate", "column_finish", "column_low_latitude_cutoff",
+                                  "column_velocity_sponge_height", "column_velocity_sponge_timescale"}) {
                 if (given(k)) { err.emplace_back(std::string("init.") + k + " has no effect without init.first_guess = column"); }
             }
         } else {
@@ -255,6 +270,10 @@ std::vector<std::string> check_init_options (const InitOptions& opt)
                     err.emplace_back("init.column_mol with init.column_stability = surface_cooling needs init.column_finish = "
                                      "hold_theta: the held column ends at a fixed Obukhov length");
                 }
+            }
+            if (given("column_velocity_sponge_timescale") && !std::isnan(opt.column_velocity_sponge_height)
+                && !(opt.column_velocity_sponge_height > 0)) {
+                err.emplace_back("init.column_velocity_sponge_timescale has no effect without init.column_velocity_sponge_height");
             }
             if (given("k_decay_height")) {
                 err.emplace_back("init.k_decay_height would decay the column's converged k again: not with init.first_guess = column");

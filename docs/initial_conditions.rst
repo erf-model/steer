@@ -404,6 +404,70 @@ The column's :math:`\theta` goes into the ``io.column_guess_file`` table (a ``bc
 stratification). The 3-D first guess takes the column's :math:`\theta`, by height above the ground, when the 3-D run
 shares the column's surface (``bc.surface_stability = heat_flux``); otherwise :math:`\theta` is the sounding.
 
+.. _column-low-latitude:
+
+**Low latitudes.** Geostrophic forcing :math:`f(W - G)` vanishes at the equator, :math:`f = 4\pi\sin\varphi/T`. At
+1.35 degrees :math:`f = 3.4\times10^{-6}` 1/s, so the column's spin-up time :math:`1/f` is about 3 days. A target wind
+there needs a very large geostrophic wind: on the ``Low_Latitude`` deck (12, 2) m/s at 100 m needs
+:math:`G` = (30.2, −71.3) m/s, 77 m/s at 80 degrees from the target. Below ``init.column_low_latitude_cutoff``
+(default 5 degrees) the column therefore has no Coriolis term. A velocity sponge drives it instead: at and above
+:math:`z_s` (``init.column_velocity_sponge_height``) :math:`u` and :math:`v` relax to the geostrophic wind, the top
+wind :math:`U_{top}`:
+
+.. math::
+
+   \frac{\partial W}{\partial t} = \frac{\partial}{\partial z}\left(\nu\frac{\partial W}{\partial z}\right)
+   - c_s(z)\,(W - G), \qquad c_s = \begin{cases} 1/\tau & z \ge z_s \\ 0 & z < z_s \end{cases}
+
+with :math:`W = u + iv`, :math:`G = u_g + iv_g`, :math:`\nu` the momentum diffusivity and :math:`\tau`
+``init.column_velocity_sponge_timescale``. The steady column is Couette-like: below :math:`z_s` the stress is the
+surface stress :math:`u_*^2`, and the wind is along :math:`G` at every height (no veer). Integrated over the column
+(slip top), the ground stress balances the sponge, :math:`u_*^2\,W_1/|W_1| = \sum_k c_s (G - W_k)\,\Delta z_k`.
+``ColumnSponge.LowLatitudeColumnIsCouetteLike`` checks both. With a target wind the search scales :math:`G`, so the
+sponge's top wind. On the ``Low_Latitude`` deck (sponge at 600 m, 60 s) :math:`U_{top}` is 18.8 m/s along the target,
+and :math:`U(100\ \mathrm{m})/U_{top}` = 0.65.
+
+The 3-D run keeps Coriolis and geostrophic forcing at the deck's latitude, with :math:`G = U_{top}`, and is driven from
+its inflow faces (``bc.inflow_profile = column``); the sponge acts on the column only. At the equator
+(``forcing.latitude = 0``) geostrophic forcing is accepted for this run and its restart, with an inflow face and
+without ``nest.names``: :math:`f = 0` in the 3-D run, and the column is the same as at 1.35 degrees to the last bit. This is amrTerrain's ``lowLatitudeCutoff`` with
+``oneDSolverVelocitySpongeHeight`` and ``oneDSolverVelocitySpongeTimescale``, where the sponge also acts on the 1-D
+column only and not on the terrain deck. The sponge can be given above the cutoff too; the column then keeps its
+Coriolis term (``ColumnSponge.SpongeAboveTheCutoffKeepsCoriolis``).
+
+Limits. The answer changes at the cutoff: just above it the column has its Coriolis term again. On the
+``Low_Latitude`` deck with the same target, 4.99 degrees against 5.01 degrees:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Above the cutoff
+     - Turn of :math:`G`
+     - :math:`|G|` (m/s)
+   * - the same sponge (600 m, 60 s)
+     - 1.1°
+     - 18.76 → 18.75
+   * - sponge 600 m, 3600 s
+     - 2.9°
+     - 22.15 → 22.06
+   * - sponge 1400 m, 3600 s
+     - 14.5°
+     - 32.54 → 30.01
+   * - no sponge
+     - 49°
+     - 18.76 → 27.47
+
+The wind at the target height is the target in every case. A strong, low sponge on both sides keeps the change small.
+
+A steady stable column (``init.column_mol`` > 0) driven by the sponge does not converge: the surface search stalls,
+as it does with the Coriolis term below about 0.5 degrees. It is refused; the time-marching column with
+``init.column_finish = hold_theta`` converges (L = 200 m with a target, 3 adjustments). The unstable steady column
+(L = −100 m) converges. Other stable surfaces (``heat_flux``, ``surface_temperature``) were not run.
+
+The sponge supplies the column's momentum aloft (:math:`u_*^2` = 0.41 m²/s² over 600–1600 m on the deck, about
+4e-4 m/s² along the wind). The 3-D run has no sponge, so this force is absent there; over the 3.2 km deck the wind
+aloft slows by about 0.07 m/s in transit, ten times the effect of the weak Coriolis force.
+
 **When to use it.** On the 2-D and 3-D hills the column start halves the iterations (:doc:`results`). On the flat
 ``Neutral_ABL_Flat`` case it does not converge: the column's :math:`k` at the sharp inversion base differs from the
 3-D solution, and a slow oscillation of :math:`k` develops there. Use ``profile`` for that case.

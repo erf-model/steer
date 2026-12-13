@@ -115,6 +115,13 @@ struct InitOptions
     //! init.column_z0 (m, > 0 when given): the column's roughness when bc.surface_z0_file gives the 3-D run a map
     //! (ColumnGuess.H); required then, refused without a map (the column takes bc.surface_z0). 0: not given.
     amrex::Real column_z0{0};
+    //! init.column_low_latitude_cutoff (degrees, 0 to 30, default 5): below it in |forcing.latitude| the column has
+    //! no Coriolis term and is driven by its velocity sponge (ColumnSponge.H); 0: Coriolis at every latitude.
+    amrex::Real column_low_latitude_cutoff{5};
+    //! init.column_velocity_sponge_height (m above the ground, > 0 when given; 0: no sponge) and
+    //! init.column_velocity_sponge_timescale (s, > 0, default 60): at and above the height the column's u and v relax
+    //! to the geostrophic wind at 1/timescale (ColumnSponge.H).
+    amrex::Real column_velocity_sponge_height{0}, column_velocity_sponge_timescale{60};
     amrex::Real z_agl_min{0};
     amrex::Real alpha_h{1};
     amrex::Real alpha_v{1};

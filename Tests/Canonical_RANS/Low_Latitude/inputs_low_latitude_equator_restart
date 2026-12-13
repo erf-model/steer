@@ -1,0 +1,45 @@
+# The restart of inputs_low_latitude_equator: no init.* keys and no io.column_guess_file (a restart refuses them).
+# Geostrophic forcing at latitude 0 is allowed because the restart continues the column of the checkpoint
+# (bc.inflow_profile = column), whose top wind it is; io.restart is given on the command line.
+mesh.n_cell        = 16 16 32
+mesh.prob_lo       = -1600. -1600. 0.
+mesh.prob_hi       =  1600.  1600. 1600.
+mesh.max_grid_size = 8
+
+terrain.type            = agnesi
+terrain.hill_height     = 100.
+terrain.hill_half_width = 400.
+terrain.hill_shape      = round
+
+bc.xlo = inflow
+bc.ylo = inflow
+bc.xhi = outflow
+bc.yhi = outflow
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+bc.surface_z0      = 0.05
+bc.theta_profile_z = 0.
+bc.theta_profile   = 300.
+bc.inflow_profile  = column
+bc.rayleigh_zdamp    = 1200.
+bc.rayleigh_dampcoef = 0.2
+bc.rayleigh_fields   = w
+
+abl.drive = geostrophic_inflow
+forcing.latitude = 0.
+forcing.ug       = 12.   # the first guess of the top wind; the run takes the adjusted wind
+forcing.vg       = 2.
+forcing.gravity  = 0.
+
+
+# the recommended setting (docs/turbulence_model.rst)
+turb.max_geom_lscale = 100.
+turb.realizability   = 0.309
+turb.nut_relax       = 0.5
+
+steady.stage = simplec
+# steady.max_iterations is given on the command line
+
+io.plot_file         = restart_plt
+io.turb_plot_file    = restart_turb
+io.chk_file          = restart_chk
