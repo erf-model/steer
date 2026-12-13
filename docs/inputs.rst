@@ -532,6 +532,9 @@ Quick reference
    * - ``turb.realizability``
      - ``0``
      - Eddy-viscosity cap :math:`\nu_t \le C_r k/S` (0: off; recommended 0.309 for the lee)
+   * - ``turb.long_tail_length``
+     - ``0``
+     - Long-tail stable mixing: asymptotic length :math:`\lambda` (m; 0: off)
    * - ``turb.face_mean``
      - ``arithmetic``
      - Face average of the diffusivities
@@ -1700,6 +1703,12 @@ See :doc:`turbulence_model`. Read with the SIMPLEC stage only.
      - 0 (off) or finite, ≥ 0.01 and ≤ 10: :math:`C_r` of the cap :math:`\nu_t \le C_r k/S`, applied to the new
        :math:`\nu_t` before ``turb.nut_relax`` (:ref:`nut-cap`). 0.309 is about :math:`C_{\mu 0}^2` (the log-layer
        value) for the default ``turb.Cmu0``.
+   * - ``turb.long_tail_length``
+     - ``0``
+     - 0 (off) or finite and > 0 (m): the asymptotic length :math:`\lambda` of the ECMWF long-tail functions. In
+       stable cells :math:`\nu_t \ge K_m` and :math:`\nu_t' \ge K_h`, after the cap of ``turb.realizability`` and
+       before ``turb.nut_relax``, in the 3-D closure and in the column first guess (:ref:`long-tail`). With
+       ``turb.closure = none`` it aborts as a key with no effect.
    * - ``turb.face_mean``
      - ``arithmetic``
      - ``arithmetic`` or ``logarithmic`` (:doc:`discretization`).

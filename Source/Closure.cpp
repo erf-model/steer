@@ -3,6 +3,7 @@
 #include "CVFluxes.H"
 #include "CanopyTke.H"
 #include "ClosureWake.H"
+#include "LongTail.H"
 #include "Reductions.H"
 #include "Stencil_K.H"
 
@@ -24,7 +25,7 @@ namespace {
 
 const char* const kKeys[] = {"Cmu0", "Cb", "Rt_crit", "Rt_min", "max_geom_lscale", "tke_floor", "sigma_k",
                              "nu_molecular", "alpha_molecular", "kappa", "nut_relax", "nut_relax_end", "frozen_switch", "face_mean",
-                             "wall_distance", "ri_gate", "realizability", "closure", "shear_stencil"};
+                             "wall_distance", "ri_gate", "realizability", "closure", "shear_stencil", "long_tail_length"};
 
 //! The keys turb.closure = none keeps: every other key belongs to the k–L closure. turb.face_mean is not
 //! kept: with constant diffusivities every face mean gives the same face value.
@@ -248,6 +249,7 @@ std::vector<std::string> check_closure_options (const ClosureOptions& opt)
     }
     bad(opt.realizability, "realizability", "0 (off) or finite, >= 0.01 and <= 10",
         [&] { return opt.realizability == 0 || (opt.realizability >= amrex::Real(0.01) && opt.realizability <= 10); });
+    bad(opt.long_tail_length, "long_tail_length", "0 (off) or finite and > 0 (m)", [&] { return opt.long_tail_length >= 0; });
     return err;
 }
 
@@ -275,6 +277,7 @@ ClosureOptions read_closure_options ()
     pp.query("nut_relax_end", opt.nut_relax_end);
     pp.query("ri_gate", opt.ri_gate);
     pp.query("realizability", opt.realizability);
+    pp.query("long_tail_length", opt.long_tail_length);
     for (const char* key : kKeys) {
         if (pp.contains(key)) { opt.given.emplace_back(key); }
     }
@@ -445,6 +448,102 @@ void Closure::check_wall_distance (const amrex::MultiFab& dist_in, const Roughne
     require_length_distance(op, dist, z0);
 }
 
+namespace {
+
+//! The arrays of Closure::evaluate's kernel on one box.
+struct EvalArrays
+{
+    amrex::Box vb;   //!< the valid box (the diagnostics are written there only)
+    amrex::Array4<amrex::Real const> kk, n2, n2r, s2, d, cp, prev, fa;
+    amrex::Array4<int const> dc;
+    amrex::Array4<amrex::Real> cr, nu, gth, gk, nut, Lf, Rtf, Psf, Pbf, epsf, dsf, dse, dnf;
+};
+
+//! Its scalars.
+struct EvalParams
+{
+    ClosureConstants c;
+    amrex::Real z0{0}, alpha{0}, nu_mol{0}, alpha_mol{0}, inv_sigma{1}, w{1}, lt_length{0};
+};
+
+//! The closure at one cell. LongTail (turb.long_tail_length > 0): nu_t and nu_t' raised to the
+//! long-tail K_m and K_h (LongTail.H) after the cap and before the relaxation; each value of
+//! LongTail is its own kernel, and LongTail = false is the k-L closure's arithmetic unchanged.
+template <bool LongTail>
+AMREX_GPU_DEVICE AMREX_FORCE_INLINE
+void evaluate_point (int i, int j, int k, const EvalArrays& a, const EvalParams& pm) noexcept
+{
+    const ClosureConstants& c = pm.c;
+    const amrex::Real w = pm.w;
+    const amrex::Real cap_none = std::numeric_limits<amrex::Real>::max();
+    const amrex::Real l_g = closure::geom_length(c.kappa * (a.d(i, j, k) + pm.z0), c.l_g_max);
+    const Switches s = decode(a.dc(i, j, k));
+    // The canopy's length alpha / f where the decision capped it, with the divisor of ERF's
+    // limited_length (never zero; the value is used only where the decision capped the cell).
+    const amrex::Real L_cap = pm.alpha / (amrex::max(a.fa(i, j, k), amrex::Real(0)) + std::numeric_limits<amrex::Real>::min());
+    const auto p = closure::closure_point<amrex::Real>(a.kk(i, j, k), a.n2(i, j, k), a.s2(i, j, k), l_g, c, s, L_cap);
+    const amrex::Real ratio_kl = p.cmu_prime / p.cmu;   // 1/Pr_t(Rt)
+    // The cap acts on the new nu_t before the relaxation, so turb.nut_relax < 1 also damps
+    // its changes between iterations; with w = 1 this is min(nu_t, cap).
+    const amrex::Real nut_c = amrex::min(p.nut, a.cp(i, j, k));
+    // The long-tail floor (N^2 as the theta equation sees it, not gated; z = d + z0, the distance of l_g,
+    // with z0 the map's where there is one: then d holds d + z0 and pm.z0 = 0).
+    long_tail::Raised lt{nut_c, ratio_kl, false, false};
+    if (LongTail) {
+        lt = long_tail::raise(nut_c, ratio_kl, long_tail::diffusivities(pm.lt_length, c.kappa, a.d(i, j, k) + pm.z0,
+                                                                         a.n2r(i, j, k), a.s2(i, j, k)));
+    }
+    const amrex::Real ratio = LongTail ? lt.ratio : ratio_kl;
+    const amrex::Real nt = w * (LongTail ? lt.nut : nut_c) + (1 - w) * a.prev(i, j, k);
+    a.nut(i, j, k) = nt;
+    a.nu(i, j, k) = pm.nu_mol + nt;
+    a.gth(i, j, k) = pm.alpha_mol + ratio * nt;
+    a.gk(i, j, k) = pm.nu_mol + nt * pm.inv_sigma;
+    if (a.vb.contains(amrex::IntVect(i, j, k))) {
+        a.cr(i, j, k) = (a.cp(i, j, k) < cap_none) ? p.nut / a.cp(i, j, k) : amrex::Real(0);
+        // The sources with the relaxed nu_t: P_s = nu_t S^2, P_b = -nu_t' N^2
+        // (N^2 not gated: the sink of the heat flux nu_t' dtheta/dz).
+        const amrex::Real Ps = nt * a.s2(i, j, k), Pb = -ratio * nt * a.n2r(i, j, k);
+        a.Lf(i, j, k) = p.L;
+        a.Rtf(i, j, k) = p.Rt;
+        a.Psf(i, j, k) = Ps;
+        a.Pbf(i, j, k) = Pb;
+        a.epsf(i, j, k) = p.eps;
+        closure::Point<amrex::Real> pr = p;   // the relaxed sources for the diagonal
+        pr.Ps = Ps;
+        pr.Pb = Pb;
+        a.dsf(i, j, k) = closure::patankar_diagonal(pr);
+        // The exact derivative on dual numbers: nu_t relaxed by w, eps as is.
+        const auto pd = closure::closure_point<Dual>(Dual{a.kk(i, j, k), 1}, a.n2(i, j, k), a.s2(i, j, k), l_g, c, s, L_cap);
+        // d min(nu_t, cap)/dk: where the cap holds, cap = C_r max(k, floor)/S gives cap/k (0 at the floor).
+        const amrex::Real dnut_c = (p.nut <= a.cp(i, j, k)) ? pd.nut.d
+                                 : ((a.kk(i, j, k) > c.tke_floor) ? a.cp(i, j, k) / a.kk(i, j, k) : amrex::Real(0));
+        // P_b = -(cmu'/cmu) nu_t N^2: the ratio depends on k through Rt (stratified), so both
+        // factors are differentiated.
+        const Dual rd = pd.cmu_prime / pd.cmu;
+        if (LongTail) {
+            // K_m and K_h do not depend on k: where K_m sets nu_t its derivative is 0, and where K_h
+            // sets nu_t' the ratio is K_h / nu_t. g = nu_t' before the relaxation, ratio = g / nu_t.
+            const amrex::Real dnut_new = lt.km ? amrex::Real(0) : dnut_c;
+            const amrex::Real dg = lt.kh ? amrex::Real(0) : (rd.d * nut_c + ratio_kl * dnut_c);
+            const amrex::Real g = lt.ratio * lt.nut;
+            // Where neither K sets a value, the k-L closure's derivative (rd.d), bit for bit.
+            const amrex::Real dratio = (lt.km || lt.kh)
+                ? (dg * lt.nut - g * dnut_new) / amrex::max(lt.nut * lt.nut, std::numeric_limits<amrex::Real>::min())
+                : rd.d;
+            const amrex::Real dnut = w * dnut_new;
+            a.dnf(i, j, k) = dnut;
+            a.dse(i, j, k) = dnut * a.s2(i, j, k) - (dratio * nt + ratio * dnut) * a.n2r(i, j, k) - pd.eps.d;
+        } else {
+            const amrex::Real dnut = w * dnut_c;
+            a.dnf(i, j, k) = dnut;
+            a.dse(i, j, k) = dnut * a.s2(i, j, k) - (rd.d * nt + ratio * dnut) * a.n2r(i, j, k) - pd.eps.d;
+        }
+    }
+}
+
+} // namespace
+
 void Closure::evaluate (const State& q, const amrex::MultiFab& dist_in, const Roughness& rough,
                         const BuoyancyOptions& buoyancy, const Mesh& mesh, const amrex::Geometry& geom,
                         ClosureFields& f, ClosureScratch* scratch) const
@@ -507,71 +606,53 @@ void Closure::evaluate (const State& q, const amrex::MultiFab& dist_in, const Ro
     // turb.nut_relax_end: after end_relaxation() w = 1 and the history is not blended in.
     const bool blend = has && !m_relax_ended;
     const amrex::Real w = blend ? m_opt.nut_relax : amrex::Real(1);
+    EvalParams pm;
+    pm.c = c;
+    pm.z0 = z0;
+    pm.alpha = alpha;
+    pm.nu_mol = nu_mol;
+    pm.alpha_mol = alpha_mol;
+    pm.inv_sigma = inv_sigma;
+    pm.w = w;
+    pm.lt_length = m_opt.long_tail_length;
+    const bool use_long_tail = (m_opt.long_tail_length > 0);
     for (amrex::MFIter mfi(f.nu, false); mfi.isValid(); ++mfi) {
         const amrex::Box bx = lateral_grown(mfi.validbox());
-        const amrex::Box vb = mfi.validbox();
-        const auto kk = q.tke.const_array(mfi);
-        const auto n2 = N2c.const_array(mfi);
-        const auto n2r = N2.const_array(mfi);
-        const auto s2 = S2.const_array(mfi);
-        const auto d = dist.const_array(mfi);
-        const auto cp = cap.const_array(mfi);
-        const auto cr = f.cap_ratio.array(mfi);
-        const amrex::Real cap_none = std::numeric_limits<amrex::Real>::max();
+        EvalArrays a;
+        a.vb = mfi.validbox();
+        a.kk = q.tke.const_array(mfi);
+        a.n2 = N2c.const_array(mfi);
+        a.n2r = N2.const_array(mfi);
+        a.s2 = S2.const_array(mfi);
+        a.d = dist.const_array(mfi);
+        a.cp = cap.const_array(mfi);
+        a.cr = f.cap_ratio.array(mfi);
         // A valid, finite array in every case: the history while it is blended
         // in, else k itself with the weight 1 - w = 0 (0 times a finite value
         // is 0 exactly; a fresh field could hold signalling NaNs). After
         // turb.nut_relax_end the history is not read, so the unrelaxed nu_t
         // does not depend on its ghost cells.
-        const auto prev = blend ? m_nut_prev.const_array(mfi) : q.tke.const_array(mfi);
-        const auto dc = dec.const_array(mfi);
-        const auto fa = fd.const_array(mfi);
-        const auto nu = f.nu.array(mfi), gth = f.gamma_theta.array(mfi), gk = f.gamma_tke.array(mfi), nut = f.nut.array(mfi);
-        const auto Lf = f.length.array(mfi), Rtf = f.Rt.array(mfi), Psf = f.Ps.array(mfi), Pbf = f.Pb.array(mfi),
-                   epsf = f.eps.array(mfi), dsf = f.dSdk.array(mfi), dse = f.dSdk_exact.array(mfi), dnf = f.dnutdk.array(mfi);
-        amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
-        {
-            const amrex::Real l_g = closure::geom_length(c.kappa * (d(i, j, k) + z0), c.l_g_max);
-            const Switches s = decode(dc(i, j, k));
-            // The canopy's length alpha / f where the decision capped it, with the divisor of ERF's
-            // limited_length (never zero; the value is used only where the decision capped the cell).
-            const amrex::Real L_cap = alpha / (amrex::max(fa(i, j, k), amrex::Real(0)) + std::numeric_limits<amrex::Real>::min());
-            const auto p = closure::closure_point<amrex::Real>(kk(i, j, k), n2(i, j, k), s2(i, j, k), l_g, c, s, L_cap);
-            const amrex::Real ratio = p.cmu_prime / p.cmu;   // 1/Pr_t(Rt)
-            // The cap acts on the new nu_t before the relaxation, so turb.nut_relax < 1 also damps
-            // its changes between iterations; with w = 1 this is min(nu_t, cap).
-            const amrex::Real nt = w * amrex::min(p.nut, cp(i, j, k)) + (1 - w) * prev(i, j, k);
-            nut(i, j, k) = nt;
-            nu(i, j, k) = nu_mol + nt;
-            gth(i, j, k) = alpha_mol + ratio * nt;
-            gk(i, j, k) = nu_mol + nt * inv_sigma;
-            if (vb.contains(amrex::IntVect(i, j, k))) {
-                cr(i, j, k) = (cp(i, j, k) < cap_none) ? p.nut / cp(i, j, k) : amrex::Real(0);
-                // The sources with the relaxed nu_t: P_s = nu_t S^2, P_b = -nu_t' N^2
-                // (N^2 not gated: the sink of the heat flux nu_t' dtheta/dz).
-                const amrex::Real Ps = nt * s2(i, j, k), Pb = -ratio * nt * n2r(i, j, k);
-                Lf(i, j, k) = p.L;
-                Rtf(i, j, k) = p.Rt;
-                Psf(i, j, k) = Ps;
-                Pbf(i, j, k) = Pb;
-                epsf(i, j, k) = p.eps;
-                closure::Point<amrex::Real> pr = p;   // the relaxed sources for the diagonal
-                pr.Ps = Ps;
-                pr.Pb = Pb;
-                dsf(i, j, k) = closure::patankar_diagonal(pr);
-                // The exact derivative on dual numbers: nu_t relaxed by w, eps as is.
-                const auto pd = closure::closure_point<Dual>(Dual{kk(i, j, k), 1}, n2(i, j, k), s2(i, j, k), l_g, c, s, L_cap);
-                // d min(nu_t, cap)/dk: where the cap holds, cap = C_r max(k, floor)/S gives cap/k (0 at the floor).
-                const amrex::Real dnut_new = (p.nut <= cp(i, j, k)) ? pd.nut.d
-                                           : ((kk(i, j, k) > c.tke_floor) ? cp(i, j, k) / kk(i, j, k) : amrex::Real(0));
-                const amrex::Real dnut = w * dnut_new;
-                dnf(i, j, k) = dnut;
-                // P_b = -(cmu'/cmu) nu_t N^2: the ratio depends on k through Rt (stratified), so both
-                // factors are differentiated.
-                const Dual rd = pd.cmu_prime / pd.cmu;
-                dse(i, j, k) = dnut * s2(i, j, k) - (rd.d * nt + ratio * dnut) * n2r(i, j, k) - pd.eps.d;
-            }
-        });
+        a.prev = blend ? m_nut_prev.const_array(mfi) : q.tke.const_array(mfi);
+        a.dc = dec.const_array(mfi);
+        a.fa = fd.const_array(mfi);
+        a.nu = f.nu.array(mfi);
+        a.gth = f.gamma_theta.array(mfi);
+        a.gk = f.gamma_tke.array(mfi);
+        a.nut = f.nut.array(mfi);
+        a.Lf = f.length.array(mfi);
+        a.Rtf = f.Rt.array(mfi);
+        a.Psf = f.Ps.array(mfi);
+        a.Pbf = f.Pb.array(mfi);
+        a.epsf = f.eps.array(mfi);
+        a.dsf = f.dSdk.array(mfi);
+        a.dse = f.dSdk_exact.array(mfi);
+        a.dnf = f.dnutdk.array(mfi);
+        // turb.long_tail_length: its own kernel (LongTail.H); without it the kernel is the k-L closure alone.
+        if (use_long_tail) {
+            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept { evaluate_point<true>(i, j, k, a, pm); });
+        } else {
+            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept { evaluate_point<false>(i, j, k, a, pm); });
+        }
     }
     for (auto* mf : {&f.nu, &f.gamma_theta, &f.gamma_tke, &f.nut}) { copy_vertical_ghosts(*mf); }
     // The canopy's wake production and short-circuit sink of k (CanopyTke.H), with the

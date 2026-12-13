@@ -128,6 +128,10 @@ struct ClosureOptions
     //! turb.realizability = C_r (0: off, or in [0.01, 10]): nu_t <= C_r k / S
     //! (ClosureWake.H), applied to the new nu_t before the nu_t relaxation.
     amrex::Real realizability{0};
+    //! turb.long_tail_length = lambda (m; 0: off, the default): in stable cells nu_t >= K_m and
+    //! nu_t' >= K_h, the ECMWF long-tail functions (LongTail.H), after the realizability cap and
+    //! before the nu_t relaxation; the k equation's production takes the raised values.
+    amrex::Real long_tail_length{0};
     //! turb.closure (kl): none is a laminar run (the molecular diffusivities, nu_t = 0, no k sources).
     ClosureKind kind{ClosureKind::kl};
     std::vector<std::string> given;   //!< the turb.* keys given (read_closure_options)

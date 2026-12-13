@@ -964,6 +964,12 @@
 #     0 (off) or finite, ≥ 0.01 and ≤ 10: C_r of the cap ν_t ≤ C_r k/S, applied to the new ν_t before turb.nut_relax
 #     (nut-cap, docs/turbulence_model.rst). 0.309 is about C_μ0^2 (the log-layer value) for the default turb.Cmu0.
 #
+# turb.long_tail_length = 0
+#     0 (off) or finite and > 0 (m): the asymptotic length λ of the ECMWF long-tail functions. In stable cells ν_t ≥
+#     K_m and ν_t' ≥ K_h, after the cap of turb.realizability and before turb.nut_relax, in the 3-D closure and in
+#     the column first guess (long-tail, docs/turbulence_model.rst). With turb.closure = none it aborts as a key
+#     with no effect.
+#
 # turb.face_mean = arithmetic
 #     arithmetic or logarithmic (docs/discretization.rst).
 #

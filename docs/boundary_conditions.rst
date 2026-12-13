@@ -344,7 +344,8 @@ wind's shear: shear production equals dissipation in the neutral k–L closure (
 horizontally uniform column at start-up (:doc:`initial_conditions`), including the target-wind search
 (``init.column_target_u``, ``_v``, ``_height``) that adjusts the geostrophic wind and the pressure gradient. With
 ``bc.inflow_profile = column`` the converged column is also the profile of the inflow faces, of the side sponge
-and of the :math:`\theta` Rayleigh layer, and the run keeps the adjusted forcing. The log prints that forcing
+and of the :math:`\theta` Rayleigh layer, and the run keeps the adjusted forcing; with ``turb.long_tail_length`` the
+column carries the long-tail floor (:ref:`long-tail`). The log prints that forcing
 (from ``Tests/Canonical_RANS/Column_Inflow``):
 
 .. code-block:: text

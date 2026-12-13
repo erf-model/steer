@@ -82,6 +82,13 @@ complex number :math:`u + iv`, and for :math:`k`:
   Its roughness is ``bc.surface_z0``; with a roughness map (``bc.surface_z0_file``) the column takes one value,
   ``init.column_z0``, which must then be given.
 
+**Long-tail stable mixing.** With ``turb.long_tail_length`` > 0 the column raises :math:`\nu_t` and
+:math:`\nu_t'` to the long-tail :math:`K_m` and :math:`K_h` in its stable cells, as the 3-D closure does
+(:ref:`long-tail`), with :math:`z` the cell's height above the ground plus :math:`z_0`; the column has no
+``turb.realizability`` cap, so the floor acts on the closure's own values, and its relaxation between pseudo-steps is
+its own, not ``turb.nut_relax``: 0.5, and 0.3 with the long tail (its :math:`K_m` and :math:`K_h` grow faster than
+the shear, and with 0.5 the column cycled at :math:`\lambda` = 5–10 m). An inflow column (``bc.inflow_profile = column``) carries the floor too.
+
 **Forest canopy.** When the run has a canopy (:doc:`canopy`) the column carries it: the layer profile :math:`f_k`
 of the level's drag field (its mean over the domain's columns) enters the momentum equation as the drag
 :math:`-f_k |W| W`, linearised along the wind about each step's start (the derivative diagonal of the 3-D rows; a
