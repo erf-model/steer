@@ -23,7 +23,8 @@ const char* const kKeys[] = {"first_guess", "z_agl_min", "alpha_h", "alpha_v", "
                              "column_surface_theta", "column_target_u", "column_target_v", "column_target_height",
                              "column_rib_max", "column_rib_min", "column_time", "column_dt", "column_wall_k",
                              "column_z0", "column_cooling_rate", "column_finish", "column_low_latitude_cutoff",
-                             "column_velocity_sponge_height", "column_velocity_sponge_timescale"};
+                             "column_velocity_sponge_height", "column_velocity_sponge_timescale",
+                             "column_stop_theta"};
 
 //! A profile component at every point (ghosts included) of a field of type
 //! T, at the point's height above its column's ground floored at h_min.
@@ -99,6 +100,7 @@ InitOptions read_init_options ()
     pp.query("column_rib_min", opt.column_rib_min);
     pp.query("column_time", opt.column_time);
     pp.query("column_dt", opt.column_dt);
+    pp.query("column_stop_theta", opt.column_stop_theta);
     std::string wk = "fixed";
     pp.query("column_wall_k", wk);
     if (wk == "fixed") { opt.column_wall_k = InitOptions::ColumnWallK::fixed; }
@@ -167,6 +169,11 @@ std::vector<std::string> check_init_options (const InitOptions& opt)
         [&] { return opt.column_target_height >= 0; });
     bad(opt.column_time, "column_time", "finite and >= 0 (s; 0: the steady column)", [&] { return opt.column_time >= 0; });
     bad(opt.column_dt, "column_dt", "finite and > 0 (s)", [&] { return opt.column_dt > 0; });
+    bad(opt.column_stop_theta, "column_stop_theta", "finite and > 0 (K; 0, the default, is not given)",
+        [&] {
+            const bool stop_given = std::find(opt.given.begin(), opt.given.end(), "column_stop_theta") != opt.given.end();
+            return opt.column_stop_theta > 0 || (opt.column_stop_theta == 0 && !stop_given);
+        });
     bad(opt.column_z0, "column_z0", "finite and > 0 (m; 0, the default, is not given)",
         [&] {
             const bool z0_given = std::find(opt.given.begin(), opt.given.end(), "column_z0") != opt.given.end();
@@ -214,7 +221,8 @@ std::vector<std::string> check_init_options (const InitOptions& opt)
                                   "column_surface_theta", "column_target_u", "column_target_v", "column_target_height",
                                   "column_rib_max", "column_rib_min", "column_time", "column_dt", "column_wall_k", "column_z0",
                                   "column_cooling_rate", "column_finish", "column_low_latitude_cutoff",
-                                  "column_velocity_sponge_height", "column_velocity_sponge_timescale"}) {
+                                  "column_velocity_sponge_height", "column_velocity_sponge_timescale",
+                                  "column_stop_theta"}) {
                 if (given(k)) { err.emplace_back(std::string("init.") + k + " has no effect without init.first_guess = column"); }
             }
         } else {
@@ -239,12 +247,23 @@ std::vector<std::string> check_init_options (const InitOptions& opt)
                                      "init.column_mol = 0): theta is held at the sounding already; give init.column_mol, or "
                                      "init.column_stability = heat_flux, surface_temperature or surface_cooling");
                 }
+                if (given("column_stop_theta")) {
+                    // The stop is for the unstable column of a fixed Obukhov length: its surface warms with the march.
+                    if (!(opt.column_stability == CS::mol && opt.column_mol < 0)) {
+                        err.emplace_back("init.column_stop_theta needs init.column_stability = mol with init.column_mol < 0 "
+                                         "(an unstable surface, which warms as the column marches)");
+                    }
+                    if (!hold) {
+                        err.emplace_back("init.column_stop_theta needs init.column_finish = hold_theta: the march stops "
+                                         "there, then theta is held and u, v, k solved to steady state");
+                    }
+                }
                 if (hold && opt.column_wall_k == InitOptions::ColumnWallK::solved) {
                     err.emplace_back("init.column_wall_k = solved with init.column_finish = hold_theta: the steady finish holds the "
                                      "wall value of k, as the steady column does");
                 }
             } else {
-                for (const char* k : {"column_dt", "column_wall_k", "column_finish"}) {
+                for (const char* k : {"column_dt", "column_wall_k", "column_finish", "column_stop_theta"}) {
                     if (given(k)) { err.emplace_back(std::string("init.") + k + " has no effect without init.column_time > 0"); }
                 }
                 if (opt.column_stability == CS::surface_cooling) {

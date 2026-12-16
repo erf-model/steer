@@ -861,6 +861,19 @@ std::string run_domain (const DomainRole& role)
                                   static_cast<double>(cg.u.back()), static_cast<double>(cg.v.back()));
                 }
                 amrex::Print() << cl;
+                if (iopt.column_stop_theta > 0) {
+                    std::snprintf(cl, sizeof(cl), "steer: column guess: the march ended at t = %.6g s, where the first cell's theta "
+                                  "%.4f K reached init.column_stop_theta = %.6g K (init.column_time = %.6g s)\n",
+                                  cg.time, cg.theta_first_cell_stop, static_cast<double>(iopt.column_stop_theta),
+                                  static_cast<double>(iopt.column_time));
+                    amrex::Print() << cl;
+                }
+                if (cg.stop_passes > 0) {
+                    std::snprintf(cl, sizeof(cl), "steer: column guess: the stop with the target wind found by bisection "
+                                  "on the march's length in %d target solve%s\n", cg.stop_passes,
+                                  cg.stop_passes == 1 ? "" : "s");
+                    amrex::Print() << cl;
+                }
                 if (cg.hold_steps > 0) {
                     std::snprintf(cl, sizeof(cl), "steer: column guess: then theta held and u, v, k steady after %d steps "
                                   "(init.column_finish = hold_theta)\n", cg.hold_steps);

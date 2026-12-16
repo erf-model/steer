@@ -69,6 +69,7 @@ add_executable(unit_tests
     Unit_Tests/test_ColumnMarching.cpp
     Unit_Tests/test_ColumnCooling.cpp
     Unit_Tests/test_ColumnFixedLength.cpp
+    Unit_Tests/test_ColumnStopTheta.cpp
     Unit_Tests/test_ColumnSponge.cpp
     Unit_Tests/test_LongTail.cpp
     Unit_Tests/test_ColumnCanopy.cpp
@@ -3758,6 +3759,32 @@ steer_add_test(NAME rt_column_held_length NP 1 LABELS "regression;smoke"
               PREFIX ${Python3_EXECUTABLE} ${COLUMN_HELD_LENGTH_CASE}/check_column_held_length.py --mol -200 --time 10800
                      --sounding 0,300,200,300,250,305,400,305.45 --target 6 --height 79.6875 --
               COMMAND $<TARGET_FILE:steer> ${COLUMN_HELD_LENGTH_CASE}/inputs_column_held_length ${STEER_TEST_AMREX_FLAGS})
+# The same column stopped at a first-cell theta (init.column_stop_theta = 300.8 K): the march ends at the first step
+# whose first cell has reached it (490 s), with the target wind; the held finish, the flux and the wind as above.
+# check_column_held_length.py --stop. A stop the first cell has at t = 0, one it does not reach in the march, a stable
+# L (on Column_Target's deck) and 0 stop the run, naming the inputs.
+steer_add_test(NAME rt_column_stop_theta NP 1 LABELS "regression;smoke"
+              PREFIX ${Python3_EXECUTABLE} ${COLUMN_HELD_LENGTH_CASE}/check_column_held_length.py --mol -200 --time 10800
+                     --sounding 0,300,200,300,250,305,400,305.45 --target 6 --height 79.6875 --stop 300.8 --stop-time 490 --
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_HELD_LENGTH_CASE}/inputs_column_held_length init.column_stop_theta=300.8
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_column_stop_theta_at_start NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "init\\.column_stop_theta = 300 K is reached at t = 0" --
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_HELD_LENGTH_CASE}/inputs_column_held_length init.column_stop_theta=300
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_column_stop_theta_not_reached NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "at t = 10800 s \\(init\\.column_time\\) is below init\\.column_stop_theta = 303 K" --
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_HELD_LENGTH_CASE}/inputs_column_held_length init.column_stop_theta=303
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_column_stop_theta_stable NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "init\\.column_stop_theta needs init\\.column_stability = mol with init\\.column_mol < 0" --
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_TARGET_CASE}/inputs_column_target init.column_stop_theta=300.8
+                      init.column_stability=mol init.column_mol=200 init.column_time=600 init.column_finish=hold_theta
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_column_stop_theta_zero NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "init\\.column_stop_theta" "finite and > 0" --
+              COMMAND $<TARGET_FILE:steer> ${COLUMN_HELD_LENGTH_CASE}/inputs_column_held_length init.column_stop_theta=0
+                      ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME abort_column_finish_neutral NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "init\\.column_finish = hold_theta with the neutral surface" --
               COMMAND $<TARGET_FILE:steer> ${COLUMN_TARGET_CASE}/inputs_column_target init.column_time=600

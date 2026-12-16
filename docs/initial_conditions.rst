@@ -356,6 +356,54 @@ then needs no Rayleigh layer on :math:`\theta`: the mixed layer grows for ``init
 target wind with a marched column needs the held finish and a surface the 3-D run shares: ``surface_cooling`` or
 ``mol``, whose flux it takes, or ``heat_flux``; ``surface_temperature`` gives no flux to share.
 
+.. _column-stop-theta:
+
+**Stop at a first-cell θ.** amrTerrain ends its unstable step at a fixed time (``oneDSolverEndTime``). With
+``init.column_stop_theta`` :math:`= \theta_{stop}` the unstable held column (``mol`` with ``init.column_mol`` < 0,
+``init.column_finish = hold_theta``) instead ends its march at the start of the first step whose first-cell θ is
+at or above :math:`\theta_{stop}`:
+
+.. math::
+
+   t_{stop} = \min\{\, n\,\Delta t \;:\; \theta_1(n\,\Delta t) \ge \theta_{stop} \,\},
+   \qquad 0 < t_{stop} \le t_{end},
+
+with :math:`\theta_1` the first cell's θ, :math:`\Delta t` = ``init.column_dt`` and :math:`t_{end}` =
+``init.column_time``. The held finish then starts from the column at :math:`t_{stop}`.
+
+*Why the first cell.* With a fixed :math:`L < 0` the flux :math:`q = -u_*^3\theta_0/(\kappa g L)` is upward at
+every step, so the heat in the column grows and :math:`\theta_1` follows it while :math:`u_*` changes slowly. The
+surface θ that MOST reports is :math:`\theta_1 - \theta_*(\ln - \psi_h)/\kappa` with :math:`\theta_* = -q/u_*`, so its
+offset above :math:`\theta_1` is :math:`u_*^2\theta_0(\ln - \psi_h)/(\kappa^2 g |L|)`: it goes with :math:`u_*^2` and
+dips while the wind turns, so a stop on it can have more than one time. :math:`\theta_1` is not monotone by
+construction either (a fast fall of :math:`u_*` lets the first cell's excess over the mixed layer relax), but on
+``Tests/Canonical_RANS/Column_Held_Length`` without a target wind it rose at every sample (every 120 s to 3 h) for
+:math:`L` = −20, −50, −200 and −1000 m.
+
+*The time step.* :math:`t_{stop}` is a multiple of ``init.column_dt``, and late in the march, where
+:math:`\theta_1` rises slowly, the backward Euler error in :math:`\theta_1` moves it by more than one step: on that
+deck without a target, :math:`L` = −200 m and 300.8 K stop at 7591, 7580 and 7560 s for ``init.column_dt`` = 1, 10
+and 60 s.
+
+*With a target wind.* The forcing that reaches the target depends on the march's length, and :math:`u_*`, so how
+fast :math:`\theta_1` rises, on the forcing. The stop is then taken on the column a run to each time gives:
+
+.. math::
+
+   g(s) = \theta_1\big(t_s;\ F(t_s)\big), \qquad t_s = s\,\Delta t \ (t_{end} \text{ for } s = n),
+
+the first cell's θ after a march of :math:`s` steps with the forcing :math:`F(t_s)` that reaches the target wind for
+that march, each from the deck's forcing (:math:`n` the march's steps). :math:`g(0)` is the sounding's, below
+:math:`\theta_{stop}`; :math:`g(n) \ge \theta_{stop}` is required. Bisection on :math:`s` keeps
+:math:`g(s_{lo}) < \theta_{stop} \le g(s_{hi})` and ends at :math:`s_{hi} = s_{lo} + 1`, in about
+:math:`\log_2 n` + 2 target solves; the column kept is that of :math:`s_{hi}`, the column a run with
+``init.column_time`` :math:`= t_{s_{hi}}` and no stop gives. With strong instability :math:`g` need not be monotone
+(on that deck it fell by up to 0.18 K over 120 s for :math:`L` = −20 m and 0.017 K for −50 m, the target's forcing
+turning the wind), so the stop is a crossing of :math:`\theta_{stop}`, not always the first. A stop reached in the
+first step is noted in the log (a smaller ``init.column_dt`` places it closer). The log gives the stop, the first
+cell's θ there and the target solves; the table's header gives the stop. A first cell already at
+:math:`\theta_{stop}` at :math:`t = 0`, or still below it at :math:`t_{end}`, stops the run, naming the inputs.
+
 **The rate for an Obukhov length.** With ``surface_cooling`` and ``init.column_mol`` :math:`= L_t > 0` in place of
 the rate (amrTerrain's ``molLengthFromCoolingRate``), the column finds the rate whose held column ends at
 :math:`L_t` within 2 %. :math:`L` falls as the cooling strengthens, steeply near the collapse of the stable layer,

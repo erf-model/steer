@@ -42,7 +42,8 @@ from .files import inflow_table_theta
 COLUMN_KEYS = ("column_tol", "column_max_iterations", "column_stability", "column_mol", "column_surface_theta",
                "column_target_u", "column_target_v", "column_target_height", "column_rib_max", "column_rib_min",
                "column_time", "column_dt", "column_wall_k", "column_z0", "column_cooling_rate", "column_finish",
-               "column_low_latitude_cutoff", "column_velocity_sponge_height", "column_velocity_sponge_timescale")
+               "column_low_latitude_cutoff", "column_velocity_sponge_height", "column_velocity_sponge_timescale",
+               "column_stop_theta")
 LAMINAR_KEYS = ("turb.closure", "turb.nu_molecular", "turb.alpha_molecular", "turb.tke_floor")
 
 
@@ -170,12 +171,25 @@ class InitChecker(Checker):
                     self.error("init.column_finish", "STEER stops: init.column_finish = hold_theta with the neutral "
                                                      "surface (init.column_stability = mol, init.column_mol = 0).",
                                "Give init.column_mol, or set init.column_stability, or remove init.column_finish.")
+                if self.given("init.column_stop_theta"):
+                    stop = c.r("init.column_stop_theta")
+                    if stop is None or not math.isfinite(stop) or stop <= 0:
+                        self.error("init.column_stop_theta", "STEER stops: init.column_stop_theta must be finite and > 0 "
+                                                             "(K).", "Give the first-cell theta at which the march ends.")
+                    if not (mode in ("", "mol") and mol is not None and mol < 0):
+                        self.error("init.column_stop_theta", "STEER stops: init.column_stop_theta needs "
+                                                             "init.column_stability = mol with init.column_mol < 0.",
+                                   "Give a negative init.column_mol, or remove init.column_stop_theta.")
+                    if not hold:
+                        self.error("init.column_stop_theta", "STEER stops: init.column_stop_theta needs "
+                                                             "init.column_finish = hold_theta.",
+                                   "Set init.column_finish = hold_theta, or remove init.column_stop_theta.")
                 if hold and c.s("init.column_wall_k") == "solved":
                     self.error("init.column_wall_k", "STEER stops: init.column_wall_k = solved with init.column_finish = "
                                                      "hold_theta (the held finish keeps the wall value of k).",
                                "Remove init.column_wall_k.")
             else:
-                for k in ("column_dt", "column_wall_k", "column_finish"):
+                for k in ("column_dt", "column_wall_k", "column_finish", "column_stop_theta"):
                     self.no_effect("init." + k, "without init.column_time > 0")
                 if mode == "surface_cooling":
                     self.error("init.column_stability", "STEER stops: init.column_stability = surface_cooling needs "

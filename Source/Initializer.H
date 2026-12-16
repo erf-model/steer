@@ -110,6 +110,10 @@ struct InitOptions
     //! time-marching mode, backward Euler steps of column_dt in physical time to column_time (ColumnGuess.H), the
     //! form of ERF's near-1-D column for a stratified column that has no steady state.
     amrex::Real column_time{0}, column_dt{1};
+    //! init.column_stop_theta (K, > 0 when given; 0: not given): the unstable time-marching column (mol with
+    //! init.column_mol < 0, init.column_finish = hold_theta) ends its march at the first step whose first-cell theta (the air
+    //! nearest the ground) reaches this value, before init.column_time, which is then the longest march (ColumnGuess.H).
+    amrex::Real column_stop_theta{0};
     ColumnWallK column_wall_k{ColumnWallK::fixed};
     ColumnFinish column_finish{ColumnFinish::none};
     //! init.column_z0 (m, > 0 when given): the column's roughness when bc.surface_z0_file gives the 3-D run a map
