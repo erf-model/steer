@@ -272,6 +272,14 @@
 #     docs/initial_conditions.rst); with mol (a non-zero init.column_mol) and heat_flux the surface keeps its L or
 #     flux. Needs a non-neutral surface (refused with mol and init.column_mol = 0) and init.column_wall_k = fixed.
 #
+# init.column_stop_theta =    # none
+#     Finite, > 0 (K); column with init.column_time > 0 only. Needs init.column_stability = mol with init.column_mol
+#     < 0 and init.column_finish = hold_theta. The march ends at the start of the first step whose first-cell θ is
+#     at or above this value; θ is then held there. init.column_time is the longest march: a first cell already at
+#     the value at t = 0, or still below it at init.column_time, stops the run. With a target wind the stop is found
+#     by bisection on the march's length, each length with its own target solve (stop at a first-cell θ,
+#     docs/initial_conditions.rst).
+#
 # init.column_z0 =    # none
 #     Finite, > 0 (m); column only. The roughness length of the column when bc.surface_z0_file gives the 3-D run a
 #     roughness map: required then, since the column has one surface. Refused without bc.surface_z0_file (the column

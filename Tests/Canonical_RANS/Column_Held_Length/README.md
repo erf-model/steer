@@ -41,9 +41,19 @@ ctest --test-dir <build> -R "column_held_length|column_finish_neutral"
   restart line gives the header's flux.
 - The column's wind at 79.6875 m is 6 m/s along x to 1e-3 m/s (7 forcing adjustments, printed, not checked). About
   1 s on a laptop.
+- With `init.column_stop_theta=300.8` on the command line (`--stop 300.8 --stop-time 490`): the march ends at 490 s,
+  the first step whose first cell has reached 300.8 K (300.8019 K); the table's header gives t = 490 s and the stop,
+  and its first cell is that theta; the stop holds after the target wind's adjustments (at least one stop pass). The
+  heat content is then checked to be 1.5 to 2.5 of q t_s: a march of minutes takes the flux of the start's wind
+  (measured 1.94 q t_s). The other checks as above. About 1 s.
 
 ## CTest
 | Test | Checks |
 |---|---|
 | `rt_column_held_length` | The given L kept through the march and the held finish, the target wind, the 3-D run taking the flux. |
+| `rt_column_stop_theta` | The march stopped at a first-cell theta (`init.column_stop_theta = 300.8`): stop time 490 s, the stopped column in the table, the target wind, the flux. |
+| `abort_column_stop_theta_at_start` | A stop the first cell has at t = 0 (300 K) stops the run. |
+| `abort_column_stop_theta_not_reached` | A stop not reached by `init.column_time` (303 K) stops the run. |
+| `abort_column_stop_theta_stable` | The stop with a stable L (on `Column_Target`'s deck) stops the run. |
+| `abort_column_stop_theta_zero` | `init.column_stop_theta = 0` is refused. |
 | `abort_column_finish_neutral` | `hold_theta` with the neutral surface (`mol` and `init.column_mol = 0`) stops the run. |

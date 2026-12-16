@@ -81,6 +81,13 @@
 // find_cooling_rate (ColumnCooling.H) searches the rate, each try from the deck's forcing, marching from t = 0 and
 // running the target-wind adjustments (each also from t = 0); a try that stalls, does not converge, produces a NaN or
 // has no Monin-Obukhov solution is a collapse for the search.
+// init.column_stop_theta (mol with init.column_mol < 0 and the held finish) ends the march early: at the start
+// of the first step whose first-cell theta is at or above the value; the held finish then starts from that state. The
+// first cell's theta follows the heat put into the column (the surface temperature of a fixed L, theta_1 plus an
+// offset with u*^2, dips while the wind turns). With a target wind the stop is a crossing of the value by g(s), the
+// first cell's theta of a run to step s with the target reached for that run, found by bisection on s.
+// init.column_time is the longest march: a first cell still below the value at init.column_time, or already at it at
+// t = 0, stops the run, naming the inputs.
 // init.column_wall_k = solved (time-marching only) solves the first cell's k with the others' equation and no k flux
 // through the ground, in place of the wall-k Dirichlet row (fixed, the default).
 //
@@ -128,7 +135,11 @@ struct ColumnGuessResult
     amrex::Real ug{0}, vg{0}, pressure_gradient_x{0}, pressure_gradient_y{0};
     int target_iterations{0};   //!< the target-wind checks (the forcing adjustments plus one; 0 without a target)
     int flux_iterations{0};     //!< the surface-temperature adjustments of the flux modes (0 otherwise)
-    double time{0};             //!< the time-marching column's end time (s; init.column_time), 0 for the steady column
+    //! the time-marching column's end time (s): init.column_time, or the time its first cell reached
+    //! init.column_stop_theta; 0 for the steady column
+    double time{0};
+    double theta_first_cell_stop{0};   //!< the first cell's theta where the march ended (K; init.column_stop_theta only)
+    int stop_passes{0};   //!< the stop with a target wind: the target solves of its bisection (0 otherwise)
     int hold_steps{0};          //!< the steps of the held finish (init.column_finish = hold_theta), 0 without it
     double cooling_rate{0};     //!< surface_cooling: the rate of the column (K/h; found with init.column_mol), else 0
     int cooling_tries{0};       //!< the cooling-rate search's tries (init.column_mol with surface_cooling), else 0

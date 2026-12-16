@@ -422,6 +422,27 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
                          "init.column_dt");
         }
     }
+    // The surface temperature of a given flux qs at u* and 1/L: theta_1 - theta* (ln - psi_h) / kappa with theta* = -qs / u*,
+    // the denominator floored as the wall law's. The report of heat_flux and a fixed L.
+    auto theta_s_of = [&] (double q, double us, double il) {
+        const double lz = std::log((zc[0] + z0) / z0), mfloor = (den_floor > 0) ? 1.0 : std::min(lz, 1.0);
+        const auto zeta = static_cast<amrex::Real>(std::max(std::min(zc[0] * il, 100.0), -100.0));
+        const double psih = static_cast<double>(qnse ? most_psi_h<true>(zeta, sc) : most_psi_h<false>(zeta, sc));
+        return th[0] + q / us * std::max(lz - psih, mfloor) / kappa;
+    };
+    // init.column_stop_theta (an unstable fixed L, marched, held; check_init_options): the march ends at the start of
+    // the first step (t = it dt) whose first-cell theta, the air nearest the ground, has reached this value; the held
+    // finish follows from that state. The first cell's theta follows the heat the surface has put into the column
+    // (the surface temperature of a fixed L also carries an offset that goes with u*^2 and dips while the wind turns);
+    // with a target wind the stop is found by bisection below. init.column_time is then the longest march: not reached by it, the
+    // run stops.
+    const double theta_stop = static_cast<double>(iopt.column_stop_theta);
+    const bool stop_at_theta = fixed_L && theta_stop > 0;
+    double t_march = t_end;      // the end of the last march (t_end, or the time the first cell reached theta_stop)
+    double theta_1_march = 0;    // the first cell's theta there (stop_at_theta only)
+    // stop_step < 0: the march looks for the stop (above); >= 0: it ends at the start of that step (t = stop_step dt,
+    // or t_end for n_steps), the length found earlier, so the target wind's adjustments march alike (below).
+    int stop_step = -1, found_step = -1;
     const bool flux_mode = evolve && iopt.column_stability != CS::surface_temperature && !marching;
     // The closure's point kernels run in Real, so the change cannot fall
     // below a few multiples of Real's epsilon: init.column_tol is lifted to
@@ -449,7 +470,29 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
     int steps = 0;
     res.columns += 1;
     const int max_steps = m ? n_steps : iopt.column_max_iterations;
+    if (m) { t_march = t_end; found_step = n_steps; }
     for (int it = 0; it < max_steps; ++it) {
+        // init.column_stop_theta: the march ends at this step's start once the first cell has reached it, or at the
+        // step found before
+        if (m && stop_at_theta && stop_step >= 0) {
+            if (it == stop_step) {
+                t_march = static_cast<double>(it) * dt_fixed;
+                found_step = it;
+                converged = true;
+                break;
+            }
+        } else if (m && stop_at_theta && th[0] >= theta_stop) {
+            if (it == 0) {
+                char msg[320];
+                std::snprintf(msg, sizeof(msg), "steer: column guess: init.column_stop_theta = %.6g K is reached at t = 0 (the first "
+                              "cell's theta there is %.6g K): a warmer stop", theta_stop, th[0]);
+                amrex::Abort(msg);
+            }
+            t_march = static_cast<double>(it) * dt_fixed;
+            found_step = it;
+            converged = true;
+            break;
+        }
         // the last step of the time-marching column ends at init.column_time
         if (m && it == n_steps - 1) { dt = t_end - static_cast<double>(n_steps - 1) * dt_fixed; }
         // surface_cooling: the surface temperature at the end of this step (backward Euler)
@@ -708,6 +751,16 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         }
         dt = std::min(dt * 1.3, dt_max);
     }
+    if (m && stop_at_theta) {
+        theta_1_march = th[0];
+        if (stop_step < 0 && found_step == n_steps && !(th[0] >= theta_stop)) {
+            char msg[384];
+            std::snprintf(msg, sizeof(msg), "steer: column guess: the first cell's theta %.6g K at t = %.6g s (init.column_time) is "
+                          "below init.column_stop_theta = %.6g K: a longer init.column_time, a cooler stop or a smaller "
+                          "|init.column_mol|", th[0], t_end, theta_stop);
+            amrex::Abort(msg);
+        }
+    }
     res.steady = converged && !m;
     steps_last = steps;
     if (!converged) {
@@ -916,6 +969,53 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
         const CoolingSearch cs = find_cooling_rate(L_of_rate, L_t);
         res.cooling_tries = cs.tries;
         if (!cs.ok) { amrex::Abort("steer: column guess: init.column_mol with init.column_stability = surface_cooling: " + cs.message); }
+    } else if (stop_at_theta && target) {
+        // The stop with a target wind. The forcing that reaches the target depends on the march's length, and the
+        // first cell's theta on the forcing, so the stop is taken on the column a run to that time gives: g(s), the
+        // first cell's theta after a march of s steps (t = s dt, or init.column_time for s = n_steps) with the target
+        // wind reached for that march, each from the deck's forcing. g(0) is the sounding's (below the value, checked
+        // above), g(n_steps) must reach it; bisection on s then keeps g(lo) < value <= g(hi) and ends at hi = lo + 1,
+        // a crossing in about log2(n_steps) target solves. The kept column is that of hi: its first cell is at or above
+        // the value, and it is the column of a run to t(hi) without the stop. With strong instability g need not be
+        // monotone (the forcing turns the wind and changes u*), so a crossing, not always the first, is found.
+        const cplx Wg0 = Wg, F0 = F;
+        const std::vector<double> uref0 = uref, vref0 = vref;
+        const std::vector<cplx> W_start0 = W_start;
+        auto time_of = [&] (int st) { return st >= n_steps ? t_end : static_cast<double>(st) * dt_fixed; };
+        auto g_of = [&] (int st) {
+            Wg = Wg0; F = F0; uref = uref0; vref = vref0; W_start = W_start0;
+            stop_step = st;
+            if (target_loop() != Outcome::ok) {
+                amrex::Abort("steer: column guess: the column has no steady state or no Monin-Obukhov solution at its surface");
+            }
+            res.stop_passes += 1;
+            return theta_1_march;
+        };
+        if (th_start[0] >= theta_stop) {   // g(0), the sounding's first cell, with any forcing
+            char msg[320];
+            std::snprintf(msg, sizeof(msg), "steer: column guess: init.column_stop_theta = %.6g K is reached at t = 0 (the first "
+                          "cell's theta there is %.6g K): a warmer stop", theta_stop, th_start[0]);
+            amrex::Abort(msg);
+        }
+        int lo = 0, hi = n_steps;
+        const double g_end = g_of(hi);
+        if (!(g_end >= theta_stop)) {
+            char msg[400];
+            std::snprintf(msg, sizeof(msg), "steer: column guess: with the target wind the first cell's theta %.6g K at t = %.6g s "
+                          "(init.column_time) is below init.column_stop_theta = %.6g K: a longer init.column_time, a cooler "
+                          "stop or a smaller |init.column_mol|", g_end, t_end, theta_stop);
+            amrex::Abort(msg);
+        }
+        bool at_hi = true;   // the state holds the column of hi
+        while (hi - lo > 1) {
+            const int mid = lo + (hi - lo) / 2;
+            if (g_of(mid) >= theta_stop) { hi = mid; at_hi = true; } else { lo = mid; at_hi = false; }
+        }
+        if (!at_hi) { (void)g_of(hi); }
+        if (hi == 1) {
+            amrex::Print() << "steer: column guess: the first cell passes init.column_stop_theta in the first step (" << theta_1_march
+                           << " K at t = " << time_of(1) << " s): a smaller init.column_dt places the stop closer to the value\n";
+        }
     } else if (target_loop() != Outcome::ok) {
         amrex::Abort("steer: column guess: the column has no steady state or no Monin-Obukhov solution at its surface");
     }
@@ -938,19 +1038,15 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
                 char msg[320];
                 std::snprintf(msg, sizeof(msg), "steer: column guess: at t = %.6g s (the end) the first cell's wind %.4g m/s has "
                               "no Monin-Obukhov solution for the surface (%s): a smaller init.column_dt, or a smaller flux "
-                              "or a stronger wind", t_end, U1, fixed_L ? "init.column_mol" : fixed_flux ? "bc.surface_heat_flux" : "init.column_surface_theta");
+                              "or a stronger wind", t_march, U1, fixed_L ? "init.column_mol" : fixed_flux ? "bc.surface_heat_flux" : "init.column_surface_theta");
                 amrex::Abort(msg);
             }
         }
     }
     // heat_flux or a fixed L: the surface temperature MOST gives the flux, for the report: theta_1 - theta* (ln - psi_h) / kappa
-    if (fixed_flux || fixed_L) {
-        const double lz = std::log((zc[0] + z0) / z0), m = (den_floor > 0) ? 1.0 : std::min(lz, 1.0);
-        const auto zeta = static_cast<amrex::Real>(std::max(std::min(zc[0] * invL, 100.0), -100.0));
-        const double psih = static_cast<double>(qnse ? most_psi_h<true>(zeta, sc) : most_psi_h<false>(zeta, sc));
-        theta_s = th[0] + qs / ustar * std::max(lz - psih, m) / kappa;
-    }
-    res.time = marching ? t_end : 0.0;
+    if (fixed_flux || fixed_L) { theta_s = theta_s_of(qs, ustar, invL); }
+    res.time = marching ? t_march : 0.0;
+    res.theta_first_cell_stop = stop_at_theta ? theta_1_march : 0.0;
     res.ug = static_cast<amrex::Real>(Wg.real()); res.vg = static_cast<amrex::Real>(Wg.imag());
     res.pressure_gradient_x = static_cast<amrex::Real>(F.real()); res.pressure_gradient_y = static_cast<amrex::Real>(F.imag());
     res.ustar = static_cast<amrex::Real>(ustar);
@@ -984,6 +1080,10 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
                              static_cast<double>(res.heat_flux), static_cast<double>(res.inv_L),
                              static_cast<double>(res.theta_surface));
                 if (cooling) { std::fprintf(fh, "; surface cooling rate %.17g K/h", res.cooling_rate); }
+                if (stop_at_theta) {
+                    std::fprintf(fh, "; the march stopped at first-cell theta %.6f K (init.column_stop_theta = %.6g K)",
+                                 res.theta_first_cell_stop, theta_stop);
+                }
                 std::fprintf(fh, "\n");
             } else {
                 std::fprintf(fh, "# the converged column (init.first_guess = column): z u v theta k; u* %.6e m/s, %d steps; "

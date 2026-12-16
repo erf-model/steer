@@ -227,6 +227,18 @@ CASES = [
     ("column_march_length_flux_held", "solve", COLUMN + "init.column_stability = mol\ninit.column_mol = -200\n"
      "init.column_time = 3600\nbc.surface_stability = heat_flux\ninit.column_finish = hold_theta\n", [],
      ["E init.column_finish"]),
+    # The stop at a first-cell theta: an unstable held column only, > 0.
+    ("column_stop_theta_ok", "solve", COLUMN + "init.column_stability = mol\ninit.column_mol = -200\n"
+     "init.column_time = 3600\ninit.column_finish = hold_theta\ninit.column_stop_theta = 300.8\n", [],
+     ["E init.column_stop_theta"]),
+    ("column_stop_theta_stable", "solve", COLUMN + "init.column_stability = mol\ninit.column_mol = 200\n"
+     "init.column_time = 3600\ninit.column_finish = hold_theta\ninit.column_stop_theta = 300.8\n",
+     ["E init.column_stop_theta init"], []),
+    ("column_stop_theta_no_hold", "solve", COLUMN + "init.column_stability = mol\ninit.column_mol = -200\n"
+     "init.column_time = 3600\ninit.column_stop_theta = 300.8\n", ["E init.column_stop_theta init"], []),
+    ("column_stop_theta_zero", "solve", COLUMN + "init.column_stability = mol\ninit.column_mol = -200\n"
+     "init.column_time = 3600\ninit.column_finish = hold_theta\ninit.column_stop_theta = 0\n",
+     ["E init.column_stop_theta"], []),
     ("immersed_column_guess", "solve", IMMERSED + "init.first_guess = column\n",
      ["E init.first_guess immersed_terrain"], [], {"dedupe": "init.first_guess"}),
     ("lee_turn_body_fitted", "solve", "terrain.lee_turn = 0.25\n", ["E terrain.lee_turn immersed_terrain"], []),
