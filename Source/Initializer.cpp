@@ -449,7 +449,7 @@ amrex::Real first_guess_state (const InitOptions& opt, const BoundaryInputs& bc,
     fill_from_profile<stencil::YF>(q.v, 1, prof, opt.z_agl_min, 0, z, klo);
     q.w.setVal(0.0);
     zero_ground_flux(q, mesh, geom);
-    // 2. theta from the sounding (absolute height; the reference itself, so
+    // 2. theta from the sounding (at bc.theta_ref_height; the reference itself, so
     // one ghost cell of the state is filled and the second stays 0 until the
     // boundary fill), or from a stratified column by height above the ground
     // (column_theta, ghosts included), k from the profile with the decay, p' = 0.

@@ -18,6 +18,13 @@
 //
 // The same functions as ERF's erf.rans_long_tail_length and kynema-sgf's
 // KLAxell_coeffs.long_tail_length; written for STEER (not a copy).
+//
+// turb.long_tail_ri_onset = Ri_0 > 0 (the default 0.01) scales K_m and K_h by
+// min(1, Ri / Ri_0), so the floor grows from 0 at a neutral cell instead of
+// jumping to l^2 S at Ri = 0+. Without it a cell whose N^2 is rounding noise
+// about 0 (a neutral layer, theta uniform to 1e-4 K) switches the floor on and
+// off from one iteration to the next. Ri_0 = 0 is the ECMWF functions as they
+// are, with that step at Ri = 0+.
 
 #include <AMReX_Algorithm.H>
 #include <AMReX_GpuQualifiers.H>
@@ -41,9 +48,11 @@ struct Diffusivities
 
 //! K_m and K_h at one point; (0, 0) unless lambda > 0, N2 > 0, S2 > 0 and z > 0.
 //! lambda: turb.long_tail_length (m); kappa: von Karman constant; z: the
-//! closure's distance d + z0 (m), the one of its geometric length; N2: squared buoyancy frequency (1/s^2); S2 = 2 S_ij S_ij (1/s^2).
+//! closure's distance d + z0 (m), the one of its geometric length; N2: squared buoyancy frequency (1/s^2); S2 = 2 S_ij S_ij (1/s^2);
+//! ri_onset: turb.long_tail_ri_onset (0: no ramp).
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
-Diffusivities diffusivities (amrex::Real lambda, amrex::Real kappa, amrex::Real z, amrex::Real N2, amrex::Real S2) noexcept
+Diffusivities diffusivities (amrex::Real lambda, amrex::Real kappa, amrex::Real z, amrex::Real N2, amrex::Real S2,
+                             amrex::Real ri_onset) noexcept
 {
     Diffusivities K;
     if (!(lambda > 0) || !(N2 > 0) || !(S2 > 0) || !(z > 0)) { return K; }
@@ -53,7 +62,10 @@ Diffusivities diffusivities (amrex::Real lambda, amrex::Real kappa, amrex::Real 
     const amrex::Real Ri = amrex::min(N2 / S2, one / std::numeric_limits<amrex::Real>::epsilon());
     const amrex::Real l = one / (one / (kappa * z) + one / lambda);
     const amrex::Real q = std::sqrt(one + d * Ri);
-    const amrex::Real base = l * l * std::sqrt(S2);
+    // The onset ramp min(1, Ri / Ri_0) (1 without one; the divisor's floor only keeps the unused arm finite).
+    const amrex::Real ramp = (ri_onset > 0)
+        ? amrex::min(one, Ri / amrex::max(ri_onset, std::numeric_limits<amrex::Real>::min())) : one;
+    const amrex::Real base = ramp * l * l * std::sqrt(S2);
     K.Km = base / (one + two * b * Ri / q);
     K.Kh = base / (one + two * b * Ri * q);
     return K;

@@ -1,6 +1,7 @@
 #include "Forcing.H"
 
 #include "CVFluxes.H"
+#include "Heights_K.H"
 #include "Stencil_K.H"
 
 #include <AMReX_GpuContainers.H>
@@ -95,13 +96,29 @@ void fill_theta_ref (const ReferenceProfile& prof, const amrex::MultiFab& z_nd, 
     amrex::Gpu::copy(amrex::Gpu::hostToDevice, prof.theta.begin(), prof.theta.end(), ts.begin());
     const amrex::Real* zp = zs.data();
     const amrex::Real* tp = ts.data();
+    // above_ground: the cell's height above its column's ground, as the inflow profile measures it
+    // (height_above_ground at the ground layer, the lowest node layer: every box spans the full column).
+    const bool above_ground = prof.above_ground;
+    const amrex::BoxArray& zba = z_nd.boxArray();
+    const amrex::Box zdom = zba.minimalBox();
+    const int klo = zdom.smallEnd(2);
+    if (above_ground) {
+        for (int b = 0; b < zba.size(); ++b) {
+            if (zba[b].smallEnd(2) != klo || zba[b].bigEnd(2) != zdom.bigEnd(2)) {
+                amrex::Abort("steer: fill_theta_ref: bc.theta_ref_height = above_ground needs every box to span the whole z column");
+            }
+        }
+    }
     for (amrex::MFIter mfi(theta_ref, false); mfi.isValid(); ++mfi) {
         const amrex::Box bx = mfi.fabbox();
         const auto t = theta_ref.array(mfi);
         const auto z = z_nd.const_array(mfi);
+        const amrex::Box zb = z_nd[mfi].box();
+        const NodeZ nz{z, amrex::lbound(zb), amrex::ubound(zb)};
         amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
         {
-            const amrex::Real zc = stencil::interp<stencil::NODE, stencil::CC>(z, i, j, k);
+            const amrex::Real zc = above_ground ? height_above_ground<stencil::CC>(nz, i, j, k, klo)
+                                                : stencil::interp<stencil::NODE, stencil::CC>(z, i, j, k);
             amrex::Real v = tp[0];
             if (zc >= zp[n - 1]) {
                 v = tp[n - 1];

@@ -132,6 +132,9 @@ struct ClosureOptions
     //! nu_t' >= K_h, the ECMWF long-tail functions (LongTail.H), after the realizability cap and
     //! before the nu_t relaxation; the k equation's production takes the raised values.
     amrex::Real long_tail_length{0};
+    //! turb.long_tail_ri_onset = Ri_0 (0.01; 0: the ECMWF functions' step at Ri = 0+, or in (0, 1]):
+    //! K_m and K_h scaled by min(1, Ri / Ri_0), so the floor starts at 0 in a neutral cell (LongTail.H).
+    amrex::Real long_tail_ri_onset{amrex::Real(0.01)};
     //! turb.closure (kl): none is a laminar run (the molecular diffusivities, nu_t = 0, no k sources).
     ClosureKind kind{ClosureKind::kl};
     std::vector<std::string> given;   //!< the turb.* keys given (read_closure_options)

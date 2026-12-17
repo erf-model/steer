@@ -4931,6 +4931,13 @@ GoogleTest suite
        the sounding at the absolute height (and at the height above the ground with ``bc.rayleigh_height =
        above_ground``) at every damped cell (1e-12; single 1e-4); the readers of the two keys, the refusal of an
        unknown field name and of a bad height word, and the no-effect check without a layer.
+   * - ``Terrain.ThetaRefHeightAboveGround``, CTest ``abort_theta_ref_height_value``
+     - ``bc.theta_ref_height``: on a hill, θ_ref at every cell, ghosts included, is the sounding at the cell's mean
+       node height (``absolute``) and at that height less the column's ground (``above_ground``; below the ground the
+       sounding's first value) to 1e-11 (single 1e-4); a ground-following θ has no buoyancy against the
+       ``above_ground`` reference and some against the absolute one; ``above_ground`` aborts on boxes split in z and
+       ``absolute`` does not; the reader's default (``absolute``), both words, the refusal of an unknown word and the
+       no-effect check over a uniform sounding.
    * - ``Predictor.LusgsSweepMatchesTheDenseReference``, ``Predictor.LusgsOnTwoBoxesConvergesAndIsRankIndependent``
      - One and two symmetric line LU-SGS sweeps on a 6 × 3 × 4 box (cells and x faces; non-periodic, and periodic
        cells where the seam couplings are the previous pass's values) equal a dense block-triangular reference (the
@@ -5018,8 +5025,13 @@ GoogleTest suite
        finish's old :math:`k` production), and so does the GABLS1 column cooled at −2 K/h for 1 h and −0.5 K/h for
        9 h (it cycled with held steps of :math:`10^5` s); a 3-D run on the column's flux needs the held finish; the
        input checks.
-   * - ``LongTail.*``, CTest ``abort_long_tail_length_range``
-     - Long-tail stable mixing (``turb.long_tail_length``, :ref:`long-tail`): the ECMWF functions at
+   * - ``LongTail.*``, CTests ``abort_long_tail_length_range``, ``abort_long_tail_ri_onset_range``
+     - Long-tail stable mixing (``turb.long_tail_length``, :ref:`long-tail`). The onset ramp
+       (``turb.long_tail_ri_onset``): :math:`K_m` and :math:`K_h` are :math:`\min(1, Ri/Ri_0)` times the ECMWF
+       values at six :math:`Ri` from 1e-6 to 30 and equal to them bit for bit at and above :math:`Ri_0`; at
+       :math:`Ri` = 1e-6 the floor is :math:`l^2 S` without the ramp and 1e-4 of it with it; the 3-D closure on the
+       ramp (:math:`Ri` = 0.0033) takes the ramped values in all 512 cells; the default, the range, the reader and the
+       no-effect check. The ECMWF functions at
        :math:`Ri` = 0.25, :math:`\lambda` = 30 m, :math:`z` = 500 m (:math:`K_m` = 4.2328, :math:`K_h` = 3.6093 m²/s,
        the closed form, the same values as kynema-sgf's unit test); no invalid operation when the shear vanishes and against the formula written out again over five heights and five
        :math:`Ri`; the length's limits :math:`\kappa z` and :math:`\lambda`; the tails :math:`Ri^{-1/2}` and

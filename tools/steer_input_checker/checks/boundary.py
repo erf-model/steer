@@ -257,6 +257,8 @@ class SoundingChecker(Checker):
                 self.error("bc.theta_profile_z", "STEER stops: bc.theta_profile_z = %s: the heights must increase "
                                                  "strictly." % " ".join(c.tokens("bc.theta_profile_z")),
                            "List the heights from the ground up.")
+        if not th or all(t == th[0] for t in th):
+            self.no_effect("bc.theta_ref_height", "with a uniform bc.theta_profile (theta_ref is the same at every height)")
         if c.face["zhi"] == "no_slip_wall":
             self.no_effect("bc.zhi_theta_grad", "with bc.zhi = no_slip_wall")
         if (c.solve and c.stratified and th and c.has_terrain and not c.positive("bc.rayleigh_zdamp")

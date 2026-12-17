@@ -108,8 +108,9 @@ struct BoundaryInputs
                                  FaceType::periodic, FaceType::periodic, FaceType::slip_wall};
     InflowProfileOptions inflow;
     //! theta_ref(z) (K at heights in m), the hydrostatic reference and the
-    //! inflow's theta; default 300 K.
-    ReferenceProfile theta_ref{amrex::Vector<amrex::Real>{0}, amrex::Vector<amrex::Real>{300}};
+    //! inflow's theta; default 300 K. theta_ref is read at the absolute height
+    //! unless bc.theta_ref_height = above_ground (ReferenceProfile::above_ground).
+    ReferenceProfile theta_ref{amrex::Vector<amrex::Real>{0}, amrex::Vector<amrex::Real>{300}, false};
     //! d theta / dz imposed through the top (K/m), slip_wall and geostrophic tops.
     amrex::Real zhi_theta_grad{0};
     //! The velocity of a no_slip_wall face (m/s; bc.<face>_wall_velocity = u v w,

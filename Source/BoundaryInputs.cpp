@@ -58,7 +58,7 @@ BoundaryInputs read_boundary_inputs ()
     amrex::ParmParse pp("bc");
     const char* keys[] = {"xlo", "xhi", "ylo", "yhi", "zlo", "zhi", "inflow_profile", "inflow_ustar", "inflow_z0",
                           "inflow_speed", "inflow_zref", "inflow_alpha", "inflow_direction", "inflow_file", "inflow_tke_length",
-                          "theta_profile_z", "theta_profile", "zhi_theta_grad", "rayleigh_zdamp",
+                          "theta_profile_z", "theta_profile", "theta_ref_height", "zhi_theta_grad", "rayleigh_zdamp",
                           "rayleigh_dampcoef", "rayleigh_fields", "rayleigh_height", "sponge_width", "sponge_strength",
                           "outflow_transport", "xlo_wall_velocity", "xhi_wall_velocity", "ylo_wall_velocity", "yhi_wall_velocity",
                           "zlo_wall_velocity", "zhi_wall_velocity", "nest_parent", "nest_relax_width", "nest_relax_factor", "nest_ratio"};
@@ -112,6 +112,14 @@ BoundaryInputs read_boundary_inputs ()
     if (!(tz.empty() && tt.empty())) {
         in.theta_ref.z = tz;
         in.theta_ref.theta = tt;
+    }
+    {
+        std::string th = "absolute";   // the default (BoundaryInputs::theta_ref)
+        if (pp.query("theta_ref_height", th)) {
+            if (th == "absolute") { in.theta_ref.above_ground = false; }
+            else if (th == "above_ground") { in.theta_ref.above_ground = true; }
+            else { amrex::Abort("steer: bc.theta_ref_height = " + th + ": must be absolute or above_ground"); }
+        }
     }
     pp.query("zhi_theta_grad", in.zhi_theta_grad);
     for (int o = 0; o < 6; ++o) {
@@ -265,6 +273,10 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
     }
     if (in.theta_ref.z.size() != in.theta_ref.theta.size()) {
         err.emplace_back("bc.theta_profile_z and bc.theta_profile need the same number of values");
+    } else if (given("theta_ref_height")
+               && std::all_of(in.theta_ref.theta.begin(), in.theta_ref.theta.end(),
+                              [&] (amrex::Real t) { return t == in.theta_ref.theta.front(); })) {
+        err.emplace_back("bc.theta_ref_height has no effect with a uniform bc.theta_profile (theta_ref is the same at every height)");
     }
     if (!std::isfinite(in.zhi_theta_grad)) {
         err.emplace_back("bc.zhi_theta_grad = " + std::to_string(in.zhi_theta_grad) + ": must be finite (K/m)");

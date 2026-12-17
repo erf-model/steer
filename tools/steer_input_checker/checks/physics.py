@@ -388,6 +388,8 @@ class TurbulenceChecker(Checker):
         if c.closure == "none":
             self._laminar()
         elif c.closure == "kl":
+            if not c.positive("turb.long_tail_length"):
+                self.no_effect("turb.long_tail_ri_onset", "without turb.long_tail_length > 0")
             relax = c.r("turb.nut_relax")
             if c.r("turb.nut_relax_end") and (relax is None or relax >= 1):
                 self.no_effect("turb.nut_relax_end", "with turb.nut_relax = 1 (nu_t is not relaxed)",

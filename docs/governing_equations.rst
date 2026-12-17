@@ -53,12 +53,31 @@ Momentum sources
 - :math:`(u_g, v_g)`: geostrophic wind. It requires Coriolis forcing and :math:`\varphi \ne 0`.
 - :math:`\mathbf F`: a constant pressure-gradient force, as ERF's ``abl_pressure_grad``.
 - :math:`g`: gravitational acceleration.
-- :math:`\theta_\mathrm{ref}(z)`: the reference sounding, a function of height only.
+- :math:`\theta_\mathrm{ref}(z)`: the reference sounding ``bc.theta_profile``, read at each cell's mesh height
+  (``bc.theta_ref_height = absolute``, the default) or at its height above its column's ground (``above_ground``).
 - :math:`\theta_0`: the Boussinesq reference temperature (300 K).
 
-The reference pressure :math:`p_\mathrm{ref}(z)` balances gravity and the buoyancy of :math:`\theta_\mathrm{ref}`.
-A fluid at rest with :math:`\theta = \theta_\mathrm{ref}` and :math:`p = 0` is therefore in exact balance on any
-terrain.
+The reference pressure :math:`p_\mathrm{ref}` balances gravity and the buoyancy of :math:`\theta_\mathrm{ref}` in
+each column. With ``bc.theta_ref_height = absolute`` (the default), :math:`\theta_\mathrm{ref}` is a function of
+height alone, and a fluid at rest with :math:`\theta = \theta_\mathrm{ref}` and :math:`p = 0` is in exact balance on
+any terrain.
+
+With ``above_ground``, :math:`\theta_\mathrm{ref}` follows the ground as the inflow profile does. Over sloping ground
+:math:`p_\mathrm{ref}` then varies in x and y, and that horizontal gradient is not in the equations. For a sounding
+:math:`\Theta` and a ground height :math:`h`, the momentum equation gains the vertical force
+
+.. math::
+
+   \beta = \frac{g}{\theta_0}\bigl[\Theta(z) - \Theta(z - h)\bigr] \approx N^2 h ,
+
+where :math:`N^2 = (g/\theta_0)\,\mathrm{d}\Theta/\mathrm{d}z`.
+
+**What it does.** Air lifted over a hill keeps its θ and meets a reference lifted with it, so it feels no restoring
+buoyancy. Mountain waves, blocking, downslope winds and slope flows lose the force that drives them. A resting
+stratified atmosphere over a slope of angle :math:`\alpha` is pushed by about :math:`(g/\theta_0)\,
+(\mathrm{d}\Theta/\mathrm{d}z)\,\tan\alpha` per metre of depth: 0.001–0.2 m/s² for lapse rates of 0.003–0.01 K/m,
+slopes of 0.05–0.3 and depths of 0.1–2 km. ``above_ground`` is an option for testing an inflow profile that is
+terrain-following by construction, not a physical model.
 
 The forcing inputs are in the ``forcing`` namespace (:doc:`inputs`).
 

@@ -397,6 +397,68 @@ for the other ``turb`` inputs. The turbulence plotfile's ``Kmv`` and ``Khv`` hol
 ``Khv/Kmv``. The IFS takes :math:`\lambda` = 30 m in stable layers above the boundary layer and 10 % of the
 boundary-layer height inside it; STEER takes one :math:`\lambda` everywhere.
 
+**The onset ramp.** STEER applies the floor only where :math:`N^2 > 0`, so as written it jumps from 0 in a neutral cell
+to :math:`l^2 S` at :math:`Ri = 0^+` (in the IFS the stable and unstable functions meet at 1 and :math:`K` is
+continuous there). In a near-neutral layer θ is uniform only to the solver's tolerance, so :math:`N^2` there is noise
+of either sign and the floor switches on and off from one iteration to the next. ``turb.long_tail_ri_onset``
+:math:`= Ri_0` (default 0.01), a STEER regulariser that is not part of the ECMWF scheme, scales both diffusivities,
+
+.. math::
+
+   K_m,\ K_h \;\to\; \min\!\left(1, \frac{Ri}{Ri_0}\right) K_m,\ \min\!\left(1, \frac{Ri}{Ri_0}\right) K_h ,
+
+so the floor grows continuously from 0 at a neutral cell and is the ECMWF value for :math:`Ri \ge Ri_0`;
+:math:`K_h/K_m` is unchanged. With :math:`N^2` noise of :math:`10^{-7}\ \mathrm{s^{-2}}`, the floor is
+:math:`10^{-4}` of :math:`l^2 S` where :math:`S = 0.3\ \mathrm{s^{-1}}` and a tenth of it where
+:math:`S = 0.01\ \mathrm{s^{-1}}`; in weak shear aloft the ramp suppresses less, but there the floor is usually below
+the closure's value. ``turb.long_tail_ri_onset = 0`` keeps the step.
+
+**Why.** The WFIP2 no-gorge case (θ capped at 1 km over a neutral layer, inflow faces on two sides and outflow faces
+on the other two, λ = 40.51 m) stalled at a residual of 0.08 after 2000 iterations without the ramp. 80 % of the cells
+in its lowest 100 m had :math:`0 < N^2 \le 3\times 10^{-7}\ \mathrm{s^{-2}}` from θ within :math:`4\times 10^{-4}` K
+of 300 K, and 97 % of the :math:`k` residual sat there. The same deck reached the steady verdict in 315 iterations with
+``turb.long_tail_length = 0``, and with the ramp (see the table below).
+
+.. _long-tail-onset-results:
+
+**WFIP2 no-gorge, inflow and outflow faces** (136 × 96 × 92 cells, 128 m, 6 ranks; θ solved, ``abl.theta = capped``,
+``turb.nut_relax = 0.5``, λ = 40.51 m; only the setting in the first column changes):
+
+.. list-table::
+   :header-rows: 1
+
+   * - Setting
+     - Verdict
+   * - ``turb.long_tail_ri_onset = 0`` (before this input)
+     - not steady after 2000 iterations, residual 0.081
+   * - the same with ``turb.nut_relax = 0.3``
+     - not steady, residual 0.05 at 450 iterations (stopped)
+   * - the same with ``bc.theta_ref_height = above_ground``
+     - not steady, residual 0.03–0.04 from 100 to 320 iterations (stopped)
+   * - ``turb.long_tail_length = 0`` (no long tail)
+     - steady after 315 iterations
+   * - **the default,** :math:`Ri_0` **= 0.01**
+     - **steady after 315 iterations**
+   * - :math:`Ri_0` = 0.01 with ``bc.theta_ref_height = above_ground``
+     - steady after 291 iterations
+
+**WFIP2 with the Columbia River Gorge, inflow and outflow faces** (92 levels; θ solved, ``abl.theta = capped``,
+``turb.realizability = 0.309``, ``turb.nut_relax = 0.5``, ``convection.hybrid_sigma_max = 0.1``, λ = 40.51 m; only
+:math:`Ri_0` changes):
+
+.. list-table::
+   :header-rows: 1
+
+   * - Deck
+     - :math:`Ri_0` = 0 (before this input)
+     - :math:`Ri_0` = 0.01 (default)
+   * - small gorge, 128 × 144 cells, 4 ranks
+     - not steady after 3100 iterations, residual 0.023–0.027
+     - **steady after 703 iterations**
+   * - 41 km gorge, 320 × 320 cells, 6 ranks
+     - not steady, residual 0.047 from 300 to 910 iterations (stopped)
+     - **steady after 1288 iterations**
+
 The floor is not a cap: in local equilibrium :math:`K_m S/k` is 0.24–0.29 for :math:`Ri \le 1`, below
 :math:`C_r` = 0.309, and passes the cap only near :math:`Ri \approx 1` and above (``cap_ratio`` in the plotfile is
 the closure's value before the floor). Where both :math:`K` set the values, the net production
@@ -431,6 +493,9 @@ al. 2006) the long tail mixes more:
      - 233 m
      - 9.7 m/s at 398 m
 
+With the default ``turb.long_tail_ri_onset = 0.01`` and with ``0`` the column gives the same surface flux, :math:`u_*`
+and top wind to every printed digit: its stable cells have :math:`Ri > Ri_0`.
+
 The large-eddy simulations put the surface buoyancy flux between -5.5e-4 and -3.5e-4 m² s⁻³, a heat flux of
 -0.0148 to -0.0094 K m/s at :math:`\theta_0` = 263.5 K: the column without the option is inside that range,
 :math:`\lambda` = 30 m just beyond its strong end and 150 m well beyond it. The option is therefore off by default; it
@@ -448,14 +513,15 @@ flat case of ``Tests/Canonical_RANS/Nests_Flat_ABL`` (``inputs_stable_gabls1`` w
      - 150 m
    * - The deck's (``turb.nut_relax = 1``)
      - 567
-     - 1496
-     - —
+     - 1420 (1496)
+     - 382 (—)
    * - Recommended (cap 0.309, ``turb.nut_relax = 0.5``, blend below 100 m)
      - 1985
-     - 1494
-     - 395
+     - 479 (1494)
+     - 582 (395)
 
-(steady iterations; the column first guess is the column of the same closure in each run.)
+(steady iterations with the default ``turb.long_tail_ri_onset = 0.01``, and in brackets with ``0``, the step; the
+column first guess is the column of the same closure in each run.)
 
 .. _nut-relax-end:
 

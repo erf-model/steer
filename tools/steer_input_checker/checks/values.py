@@ -107,6 +107,7 @@ bc.inflow_file str 1
 bc.inflow_tke_length closure,unbounded 1
 bc.theta_profile_z real 1+
 bc.theta_profile real 1+ >0
+bc.theta_ref_height absolute,above_ground 1
 bc.zhi_theta_grad real 1
 bc.rayleigh_zdamp real 1 >=0
 bc.rayleigh_dampcoef real 1 >=0
@@ -231,6 +232,7 @@ turb.frozen_switch flag 1
 turb.ri_gate real 1 0|>=1e-6&<=1
 turb.realizability real 1 0|>=0.01&<=10
 turb.long_tail_length real 1 >=0
+turb.long_tail_ri_onset real 1 0|>=1e-6&<=1
 turb.face_mean arithmetic,logarithmic 1
 turb.wall_distance terrain_height,tucker 1
 turb.shear_stencil central,log_law 1

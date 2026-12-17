@@ -105,7 +105,7 @@ bool mentions (const std::vector<std::string>& err, const std::string& what)
 // unstable, without shear or at the wall.
 TEST(LongTail, PublishedValues)
 {
-    const auto K = lt::diffusivities(30, amrex::Real(0.41), 500, amrex::Real(1e-4), amrex::Real(4e-4));
+    const auto K = lt::diffusivities(30, amrex::Real(0.41), 500, amrex::Real(1e-4), amrex::Real(4e-4), 0);
     EXPECT_NEAR(static_cast<double>(K.Km), 4.232791405974268, tol(1e-12, 1e-6) * 4.23);
     EXPECT_NEAR(static_cast<double>(K.Kh), 3.6093001410566976, tol(1e-12, 1e-6) * 3.61);
     double Km = 0, Kh = 0;
@@ -113,7 +113,7 @@ TEST(LongTail, PublishedValues)
         for (const double Ri : {1e-6, 0.01, 0.25, 1.0, 30.0}) {
             ecmwf(30, 0.41, z, Ri * 4e-4, 4e-4, Km, Kh);
             const auto k = lt::diffusivities(30, amrex::Real(0.41), static_cast<amrex::Real>(z), static_cast<amrex::Real>(Ri * 4e-4),
-                                             amrex::Real(4e-4));
+                                             amrex::Real(4e-4), 0);
             EXPECT_NEAR(static_cast<double>(k.Km), Km, tol(1e-13, 1e-6) * Km) << z << " " << Ri;
             EXPECT_NEAR(static_cast<double>(k.Kh), Kh, tol(1e-13, 1e-6) * Kh) << z << " " << Ri;
             EXPECT_LE(k.Kh, k.Km);
@@ -121,27 +121,27 @@ TEST(LongTail, PublishedValues)
     }
     // the length: kappa z at the wall, lambda far above it
     const double l500 = 1.0 / (1.0 / (0.41 * 500) + 1.0 / 30);
-    const auto near = lt::diffusivities(30, amrex::Real(0.41), amrex::Real(1e-3), amrex::Real(1e-4), amrex::Real(4e-4));
+    const auto near = lt::diffusivities(30, amrex::Real(0.41), amrex::Real(1e-3), amrex::Real(1e-4), amrex::Real(4e-4), 0);
     // l = kappa z / (1 + kappa z / lambda): kappa z to 1.4e-5 at 1 mm, so K_m to 2.7e-5
     EXPECT_NEAR(static_cast<double>(near.Km / K.Km), std::pow(0.41e-3 / l500, 2), 1e-4 * std::pow(0.41e-3 / l500, 2));
-    const auto far = lt::diffusivities(30, amrex::Real(0.41), amrex::Real(1e7), amrex::Real(1e-4), amrex::Real(4e-4));
+    const auto far = lt::diffusivities(30, amrex::Real(0.41), amrex::Real(1e7), amrex::Real(1e-4), amrex::Real(4e-4), 0);
     EXPECT_NEAR(static_cast<double>(far.Km / K.Km), std::pow(30 / l500, 2), 1e-4);
     // the tails: Ri 400 -> 1600 halves f_m and divides f_h by 8
-    const auto a = lt::diffusivities(30, amrex::Real(0.41), 500, amrex::Real(0.16), amrex::Real(4e-4));
-    const auto b = lt::diffusivities(30, amrex::Real(0.41), 500, amrex::Real(0.64), amrex::Real(4e-4));
+    const auto a = lt::diffusivities(30, amrex::Real(0.41), 500, amrex::Real(0.16), amrex::Real(4e-4), 0);
+    const auto b = lt::diffusivities(30, amrex::Real(0.41), 500, amrex::Real(0.64), amrex::Real(4e-4), 0);
     EXPECT_NEAR(static_cast<double>(b.Km / a.Km), 0.5, 2e-3);
     EXPECT_NEAR(static_cast<double>(b.Kh / a.Kh), 0.125, 2e-3);
     // a vanishing shear: N2 / S2 overflows, and the bound on Ri keeps inf / inf (an invalid operation) out
     std::feclearexcept(FE_ALL_EXCEPT);
-    const auto tiny = lt::diffusivities(30, amrex::Real(0.41), 500, amrex::Real(1e-4), std::numeric_limits<amrex::Real>::denorm_min());
+    const auto tiny = lt::diffusivities(30, amrex::Real(0.41), 500, amrex::Real(1e-4), std::numeric_limits<amrex::Real>::denorm_min(), 0);
     EXPECT_EQ(std::fetestexcept(FE_INVALID | FE_DIVBYZERO), 0);
     EXPECT_TRUE(std::isfinite(tiny.Km) && std::isfinite(tiny.Kh));
     EXPECT_GE(tiny.Km, 0);
     std::feclearexcept(FE_ALL_EXCEPT);
-    for (const auto& k : {lt::diffusivities(0, amrex::Real(0.41), 500, amrex::Real(1e-4), amrex::Real(4e-4)),
-                          lt::diffusivities(30, amrex::Real(0.41), 500, amrex::Real(-1e-4), amrex::Real(4e-4)),
-                          lt::diffusivities(30, amrex::Real(0.41), 500, amrex::Real(1e-4), 0),
-                          lt::diffusivities(30, amrex::Real(0.41), 0, amrex::Real(1e-4), amrex::Real(4e-4))}) {
+    for (const auto& k : {lt::diffusivities(0, amrex::Real(0.41), 500, amrex::Real(1e-4), amrex::Real(4e-4), 0),
+                          lt::diffusivities(30, amrex::Real(0.41), 500, amrex::Real(-1e-4), amrex::Real(4e-4), 0),
+                          lt::diffusivities(30, amrex::Real(0.41), 500, amrex::Real(1e-4), 0, 0),
+                          lt::diffusivities(30, amrex::Real(0.41), 0, amrex::Real(1e-4), amrex::Real(4e-4), 0)}) {
         EXPECT_EQ(k.Km, 0);
         EXPECT_EQ(k.Kh, 0);
     }
@@ -197,13 +197,17 @@ TEST(LongTail, FieldsMatchClosedForms)
     ClosureOptions on = off;
     on.long_tail_length = static_cast<amrex::Real>(lambda);
     const steer::BuoyancyOptions buoy;
-    const double N2 = static_cast<double>(buoy.gravity / buoy.theta0) * gamma;
     const double kappa = static_cast<double>(off.kappa);
     const auto prev_fpe = amrex::disableFPExcept(amrex::FPExcept::invalid);
-    {
+    // Ri = 0.33 (above the default turb.long_tail_ri_onset = 0.01) and Ri = 0.0033 (on the ramp: K times Ri / 0.01).
+    // The second takes ten times the shear rather than gamma / 100: theta = 300 + gamma z would then change by
+    // 1e-3 K across the first half cell, and the difference would lose 5e-11 (double) or 2 % (single) of N^2.
+    for (const double sh : {a, 10 * a}) {
+        const double N2 = static_cast<double>(buoy.gravity / buoy.theta0) * gamma;
+        const double ramp = std::min(1.0, N2 / (sh * sh) / static_cast<double>(on.long_tail_ri_onset));
         amrex::MultiFab dist;
-        const auto f = evaluate(on, c, a, gamma, 1e-6, dist);
-        const auto foff = evaluate(off, c, a, gamma, 1e-6, dist);
+        const auto f = evaluate(on, c, sh, gamma, 1e-6, dist);
+        const auto foff = evaluate(off, c, sh, gamma, 1e-6, dist);
         int cells = 0, bad = 0;
         for (amrex::MFIter mfi(f.nu, false); mfi.isValid(); ++mfi) {
             const auto nt = host_copy(f.nut, mfi), gt = host_copy(f.gamma_theta, mfi), Ps = host_copy(f.Ps, mfi),
@@ -212,11 +216,13 @@ TEST(LongTail, FieldsMatchClosedForms)
                 const amrex::IntVect iv(i, j, k);
                 double Km = 0, Kh = 0;
                 // z = d + z0, the distance of the closure's geometric length (z0 = 0.1 m in evaluate())
-                ecmwf(lambda, kappa, static_cast<double>(dh(iv)) + 0.1, N2, a * a, Km, Kh);
+                ecmwf(lambda, kappa, static_cast<double>(dh(iv)) + 0.1, N2, sh * sh, Km, Kh);
+                Km *= ramp;
+                Kh *= ramp;
                 const double tm = tol(1e-12, 1e-5), th = tol(1e-11, 1e-5);
                 // counted, not EXPECTed per cell: an EXPECT on another rank would not fail the test
                 const bool ok = nto(iv) < 1e-3 * Km && std::abs(nt(iv) - Km) <= tm * Km
-                                && std::abs(gt(iv) - 2e-5 - Kh) <= th * Kh && std::abs(Ps(iv) - Km * a * a) <= tm * Km * a * a
+                                && std::abs(gt(iv) - 2e-5 - Kh) <= th * Kh && std::abs(Ps(iv) - Km * sh * sh) <= tm * Km * sh * sh
                                 && std::abs(Pb(iv) + Kh * N2) <= th * Kh * N2 && dn(iv) == 0;
                 if (!ok) { ++bad; }
                 ++cells;
@@ -225,7 +231,7 @@ TEST(LongTail, FieldsMatchClosedForms)
         amrex::ParallelDescriptor::ReduceIntSum(cells);   // a rank may own no box
         amrex::ParallelDescriptor::ReduceIntSum(bad);
         EXPECT_EQ(cells, 512);
-        EXPECT_EQ(bad, 0);
+        EXPECT_EQ(bad, 0) << sh;
     }
     for (const auto& [g, k] : {std::pair<double, double>{gamma, 5.0}, std::pair<double, double>{-gamma, 1e-6}}) {
         amrex::MultiFab dist;
@@ -365,6 +371,62 @@ TEST(LongTail, InputsAreChecked)
     EXPECT_TRUE(mentions(steer::check_closure_options(lam), "turb.long_tail_length has no effect with turb.closure = none"));
 }
 
+// turb.long_tail_ri_onset = Ri_0: K_m and K_h times min(1, Ri / Ri_0). At and above Ri_0 the ECMWF values bit
+// for bit; below it the ramp's closed form, so the floor starts at 0 in a neutral cell: at the noise level of a
+// neutral layer (Ri = 1e-6) it is 1e-4 of l^2 S with Ri_0 = 0.01, where without the ramp it is the whole of it.
+TEST(LongTail, OnsetRampStartsTheFloorAtZero)
+{
+    const amrex::Real lam(30), kap(0.41), z(50), S2(4e-4);
+    for (const double Ri : {1e-6, 1e-3, 0.005, 0.01, 0.25, 30.0}) {
+        const auto off = lt::diffusivities(lam, kap, z, static_cast<amrex::Real>(Ri * 4e-4), S2, 0);
+        const auto on = lt::diffusivities(lam, kap, z, static_cast<amrex::Real>(Ri * 4e-4), S2, amrex::Real(0.01));
+        const double r = std::min(1.0, Ri / 0.01);
+        EXPECT_NEAR(static_cast<double>(on.Km), r * static_cast<double>(off.Km), tol(1e-13, 1e-6) * static_cast<double>(off.Km)) << Ri;
+        EXPECT_NEAR(static_cast<double>(on.Kh), r * static_cast<double>(off.Kh), tol(1e-13, 1e-6) * static_cast<double>(off.Kh)) << Ri;
+        if (Ri >= 0.01) { EXPECT_EQ(on.Km, off.Km) << Ri; }
+    }
+    // the step without the ramp and its absence with it, at Ri = 1e-6
+    const double l = 1.0 / (1.0 / (0.41 * 50) + 1.0 / 30), l2S = l * l * 0.02;
+    const auto off = lt::diffusivities(lam, kap, z, amrex::Real(4e-10), S2, 0);
+    const auto on = lt::diffusivities(lam, kap, z, amrex::Real(4e-10), S2, amrex::Real(0.01));
+    EXPECT_NEAR(static_cast<double>(off.Km), l2S, 1e-4 * l2S);
+    EXPECT_NEAR(static_cast<double>(on.Km), 1e-4 * l2S, 1e-8 * l2S);
+    // the default and the range: 0 or [1e-6, 1] (Ri <= 1/eps, so Ri / Ri_0 stays finite in single precision);
+    // the key has no effect without the long tail
+    EXPECT_EQ(ClosureOptions{}.long_tail_ri_onset, amrex::Real(0.01));
+    for (const double v : {-0.1, 1e-7, 1.5, std::nan(""), std::numeric_limits<double>::infinity()}) {
+        ClosureOptions o;
+        o.long_tail_length = 30;
+        o.long_tail_ri_onset = static_cast<amrex::Real>(v);
+        EXPECT_TRUE(mentions(steer::check_closure_options(o), "turb.long_tail_ri_onset")) << v;
+    }
+    for (const double v : {0.0, 1e-6, 1e-4, 1.0}) {
+        ClosureOptions o;
+        o.long_tail_length = 30;
+        o.long_tail_ri_onset = static_cast<amrex::Real>(v);
+        EXPECT_FALSE(mentions(steer::check_closure_options(o), "turb.long_tail_ri_onset")) << v;
+    }
+    ClosureOptions none;
+    none.long_tail_ri_onset = amrex::Real(0.02);
+    none.given = {"long_tail_ri_onset"};
+    EXPECT_TRUE(mentions(steer::check_closure_options(none), "turb.long_tail_ri_onset has no effect without turb.long_tail_length > 0"));
+    none.given.clear();   // the default alone is not an error
+    EXPECT_FALSE(mentions(steer::check_closure_options(none), "turb.long_tail_ri_onset"));
+    // the reader
+    {
+        amrex::ParmParse pp("turb");
+        auto clear = [&] { for (const char* k : {"long_tail_length", "long_tail_ri_onset"}) { while (pp.remove(k) > 0) {} } };
+        clear();
+        pp.add("long_tail_length", amrex::Real(30));
+        EXPECT_EQ(steer::read_closure_options().long_tail_ri_onset, amrex::Real(0.01));
+        pp.add("long_tail_ri_onset", amrex::Real(0.05));
+        const ClosureOptions r = steer::read_closure_options();
+        EXPECT_EQ(r.long_tail_ri_onset, amrex::Real(0.05));
+        EXPECT_NE(std::find(r.given.begin(), r.given.end(), "long_tail_ri_onset"), r.given.end());
+        clear();
+    }
+}
+
 namespace {
 
 // The force-driven column of ColumnStability (64 x 1 m layers, z0 = 0.1 m, a Rayleigh layer above 48 m) with the
@@ -444,6 +506,9 @@ TEST(LongTail, ColumnHeatBudgetTakesTheFloor)
         if (floor) {
             double Km = 0, Kh = 0;
             ecmwf(40, kap, z + z0, N2, S2, Km, Kh);   // z = d + z0, as l_g's
+            // turb.long_tail_ri_onset (the default 0.01): K times min(1, Ri / Ri_0)
+            const double onset = static_cast<double>(c.copt.long_tail_ri_onset);
+            if (onset > 0 && N2 > 0 && S2 > 0) { const double rr = std::min(1.0, N2 / S2 / onset); Km *= rr; Kh *= rr; }
             set = Kh > nutp;
             nutp = std::max(nutp, Kh);
         }

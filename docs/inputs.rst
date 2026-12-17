@@ -226,6 +226,9 @@ Quick reference
    * - ``bc.theta_profile_z``, ``bc.theta_profile``
      - ``0``, ``300``
      - Potential-temperature sounding (m, K)
+   * - ``bc.theta_ref_height``
+     - ``absolute``
+     - Height at which the buoyancy reference :math:`\theta_\mathrm{ref}` reads the sounding
    * - ``bc.zhi_theta_grad``
      - ``0``
      - θ gradient through the top (K/m)
@@ -544,6 +547,9 @@ Quick reference
    * - ``turb.long_tail_length``
      - ``0``
      - Long-tail stable mixing: asymptotic length :math:`\lambda` (m; 0: off)
+   * - ``turb.long_tail_ri_onset``
+     - ``0.01``
+     - Richardson number over which the long-tail floor ramps in from 0 (0: no ramp)
    * - ``turb.face_mean``
      - ``arithmetic``
      - Face average of the diffusivities
@@ -1140,6 +1146,18 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
    * - ``bc.theta_profile_z``, ``bc.theta_profile``
      - ``0``, ``300``
      - Lists of equal length: finite, strictly increasing heights (m) and θ > 0 (K). The reference sounding.
+   * - ``bc.theta_ref_height``
+     - ``absolute``
+     - ``absolute`` or ``above_ground``: the height at which the buoyancy reference :math:`\theta_\mathrm{ref}` and
+       the first guess's θ read ``bc.theta_profile`` (and the ``ambient`` walls of ``buildings.theta_mode`` and
+       ``pv.theta_mode``). ``absolute`` is the cell's mesh height, the exact Boussinesq reference: a resting
+       stratified atmosphere is in balance on any terrain (:doc:`governing_equations`). ``above_ground`` is each
+       cell's height above its column's ground, as the inflow profile and frozen θ are measured. **It removes the
+       restoring buoyancy over terrain**: air lifted by :math:`h` keeps its θ and meets a reference lifted with it,
+       so the :math:`-N^2 h` that drives mountain waves, blocking, downslope winds and slope flows is gone, and a
+       resting stratified atmosphere over a slope is driven. Use it only to test an inflow profile that is
+       terrain-following by construction. Every box must span the z column. Refused as a key with no effect when
+       ``bc.theta_profile`` is uniform.
    * - ``bc.zhi_theta_grad``
      - ``0``
      - Finite (K/m): θ gradient through a ``slip_wall`` or ``geostrophic`` top.
@@ -1747,6 +1765,12 @@ See :doc:`turbulence_model`. Read with the SIMPLEC stage only.
        stable cells :math:`\nu_t \ge K_m` and :math:`\nu_t' \ge K_h`, after the cap of ``turb.realizability`` and
        before ``turb.nut_relax``, in the 3-D closure and in the column first guess (:ref:`long-tail`). With
        ``turb.closure = none`` it aborts as a key with no effect.
+   * - ``turb.long_tail_ri_onset``
+     - ``0.01``
+     - 0 or in [1e-6, 1]: :math:`Ri_0`, a STEER regulariser (not part of the ECMWF scheme). :math:`K_m` and :math:`K_h` are scaled by :math:`\min(1, Ri/Ri_0)`, so
+       the long-tail floor starts at 0 in a neutral cell instead of jumping to :math:`l^2 S` at :math:`Ri = 0^+`
+       (:ref:`long-tail`). 0 is the ECMWF functions as they are, with that step (the behaviour before this input).
+       Refused as a key with no effect without ``turb.long_tail_length`` > 0.
    * - ``turb.face_mean``
      - ``arithmetic``
      - ``arithmetic`` or ``logarithmic`` (:doc:`discretization`).

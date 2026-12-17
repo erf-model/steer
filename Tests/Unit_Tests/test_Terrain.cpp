@@ -287,3 +287,107 @@ TEST (Terrain, RayleighFieldsAndHeight)
         clear();
     }
 }
+
+// ---------------------------------------------------------------------------
+// bc.theta_ref_height. With a linear sounding theta = 300 + 0.01 z, theta_ref
+// is 300 + 0.01 zc at the absolute height zc (the cell's 8-node mean) and
+// 300 + 0.01 (zc - zg) above the ground zg (the column's 4 ground nodes), at
+// every cell of the hill, ghosts included. A theta field that follows the
+// ground (theta = 300 + 0.01 h, what an inflow face and frozen theta impose)
+// then has no buoyancy against the above_ground reference and the buoyancy of
+// 0.01 zg against the absolute one. The reader refuses an unknown value and the
+// key over a uniform sounding.
+TEST (Terrain, ThetaRefHeightAboveGround)
+{
+    PCase c = hill_case(8, 4, 8, 60);
+    steer::ReferenceProfile prof;
+    prof.z = {0, 100000};
+    prof.theta = {300, 1300};
+    amrex::MultiFab abs_ref(c.ba, c.dm, 1, 1), agl_ref(c.ba, c.dm, 1, 1);
+    prof.above_ground = false;
+    steer::fill_theta_ref(prof, c.z, abs_ref);
+    prof.above_ground = true;
+    steer::fill_theta_ref(prof, c.z, agl_ref);
+    double worst_abs = 0, worst_agl = 0, max_zg = 0;
+    for (amrex::MFIter mfi(abs_ref, false); mfi.isValid(); ++mfi) {
+        const auto ta = host_copy(abs_ref, mfi), tg = host_copy(agl_ref, mfi), z = host_copy(c.z, mfi);
+        // every cell the fill writes, the ghost cells included (below the ground the sounding's first value)
+        amrex::LoopOnCpu(mfi.fabbox(), [&] (int i, int j, int k) {
+            double zc = 0, zg = 0;
+            for (int d0 = 0; d0 < 2; ++d0) { for (int d1 = 0; d1 < 2; ++d1) {
+                zg += z(amrex::IntVect(i + d0, j + d1, 0)) / 4;
+                for (int d2 = 0; d2 < 2; ++d2) { zc += z(amrex::IntVect(i + d0, j + d1, k + d2)) / 8; }
+            } }
+            const amrex::IntVect iv(i, j, k);
+            worst_abs = std::max(worst_abs, std::abs(double(ta(iv)) - (300 + 0.01 * std::max(zc, 0.0))));
+            worst_agl = std::max(worst_agl, std::abs(double(tg(iv)) - (300 + 0.01 * std::max(zc - zg, 0.0))));
+            max_zg = std::max(max_zg, zg);
+        });
+    }
+    amrex::ParallelDescriptor::ReduceRealMax(worst_abs);
+    amrex::ParallelDescriptor::ReduceRealMax(worst_agl);
+    amrex::ParallelDescriptor::ReduceRealMax(max_zg);
+    EXPECT_GT(max_zg, 30);   // the hill: the two references differ by up to 0.01 * 60 K
+    EXPECT_LT(worst_abs, tol(1e-11, 1e-4));
+    EXPECT_LT(worst_agl, tol(1e-11, 1e-4));
+    // A ground-following theta: no buoyancy against the above_ground reference, some against the absolute one.
+    steer::State q;
+    define_state(q, c);
+    amrex::MultiFab::Copy(q.theta, agl_ref, 0, 0, 1, 1);
+    const steer::BuoyancyOptions buoy;
+    amrex::MultiFab Rw(c.mesh.az.boxArray(), c.dm, 1, 0);
+    Rw.setVal(0.0);
+    steer::subtract_buoyancy(q.theta, agl_ref, buoy, c.mesh, Rw);
+    EXPECT_EQ(Rw.norm0(), 0);
+    Rw.setVal(0.0);
+    steer::subtract_buoyancy(q.theta, abs_ref, buoy, c.mesh, Rw);
+    EXPECT_GT(Rw.norm0(), 0);
+    // above_ground needs every box to span the column (the ground is each box's first node layer); absolute does not
+    {
+        amrex::BoxArray split(c.ba);
+        split.maxSize(amrex::IntVect(64, 64, 4));
+        ASSERT_GT(split.size(), c.ba.size());
+        const amrex::DistributionMapping dm2(split);
+        amrex::MultiFab z2(amrex::convert(split, amrex::IntVect(1)), dm2, 1, 1), t2(split, dm2, 1, 1);
+        z2.setVal(0.0);
+        prof.above_ground = true;
+        EXPECT_THROW(steer::fill_theta_ref(prof, z2, t2), std::runtime_error);
+        prof.above_ground = false;
+        EXPECT_NO_THROW(steer::fill_theta_ref(prof, z2, t2));
+    }
+    // readers
+    {
+        const steer::CoriolisOptions cor;
+        amrex::ParmParse pp("bc");
+        auto clear = [&] { for (const char* k : {"theta_profile_z", "theta_profile", "theta_ref_height"}) { while (pp.remove(k) > 0) {} } };
+        clear();
+        pp.addarr("theta_profile_z", std::vector<amrex::Real>{0, 1000});
+        pp.addarr("theta_profile", std::vector<amrex::Real>{300, 310});
+        steer::BoundaryInputs r = steer::read_boundary_inputs();
+        EXPECT_FALSE(r.theta_ref.above_ground);   // the default: absolute
+        clear();
+        pp.addarr("theta_profile_z", std::vector<amrex::Real>{0, 1000});
+        pp.addarr("theta_profile", std::vector<amrex::Real>{300, 310});
+        pp.add("theta_ref_height", std::string("above_ground"));
+        r = steer::read_boundary_inputs();
+        EXPECT_TRUE(r.theta_ref.above_ground);
+        clear();
+        pp.addarr("theta_profile_z", std::vector<amrex::Real>{0, 1000});
+        pp.addarr("theta_profile", std::vector<amrex::Real>{300, 310});
+        pp.add("theta_ref_height", std::string("absolute"));
+        r = steer::read_boundary_inputs();
+        EXPECT_FALSE(r.theta_ref.above_ground);
+        clear();
+        pp.add("theta_ref_height", std::string("terrain"));
+        EXPECT_THROW(steer::read_boundary_inputs(), std::runtime_error);
+        clear();
+        pp.addarr("theta_profile_z", std::vector<amrex::Real>{0, 1000});
+        pp.addarr("theta_profile", std::vector<amrex::Real>{300, 300});   // uniform: no effect
+        pp.add("theta_ref_height", std::string("above_ground"));
+        r = steer::read_boundary_inputs();
+        const auto err = steer::check_boundary_inputs(r, c.geom, cor);
+        ASSERT_FALSE(err.empty());
+        EXPECT_NE(err.front().find("bc.theta_ref_height has no effect"), std::string::npos) << err.front();
+        clear();
+    }
+}
