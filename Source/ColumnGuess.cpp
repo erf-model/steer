@@ -578,7 +578,8 @@ ColumnGuessResult run_column_guess (const Inputs& in, const InitOptions& iopt, c
             amrex::Real nut_k = p.nut, ratio_k = p.nut_prime / p.nut;
             if (use_long_tail) {
                 const long_tail::Raised r = long_tail::raise(p.nut, ratio_k, long_tail::diffusivities(
-                    copt.long_tail_length, static_cast<amrex::Real>(kappa), static_cast<amrex::Real>(zc[k] + z0), N2, S2));
+                    copt.long_tail_length, static_cast<amrex::Real>(kappa), static_cast<amrex::Real>(zc[k] + z0), N2, S2,
+                    copt.long_tail_ri_onset));
                 nut_k = r.nut;
                 ratio_k = r.ratio;
             }

@@ -2178,6 +2178,14 @@ steer_add_test(NAME abort_long_tail_length_range NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "turb\\.long_tail_length = -1\\.0+: must be 0 \\(off\\) or finite and > 0 \\(m\\)" --
               COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
                       turb.long_tail_length=-1 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_long_tail_ri_onset_range NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.long_tail_ri_onset = 1\\.50*: must be 0 \\(no ramp\\) or in \\[1e-6, 1\\]" --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      turb.long_tail_length=30 turb.long_tail_ri_onset=1.5 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_theta_ref_height_value NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.theta_ref_height = terrain: must be absolute or above_ground" --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      bc.theta_ref_height=terrain ${STEER_TEST_AMREX_FLAGS})
 # simplec.theta: a bad value aborts naming the key; frozen aborts with the
 # Newton stage, with a restart and without grid sequencing or a parent run.
 # Frozen with a stratified column first guess and with nests runs in

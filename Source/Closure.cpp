@@ -25,7 +25,8 @@ namespace {
 
 const char* const kKeys[] = {"Cmu0", "Cb", "Rt_crit", "Rt_min", "max_geom_lscale", "tke_floor", "sigma_k",
                              "nu_molecular", "alpha_molecular", "kappa", "nut_relax", "nut_relax_end", "frozen_switch", "face_mean",
-                             "wall_distance", "ri_gate", "realizability", "closure", "shear_stencil", "long_tail_length"};
+                             "wall_distance", "ri_gate", "realizability", "closure", "shear_stencil", "long_tail_length",
+                             "long_tail_ri_onset"};
 
 //! The keys turb.closure = none keeps: every other key belongs to the k–L closure. turb.face_mean is not
 //! kept: with constant diffusivities every face mean gives the same face value.
@@ -250,6 +251,14 @@ std::vector<std::string> check_closure_options (const ClosureOptions& opt)
     bad(opt.realizability, "realizability", "0 (off) or finite, >= 0.01 and <= 10",
         [&] { return opt.realizability == 0 || (opt.realizability >= amrex::Real(0.01) && opt.realizability <= 10); });
     bad(opt.long_tail_length, "long_tail_length", "0 (off) or finite and > 0 (m)", [&] { return opt.long_tail_length >= 0; });
+    bad(opt.long_tail_ri_onset, "long_tail_ri_onset", "0 (no ramp) or in [1e-6, 1]",
+        [&] { return opt.long_tail_ri_onset == 0
+                     || (opt.long_tail_ri_onset >= amrex::Real(1e-6) && opt.long_tail_ri_onset <= 1); });
+    // isnan first: the ordered comparison traps on NaN (bad() above reports the NaN).
+    if (!std::isnan(opt.long_tail_length) && !(opt.long_tail_length > 0)
+        && std::find(opt.given.begin(), opt.given.end(), "long_tail_ri_onset") != opt.given.end()) {
+        err.emplace_back("turb.long_tail_ri_onset has no effect without turb.long_tail_length > 0");
+    }
     return err;
 }
 
@@ -278,6 +287,7 @@ ClosureOptions read_closure_options ()
     pp.query("ri_gate", opt.ri_gate);
     pp.query("realizability", opt.realizability);
     pp.query("long_tail_length", opt.long_tail_length);
+    pp.query("long_tail_ri_onset", opt.long_tail_ri_onset);
     for (const char* key : kKeys) {
         if (pp.contains(key)) { opt.given.emplace_back(key); }
     }
@@ -463,7 +473,7 @@ struct EvalArrays
 struct EvalParams
 {
     ClosureConstants c;
-    amrex::Real z0{0}, alpha{0}, nu_mol{0}, alpha_mol{0}, inv_sigma{1}, w{1}, lt_length{0};
+    amrex::Real z0{0}, alpha{0}, nu_mol{0}, alpha_mol{0}, inv_sigma{1}, w{1}, lt_length{0}, lt_onset{0};
 };
 
 //! The closure at one cell. LongTail (turb.long_tail_length > 0): nu_t and nu_t' raised to the
@@ -491,7 +501,7 @@ void evaluate_point (int i, int j, int k, const EvalArrays& a, const EvalParams&
     long_tail::Raised lt{nut_c, ratio_kl, false, false};
     if (LongTail) {
         lt = long_tail::raise(nut_c, ratio_kl, long_tail::diffusivities(pm.lt_length, c.kappa, a.d(i, j, k) + pm.z0,
-                                                                         a.n2r(i, j, k), a.s2(i, j, k)));
+                                                                         a.n2r(i, j, k), a.s2(i, j, k), pm.lt_onset));
     }
     const amrex::Real ratio = LongTail ? lt.ratio : ratio_kl;
     const amrex::Real nt = w * (LongTail ? lt.nut : nut_c) + (1 - w) * a.prev(i, j, k);
@@ -615,6 +625,7 @@ void Closure::evaluate (const State& q, const amrex::MultiFab& dist_in, const Ro
     pm.inv_sigma = inv_sigma;
     pm.w = w;
     pm.lt_length = m_opt.long_tail_length;
+    pm.lt_onset = m_opt.long_tail_ri_onset;
     const bool use_long_tail = (m_opt.long_tail_length > 0);
     for (amrex::MFIter mfi(f.nu, false); mfi.isValid(); ++mfi) {
         const amrex::Box bx = lateral_grown(mfi.validbox());

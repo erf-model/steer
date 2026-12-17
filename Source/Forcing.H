@@ -5,23 +5,32 @@
 // reference, and the optional Coriolis and geostrophic forcing.
 //
 // Pressure is the kinematic perturbation p' = (p - p_ref) / rho_0 about a
-// hydrostatic reference state whose potential temperature theta_ref(z) is a
-// function of physical height alone (ReferenceProfile). Its pressure p_ref(z)
-// balances gravity and the buoyancy of theta_ref and never enters the
+// hydrostatic reference state whose potential temperature theta_ref is read
+// from a 1-D sounding (ReferenceProfile) at each cell's height. Its pressure p_ref
+// balances gravity and the buoyancy of theta_ref in each column and never enters the
 // residual (dp_ref/dz = -rho_0 g (1 - (theta_ref - theta_0)/theta_0) in the
 // Boussinesq form; the total pressure for output is p_ref + rho_0 p'). The
 // vertical momentum carries only the buoyancy of the departure,
 //
 //   B = g (theta - theta_ref(z)) / theta_0,
 //
-// with theta_0 the Boussinesq reference temperature. theta_ref must not
-// depend on x or y: a horizontal gradient of p_ref would otherwise be dropped,
-// which is why it is built here from a 1-D profile rather than taken as a
-// field. A state at rest with theta = theta_ref and p' = 0 is in exact
-// discrete balance on any terrain (Residual.RestOverSteepTerrainIsBalanced).
+// with theta_0 the Boussinesq reference temperature. The horizontal gradient
+// of p_ref is not in the residual. With bc.theta_ref_height = absolute,
+// theta_ref is a function of the absolute height alone, p_ref has no
+// horizontal gradient, and a state at rest with theta = theta_ref and p' = 0 is
+// in exact discrete balance on any terrain (Residual.RestOverSteepTerrainIsBalanced).
 // Where theta departs from theta_ref, the hydrostatic part of p' is
 // differenced along the sloping coordinate surfaces like any pressure, with
 // the truncation error that brings over steep terrain.
+//
+// bc.theta_ref_height = above_ground (opt-in; ReferenceProfile::above_ground)
+// takes theta_ref at each cell's height above the ground instead, as the
+// inflow profile and frozen theta are measured. A profile carried in from an
+// inflow face then has no buoyancy of its own over sloping ground. The cost:
+// over sloping ground theta_ref depends on x and y and the horizontal gradient
+// of its p_ref is dropped, so air lifted over terrain feels no restoring
+// buoyancy (the extra force is g (Theta(z) - Theta(z - h)) / theta_0, N^2 h
+// for a uniform lapse rate) and a resting stratified atmosphere is driven.
 //
 // Coriolis, as in ERF (ERF_MakeMomSources.cpp), with f_c = 4 pi / T:
 //   S_u = f_c (v sin(phi) - w cos(phi)),  S_v = -f_c u sin(phi),  S_w = f_c u cos(phi),
@@ -59,6 +68,9 @@ struct ReferenceProfile
 {
     amrex::Vector<amrex::Real> z;
     amrex::Vector<amrex::Real> theta;
+    //! bc.theta_ref_height: false (absolute, the default) measures z as the
+    //! mesh's height, true (above_ground) from each column's ground.
+    bool above_ground{false};
 };
 
 struct CoriolisOptions
@@ -105,9 +117,11 @@ std::vector<std::string> check_coriolis_options (const CoriolisOptions& opt);
 //! f = 4 pi sin(phi) / T (1/s); 0 when disabled.
 amrex::Real coriolis_parameter (const CoriolisOptions& opt);
 
-//! theta_ref(z) at every cell centre, ghost cells included (z the mean of the
-//! cell's eight node heights). theta_ref: cell-centred on z_nd's cells with
-//! no more ghost cells than z_nd has.
+//! theta_ref at every cell centre, ghost cells included, at the height of
+//! prof.above_ground: the cell's height above its column's ground
+//! (height_above_ground; every box must span the column) or, when false, the
+//! mean of the cell's eight node heights. theta_ref: cell-centred on z_nd's
+//! cells with no more ghost cells than z_nd has.
 void fill_theta_ref (const ReferenceProfile& prof, const amrex::MultiFab& z_nd, amrex::MultiFab& theta_ref);
 
 //! Rw -= B on the valid z-faces, B = g (theta - theta_ref) / theta_0 averaged
