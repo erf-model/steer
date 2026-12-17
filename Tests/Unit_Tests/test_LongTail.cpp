@@ -356,6 +356,7 @@ TEST(LongTail, InputsAreChecked)
     for (const double v : {-1.0, std::nan(""), std::numeric_limits<double>::infinity()}) {
         ClosureOptions o;
         o.long_tail_length = static_cast<amrex::Real>(v);
+        o.given = {"long_tail_ri_onset"};   // the NaN also reaches the no-effect check of turb.long_tail_ri_onset
         EXPECT_TRUE(mentions(steer::check_closure_options(o), "turb.long_tail_length")) << v;
     }
     for (const double v : {0.0, 1e-3, 150.0}) {

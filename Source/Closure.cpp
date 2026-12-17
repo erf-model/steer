@@ -254,7 +254,8 @@ std::vector<std::string> check_closure_options (const ClosureOptions& opt)
     bad(opt.long_tail_ri_onset, "long_tail_ri_onset", "0 (no ramp) or in [1e-6, 1]",
         [&] { return opt.long_tail_ri_onset == 0
                      || (opt.long_tail_ri_onset >= amrex::Real(1e-6) && opt.long_tail_ri_onset <= 1); });
-    if (!(opt.long_tail_length > 0)
+    // isnan first: the ordered comparison traps on NaN (bad() above reports the NaN).
+    if (!std::isnan(opt.long_tail_length) && !(opt.long_tail_length > 0)
         && std::find(opt.given.begin(), opt.given.end(), "long_tail_ri_onset") != opt.given.end()) {
         err.emplace_back("turb.long_tail_ri_onset has no effect without turb.long_tail_length > 0");
     }
