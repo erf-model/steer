@@ -247,6 +247,9 @@ Quick reference
    * - ``bc.outflow_transport``
      - ``mirror``
      - Transport fluxes of the ghost cells outside outflow faces
+   * - ``bc.mio_inflow_angle``
+     - 6°
+     - Where a ``mass_inflow_outflow`` face fixes the normal velocity
    * - ``bc.surface_z0``
      - 0.1 m
      - Ground roughness length
@@ -1085,8 +1088,11 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
    * - ``bc.xlo``, ``bc.xhi``, ``bc.ylo``, ``bc.yhi``
      - ``periodic``
      - ``periodic`` exactly when ``mesh.is_periodic`` is 1 in that direction; otherwise ``inflow``, ``outflow``,
-       ``slip_wall``, ``no_slip_wall`` or ``nest`` (the parent run's field on the face of a nested patch,
-       :doc:`boundary_conditions`). ``nest`` needs ``bc.nest_parent`` and ``init.first_guess = nest`` or
+       ``mass_inflow_outflow`` (inflow where the inflow profile enters, outflow where it leaves, point by point,
+       :doc:`boundary_conditions`), ``slip_wall``, ``no_slip_wall`` or ``nest`` (the parent run's field on the face
+       of a nested patch, :doc:`boundary_conditions`). ``mass_inflow_outflow`` needs the inflow profile's keys, as
+       ``inflow`` does; it is refused with a nest face, with ``nest.names``, with ``vapour.type = passive``, and with
+       ``solver.poisson_backend = mlmg`` unless ``bc.mio_inflow_angle = 90``. ``nest`` needs ``bc.nest_parent`` and ``init.first_guess = nest`` or
        ``io.restart``; it is refused with ``steady.sequencing = 1``, with a ``slip_wall`` or ``no_slip_wall`` lateral
        face, with buildings, and with an ``inflow`` face unless there is an ``outflow`` face too.
    * - ``bc.zlo``
@@ -1189,9 +1195,15 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
    * - ``bc.sponge_strength``
      - ``0``
      - Finite, ≥ 0 (1/s); needs ``bc.sponge_width`` > 0.
+   * - ``bc.mio_inflow_angle``
+     - ``6``
+     - Degrees, in [0, 90]; needs a ``mass_inflow_outflow`` face. Where the inflow profile enters such a face at a
+       steeper angle than this (its inward normal component above :math:`\sin` of the angle times its speed, at
+       the face point's height above the ground) the normal velocity is fixed to the profile; at the other points
+       it is free and :math:`p' = 0`. 0 fixes every point where the profile enters; 90 fixes none.
    * - ``bc.outflow_transport``
      - ``mirror``
-     - ``mirror`` or ``from_velocity``; needs an ``outflow`` face. ``mirror``: each ghost cell outside an outflow face
+     - ``mirror`` or ``from_velocity``; needs an ``outflow`` or ``mass_inflow_outflow`` face. ``mirror``: each ghost cell outside an outflow face
        has the transport fluxes of the cell inside it, mirrored through the face (the normal flux continued linearly
        through its face value), so it has that cell's divergence. ``from_velocity``: the fluxes are computed from the
        ghost cells' copied velocities and their own geometry, the only choice up to GUST v1.0.0. The velocity ghosts are

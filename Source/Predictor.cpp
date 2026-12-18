@@ -185,7 +185,7 @@ MomentumPredictorResult momentum_predictor (State& q, const ResidualFields& R,
         // row none; adding them would relax the value by a unit-dependent
         // fraction).
         amrex::MultiFab mask;
-        if (in.bc != nullptr) { in.bc->dirichlet_rows(eqs[c], loc, mesh, mask); }
+        if (in.bc != nullptr) { in.bc->dirichlet_rows(eqs[c], loc, mesh, q.z_phys_nd, mask); }
         if (in.buildings != nullptr) {
             if (mask.empty()) { amrex::Abort("steer: momentum_predictor: buildings need the boundary conditions (in.bc)"); }
             in.buildings->add_fixed_rows(c, mask);

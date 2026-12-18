@@ -191,7 +191,7 @@ void central_jv (HillCase& hc, const NewtonOperator& op, const NewtonVector& x, 
     const steer::Equation eqs[3] = {steer::Equation::u, steer::Equation::v, steer::Equation::w};
     for (int d = 0; d < 3; ++d) {
         amrex::MultiFab dir;
-        hc.in.bc->dirichlet_rows(eqs[d], kLoc[d], hc.c.mesh, dir);
+        hc.in.bc->dirichlet_rows(eqs[d], kLoc[d], hc.c.mesh, hc.c.z, dir);
         amrex::MultiFab::AddProduct(E.f[d], dir, 0, x.f[d], 0, 0, 1, 0);
     }
 }
@@ -648,7 +648,7 @@ TEST(Newton, NonUniformDtauOnFaces)
     }
     // The Dirichlet w faces (ground and top) have no pseudo-time term.
     amrex::MultiFab dir;
-    hc.in.bc->dirichlet_rows(steer::Equation::w, Loc::zface, hc.c.mesh, dir);
+    hc.in.bc->dirichlet_rows(steer::Equation::w, Loc::zface, hc.c.mesh, hc.c.z, dir);
     for (int f = 0; f < 6; ++f) {
         E.f[f].setVal(0.0);
         if (f == steer::nf_p) { continue; }

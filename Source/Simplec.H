@@ -120,6 +120,10 @@ struct SimplecWorkspace
     amrex::Array<amrex::MultiFab, AMREX_SPACEDIM> transport;
     amrex::MultiFab A, ap, delta;                          //!< the scalar sweeps
     amrex::MultiFab conv0, conv1;                          //!< theta's convection before and after the correction
+    //! Fixed normal velocities on p' = 0 faces (mass_inflow_outflow): their faces held out of the Poisson
+    //! solve (FaceCoeffs::held_open), no cell held.
+    amrex::MultiFab held_fluid;
+    amrex::Array<amrex::MultiFab, AMREX_SPACEDIM> held_open;
 };
 
 struct PressureCorrectionResult

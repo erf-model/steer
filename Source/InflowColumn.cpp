@@ -53,9 +53,9 @@ std::vector<std::string> check_inflow_column (const BoundaryInputs& bin, const I
         err.emplace_back(pre + "needs init.first_guess = column (the run solves its column at start-up) or io.restart (the "
                          "checkpoint holds the column)");
     }
-    const bool inflow = std::find(bin.face.begin(), bin.face.end(), FaceType::inflow) != bin.face.end();
+    const bool inflow = std::any_of(bin.face.begin(), bin.face.end(), takes_profile);
     if (!inflow) {
-        err.emplace_back(pre + "needs an inflow face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = inflow); without one, "
+        err.emplace_back(pre + "needs an inflow face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = inflow or mass_inflow_outflow); without one, "
                          "init.first_guess = column alone gives the first guess");
     }
     // The column's own Rayleigh layer relaxes u, v and k towards the deck's inflow profile (ColumnGuess.H), which is

@@ -730,9 +730,9 @@ TEST (Predictor, DirichletRowsAreSetExactly)
     // the masks: the xlo face of u (4 x 6 points), the ground and top of w
     // (2 x 8 x 4), none for v (periodic y)
     amrex::MultiFab mu, mv, mw;
-    bc.dirichlet_rows(Equation::u, Loc::xface, c.mesh, mu);
-    bc.dirichlet_rows(Equation::v, Loc::yface, c.mesh, mv);
-    bc.dirichlet_rows(Equation::w, Loc::zface, c.mesh, mw);
+    bc.dirichlet_rows(Equation::u, Loc::xface, c.mesh, c.z, mu);
+    bc.dirichlet_rows(Equation::v, Loc::yface, c.mesh, c.z, mv);
+    bc.dirichlet_rows(Equation::w, Loc::zface, c.mesh, c.z, mw);
     EXPECT_EQ(mv.max(0), 0);
     EXPECT_EQ(mw.sum(0), 2.0 * 8 * 4);
     EXPECT_EQ(mu.max(0), 1);
@@ -833,7 +833,7 @@ TEST (Predictor, WVnnCapAddsToTheWDiagonalAndD)
     amrex::Array<amrex::MultiFab, 3> df;
     steer::face_dtau(dtau, c.mesh, c.geom, df);
     amrex::MultiFab mw;
-    bc.dirichlet_rows(Equation::w, Loc::zface, c.mesh, mw);
+    bc.dirichlet_rows(Equation::w, Loc::zface, c.mesh, c.z, mw);
     const amrex::Array<const amrex::MultiFab*, 3> F{&pr.F[0], &pr.F[1], &pr.F[2]};
     auto copy_state = [&] (steer::State& to) {
         define_state(to, c);
@@ -961,7 +961,7 @@ TEST (Predictor, WVnnCapSlopeMarginKeepsThePressureOperatorDefinite)
     amrex::Array<amrex::MultiFab, 3> df;
     steer::face_dtau(dtau, c.mesh, c.geom, df);
     amrex::MultiFab mw;
-    bc.dirichlet_rows(Equation::w, Loc::zface, c.mesh, mw);
+    bc.dirichlet_rows(Equation::w, Loc::zface, c.mesh, c.z, mw);
     const amrex::Array<const amrex::MultiFab*, 3> F{&pr.F[0], &pr.F[1], &pr.F[2]};
     auto copy_state = [&] (steer::State& to) {
         define_state(to, c);

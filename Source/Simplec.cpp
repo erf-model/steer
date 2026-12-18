@@ -112,6 +112,79 @@ void face_coefficients (const amrex::MultiFab& d, amrex::MultiFab& beta, amrex::
     }
 }
 
+//! A fixed normal velocity (keep = 0, a Dirichlet row) on a mass_inflow_outflow face (bc.mixed; p' = 0 there)
+//! carries no p' flux: the face masks of FaceCoeffs::held_open, 0 there and 1 elsewhere, no cell held. Returns
+//! false, and leaves w alone, without such a face or such a point, so runs without mass_inflow_outflow faces are
+//! unchanged. Aborts when every point of every p' = 0 face is fixed: nothing would set the level of p'.
+bool hold_fixed_boundary_faces (const PoissonBC& bc, const amrex::Geometry& geom, SimplecWorkspace& w)
+{
+    const amrex::Box& dom = geom.Domain();
+    const amrex::MultiFab* keep[3] = {&w.keep_x, &w.keep_y, &w.keep_z};
+    bool any_face = false;
+    for (int o = 0; o < 6; ++o) {
+        const int d = o % 3;
+        any_face = any_face || (!geom.isPeriodic(d) && bc.face[o] == PoissonFace::dirichlet && bc.mixed[o]);
+    }
+    if (!any_face) { return false; }
+    amrex::Long held = 0;
+    amrex::Long points = 0;
+    for (int pass = 0; pass < 2; ++pass) {   // count, then (if any) build
+        for (int d = 0; d < 3; ++d) {
+            if (pass == 1) {
+                if (w.held_open[d].empty()) { w.held_open[d].define(keep[d]->boxArray(), keep[d]->DistributionMap(), 1, 0); }
+                w.held_open[d].setVal(1.0);
+            }
+            if (geom.isPeriodic(d)) { continue; }
+            for (const bool lo : {true, false}) {
+                const amrex::Orientation ori(d, lo ? amrex::Orientation::low : amrex::Orientation::high);
+                if (bc.face[ori] != PoissonFace::dirichlet) { continue; }
+                const bool mixed = bc.mixed[ori];
+                if (pass == 1 && !mixed) { continue; }
+                const int face = lo ? dom.smallEnd(d) : dom.bigEnd(d) + 1;
+                for (amrex::MFIter mfi(*keep[d], false); mfi.isValid(); ++mfi) {
+                    amrex::Box fb = mfi.validbox();
+                    if (fb.smallEnd(d) > face || fb.bigEnd(d) < face) { continue; }
+                    fb.setSmall(d, face);
+                    fb.setBig(d, face);
+                    const auto kp = keep[d]->const_array(mfi);
+                    if (pass == 0 && !mixed) {
+                        points += fb.numPts();   // an outflow face: free everywhere, it sets the level
+                    } else if (pass == 0) {
+                        amrex::ReduceOps<amrex::ReduceOpSum> rop;
+                        amrex::ReduceData<amrex::Long> data(rop);
+                        rop.eval(fb, data, [=] AMREX_GPU_DEVICE (int i, int j, int k) -> amrex::GpuTuple<amrex::Long>
+                        {
+                            return {kp(i, j, k) > 0 ? amrex::Long(0) : amrex::Long(1)};
+                        });
+                        held += amrex::get<0>(data.value(rop));
+                        points += fb.numPts();
+                    } else {
+                        const auto h = w.held_open[d].array(mfi);
+                        amrex::ParallelFor(fb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                        {
+                            h(i, j, k) = kp(i, j, k);
+                        });
+                    }
+                }
+            }
+        }
+        if (pass == 0) {
+            amrex::ParallelDescriptor::ReduceLongSum(held);
+            amrex::ParallelDescriptor::ReduceLongSum(points);
+            if (held == 0) { return false; }
+            if (held == points) {
+                amrex::Abort("steer: pressure_correction: every point of the faces with p' = 0 fixes its normal velocity "
+                             "(mass_inflow_outflow faces where the inflow profile enters everywhere), so nothing sets the "
+                             "level of p': give the domain an outflow face or a face the profile leaves, or raise "
+                             "bc.mio_inflow_angle");
+            }
+        }
+    }
+    if (w.held_fluid.empty()) { w.held_fluid.define(w.rhs.boxArray(), w.rhs.DistributionMap(), 1, 0); }
+    w.held_fluid.setVal(1.0);
+    return true;
+}
+
 amrex::Real max_abs_masked (const amrex::MultiFab& f, const amrex::MultiFab& keep)
 {
     amrex::ReduceOps<amrex::ReduceOpMax> op;
@@ -187,6 +260,9 @@ PressureCorrectionResult pressure_correction (State& q, const PredictorFields& d
     if (inject != nullptr) {
         coeffs.held_fluid = &inject->fluid_mask();
         coeffs.held_open = {&inject->open_mask(0), &inject->open_mask(1), &inject->open_mask(2)};
+    } else if (hold_fixed_boundary_faces(bc, geom, w)) {
+        coeffs.held_fluid = &w.held_fluid;
+        coeffs.held_open = {&w.held_open[0], &w.held_open[1], &w.held_open[2]};
     }
     w.phi.setVal(0.0);
     res.poisson = solver.solve(w.rhs, w.phi, coeffs, bc, &w.F);
@@ -545,7 +621,7 @@ void SimplecStage::iterate (State& q, const amrex::MultiFab& dtau)
     }
     // 3. The momentum predictor.
     transport_fluxes(q.u, q.v, q.w, m_z, m_mesh, m_geom, m_w.transport);
-    m_in.bc->outflow_transport(m_w.transport);
+    m_in.bc->outflow_transport(m_w.transport, m_z);
     const amrex::Array<const amrex::MultiFab*, 3> F{&m_w.transport[0], &m_w.transport[1], &m_w.transport[2]};
     face_dtau(dtau, m_mesh, m_geom, m_w.dtau_faces);
     const SurfaceState* ss = (m_in.surface != nullptr) ? &m_ss : nullptr;
@@ -579,7 +655,7 @@ void SimplecStage::iterate (State& q, const amrex::MultiFab& dtau)
         // theta is held: only the corrected velocity's transport, for k's rows.
         m_in.bc->fill_ghosts(q, m_in.surface, m_in.buoyancy, false, nullptr);
         transport_fluxes(q.u, q.v, q.w, m_z, m_mesh, m_geom, m_w.transport);
-        m_in.bc->outflow_transport(m_w.transport);
+        m_in.bc->outflow_transport(m_w.transport, m_z);
         if (m_in.canopy_heat != nullptr) {
             // canopy.heat_frozen = blend (CanopyHeat.H): the frozen field is theta at this stage's first
             // iteration (the level's reset_frozen_theta, Sequencing.cpp); the blend uses the corrected
@@ -596,7 +672,7 @@ void SimplecStage::iterate (State& q, const amrex::MultiFab& dtau)
         convection(Loc::cell, q.theta, F, m_in.theta, m_mesh, m_geom, m_w.conv0);
         m_in.bc->fill_ghosts(q, m_in.surface, m_in.buoyancy, false, nullptr);
         transport_fluxes(q.u, q.v, q.w, m_z, m_mesh, m_geom, m_w.transport);
-        m_in.bc->outflow_transport(m_w.transport);
+        m_in.bc->outflow_transport(m_w.transport, m_z);
         convection(Loc::cell, q.theta, F, m_in.theta, m_mesh, m_geom, m_w.conv1);
         amrex::MultiFab::Subtract(m_w.conv1, m_w.conv0, 0, 0, 1, 0);
         amrex::MultiFab::Add(m_R.theta, m_w.conv1, 0, 0, 1, 0);

@@ -266,6 +266,13 @@ std::string run_domain (const DomainRole& role)
     if (!solve && buildings_opt.active() && !buildings_opt.force_file.empty()) {
         err.emplace_back("buildings.force_file has no effect without steady.stage (the force is the residual of a solved state)");
     }
+    // mass_inflow_outflow's fixed points are held out of the pressure correction (Simplec.cpp
+    // hold_fixed_boundary_faces), which mlmg's operator cannot do.
+    if (solve && popt.backend == "mlmg" && bin.mio_inflow_angle < 90
+        && std::any_of(bin.face.begin(), bin.face.end(), [] (FaceType t) { return t == FaceType::mass_inflow_outflow; })) {
+        err.emplace_back("solver.poisson_backend = mlmg cannot solve with a mass_inflow_outflow face whose normal velocity is "
+                         "fixed somewhere (bc.mio_inflow_angle < 90); use gmres_mlmg or gmres_fft");
+    }
     if (solve && buildings_opt.active()) {
         if (newton) { err.emplace_back("buildings.type = immersed_forcing is not supported with steady.stage = simplec_newton yet"); }
         if (sopt.sweep != SweepKind::zjacobi) { err.emplace_back("buildings.type = immersed_forcing needs z-line sweeps (steady.sweep) for now"); }
@@ -359,12 +366,23 @@ std::string run_domain (const DomainRole& role)
         vs.transpiration = canopy_opt.active() && canopy_opt.transpiration.on();
         if (solve) {
             vs.open_face = false;
+            bool mixed = false;
             for (amrex::OrientationIter oit; oit.isValid(); ++oit) {
                 const FaceType ft = bin.face[oit()];
                 vs.open_face = vs.open_face || ft == FaceType::inflow || ft == FaceType::outflow;
+                mixed = mixed || ft == FaceType::mass_inflow_outflow;
+            }
+            if (mixed && vapour_opt.type_name != "none") {
+                err.emplace_back("vapour.type = passive is not supported with a mass_inflow_outflow face (bc.xlo ... bc.yhi): "
+                                 "q_v's faces are inflow or zero gradient");
             }
         }
         for (auto& e : check_vapour_options(vapour_opt, vs)) { err.push_back(std::move(e)); }
+        // The nested patches of nest.names read the outer run's faces as the parent's; the per-point face is not
+        // part of that exchange yet.
+        if (vs.nests && std::any_of(bin.face.begin(), bin.face.end(), [] (FaceType t) { return t == FaceType::mass_inflow_outflow; })) {
+            err.emplace_back("nest.names is not supported with a mass_inflow_outflow face (bc.xlo ... bc.yhi)");
+        }
     }
     // The ground immersed in the mesh (ImmersedTerrain.H): the refusals that need other namespaces.
     if (in.terrain.ground_immersed()) {

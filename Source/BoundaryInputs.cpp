@@ -14,11 +14,12 @@ namespace steer {
 
 namespace {
 
-constexpr int kNumTypes = 8;
+constexpr int kNumTypes = 9;
 const char* const kNames[kNumTypes] = {"periodic", "inflow", "outflow", "slip_wall", "no_slip_wall",
-                                       "surface_layer", "geostrophic", "nest"};
+                                       "surface_layer", "geostrophic", "nest", "mass_inflow_outflow"};
+// mass_inflow_outflow: p' = 0 on the face, so ERF's Outflow for get_fft_bc.
 const char* const kErfNames[kNumTypes] = {"Periodic", "Inflow", "Outflow", "SlipWall", "NoSlipWall",
-                                          "surface_layer", "SlipWall", "Inflow"};
+                                          "surface_layer", "SlipWall", "Inflow", "Outflow"};
 const char* const kFaceKeys[6] = {"xlo", "ylo", "zlo", "xhi", "yhi", "zhi"};
 
 } // namespace
@@ -60,7 +61,7 @@ BoundaryInputs read_boundary_inputs ()
                           "inflow_speed", "inflow_zref", "inflow_alpha", "inflow_direction", "inflow_file", "inflow_tke_length",
                           "theta_profile_z", "theta_profile", "theta_ref_height", "zhi_theta_grad", "rayleigh_zdamp",
                           "rayleigh_dampcoef", "rayleigh_fields", "rayleigh_height", "sponge_width", "sponge_strength",
-                          "outflow_transport", "xlo_wall_velocity", "xhi_wall_velocity", "ylo_wall_velocity", "yhi_wall_velocity",
+                          "outflow_transport", "mio_inflow_angle", "xlo_wall_velocity", "xhi_wall_velocity", "ylo_wall_velocity", "yhi_wall_velocity",
                           "zlo_wall_velocity", "zhi_wall_velocity", "nest_parent", "nest_relax_width", "nest_relax_factor", "nest_ratio"};
     std::vector<std::string> errs;
     for (const char* key : keys) {
@@ -143,6 +144,7 @@ BoundaryInputs read_boundary_inputs ()
             else if (transport == "from_velocity") { in.outflow_mirror_transport = false; }
             else { amrex::Abort("steer: bc.outflow_transport = " + transport + ": must be mirror or from_velocity"); }
         }
+        pp.query("mio_inflow_angle", in.mio_inflow_angle);
         std::vector<std::string> names;
         if (pp.queryarr("rayleigh_fields", names)) {
             in.rayleigh_fields = {false, false, false, false, false};
@@ -180,7 +182,7 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
                                                 const CoriolisOptions& coriolis, amrex::Real ztop)
 {
     std::vector<std::string> err;
-    bool any_inflow = false, any_outflow = false;
+    bool any_inflow = false, any_outflow = false, any_mixed = false;
     for (int o = 0; o < 6; ++o) {
         const amrex::Orientation ori(o % 3, o < 3 ? amrex::Orientation::low : amrex::Orientation::high);
         const int d = ori.coordDir();
@@ -194,6 +196,8 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
             if (t == FaceType::surface_layer || t == FaceType::geostrophic) {
                 err.emplace_back(key + " = " + face_type_name(t) + ": only the ground (zlo) or the top (zhi) take this type");
             }
+        } else if (t == FaceType::mass_inflow_outflow) {
+            err.emplace_back(key + " = mass_inflow_outflow: only the lateral faces (xlo, xhi, ylo, yhi) take this type");
         } else if (t == FaceType::nest) {
             err.emplace_back(key + " = nest: only the lateral faces (xlo, xhi, ylo, yhi) take this type; the patch keeps the "
                              "parent's z-levels, so its ground and top are the parent's (use the parent's " + key + ")");
@@ -209,6 +213,7 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
         }
         any_inflow = any_inflow || t == FaceType::inflow;
         any_outflow = any_outflow || t == FaceType::outflow;
+        any_mixed = any_mixed || (d < 2 && t == FaceType::mass_inflow_outflow);
         const std::string wkey = key + "_wall_velocity";
         const bool wgiven = std::find(in.given.begin(), in.given.end(), std::string(kFaceKeys[o]) + "_wall_velocity") != in.given.end();
         if (wgiven && t != FaceType::no_slip_wall) {
@@ -224,7 +229,7 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
         }
     }
     auto given = [&] (const char* k) { return std::find(in.given.begin(), in.given.end(), k) != in.given.end(); };
-    const bool needs_profile = any_inflow || in.sponge_width > 0 || in.rayleigh_zdamp > 0 || in.profile_needed;
+    const bool needs_profile = any_inflow || any_mixed || in.sponge_width > 0 || in.rayleigh_zdamp > 0 || in.profile_needed;
     if (needs_profile) {
         for (const auto& e : check_inflow_profile_options(in.inflow)) { err.push_back(e); }
         // The keys of the other kinds would be read and ignored.
@@ -261,7 +266,8 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
                               "inflow_alpha", "inflow_direction", "inflow_file", "inflow_tke_length"}) {
             if (given(k)) {
                 err.emplace_back(std::string("bc.") + k
-                                 + " has no effect without an inflow face, a damping layer, init.first_guess = profile or column, or io.restart");
+                                 + " has no effect without an inflow face (inflow or mass_inflow_outflow), a damping layer, "
+                                 "init.first_guess = profile or column, or io.restart");
             }
         }
     }
@@ -302,10 +308,15 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
     } else if (in.rayleigh_zdamp > 0 && !(in.rayleigh_dampcoef > 0)) {
         err.emplace_back("bc.rayleigh_zdamp > 0 needs bc.rayleigh_dampcoef > 0");
     }
+    if (std::isnan(in.mio_inflow_angle) || !(in.mio_inflow_angle >= 0 && in.mio_inflow_angle <= 90)) {
+        err.emplace_back("bc.mio_inflow_angle = " + std::to_string(in.mio_inflow_angle) + ": must be in [0, 90] (degrees)");
+    } else if (given("mio_inflow_angle") && !any_mixed) {
+        err.emplace_back("bc.mio_inflow_angle has no effect without a mass_inflow_outflow face");
+    }
     if (std::isnan(in.sponge_width) || !(in.sponge_width >= 0 && std::isfinite(in.sponge_width))) {
         err.emplace_back("bc.sponge_width = " + std::to_string(in.sponge_width) + ": must be finite and >= 0 (0: off)");
-    } else if (in.sponge_width > 0 && !(any_inflow || any_outflow)) {
-        err.emplace_back("bc.sponge_width > 0 needs an inflow or outflow face to damp towards");
+    } else if (in.sponge_width > 0 && !(any_inflow || any_outflow || any_mixed)) {
+        err.emplace_back("bc.sponge_width > 0 needs an inflow or outflow face to damp towards (inflow, outflow or mass_inflow_outflow)");
     }
     if (std::isnan(in.sponge_strength) || !(in.sponge_strength >= 0 && std::isfinite(in.sponge_strength))) {
         err.emplace_back("bc.sponge_strength = " + std::to_string(in.sponge_strength) + ": must be finite and >= 0 (1/s)");
@@ -314,11 +325,15 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
     } else if (in.sponge_width > 0 && !(in.sponge_strength > 0)) {
         err.emplace_back("bc.sponge_width > 0 needs bc.sponge_strength > 0");
     }
-    if (given("outflow_transport") && !any_outflow) {
-        err.emplace_back("bc.outflow_transport has no effect without an outflow face");
+    if (given("outflow_transport") && !(any_outflow || any_mixed)) {
+        err.emplace_back("bc.outflow_transport has no effect without an outflow face (outflow or mass_inflow_outflow)");
     }
     // The nest faces (NestFaces.H).
     const bool any_nest = has_nest_face(in);
+    if (any_nest && any_mixed) {
+        err.emplace_back("bc.xlo ... bc.yhi = mass_inflow_outflow is not supported with a nest face (a patch's faces are the "
+                         "parent's; use nest, outflow or periodic)");
+    }
     if (any_nest && any_inflow && !any_outflow) {
         err.emplace_back("a nest face with an inflow face needs an outflow face: the inflow profile's flux and the parent's "
                          "do not balance, and only an outflow face can carry the difference");
@@ -384,8 +399,9 @@ PoissonBC poisson_bc_from_faces (const BoundaryInputs& in, const amrex::Geometry
         const amrex::Orientation ori(o % 3, o < 3 ? amrex::Orientation::low : amrex::Orientation::high);
         if (geom.isPeriodic(ori.coordDir())) {
             bc.face[o] = PoissonFace::periodic;
-        } else if (in.face[o] == FaceType::outflow) {
+        } else if (fixes_pressure(in.face[o])) {
             bc.face[o] = PoissonFace::dirichlet;
+            bc.mixed[o] = in.face[o] == FaceType::mass_inflow_outflow;
         } else {
             bc.face[o] = PoissonFace::neumann;
         }

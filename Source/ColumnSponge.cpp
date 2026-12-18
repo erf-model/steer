@@ -71,7 +71,7 @@ std::vector<std::string> check_column_sponge (const InitOptions& iopt, const For
     // is not the column, and bc.inflow_profile = column is refused with nest.names).
     if (geo && fopt.coriolis.latitude == 0) {
         const bool own = driven || (restart && bin.inflow.kind == InflowProfileOptions::Kind::column);
-        const bool inflow = std::find(bin.face.begin(), bin.face.end(), FaceType::inflow) != bin.face.end();
+        const bool inflow = std::any_of(bin.face.begin(), bin.face.end(), takes_profile);
         if (!own) {
             err.emplace_back("forcing.geostrophic = 1 at forcing.latitude = 0: f = 0, so it would not drive the flow (it is "
                              "allowed with init.first_guess = column below init.column_low_latitude_cutoff, or a restart of "

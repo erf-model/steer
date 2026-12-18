@@ -512,7 +512,7 @@ void PoissonSolver::prepare (const FaceCoeffs& coeffs, const PoissonBC& bc)
     const bool masked = m_mesh.has_open_faces() || held;
     if (masked && m_opt.backend == "mlmg") {
         amrex::Abort(std::string("steer: solver.poisson_backend = mlmg cannot solve with ")
-                     + (held ? "nest.feedback = inject" : "buildings")
+                     + (held ? "nest.feedback = inject or a mass_inflow_outflow face's fixed points" : "buildings")
                      + ": its operator has no solid cells; use gmres_mlmg or gmres_fft");
     }
     if (masked && coeffs.z_cross != nullptr) {

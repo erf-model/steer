@@ -84,6 +84,9 @@ class FacesChecker(Checker):
             elif d < 2 and t in ("surface_layer", "geostrophic"):
                 self.error(key, "STEER stops: %s = %s: only the ground (zlo) or the top (zhi) take this type." % (key, t),
                            "Use inflow, outflow, slip_wall, no_slip_wall, nest or periodic.")
+            elif d == 2 and t == "mass_inflow_outflow":
+                self.error(key, "STEER stops: %s = mass_inflow_outflow: only the lateral faces (xlo, xhi, ylo, yhi) "
+                                "take this type." % key, "Use the ground's or the top's types.")
             elif d == 2 and t == "nest":
                 self.error(key, "STEER stops: %s = nest: only the lateral faces take this type." % key,
                            "Use the parent's %s." % key)
@@ -107,8 +110,25 @@ class FacesChecker(Checker):
                 elif wv and len(wv) == 3 and wv[d] != 0:
                     self.error(wkey, "STEER stops: %s = %s: the normal component must be 0 (the wall moves in its "
                                      "plane)." % (wkey, " ".join(c.tokens(wkey))), "Set the %s component to 0." % "uvw"[d])
-        if not c.outflow_faces:
-            self.no_effect("bc.outflow_transport", "without an outflow face")
+        if not c.open_out_faces:
+            self.no_effect("bc.outflow_transport", "without an outflow face (outflow or mass_inflow_outflow)")
+        if not c.mixed_faces:
+            self.no_effect("bc.mio_inflow_angle", "without a mass_inflow_outflow face")
+        else:
+            if c.nest_faces:
+                self.error("bc." + c.mixed_faces[0], "STEER stops: bc.xlo ... bc.yhi = mass_inflow_outflow is not "
+                                                     "supported with a nest face.", "Use nest, outflow or periodic.")
+            if self.given("nest.names"):
+                self.error("nest.names", "STEER stops: nest.names is not supported with a mass_inflow_outflow face.",
+                           "Use inflow and outflow faces on the outer domain.")
+            if c.solve and (c.s("vapour.type") or "none") != "none":
+                self.error("vapour.type", "STEER stops: vapour.type = passive is not supported with a "
+                                          "mass_inflow_outflow face.", "Use inflow and outflow faces.")
+            angle = c.r("bc.mio_inflow_angle")
+            if c.solve and (c.s("solver.poisson_backend") or "gmres_mlmg") == "mlmg" and (angle is None or angle < 90):
+                self.error("solver.poisson_backend", "STEER stops: solver.poisson_backend = mlmg cannot solve with a "
+                                                     "mass_inflow_outflow face whose normal velocity is fixed somewhere "
+                                                     "(bc.mio_inflow_angle < 90).", "Use gmres_mlmg or gmres_fft.")
 
 
 @register
@@ -180,8 +200,9 @@ class InflowChecker(Checker):
             self.error("bc.inflow_profile", pre + "needs init.first_guess = column (the run solves its column at "
                                                   "start-up) or io.restart (the checkpoint holds the column).",
                        "Set init.first_guess = column.")
-        if not c.inflow_faces:
-            self.error("bc.inflow_profile", pre + "needs an inflow face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = inflow).",
+        if not c.profile_faces:
+            self.error("bc.inflow_profile", pre + "needs an inflow face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = inflow or "
+                                                  "mass_inflow_outflow).",
                        "Without one, init.first_guess = column alone gives the first guess.")
         if c.positive("bc.rayleigh_zdamp") and any(c.rayleigh_field(f) for f in ("u", "v", "tke")):
             self.error("bc.rayleigh_fields", pre + "with a Rayleigh layer on u, v or tke: the column's layer would "
@@ -202,7 +223,7 @@ class InflowChecker(Checker):
         tol = math.sin(math.radians(PARALLEL_DEG))
         for d, comp in ((0, cx), (1, cy)):
             lo, hi = LATERAL[2 * d], LATERAL[2 * d + 1]
-            open_faces = [f for f in (lo, hi) if c.face[f] in ("inflow", "outflow")]
+            open_faces = [f for f in (lo, hi) if c.face[f] in ("inflow", "outflow", "mass_inflow_outflow")]
             if not open_faces:
                 continue
             if abs(comp) < tol:
@@ -299,7 +320,7 @@ class DampingChecker(Checker):
                       % (_g(zd), 100.0 * zd / c.ztop, _g(c.ztop), " ".join(c.tokens("bc.rayleigh_fields"))))
         width, strength = c.r("bc.sponge_width"), c.r("bc.sponge_strength")
         sponge = width is not None and width > 0
-        if sponge and not (c.inflow_faces or c.outflow_faces):
+        if sponge and not (c.inflow_faces or c.outflow_faces or c.mixed_faces):
             self.error("bc.sponge_width", "STEER stops: bc.sponge_width > 0 needs an inflow or outflow face to damp "
                                           "towards.", "Remove the sponge, or give an inflow or outflow face.")
         if not sponge:

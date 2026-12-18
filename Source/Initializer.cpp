@@ -322,7 +322,7 @@ PoissonBC initializer_poisson_bc (const BoundaryInputs& in, const amrex::Geometr
         const amrex::Orientation ori(o % 3, o < 3 ? amrex::Orientation::low : amrex::Orientation::high);
         if (geom.isPeriodic(ori.coordDir())) {
             bc.face[o] = PoissonFace::periodic;
-        } else if (in.face[o] == FaceType::inflow || in.face[o] == FaceType::outflow) {
+        } else if (in.face[o] == FaceType::inflow || fixes_pressure(in.face[o])) {
             bc.face[o] = PoissonFace::dirichlet;
         } else {
             bc.face[o] = PoissonFace::neumann;

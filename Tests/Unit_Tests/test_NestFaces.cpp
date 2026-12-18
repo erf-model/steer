@@ -536,7 +536,7 @@ TEST (NestFaces, GhostsAndFacePointsHoldTheParentsValues)
 
     // The identity rows of the implicit side are on the same points.
     amrex::MultiFab mask;
-    bc.dirichlet_rows(steer::Equation::u, steer::Loc::xface, c.f.mesh, mask);
+    bc.dirichlet_rows(steer::Equation::u, steer::Loc::xface, c.f.mesh, c.f.q.z_phys_nd, mask);
     EXPECT_EQ(static_cast<long>(std::lround(static_cast<double>(mask.sum(0)))), 2L * 8 * 20);
 
     // The homogeneous fill: zero in the ghosts and on the face points.

@@ -30,6 +30,9 @@ struct PoissonBC
 {
     std::array<PoissonFace, 6> face{PoissonFace::neumann, PoissonFace::neumann, PoissonFace::neumann,
                                     PoissonFace::neumann, PoissonFace::neumann, PoissonFace::neumann};
+    //! The dirichlet faces that are mass_inflow_outflow faces, whose fixed points SIMPLEC holds out of the
+    //! p' operator (hold_fixed_boundary_faces); the solver itself does not read it.
+    std::array<bool, 6> mixed{false, false, false, false, false, false};
     bool operator== (const PoissonBC&) const = default;
 };
 
