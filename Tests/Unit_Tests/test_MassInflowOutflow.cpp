@@ -281,10 +281,10 @@ TEST(MassInflowOutflow, GhostsFollowTheProfileRolePerPoint)
 namespace {
 // The largest difference between the folded and the unfolded implicit operators (relative to the latter), per
 // equation u, v, w, theta, k.
-std::array<double, 5> fold_mismatch (const PCase& c, const BoundaryInputs& bin, long* fixed_rows_out = nullptr)
+std::array<double, 5> fold_mismatch (const PCase& c, const BoundaryInputs& bin, amrex::Long* fixed_rows_out = nullptr)
 {
     std::array<double, 5> rel{};
-    std::array<long, 2> fixed_rows{0, 0};
+    std::array<amrex::Long, 2> fixed_rows{0, 0};
     steer::State q;
     fill_state(q, c);
     BoundaryConditions bc(bin, c.geom, c.mesh, kNoCoriolis);
@@ -352,7 +352,7 @@ std::array<double, 5> fold_mismatch (const PCase& c, const BoundaryInputs& bin, 
         rel[static_cast<std::size_t>(n)] = worst / scale;
     }
     if (fixed_rows_out != nullptr) {
-        long nf = fixed_rows[0] + fixed_rows[1];
+        amrex::Long nf = fixed_rows[0] + fixed_rows[1];
         amrex::ParallelDescriptor::ReduceLongSum(nf);
         *fixed_rows_out = nf;
     }
@@ -364,7 +364,7 @@ TEST(MassInflowOutflow, FoldsMatchTheHomogeneousFill)
 {
     const PCase c = mesh_case();
     for (const double angle : {0.0, 6.0, 90.0}) {
-        long fixed = 0;
+        amrex::Long fixed = 0;
         const auto rel = fold_mismatch(c, mixed_inputs(kVeering, angle), &fixed);
         for (int n = 0; n < 5; ++n) { EXPECT_LE(rel[static_cast<std::size_t>(n)], tol(1e-12, 1e-5)) << "equation " << n << " angle " << angle; }
         if (angle >= 90) { EXPECT_EQ(fixed, 0); }
@@ -638,7 +638,7 @@ TEST(MassInflowOutflow, FixedPointsAreResidualRows)
         R.v.setVal(1.0);
         R.w.setVal(1.0);
         bc.apply_rows(q, R, homogeneous);
-        long fixed = 0, free_pts = 0;
+        amrex::Long fixed = 0, free_pts = 0;
         for (int d = 0; d < 2; ++d) {
             const amrex::MultiFab& rq = d == 0 ? R.u : R.v;
             const amrex::MultiFab& qq = d == 0 ? q.u : q.v;
