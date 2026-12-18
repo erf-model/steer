@@ -76,7 +76,7 @@ DampingCoef damping_coef (const BoundaryInputs& in, const amrex::Geometry& geom,
     for (int dd = 0; dd < 2; ++dd) {
         for (const bool lo : {true, false}) {
             const FaceType t = in.face[amrex::Orientation(dd, lo ? amrex::Orientation::low : amrex::Orientation::high)];
-            d.lateral[2 * dd + (lo ? 0 : 1)] = (t == FaceType::inflow || t == FaceType::outflow) ? 1 : 0;
+            d.lateral[2 * dd + (lo ? 0 : 1)] = (t == FaceType::inflow || t == FaceType::outflow || t == FaceType::mass_inflow_outflow) ? 1 : 0;
         }
     }
     return d;
@@ -153,11 +153,15 @@ BoundaryConditions::CanopyZoneCounts BoundaryConditions::canopy_in_boundary_zone
 {
     const amrex::Box& dom = m_geom.Domain();
     const int klo = dom.smallEnd(2);
-    // The first cell column inside each inflow face.
-    const bool in_xlo = m_in.face[amrex::Orientation(0, amrex::Orientation::low)] == FaceType::inflow;
-    const bool in_xhi = m_in.face[amrex::Orientation(0, amrex::Orientation::high)] == FaceType::inflow;
-    const bool in_ylo = m_in.face[amrex::Orientation(1, amrex::Orientation::low)] == FaceType::inflow;
-    const bool in_yhi = m_in.face[amrex::Orientation(1, amrex::Orientation::high)] == FaceType::inflow;
+    // The first cell column inside each inflow face, and inside each mass_inflow_outflow face where the profile
+    // enters at the cell's height (0: no, 1: inflow, 2: mass_inflow_outflow).
+    auto kind = [&] (int d, amrex::Orientation::Side s) {
+        const FaceType t = m_in.face[amrex::Orientation(d, s)];
+        return (t == FaceType::inflow) ? 1 : (t == FaceType::mass_inflow_outflow) ? 2 : 0;
+    };
+    const int in_xlo = kind(0, amrex::Orientation::low), in_xhi = kind(0, amrex::Orientation::high);
+    const int in_ylo = kind(1, amrex::Orientation::low), in_yhi = kind(1, amrex::Orientation::high);
+    const InflowProfile::View prof = m_profile.view();
     const int x0 = dom.smallEnd(0), x1 = dom.bigEnd(0), y0 = dom.smallEnd(1), y1 = dom.bigEnd(1);
     const DampingCoef coef = damping_coef(m_in, m_geom, m_mesh.zlevels().back());
     const bool above_ground = m_in.rayleigh_above_ground;
@@ -176,9 +180,13 @@ BoundaryConditions::CanopyZoneCounts BoundaryConditions::canopy_in_boundary_zone
         rop.eval(bx, data, [=] AMREX_GPU_DEVICE (int i, int j, int k) -> amrex::GpuTuple<amrex::Long, amrex::Long>
         {
             if (!(fa(i, j, k) > 0)) { return {0, 0}; }
-            const bool inflow = (in_xlo && i == x0) || (in_xhi && i == x1) || (in_ylo && j == y0) || (in_yhi && j == y1);
             amrex::Real h, zc;
             point_heights(stencil::CC, nz, i, j, k, klo, h, zc);
+            auto at = [&] (int kd, bool on, int d, bool lo) {
+                return on && (kd == 1 || (kd == 2 && profile_enters(prof, d, lo, h)));
+            };
+            const bool inflow = at(in_xlo, i == x0, 0, true) || at(in_xhi, i == x1, 0, false)
+                             || at(in_ylo, j == y0, 1, true) || at(in_yhi, j == y1, 1, false);
             const amrex::Real x = plo[0] + (i + amrex::Real(0.5)) * dx[0];
             const amrex::Real y = plo[1] + (j + amrex::Real(0.5)) * dx[1];
             const bool damped = (rayleigh_to_profile && coef.rayleigh_part(above_ground ? h : zc - coef.zorg) > 0) || coef.sponge_part(x, y) > 0;

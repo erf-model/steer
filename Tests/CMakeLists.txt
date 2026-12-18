@@ -63,6 +63,7 @@ add_executable(unit_tests
     Unit_Tests/test_CanopyHeat.cpp
     Unit_Tests/test_CanopyTke.cpp
     Unit_Tests/test_BoundaryConditions.cpp
+    Unit_Tests/test_MassInflowOutflow.cpp
     Unit_Tests/test_Closure.cpp
     Unit_Tests/test_Initializer.cpp
     Unit_Tests/test_ColumnStability.cpp

@@ -28,6 +28,10 @@ Boundary types
    * - ``outflow``
      - x, y
      - Zero normal gradient for every field; :math:`p = 0`.
+   * - ``mass_inflow_outflow``
+     - x, y
+     - Inflow where the inflow profile enters the domain, outflow where it leaves, point by point
+       (`Mass inflow and outflow on one face`_).
    * - ``nest``
      - x, y
      - The parent run's field on the face of a nested patch (`Nest faces`_).
@@ -47,6 +51,52 @@ Boundary types
 
 The defaults are periodic sides, a ``surface_layer`` ground and a ``slip_wall`` top, as in ERF's canonical ABL
 cases.
+
+Mass inflow and outflow on one face
+-----------------------------------
+
+A wind that veers with height can enter a side face near the ground and leave it aloft. An ``inflow`` face then
+imposes an outward wind on part of the face, and an ``outflow`` face lets the incoming part take whatever the
+interior gives it. ``mass_inflow_outflow`` decides the role point by point from the inflow profile, at each point's
+own height above the ground. The role is fixed for the run: it follows the profile, not the solution.
+
+Let :math:`s\,u_n` be the profile's wind normal to the face, positive into the domain, :math:`|U|` its speed and
+:math:`\alpha` = ``bc.mio_inflow_angle``. At each point:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 22 22 26
+
+   * - Profile at the point
+     - Normal velocity
+     - :math:`p'`
+     - Tangential velocity, :math:`\theta`, :math:`k`
+   * - :math:`s\,u_n > |U| \sin\alpha` (enters steeply)
+     - the profile (a fixed row)
+     - no flux through the point
+     - the profile (:math:`w = 0`)
+   * - :math:`0 < s\,u_n \le |U| \sin\alpha`
+     - free (zero gradient)
+     - :math:`p' = 0`
+     - the profile (:math:`w = 0`)
+   * - :math:`s\,u_n \le 0` (leaves)
+     - free (zero gradient)
+     - :math:`p' = 0`
+     - zero gradient
+
+:math:`p = 0` on the whole face. **Why fix the steep points:** with the normal velocity free everywhere
+(:math:`\alpha = 90°`, the form of OpenFOAM's ``inletOutlet`` velocity with a fixed pressure) nothing holds the
+flux where the wind enters, and in the WFIP2 tests the lower boundary layer left through the faces it should enter.
+**Why leave the shallow points free:** where the profile runs almost along the face a fixed normal velocity near 0
+would block a flow that turns. The free points and the leaving points carry the difference between what enters and
+what leaves, and fix the pressure level. If every point of every face with :math:`p' = 0` is fixed (a
+``mass_inflow_outflow`` face the profile enters steeply everywhere, and no ``outflow`` face) nothing sets that level,
+and the run stops at the first pressure correction. The ghost transport fluxes are mirrored (``bc.outflow_transport =
+mirror``) where the profile leaves. A zero normal component counts as leaving.
+
+On a face point inside a building or an immersed ground the normal velocity is 0, as on an ``inflow`` face. The
+fixed points are held out of the pressure correction as the building code holds blocked faces, so the face
+needs a GMRES Poisson back end (``gmres_mlmg``, the default, or ``gmres_fft``) unless :math:`\alpha = 90°`.
 
 **No flow through the ground and the top.** On a terrain-following mesh the velocity normal to the ground is the
 contravariant velocity :math:`\Omega` (:doc:`terrain_coordinates`), not :math:`w`. The ground and top values of

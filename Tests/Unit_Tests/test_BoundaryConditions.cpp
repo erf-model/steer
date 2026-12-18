@@ -138,7 +138,8 @@ double node_mean (const amrex::FArrayBox& z, int t, int i, int j, int k)
 // otherwise. get_fft_bc is the copied ERF function, called with ERF's names.
 TEST(BoundaryTypes, PoissonTypesMatchErfGetFftBc)
 {
-    const FaceType lateral[] = {FaceType::inflow, FaceType::outflow, FaceType::slip_wall, FaceType::no_slip_wall, FaceType::nest};
+    const FaceType lateral[] = {FaceType::inflow, FaceType::outflow, FaceType::slip_wall, FaceType::no_slip_wall, FaceType::nest,
+                                FaceType::mass_inflow_outflow};
     const FaceType grounds[] = {FaceType::surface_layer, FaceType::slip_wall, FaceType::no_slip_wall};
     const FaceType tops[] = {FaceType::slip_wall, FaceType::no_slip_wall, FaceType::geostrophic};
     int cases = 0;
@@ -181,7 +182,7 @@ TEST(BoundaryTypes, PoissonTypesMatchErfGetFftBc)
             }
         }
     }
-    EXPECT_EQ(cases, 4 * 5 * 5 * 3 * 3 * 2);
+    EXPECT_EQ(cases, 4 * 6 * 6 * 3 * 3 * 2);
 }
 
 // ---------------------------------------------------------------------------
@@ -622,7 +623,7 @@ TEST(BoundaryFill, OutflowGhostCellsMirrorTheEdgeCells)
                 }
                 amrex::Array<amrex::MultiFab, 3> F;
                 steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, c.mesh, c.geom, F);
-                bc.outflow_transport(F);
+                bc.outflow_transport(F, q.z_phys_nd);
                 for (int d = 0; d < 3; ++d) {   // the velocities and their ghosts untouched
                     amrex::MultiFab::Subtract(v0[d], *vel[d], 0, 0, 1, vel[d]->nGrow());
                     EXPECT_EQ(v0[d].norminf(0, vel[d]->nGrow()), 0) << d;

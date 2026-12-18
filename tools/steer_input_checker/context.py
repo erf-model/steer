@@ -316,11 +316,16 @@ class RunContext:
         self.surface_layer = self.reads_bc and self.face["zlo"] == "surface_layer"
         self.inflow_faces = [f for f in FACES if self.face[f] == "inflow"]
         self.outflow_faces = [f for f in FACES if self.face[f] == "outflow"]
+        # mass_inflow_outflow (Source/BoundaryConditions.H): takes the profile where it enters (counted with the
+        # inflow faces: takes_profile) and fixes p = 0 (counted with the outflow faces: fixes_pressure).
+        self.mixed_faces = [f for f in LATERAL if self.face[f] == "mass_inflow_outflow"]
+        self.profile_faces = self.inflow_faces + self.mixed_faces
+        self.open_out_faces = self.outflow_faces + self.mixed_faces
         self.nest_faces = [f for f in LATERAL if self.face[f] == "nest"]
         self.inflow_profile = self.s("bc.inflow_profile")
         # App.cpp: the profile is needed by the first guess (not a nest's) and by a restart.
         self.profile_needed = (self.initialize and self.first_guess != "nest") or bool(self.restart)
-        self.needs_profile = (bool(self.inflow_faces) or self.positive("bc.sponge_width")
+        self.needs_profile = (bool(self.profile_faces) or self.positive("bc.sponge_width")
                               or self.positive("bc.rayleigh_zdamp") or self.profile_needed)
         self.coriolis = self.solve and self.flag("forcing.coriolis")
         self.geostrophic = self.coriolis and self.flag("forcing.geostrophic")

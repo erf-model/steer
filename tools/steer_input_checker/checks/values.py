@@ -23,7 +23,7 @@ from ..checker import Checker, register
 from ..deck import Unparsed, to_int, to_real
 from ..reference import template
 
-FACE_TYPES = "periodic,inflow,outflow,slip_wall,no_slip_wall,surface_layer,geostrophic,nest"
+FACE_TYPES = "periodic,inflow,outflow,slip_wall,no_slip_wall,surface_layer,geostrophic,nest,mass_inflow_outflow"
 
 # key  kind  count  [range]
 #   kind: int, real, flag (0 or 1), str, or a comma-separated list of the allowed words
@@ -116,6 +116,7 @@ bc.rayleigh_height absolute,above_ground 1
 bc.sponge_width real 1 >=0
 bc.sponge_strength real 1 >=0
 bc.outflow_transport mirror,from_velocity 1
+bc.mio_inflow_angle real 1 >=0&<=90
 bc.surface_z0 real 1 >0
 bc.surface_z0_file str 1
 bc.surface_heat_flux_file str 1

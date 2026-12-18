@@ -306,7 +306,7 @@ class InitChecker(Checker):
                 self.error("bc.sponge_width", "STEER stops: init.column_target_u, init.column_target_v with a sponge "
                                               "(bc.sponge_width).",
                            "Remove the sponge, or set bc.inflow_profile = column.")
-            if c.inflow_faces and not own_column:
+            if c.profile_faces and not own_column:
                 self.error(tkey, "STEER stops: init.column_target_u, init.column_target_v with an inflow face: the face "
                                  "keeps the deck's inflow profile.",
                            "Set bc.inflow_profile = column (the faces take the target column).")
@@ -341,10 +341,10 @@ class ForcingChecker(Checker):
                                                "it would not drive the flow.",
                            "Give the site's latitude (degrees), or use init.first_guess = column below "
                            "init.column_low_latitude_cutoff with a velocity sponge.")
-            elif not c.inflow_faces:
+            elif not c.profile_faces:
                 self.error("forcing.latitude", "STEER stops: forcing.geostrophic = 1 at forcing.latitude = 0 needs an "
                                                "inflow face (with f = 0 the 3-D run has no force of its own).",
-                           "Set an inflow face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = inflow).")
+                           "Set an inflow face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = inflow or mass_inflow_outflow).")
         ug, vg = c.r("forcing.ug"), c.r("forcing.vg")
         if not geo and (ug or vg):
             self.error("forcing.ug" if ug else "forcing.vg", "STEER stops: forcing.ug, forcing.vg are set but "
@@ -573,8 +573,8 @@ class AblChecker(Checker):
         if drive != "pressure_driven" and any(x != 0 for x in pg):
             need("forcing.pressure_gradient", "refuses a non-zero forcing.pressure_gradient",
                  "Use abl.drive = pressure_driven.")
-        if drive in ("inflow_only", "couette", "geostrophic_inflow") and not c.inflow_faces:
-            need("abl.drive", "needs an inflow face (bc.xlo ... bc.yhi = inflow)", "Give an inflow face.")
+        if drive in ("inflow_only", "couette", "geostrophic_inflow") and not c.profile_faces:
+            need("abl.drive", "needs an inflow face (bc.xlo ... bc.yhi = inflow or mass_inflow_outflow)", "Give an inflow face.")
         if drive == "couette":
             self._couette(need)
         elif drive == "pressure_driven":
@@ -593,7 +593,7 @@ class AblChecker(Checker):
         elif drive == "geostrophic_column":
             if c.first_guess != "column" and not c.restart:
                 need("init.first_guess", "needs init.first_guess = column or io.restart")
-            if c.inflow_faces and c.inflow_profile not in ("file", "column"):
+            if c.profile_faces and c.inflow_profile not in ("file", "column"):
                 need("bc.inflow_profile", "with an inflow face needs bc.inflow_profile = file (the column's table) or "
                                           "column")
 
@@ -666,6 +666,6 @@ class AblChecker(Checker):
             if not column_flux and not (self.given("bc.surface_heat_flux") and flux):
                 need("bc.surface_heat_flux", "needs a non-zero bc.surface_heat_flux or init.column_mol")
             marching = column and c.positive("init.column_time")
-            if not c.outflow_faces and not c.rayleigh_damps("theta") and not marching:
+            if not c.open_out_faces and not c.rayleigh_damps("theta") and not marching:
                 need("bc.rayleigh_zdamp", "needs a heat sink: an outflow face, a Rayleigh layer on theta or "
                                           "init.column_time > 0")

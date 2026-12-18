@@ -376,7 +376,7 @@ TEST(NewtonPreconditioner, ApplyIsOneSimplecIteration)
                 // Newton system); the stage's increment there is its fill's.
                 amrex::MultiFab mask;
                 const steer::Equation eqs[3] = {steer::Equation::u, steer::Equation::v, steer::Equation::w};
-                h.bc->dirichlet_rows(eqs[f], kLoc[f], h.c.mesh, mask);
+                h.bc->dirichlet_rows(eqs[f], kLoc[f], h.c.mesh, h.c.z, mask);
                 amrex::MultiFab rm(mask.boxArray(), mask.DistributionMap(), 1, 0);
                 amrex::MultiFab::Copy(rm, r.f[f], 0, 0, 1, 0);
                 amrex::MultiFab::Multiply(rm, mask, 0, 0, 1, 0);

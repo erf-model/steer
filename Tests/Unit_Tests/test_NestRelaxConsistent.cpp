@@ -174,7 +174,7 @@ void rows (HillRun& h, const steer::State& q, const steer::ResidualInputs& in, E
 {
     amrex::Array<amrex::MultiFab, AMREX_SPACEDIM> F;
     steer::transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, h.c.mesh, h.c.geom, F);
-    in.bc->outflow_transport(F);
+    in.bc->outflow_transport(F, q.z_phys_nd);
     steer::SurfaceState ss;
     steer::compute_surface_state(q, *in.surface, in.buoyancy, h.c.mesh, h.c.geom, ss);
     steer::ClosureFields cf;

@@ -27,6 +27,22 @@
 //                                  normal velocity on the face and u, v, w, theta and k
 //                                  in the ghost cells are the parent run's
 //                                  (bc.nest_parent); p' zero gradient
+//   mass_inflow_outflow (Outflow)  a lateral face that is inflow where the inflow profile
+//                                  enters the domain and outflow where it leaves, point
+//                                  by point at each ghost point's height above the
+//                                  ground (fixed for the run: the profile decides, not
+//                                  the solution). p = 0 on the whole face. Where the
+//                                  profile enters more steeply than
+//                                  bc.mio_inflow_angle the normal velocity is fixed to
+//                                  the profile and carries no p' flux; elsewhere it is
+//                                  free (zero gradient) with p' = 0, so its flux comes
+//                                  from the pressure correction (at angle 90, OpenFOAM's
+//                                  inletOutlet with a fixed pressure); where the profile
+//                                  enters, the
+//                                  tangential velocity, theta and k ghosts take the
+//                                  profile (w: 0), elsewhere zero gradient. The
+//                                  transport mirror (bc.outflow_transport = mirror)
+//                                  acts where the profile leaves.
 // On the ground and the top the normal velocity's value is the one with no
 // flux through the face, Omega = 0: w = z_x u_f + z_y v_f (MassFlux_K.H), 0
 // over flat ground; the initializer's first guess uses the same
@@ -57,8 +73,8 @@
 // diffusive coupling is the wall model's (SurfaceLayer.H) and is already gone.
 //
 // Pressure: the Poisson boundary types follow ERF's get_fft_bc exactly:
-// periodic where the geometry is, odd (Dirichlet p' = 0) for outflow, even
-// (Neumann) for every other type.
+// periodic where the geometry is, odd (Dirichlet p' = 0) for outflow and
+// mass_inflow_outflow, even (Neumann) for every other type.
 //
 // A nest face's fills, rows and relaxation zone are NestFaces'; this class
 // calls them (the fills after each direction's own, the rows after its own,
@@ -91,7 +107,14 @@
 
 namespace steer {
 
-enum class FaceType { periodic, inflow, outflow, slip_wall, no_slip_wall, surface_layer, geostrophic, nest };
+enum class FaceType { periodic, inflow, outflow, slip_wall, no_slip_wall, surface_layer, geostrophic, nest,
+                      mass_inflow_outflow };
+
+//! Whether the inflow profile reaches the domain through this lateral face type: inflow, or mass_inflow_outflow
+//! (where the profile enters).
+inline bool takes_profile (FaceType t) { return t == FaceType::inflow || t == FaceType::mass_inflow_outflow; }
+//! Whether this face type fixes p' = 0 (outflow, mass_inflow_outflow): the pressure level and a sink for the flux.
+inline bool fixes_pressure (FaceType t) { return t == FaceType::outflow || t == FaceType::mass_inflow_outflow; }
 
 class NestFaces;
 
@@ -140,6 +163,10 @@ struct BoundaryInputs
     //! default; outflow_transport), or computed from the ghosts' own
     //! velocities and flat geometry (from_velocity).
     bool outflow_mirror_transport{true};
+    //! bc.mio_inflow_angle (degrees, [0, 90]): on a mass_inflow_outflow face the normal velocity is fixed to the
+    //! profile where the profile enters at a steeper angle than this (profile_fixes), free elsewhere; 0 fixes
+    //! every entering point, 90 none.
+    amrex::Real mio_inflow_angle{6};
     //! Sponge: width (m, > 0 enables) and strength (1/s, >= 0).
     amrex::Real sponge_width{0};
     amrex::Real sponge_strength{0};
@@ -219,7 +246,8 @@ public:
 
     //! bc.outflow_transport = mirror: overwrite the ghost faces of the
     //! transport fluxes F (MassFlux.H transport_fluxes: a_x u, a_y v and Omega
-    //! = w - z_x u - z_y v, one ghost layer) outside each outflow face so that
+    //! = w - z_x u - z_y v, one ghost layer) outside each outflow face (and
+    //! each mass_inflow_outflow face where the profile leaves) so that
     //! each ghost cell is the mirror image of the cell inside it: the
     //! tangential fluxes and Omega mirror the cells inside, and the normal
     //! flux continues linearly through its value on the boundary face f,
@@ -231,7 +259,8 @@ public:
     //! a sloping face have a vertical flux of about z_x u that the domain does
     //! not have. x faces first, then y faces (the corners). Nothing with
     //! bc.outflow_transport = from_velocity. Call after transport_fluxes.
-    void outflow_transport (amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>& F) const;
+    //! z_nd: the state's node heights (the heights of the mass_inflow_outflow points).
+    void outflow_transport (amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>& F, const amrex::MultiFab& z_nd) const;
 
     //! The Dirichlet rows of the residual: R = q - V on the face points of
     //! the normal velocities (V = 0 when homogeneous).
@@ -247,7 +276,8 @@ public:
     //! The Dirichlet face points of equation eq at loc (the identity rows of
     //! apply_to_implicit): mask = 1 there, 0 elsewhere. mask: one component at
     //! loc on the mesh's layout, no ghosts needed (defined here if empty).
-    void dirichlet_rows (Equation eq, Loc loc, const Mesh& mesh, amrex::MultiFab& mask) const;
+    //! z_nd: the node heights (mass_inflow_outflow's rows depend on the profile at each face point's height).
+    void dirichlet_rows (Equation eq, Loc loc, const Mesh& mesh, const amrex::MultiFab& z_nd, amrex::MultiFab& mask) const;
 
     //! The damping sources (nothing when both layers are off). Before
     //! apply_rows, which overwrites the Dirichlet face points it touches.

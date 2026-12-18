@@ -50,7 +50,7 @@ void check_drive (Drive drive, const AblSetupFacts& f, std::vector<std::string>&
     const auto& cor = f.forcing.coriolis;
     const auto& pg = f.forcing.pressure_gradient;
     const bool horizontal_pg = pg[0] != 0 || pg[1] != 0;
-    const bool inflow = any_face(f.bc, FaceType::inflow);
+    const bool inflow = any_face(f.bc, FaceType::inflow) || any_face(f.bc, FaceType::mass_inflow_outflow);
     const FaceType top = f.bc.face[amrex::Orientation(2, amrex::Orientation::high)];
 
     const bool rotating = drive == Drive::geostrophic_column || drive == Drive::geostrophic_inflow;
@@ -76,7 +76,7 @@ void check_drive (Drive drive, const AblSetupFacts& f, std::vector<std::string>&
         err.emplace_back(pre + "refuses a non-zero forcing.pressure_gradient (use abl.drive = pressure_driven)");
     }
     if ((drive == Drive::inflow_only || drive == Drive::couette || drive == Drive::geostrophic_inflow) && !inflow) {
-        err.emplace_back(pre + "needs an inflow face (bc.xlo ... bc.yhi = inflow)");
+        err.emplace_back(pre + "needs an inflow face (bc.xlo ... bc.yhi = inflow or mass_inflow_outflow)");
     }
 
     if (drive == Drive::couette) {
@@ -194,7 +194,8 @@ void check_theta (Theta theta, Drive drive, const AblSetupFacts& f, std::vector<
         }
         // A marching column stops at init.column_time (ColumnGuess.H): its heat budget need not close.
         const bool marching = column && f.init.column_time > 0;
-        if (!any_face(f.bc, FaceType::outflow) && !rayleigh_damps(f.bc, 3) && !marching) {
+        if (!any_face(f.bc, FaceType::outflow) && !any_face(f.bc, FaceType::mass_inflow_outflow) && !rayleigh_damps(f.bc, 3)
+            && !marching) {
             err.emplace_back(pre + "needs a heat sink: an outflow face, a Rayleigh layer on theta (bc.rayleigh_zdamp, "
                              "bc.rayleigh_dampcoef, bc.rayleigh_fields) or init.column_time > 0");
         }

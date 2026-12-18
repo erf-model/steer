@@ -416,7 +416,7 @@ TEST (Simplec, CorrectionTendsToTheProjectionAsDtauGrows)
         pf.d_w.define(c.mesh.az.boxArray(), c.dm, 1, 0);
         for (auto* d : {&pf.d_u, &pf.d_v, &pf.d_w}) { d->setVal(static_cast<amrex::Real>(1 / dtau)); }
         amrex::MultiFab mask;
-        lam.bc->dirichlet_rows(Equation::w, Loc::zface, c.mesh, mask);
+        lam.bc->dirichlet_rows(Equation::w, Loc::zface, c.mesh, c.z, mask);
         EXPECT_EQ(mask.sum(0), 2.0 * 8 * 4);
         // d_w *= 1 - mask with MultiFab operations: nvcc refuses an extended
         // device lambda in a gtest TestBody (a private member function).
@@ -743,7 +743,7 @@ TEST (Simplec, PointImplicitCouplingsArePinned)
     steer::implicit_rows(Fp, q.z_phys_nd, lam.in, Equation::w, c.mesh, c.geom, Aw);
     steer::implicit_rows(Fp, q.z_phys_nd, lam.in, Equation::theta, c.mesh, c.geom, At);
     amrex::MultiFab mw;
-    lam.bc->dirichlet_rows(Equation::w, Loc::zface, c.mesh, mw);
+    lam.bc->dirichlet_rows(Equation::w, Loc::zface, c.mesh, c.z, mw);
     // Ghosted residual copies for the four-face means.
     amrex::MultiFab Rug(R.u.boxArray(), c.dm, 1, 1), Rvg(R.v.boxArray(), c.dm, 1, 1);
     amrex::MultiFab::Copy(Rug, R.u, 0, 0, 1, 0);
@@ -1145,7 +1145,7 @@ TEST (Simplec, MovingLidAndLateralWalls)
     amrex::ParallelDescriptor::ReduceIntSum(seen);
     EXPECT_EQ(seen, 4 * 6);
     amrex::MultiFab mu;
-    bc.dirichlet_rows(Equation::u, Loc::xface, c.mesh, mu);
+    bc.dirichlet_rows(Equation::u, Loc::xface, c.mesh, c.z, mu);
     EXPECT_EQ(mu.sum(0), 2.0 * 4 * 6);
     // Refusals.
     {

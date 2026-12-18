@@ -289,7 +289,7 @@ void Vapour::transport (const VapourFlow& f)
 {
     const State& q = *f.q;
     transport_fluxes(q.u, q.v, q.w, q.z_phys_nd, *m_mesh, m_geom, m_F);
-    f.bc->outflow_transport(m_F);
+    f.bc->outflow_transport(m_F, q.z_phys_nd);
 }
 
 namespace {

@@ -12,6 +12,7 @@
 #include <AMReX_BoxList.H>
 #include "NestFaces.H"
 
+#include <AMReX_Math.H>
 #include <AMReX_TagParallelFor.H>
 
 #include <algorithm>
@@ -25,8 +26,19 @@ using namespace bc_detail;
 
 namespace {
 
-//! How a ghost is filled along a face normal (see the header).
-enum class Rule { even, odd, value, profile, gradient };
+//! The sine of bc.mio_inflow_angle (degrees): profile_fixes' threshold.
+amrex::Real mio_sin (const BoundaryInputs& in)
+{
+    return std::sin(in.mio_inflow_angle * amrex::Math::pi<amrex::Real>() / 180);
+}
+
+//! How a ghost is filled along a face normal (see the header). mixed: profile
+//! where the inflow profile enters through the face at the ghost point's
+//! height (profile_enters), even elsewhere (mass_inflow_outflow). mixed_normal:
+//! the normal velocity of mass_inflow_outflow, the profile where it enters
+//! steeply (profile_fixes; the face point a Dirichlet row), elsewhere even
+//! with the face point free.
+enum class Rule { even, odd, value, profile, gradient, mixed, mixed_normal };
 
 //! The rule for field f at a face of type t normal to direction d.
 Rule rule_for (Field f, FaceType t, int d, bool lo)
@@ -42,6 +54,11 @@ Rule rule_for (Field f, FaceType t, int d, bool lo)
         return (f == f_p) ? Rule::even : Rule::profile;
     case FaceType::outflow:
         return (f == f_p) ? Rule::odd : Rule::even;
+    case FaceType::mass_inflow_outflow:
+        // p = 0 on the face; the normal velocity fixed where the profile enters steeply, else free (zero
+        // gradient); the tangential velocity, theta and k take the profile where it enters.
+        if (f == f_p) { return Rule::odd; }
+        return normal_vel ? Rule::mixed_normal : Rule::mixed;
     case FaceType::slip_wall:
         if (normal_vel) { return Rule::value; }
         // theta's gradient bc.zhi_theta_grad is the top's; a slip-wall ground is even.
@@ -155,8 +172,18 @@ void fill_point (const FillTag& t, int i, int j, int k, const InflowProfile::Vie
         a(i, j, g2) = a(i, j, g1) + (zg2 - zg1) * G;
         return;
     }
-    const amrex::Real V = homogeneous ? amrex::Real(0) : t.value;
     const int n = (t.d == 0) ? i : (t.d == 1) ? j : k;
+    if (t.rule == static_cast<int>(Rule::mixed_normal)) {
+        // t.value: the sine of bc.mio_inflow_angle. The ghost node columns take the face node's heights, so the
+        // face point and its ghosts have one role.
+        const amrex::Real h = height_above_ground<T>(t.nz, i, j, k, t.klo);
+        if (profile_fixes(prof, t.d, t.lo != 0, h, t.value)) {
+            a(i, j, k) = homogeneous ? amrex::Real(0) : profile_value(prof, t.f, h);
+            return;
+        }
+        if (n == t.edge) { return; }   // a free face point keeps its value; the ghosts mirror it below
+    }
+    const amrex::Real V = homogeneous ? amrex::Real(0) : t.value;
     const bool is_profile = (t.rule == static_cast<int>(Rule::profile));
     if (n == t.edge) {
         // The face point of a normal velocity takes the value itself.
@@ -166,6 +193,14 @@ void fill_point (const FillTag& t, int i, int j, int k, const InflowProfile::Vie
     if (is_profile) {
         a(i, j, k) = homogeneous ? amrex::Real(0) : profile_value(prof, t.f, height_above_ground<T>(t.nz, i, j, k, t.klo));
         return;
+    }
+    if (t.rule == static_cast<int>(Rule::mixed)) {
+        // Where the profile enters, its value; elsewhere the even mirror below.
+        const amrex::Real h = height_above_ground<T>(t.nz, i, j, k, t.klo);
+        if (profile_enters(prof, t.d, t.lo != 0, h)) {
+            a(i, j, k) = homogeneous ? amrex::Real(0) : profile_value(prof, t.f, h);
+            return;
+        }
     }
     // The mirror point about the face (nodal) or the face plane (cell).
     const int ex = (t.d == 0) ? 1 : 0, ey = (t.d == 1) ? 1 : 0, ez = (t.d == 2) ? 1 : 0;
@@ -195,6 +230,7 @@ void add_field_tags (amrex::Vector<FillTag>& tags, amrex::MultiFab& q, int f, in
     amrex::Real value = 0;
     if (ft == FaceType::geostrophic) { value = (f == f_u) ? cor.ug : (f == f_v) ? cor.vg : amrex::Real(0); }
     if (ft == FaceType::no_slip_wall && f <= f_w) { value = in.wall_velocity[o][f]; }
+    if (rule == Rule::mixed_normal) { value = mio_sin(in); }
     const amrex::MultiFab* grad = nullptr;
     int comp = 0;
     if (rule == Rule::gradient) {
@@ -237,7 +273,7 @@ void add_field_tags (amrex::Vector<FillTag>& tags, amrex::MultiFab& q, int f, in
             t.mirror = nodal_d ? 2 * t.edge : (lo ? 2 * t.edge - 1 : 2 * t.edge + 1);
             // Layers 1 to ng, and the face point (layer 0) of a normal velocity
             // with a value or profile: the slabs differ only along d.
-            const int inner = (nodal_d && (rule == Rule::value || rule == Rule::profile)) ? 0 : 1;
+            const int inner = (nodal_d && (rule == Rule::value || rule == Rule::profile || rule == Rule::mixed_normal)) ? 0 : 1;
             amrex::Box gb = ghost_slab(vb, dom, geom, d, lo, inner, ng);
             gb.setSmall(d, lo ? t.edge - ng : t.edge + inner);
             gb.setBig(d, lo ? t.edge - inner : t.edge + ng);
@@ -349,16 +385,20 @@ void ground_gradients (const SurfaceState& ss, const SurfaceLayerOptions& surfac
 
 } // namespace
 
-void BoundaryConditions::outflow_transport (amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>& F) const
+void BoundaryConditions::outflow_transport (amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>& F, const amrex::MultiFab& z_nd) const
 {
     if (!m_in.outflow_mirror_transport) { return; }
     const amrex::Box& dom = m_geom.Domain();
+    const int klo = dom.smallEnd(2);
+    const InflowProfile::View prof = m_profile.view();
     // x faces, then y faces over the x ghosts they wrote (the corners).
     for (int d = 0; d < 2; ++d) {
         for (const bool lo : {true, false}) {
-            if (m_in.face[amrex::Orientation(d, lo ? amrex::Orientation::low : amrex::Orientation::high)] != FaceType::outflow) {
-                continue;
-            }
+            const FaceType ft = m_in.face[amrex::Orientation(d, lo ? amrex::Orientation::low : amrex::Orientation::high)];
+            if (!fixes_pressure(ft)) { continue; }
+            // mass_inflow_outflow: only where the profile leaves (the ghost point's own height, as the fill's role);
+            // where it enters the fluxes stay those of the profile's ghost values.
+            const bool mixed = (ft == FaceType::mass_inflow_outflow);
             const int sh = lo ? 1 : -1;   // from the ghost towards the inside
             const int ex = (d == 0) ? 1 : 0, ey = (d == 1) ? 1 : 0;
             for (int c = 0; c < AMREX_SPACEDIM; ++c) {
@@ -369,10 +409,14 @@ void BoundaryConditions::outflow_transport (amrex::Array<amrex::MultiFab, AMREX_
                 // layer L takes the cell L - 1 inside the face, F(g) = F(g + (2 L - 1) sh).
                 const bool normal = (c == d);
                 const int face = lo ? dom.smallEnd(d) : dom.bigEnd(d) + 1;   // nodal index of f (normal flux only)
+                // The flux points' location type: a_x u on x faces, a_y v on y faces, Omega on z faces.
+                const int T = (c == 0) ? stencil::XF : (c == 1) ? stencil::YF : stencil::ZF;
                 for (amrex::MFIter mfi(mf, false); mfi.isValid(); ++mfi) {
                     const amrex::Box vb = mfi.validbox();
                     if (!touches(vb, dom, d, lo)) { continue; }
                     const auto f = mf.array(mfi);
+                    const amrex::Box zb = z_nd[mfi].box();
+                    const NodeZ nz{z_nd.const_array(mfi), amrex::lbound(zb), amrex::ubound(zb)};
                     for (int layer = 1; layer <= mf.nGrow(); ++layer) {
                         amrex::Box gb = ghost_slab(vb, dom, m_geom, d, lo, layer, mf.nGrow());
                         gb &= mfi.fabbox();
@@ -380,6 +424,7 @@ void BoundaryConditions::outflow_transport (amrex::Array<amrex::MultiFab, AMREX_
                         if (normal) {
                             amrex::ParallelFor(gb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
                             {
+                                if (mixed && profile_enters(prof, d, lo, point_height(T, nz, i, j, k, klo))) { return; }
                                 const int ie = ex ? face : i, je = ey ? face : j;
                                 f(i, j, k) = 2 * f(ie, je, k) - f(ex ? 2 * face - i : i, ey ? 2 * face - j : j, k);
                             });
@@ -387,6 +432,7 @@ void BoundaryConditions::outflow_transport (amrex::Array<amrex::MultiFab, AMREX_
                             const int m = sh * (2 * layer - 1);   // ghost layer L mirrors the cell L - 1 inside the face
                             amrex::ParallelFor(gb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
                             {
+                                if (mixed && profile_enters(prof, d, lo, point_height(T, nz, i, j, k, klo))) { return; }
                                 f(i, j, k) = f(i + ex * m, j + ey * m, k);
                             });
                         }
@@ -428,15 +474,15 @@ void extend_theta_below_ground (amrex::MultiFab& theta, const amrex::MultiFab& z
     amrex::Gpu::streamSynchronize();
 }
 
-//! The normal velocity on the inflow faces normal to d is 0 where the face is solid (set_solid_faces).
-//! Only the face points: the ghost layers beyond keep the profile.
+//! The normal velocity on the inflow and mass_inflow_outflow faces normal to d is 0 where the face is solid
+//! (set_solid_faces). Only the face points: the ghost layers beyond keep the profile.
 void zero_solid_inflow_faces (amrex::MultiFab& vel, const amrex::MultiFab& solid, int d, const BoundaryInputs& in,
                               const amrex::Geometry& geom)
 {
     const amrex::Box& dom = geom.Domain();
     for (const bool lo : {true, false}) {
         const amrex::Orientation o(d, lo ? amrex::Orientation::low : amrex::Orientation::high);
-        if (in.face[o] != FaceType::inflow) { continue; }
+        if (in.face[o] != FaceType::inflow && in.face[o] != FaceType::mass_inflow_outflow) { continue; }
         const int face = lo ? dom.smallEnd(d) : dom.bigEnd(d) + 1;
         for (amrex::MFIter mfi(vel, false); mfi.isValid(); ++mfi) {
             amrex::Box fb = mfi.validbox();
@@ -718,10 +764,38 @@ void BoundaryConditions::apply_rows (const State& q, ResidualFields& R, bool hom
             }
         }
     }
+    // mass_inflow_outflow: R = q - V at the face points of the normal velocity where the profile enters steeply.
+    const amrex::Real smin = mio_sin(m_in);
+    for (int d = 0; d < 2; ++d) {
+        if (m_geom.isPeriodic(d)) { continue; }
+        for (const bool lo : {true, false}) {
+            if (m_in.face[amrex::Orientation(d, lo ? amrex::Orientation::low : amrex::Orientation::high)]
+                != FaceType::mass_inflow_outflow) { continue; }
+            const int face = lo ? dom.smallEnd(d) : dom.bigEnd(d) + 1;
+            for (amrex::MFIter mfi(*rf[d], false); mfi.isValid(); ++mfi) {
+                amrex::Box fb = mfi.validbox();
+                if (fb.smallEnd(d) > face || fb.bigEnd(d) < face) { continue; }
+                fb.setSmall(d, face);
+                fb.setBig(d, face);
+                const auto r = rf[d]->array(mfi);
+                const auto a = qf[d]->const_array(mfi);
+                const amrex::Box zb = q.z_phys_nd[mfi].box();
+                const NodeZ nz{q.z_phys_nd.const_array(mfi), amrex::lbound(zb), amrex::ubound(zb)};
+                const int T = (d == 0) ? stencil::XF : stencil::YF;
+                amrex::ParallelFor(fb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                {
+                    const amrex::Real h = point_height(T, nz, i, j, k, klo);
+                    if (!profile_fixes(prof, d, lo, h, smin)) { return; }
+                    r(i, j, k) = a(i, j, k) - (homogeneous ? amrex::Real(0) : profile_value(prof, d, h));
+                });
+            }
+        }
+    }
     if (m_nest != nullptr) { m_nest->apply_rows(q, R, homogeneous); }
 }
 
-void BoundaryConditions::dirichlet_rows (Equation eq, Loc loc, const Mesh& mesh, amrex::MultiFab& mask) const
+void BoundaryConditions::dirichlet_rows (Equation eq, Loc loc, const Mesh& mesh, const amrex::MultiFab& z_nd,
+                                         amrex::MultiFab& mask) const
 {
     if (mask.empty()) {
         const amrex::MultiFab* like = (loc == Loc::xface) ? &mesh.ax : (loc == Loc::yface) ? &mesh.ay : (loc == Loc::zface) ? &mesh.az : &mesh.detJ;
@@ -739,14 +813,29 @@ void BoundaryConditions::dirichlet_rows (Equation eq, Loc loc, const Mesh& mesh,
             const FaceType ft = m_in.face[amrex::Orientation(d, lo ? amrex::Orientation::low : amrex::Orientation::high)];
             const Rule rule = rule_for(static_cast<Field>(f), ft, d, lo);
             const bool nodal_d = stencil::nodal(t, d);
-            if (!(nodal_d && (rule == Rule::value || rule == Rule::profile))) { continue; }
+            const bool mixed = (rule == Rule::mixed_normal);
+            if (!(nodal_d && (rule == Rule::value || rule == Rule::profile || mixed))) { continue; }
             const int edge = lo ? dom.smallEnd(d) : dom.bigEnd(d) + 1;
+            const InflowProfile::View prof = m_profile.view();
+            const amrex::Real smin = mio_sin(m_in);
+            const int klo = dom.smallEnd(2);
             for (amrex::MFIter mfi(mask, false); mfi.isValid(); ++mfi) {
                 amrex::Box fb = mfi.validbox();
                 if (fb.smallEnd(d) > edge || fb.bigEnd(d) < edge) { continue; }
                 fb.setSmall(d, edge);
                 fb.setBig(d, edge);
-                mask[mfi].template setVal<amrex::RunOn::Device>(amrex::Real(1), fb, 0, 1);
+                if (!mixed) {
+                    mask[mfi].template setVal<amrex::RunOn::Device>(amrex::Real(1), fb, 0, 1);
+                    continue;
+                }
+                // mass_inflow_outflow: where the profile enters steeply.
+                const auto m = mask.array(mfi);
+                const amrex::Box zb = z_nd[mfi].box();
+                const NodeZ nz{z_nd.const_array(mfi), amrex::lbound(zb), amrex::ubound(zb)};
+                amrex::ParallelFor(fb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                {
+                    if (profile_fixes(prof, d, lo, point_height(t, nz, i, j, k, klo), smin)) { m(i, j, k) = 1; }
+                });
             }
         }
     }
@@ -757,6 +846,8 @@ void BoundaryConditions::apply_to_implicit (Equation eq, Loc loc, const amrex::M
     // The damping first: the Dirichlet face points below become identity rows.
     add_damping_to_implicit(eq, loc, z_nd, A);
     const amrex::Box& dom = m_geom.Domain();
+    const int klo = dom.smallEnd(2);
+    const InflowProfile::View prof = m_profile.view();
     const int f = (eq == Equation::u) ? f_u : (eq == Equation::v) ? f_v : (eq == Equation::w) ? f_w
                 : (eq == Equation::theta) ? f_theta : f_tke;
     const int t = static_cast<int>(loc);
@@ -770,6 +861,8 @@ void BoundaryConditions::apply_to_implicit (Equation eq, Loc loc, const amrex::M
             // mirror about the point (outflow) couples it to its other neighbour.
             const bool nodal_d = stencil::nodal(t, d);
             const bool dirichlet_pt = nodal_d && (rule == Rule::value || rule == Rule::profile);
+            const bool mixed_normal = (rule == Rule::mixed_normal);
+            const amrex::Real smin = mio_sin(m_in);
             const int edge = lo ? dom.smallEnd(d) : (nodal_d ? dom.bigEnd(d) + 1 : dom.bigEnd(d));
             const int cm = (d == 0) ? coef_XM : (d == 1) ? coef_YM : coef_ZM;
             const int cp = (d == 0) ? coef_XP : (d == 1) ? coef_YP : coef_ZP;
@@ -782,6 +875,10 @@ void BoundaryConditions::apply_to_implicit (Equation eq, Loc loc, const amrex::M
             else if (rule == Rule::even) { fold = -1; }
             else if (rule == Rule::odd || rule == Rule::value) { fold = 1; }
             else if (rule == Rule::gradient) { to_other = true; }
+            const bool mixed = (rule == Rule::mixed);
+            // The first ghost along d of a row on the face's edge (the point whose role the fill decides).
+            const int gsh = lo ? -1 : 1;
+            const int gx = (d == 0) ? gsh : 0, gy = (d == 1) ? gsh : 0;
             for (amrex::MFIter mfi(A, false); mfi.isValid(); ++mfi) {
                 amrex::Box fb = mfi.validbox();
                 if (fb.smallEnd(d) > edge || fb.bigEnd(d) < edge) { continue; }
@@ -794,6 +891,33 @@ void BoundaryConditions::apply_to_implicit (Equation eq, Loc loc, const amrex::M
                     {
                         for (int n = 0; n < n_implicit_coefs; ++n) { a(i, j, k, n) = 0; }
                         a(i, j, k, coef_P) = 1;
+                    });
+                } else if (mixed_normal) {
+                    // mass_inflow_outflow's normal velocity: the identity row where the profile enters steeply,
+                    // else the even mirror about the face point (the ghost's coefficient to the other neighbour).
+                    const amrex::Box zb = z_nd[mfi].box();
+                    const NodeZ nz{z_nd.const_array(mfi), amrex::lbound(zb), amrex::ubound(zb)};
+                    amrex::ParallelFor(fb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                    {
+                        if (profile_fixes(prof, d, lo, point_height(t, nz, i, j, k, klo), smin)) {
+                            for (int n = 0; n < n_implicit_coefs; ++n) { a(i, j, k, n) = 0; }
+                            a(i, j, k, coef_P) = 1;
+                            return;
+                        }
+                        const amrex::Real ag = a(i, j, k, ghost_coef);
+                        a(i, j, k, ghost_coef) = 0;
+                        a(i, j, k, other_coef) += ag;
+                    });
+                } else if (mixed) {
+                    // mass_inflow_outflow: 0 where the ghost takes the profile, -1 (even) elsewhere.
+                    const amrex::Box zb = z_nd[mfi].box();
+                    const NodeZ nz{z_nd.const_array(mfi), amrex::lbound(zb), amrex::ubound(zb)};
+                    amrex::ParallelFor(fb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                    {
+                        const amrex::Real ag = a(i, j, k, ghost_coef);
+                        a(i, j, k, ghost_coef) = 0;
+                        const bool enters = profile_enters(prof, d, lo, point_height(t, nz, i + gx, j + gy, k, klo));
+                        a(i, j, k, coef_P) += enters ? amrex::Real(0) : -ag;
                     });
                 } else {
                     amrex::ParallelFor(fb, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept

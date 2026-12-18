@@ -210,7 +210,7 @@ NewtonOperator::NewtonOperator (const State& q, const ResidualFields& R0, const 
     // The Dirichlet rows of the face velocities (identity rows, no pseudo-time term).
     const Equation eqs[3] = {Equation::u, Equation::v, Equation::w};
     const Loc locs[3] = {Loc::xface, Loc::yface, Loc::zface};
-    for (int d = 0; d < 3; ++d) { in.bc->dirichlet_rows(eqs[d], locs[d], mesh, m_dir[d]); }
+    for (int d = 0; d < 3; ++d) { in.bc->dirichlet_rows(eqs[d], locs[d], mesh, q.z_phys_nd, m_dir[d]); }
 
     if (dtau != nullptr) {
         m_has_dtau = true;

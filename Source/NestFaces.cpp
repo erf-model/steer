@@ -513,7 +513,7 @@ NestFaces::NestFaces (const NestParent& parent, const BoundaryInputs& bin, const
     if (!(m_nest[0] || m_nest[1] || m_nest[2] || m_nest[3])) {
         amrex::Abort("steer: NestFaces: no lateral face is a nest face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = nest)");
     }
-    for (const FaceType t : bin.face) { m_outflow = m_outflow || t == FaceType::outflow; }
+    for (const FaceType t : bin.face) { m_outflow = m_outflow || fixes_pressure(t); }
     build(parent, mesh);
 }
 

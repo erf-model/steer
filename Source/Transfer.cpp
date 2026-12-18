@@ -284,7 +284,7 @@ ProlongResult prolong_state (const MeshHierarchy& h, int lc, const State& coarse
         const Equation eqs[3] = {Equation::u, Equation::v, Equation::w};
         amrex::MultiFab* dd[3] = {&d.d_u, &d.d_v, &d.d_w};
         for (int c = 0; c < 3; ++c) {
-            bc.dirichlet_rows(eqs[c], velocity_loc(c), mesh, *dd[c]);
+            bc.dirichlet_rows(eqs[c], velocity_loc(c), mesh, fine.z_phys_nd, *dd[c]);
             // d = 1 - mask
             dd[c]->mult(amrex::Real(-1), 0, 1, 0);
             dd[c]->plus(amrex::Real(1), 0, 1, 0);

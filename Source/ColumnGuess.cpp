@@ -156,7 +156,7 @@ std::vector<std::string> check_column_guess (const InitOptions& iopt, const Stea
                              "towards the deck's inflow profile, which the target does not change; set bc.inflow_profile = column");
         }
         for (int o = 0; o < 6 && !own_column; ++o) {
-            if (bin.face[o] == FaceType::inflow) {
+            if (takes_profile(bin.face[o])) {
                 err.emplace_back("init.column_target_u, init.column_target_v with an inflow face: the face keeps the deck's inflow "
                                  "profile; set bc.inflow_profile = column (the faces take the target column)");
                 break;
