@@ -99,6 +99,7 @@ Contents
    building
    running
    output
+   plotting
 
 .. toctree::
    :maxdepth: 1

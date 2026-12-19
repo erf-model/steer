@@ -75,6 +75,14 @@ python3 tools/steer_gui.py Tests/Infrastructure/Case_Setup/flat_nest.yaml
 The [case set-up page](https://erf-model.github.io/steer/case_setup.html) describes the YAML keys, the window
 and the terrain data and its acknowledgements.
 
+`tools/steer_plot.py` draws slices that follow the terrain, vertical slices and line plots of a plotfile with numpy
+and matplotlib, from the command line, a Jupyter notebook or a marimo notebook
+([plotting page](https://erf-model.github.io/steer/plotting.html)):
+
+```bash
+python3 tools/steer_plot.py xy RUN --var speed --height 80 -o speed_80m.png
+```
+
 ## Platforms
 
 | Platform | Status in CI |

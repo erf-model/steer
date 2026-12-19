@@ -3861,6 +3861,20 @@ Current tests
      - ``tools/speed_difference.py`` on hand-made fields: the counts strictly above 0.25, 0.5 and 1 m/s, the column
        interpolation to other heights (exact for a field linear in z), the 2 × 2 mean, the near-ground mask and the
        column maximum. Label ``unit``.
+   * - ``steer_plot_selftest``
+     - ``tools/steer_plot.py`` (:doc:`plotting`) on plotfiles written by the test: a sloping ground, stretched
+       layers, boxes of unequal size split in x, y and z and stored out of order, ghost cells, double and single
+       precision. :math:`u` is linear in
+       the height above the ground, :math:`v` in the absolute height and :math:`\theta` in x and y, so the slice
+       at a height above the ground, the slice at an absolute height (blank where the ground is higher), the
+       model level, the sections and the lines have exact answers. Also: the ground and the cell faces from
+       ``z`` and ``detJ``; the direction convention and its interpolation through :math:`u` and :math:`v`
+       across north; the colormap and limits that reach the picture; the last solution plotfile of a run folder;
+       a run folder with nests; plotfiles that are refused (a checkpoint, boxes that do not cover the domain, a
+       short file, refined levels, a ``--mesh`` of another domain); one colour limit beyond the data; the messages
+       that name the refused option, with no figure left open; the command line; the cells of the Jupyter
+       notebook; the marimo notebook when marimo is installed (no CI job installs it; run with marimo 0.26.1
+       before the PR). 35 one-line mutants of the tool fail it. Needs numpy and matplotlib. Label ``unit``.
    * - ``nest_placement_selftest``
      - ``tools/nest_placement.py`` on analytic terrains (dx 200 m): a channel through the inflow and outflow faces
        along the wind (clear, covering the nest's share of it) and at 35° (flagged), a 2 km wide one at 35° that

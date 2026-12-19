@@ -37,7 +37,8 @@ Plotfile
 --------
 
 ``<io.plot_file>NNNNN``, where ``NNNNN`` is the step, is an AMReX plotfile with the cell-centred variables below.
-It can be read with yt, ParaView, VisIt or AMReX's ``amrex_fcompare``.
+It can be read with yt, ParaView, VisIt or AMReX's ``amrex_fcompare``, and ``tools/steer_plot.py`` draws slices
+and line plots of it (:doc:`plotting`).
 
 .. list-table::
    :header-rows: 1
