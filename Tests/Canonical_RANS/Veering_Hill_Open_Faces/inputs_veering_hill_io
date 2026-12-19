@@ -1,0 +1,49 @@
+# A round hill under a wind that turns with height, with fixed inflow and outflow side faces
+# (Tests/Canonical_RANS/Veering_Hill_Open_Faces/README.md). The hill of revolution is 200 m high with a 500
+# m half-width, on 64 x 64 x 32 cells over 5120 m x 5120 m x 1600 m (80 m x 80 m x 50 m cells). The column
+# is neutral with no gravity, at latitude 45 degrees, z0 = 0.05 m and a 100 m cap on the length scale: its
+# wind in the lowest cell is 17 degrees left of the geostrophic wind. The geostrophic wind is 10 m/s from 8
+# degrees north of west, so that the wind leaves the north face below about 600 m and enters it above (and
+# the reverse on the south face). West and north are inflow faces with the run's own column
+# (bc.inflow_profile = column); east and south are outflow faces. Each face has one role over its whole
+# height: the inflow north face imposes the outward wind below 600 m, and the outflow south face lets the
+# incoming wind below 600 m take what the interior gives it.
+mesh.n_cell        = 64 64 32
+mesh.prob_lo       = -2560. -2560. 0.
+mesh.prob_hi       =  2560.  2560. 1600.
+mesh.max_grid_size = 32
+
+terrain.type            = agnesi
+terrain.hill_shape      = round
+terrain.hill_height     = 200.
+terrain.hill_half_width = 500.
+
+bc.xlo = inflow
+bc.xhi = outflow
+bc.ylo = outflow
+bc.yhi = inflow
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+bc.surface_z0      = 0.05    # strong_turning.py replaces this line
+bc.theta_profile_z = 0.
+bc.theta_profile   = 300.
+bc.inflow_profile  = column
+bc.rayleigh_zdamp    = 1200.
+bc.rayleigh_dampcoef = 0.2
+bc.rayleigh_fields   = w
+
+abl.drive        = geostrophic_inflow
+forcing.latitude = 45.
+forcing.ug       = 9.903    # 10 m/s turned 8 degrees clockwise from x
+forcing.vg       = -1.392
+forcing.gravity  = 0.
+
+init.first_guess = column
+
+turb.max_geom_lscale = 100.   # the default, kept as a line: strong_turning.py replaces it
+
+steady.stage          = simplec
+steady.max_iterations = 1000
+
+io.plot_file         = veering_plt
+io.write_checkpoint  = 0

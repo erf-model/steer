@@ -4003,6 +4003,25 @@ Current tests
        to 4 equals the uninterrupted run bit for bit; geostrophic forcing at latitude 0 without the column, and the
        column below the cutoff without a sponge, are refused with the keys named; the cutoff-0 column without a sponge
        matches the gold written before the cutoff was added (``rt_low_latitude_coriolis_gold``, 1e-6).
+   * - ``rt_ekman_mio_*``, ``rt_veering_hill_mio_*``
+     - ``mass_inflow_outflow`` side faces under a wind that turns with height
+       (``Tests/Canonical_RANS/Veering_Hill_Open_Faces``, 2 ranks). ``rt_ekman_mio_*`` (about 10 s, labels
+       ``regression;smoke``, ``check_ekman_spiral.py``): the laminar Ekman spiral on flat ground with the face on all
+       four sides reaches the steady verdict, :math:`u` and :math:`v` are within 0.1 m/s of the closed form at every
+       cell (measured 0.062, :math:`G` = 10 m/s), :math:`v` changes sign between the cell centres around
+       :math:`z = \pi d`, and the south and north faces are 30 to 70 % inflow below :math:`2 \pi d` (52 and 50 %).
+       The run starts from the closed form. ``rt_veering_hill_mio_*`` (about 20 s, label ``regression``,
+       ``compare_veering_hill.py``): a round hill under a neutral column whose near-ground wind is 17° left of the
+       geostrophic wind, against the
+       stored table of a periodic run three times wider at 768 points: speed rms within 0.25 m/s (measured 0.15),
+       direction rms within 1.1° (0.80) and the largest direction difference within 7° (4.6); the north face's inflow
+       share below 500 m at most 50 % (0 %) and over the full height 20 to 80 % (63 %). Fixed ``inflow`` and ``outflow`` faces on the same deck give 1.47° and
+       11.75° and fail the two direction limits. Mutant: the sign of the inward normal reversed in
+       ``profile_fixes`` (``Source/BoundaryConditions_K.H``; the normal velocity fixed where the profile leaves)
+       leaves the Ekman run not steady after 1000 iterations and gives 0.30 m/s and 2.67° on the hill. Not caught:
+       ``profile_enters`` returning true at every point (the profile's tangential velocity, :math:`\theta` and
+       :math:`k` where it leaves) changes the hill's differences by 0.01° and the Ekman difference by 0.0004 m/s.
+       Registered in double-precision builds only.
    * - ``ColumnSponge.*``
      - The column's velocity sponge (:ref:`low-latitude column <column-low-latitude>`): the sponge's rate by height;
        at 1.35° no veer (1e-6 rad) and the ground stress equal to the sponge's integral (1e-5 of :math:`u_*^2`); at

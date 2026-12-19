@@ -3873,6 +3873,48 @@ add_test(NAME rt_column_inflow_nostage_record
          WORKING_DIRECTORY ${COLUMN_INFLOW_DIR})
 set_tests_properties(rt_column_inflow_nostage_record PROPERTIES LABELS "regression;smoke"
                      FIXTURES_REQUIRED column_inflow_nostage ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+# Mass inflow/outflow side faces under a wind that turns with height (Tests/Canonical_RANS/Veering_Hill_Open_Faces).
+# The laminar Ekman spiral on flat ground with bc.* = mass_inflow_outflow on all four sides: the run reaches the
+# steady verdict, u and v are within 0.1 m/s of the closed form at every cell (measured 0.062, G = 10 m/s), v
+# changes sign between the cell centres around z = pi d, and the south and north faces are mixed below 2 pi d.
+# rt_veering_hill_clean clears the run folders of both parts and writes the spiral's table.
+if(STEER_PRECISION STREQUAL "DOUBLE")
+    set(VEERING_HILL_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Veering_Hill_Open_Faces)
+    set(VEERING_HILL_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_veering_hill)
+    add_test(NAME rt_veering_hill_clean
+             COMMAND ${Python3_EXECUTABLE} -c
+                     "import shutil, os, subprocess, sys; d = sys.argv[1]; shutil.rmtree(d, ignore_errors=True); [os.makedirs(os.path.join(d, n)) for n in ('ekman', 'mio')]; sys.exit(subprocess.call([sys.executable, sys.argv[2], 'table', os.path.join(d, 'ekman', 'ekman_spiral.txt')]))"
+                     ${VEERING_HILL_DIR} ${VEERING_HILL_CASE}/check_ekman_spiral.py)
+    set_tests_properties(rt_veering_hill_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP veering_hill_clean
+                         ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    steer_add_test(NAME rt_ekman_mio_run NP 2 LABELS "regression;smoke" RUN_DIR ${VEERING_HILL_DIR}/ekman
+                  FIXTURES_REQUIRED veering_hill_clean FIXTURES_SETUP ekman_mio_run
+                  PREFIX ${EXPECT_ABORT} --success --log ${VEERING_HILL_DIR}/ekman/run.log "steer: steady after" --
+                  COMMAND $<TARGET_FILE:steer> ${VEERING_HILL_CASE}/inputs_ekman_laminar_mio ${STEER_TEST_AMREX_FLAGS})
+    add_test(NAME rt_ekman_mio_closed_form
+             COMMAND ${Python3_EXECUTABLE} ${VEERING_HILL_CASE}/check_ekman_spiral.py check ekman --log ekman/run.log
+                     --max-error 0.1
+             WORKING_DIRECTORY ${VEERING_HILL_DIR})
+    set_tests_properties(rt_ekman_mio_closed_form PROPERTIES LABELS "regression;smoke" FIXTURES_REQUIRED ekman_mio_run
+                         ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # The round hill under a neutral column (17 degrees of turning), mass inflow/outflow on all four sides, against the
+    # stored table of the periodic run three times wider (reference_periodic.csv, 768 points at 50, 100 and 300 m
+    # above the ground): speed rms within 0.25 m/s (measured 0.15; the box width sets it), direction rms within
+    # 1.1 degrees (0.80) and the largest direction difference within 7 degrees (4.6); the north face is inflow
+    # aloft and outflow below 500 m. The fixed inflow and outflow faces of inputs_veering_hill_io give 1.47 and
+    # 11.75 degrees and fail the two direction limits. Double precision only.
+    steer_add_test(NAME rt_veering_hill_mio_run NP 2 LABELS "regression" RUN_DIR ${VEERING_HILL_DIR}/mio
+                  FIXTURES_REQUIRED veering_hill_clean FIXTURES_SETUP veering_hill_mio_run
+                  PREFIX ${EXPECT_ABORT} --success --log ${VEERING_HILL_DIR}/mio/run.log "steer: steady after" --
+                  COMMAND $<TARGET_FILE:steer> ${VEERING_HILL_CASE}/inputs_veering_hill_mio ${STEER_TEST_AMREX_FLAGS})
+    add_test(NAME rt_veering_hill_mio_reference
+             COMMAND ${Python3_EXECUTABLE} ${VEERING_HILL_CASE}/compare_veering_hill.py check mio
+                     ${VEERING_HILL_CASE}/reference_periodic.csv --log mio/run.log
+                     --speed-rms 0.25 --dir-rms 1.1 --dir-max 7 --north-low-inflow 50
+             WORKING_DIRECTORY ${VEERING_HILL_DIR})
+    set_tests_properties(rt_veering_hill_mio_reference PROPERTIES LABELS "regression"
+                         FIXTURES_REQUIRED veering_hill_mio_run ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+endif()
 # The low-latitude column (Tests/Canonical_RANS/Low_Latitude): at 1.35 degrees, below
 # init.column_low_latitude_cutoff (default 5), the column has no Coriolis term and is driven by its velocity sponge;
 # its table has no veer and reaches the target at 100 m (check_low_latitude.py column). At the equator the column is

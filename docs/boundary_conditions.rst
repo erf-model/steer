@@ -98,6 +98,53 @@ On a face point inside a building or an immersed ground the normal velocity is 0
 fixed points are held out of the pressure correction as the building code holds blocked faces, so the face
 needs a GMRES Poisson back end (``gmres_mlmg``, the default, or ``gmres_fft``) unless :math:`\alpha = 90°`.
 
+**Compared with fixed faces** (``Tests/Canonical_RANS/Veering_Hill_Open_Faces``). A 200 m round hill in a 5120 m
+box, with the geostrophic wind turned so that the north and south faces are inflow over part of their height and
+outflow over the rest. The reference for the neutral column is a periodic run three times wider, which favours
+neither face type but carries the hill's own wake; for the column that turns 32° it is the ``mass_inflow_outflow``
+run on a 20480 m box, which the fixed-face run on that box matches to 0.013 m/s at 50 m (a periodic run of that
+column did not converge). Differences over the central 5120 m at 100 m above
+the ground:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 24 16 16 16
+
+   * - Column
+     - Side faces
+     - Speed rms (m/s)
+     - Direction rms
+     - Direction max
+   * - Neutral, turns 17°
+     - ``mass_inflow_outflow``
+     - 0.165
+     - 0.79°
+     - 4.2°
+   * - Neutral, turns 17°
+     - ``inflow`` and ``outflow``
+     - 0.187
+     - 1.46°
+     - 10.1°
+   * - Turns 32°
+     - ``mass_inflow_outflow``
+     - 0.154
+     - 0.72°
+     - 3.5°
+   * - Turns 32°
+     - ``inflow`` and ``outflow``
+     - 0.304
+     - 2.03°
+     - 12.8°
+
+With the neutral column the two face types give the same speed difference, which comes from the box width and
+from the periodic reference and not from the faces, and ``mass_inflow_outflow`` halves the direction difference.
+With 32° of turning it halves the speed difference too, against a reference of its own face type. At 300 m with
+the neutral column the fixed faces have the lower direction difference over every cell (0.66° against 0.77°), and
+the largest speed difference at 100 m is higher with ``mass_inflow_outflow`` (0.62 against 0.54 m/s). On
+the 20480 m box it reaches the steady verdict in 180 iterations against 760 with fixed faces. Fixed faces converge in
+every run of the case. The laminar Ekman spiral with ``mass_inflow_outflow`` on all four sides is within 0.062 m/s of
+its closed form at :math:`G` = 10 m/s.
+
 **No flow through the ground and the top.** On a terrain-following mesh the velocity normal to the ground is the
 contravariant velocity :math:`\Omega` (:doc:`terrain_coordinates`), not :math:`w`. The ground and top values of
 :math:`w` are therefore
