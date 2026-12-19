@@ -1,0 +1,46 @@
+# The laminar Ekman spiral on flat ground with mass inflow/outflow on all four side faces
+# (Tests/Canonical_RANS/Veering_Hill_Open_Faces/README.md): no turbulence model, a constant viscosity of 5
+# m2/s, f = 1e-4 1/s (latitude 90 degrees with a rotation period of 4 pi 1e4 s), a geostrophic wind of 10
+# m/s along x, a no-slip ground and a slip top at 3200 m (10 Ekman depths, d = sqrt(2 nu / f) = 316.2 m).
+# The closed form is u = G (1 - exp(-z/d) cos(z/d)), v = G exp(-z/d) sin(z/d): v changes sign at z = pi d =
+# 993.5 m, so the wind enters the south face below that height and leaves it above, and the reverse on the
+# north face (v changes sign again at 2 pi d and 3 pi d, where |v| is below 0.02 m/s). The faces and the
+# first guess take the closed form from a table (check_ekman_spiral.py table writes ekman_spiral.txt into
+# the run folder). 16 x 16 x 64 cells of 200 m x 200 m x 50 m.
+mesh.n_cell        = 16 16 64
+mesh.prob_lo       = -1600. -1600. 0.
+mesh.prob_hi       =  1600.  1600. 3200.
+mesh.max_grid_size = 8 8
+
+terrain.type = flat
+
+bc.xlo = mass_inflow_outflow
+bc.xhi = mass_inflow_outflow
+bc.ylo = mass_inflow_outflow
+bc.yhi = mass_inflow_outflow
+bc.zlo = no_slip_wall
+bc.zhi = slip_wall
+bc.inflow_profile  = file
+bc.inflow_file     = ekman_spiral.txt
+bc.theta_profile_z = 0.
+bc.theta_profile   = 300.
+
+abl.drive               = geostrophic_inflow
+forcing.latitude        = 90.
+forcing.rotation_period = 125663.7061435917
+forcing.ug              = 10.
+forcing.vg              = 0.
+forcing.gravity         = 0.
+
+turb.closure         = none
+turb.nu_molecular    = 5.
+turb.alpha_molecular = 0.
+turb.tke_floor       = 0.
+
+init.first_guess = profile
+
+steady.stage          = simplec
+steady.max_iterations = 1000
+
+io.plot_file        = ekman_plt
+io.write_checkpoint = 0

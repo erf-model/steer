@@ -47,6 +47,7 @@ set-up, expected results and the full list of its CTests.
 | `Column_Target` | `rt_column_target`, `rt_column_target_mol` | The column first guess's target wind carried into the 3-D run, neutral and stable. |
 | `Column_Inflow` | `rt_column_inflow_*`, `abort_column_inflow_*` | `bc.inflow_profile = column`: the column with a target wind and the inflow faces in one run, against the two runs it replaces; restart. |
 | `Low_Latitude` | `rt_low_latitude_*`, `abort_low_latitude_*` | The low-latitude column at 1.35° and 0°: no Coriolis term, driven by its velocity sponge towards the top wind; target wind, equator restart. |
+| `Veering_Hill_Open_Faces` | `rt_ekman_mio_*`, `rt_veering_hill_mio_*` | Mass inflow/outflow side faces under a wind that turns with height: the laminar Ekman spiral against its closed form, and a round hill against a periodic run three times wider; fixed inflow and outflow faces and a column that turns 32 degrees are comparison runs. Double precision only. |
 | `Column_Marching` | (comparison case) | The time-marching column against ERF's near-1-D columns; not a CTest (unit tests `ColumnMarching.*`). |
 | `Aspect_Ratio_Hill_2D` | `rt_aspect_ratio_hill` | A 2-D ridge with first cells of dx/dz1 = 10 to 5000: how thin first cells change the convergence. |
 | `Outflow_Steep_Terrain` | `rt_outflow_steep_terrain_*` | A steep slope cut by an outflow face: steady with the default outflow transport, not with the old one. |
