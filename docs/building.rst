@@ -8,8 +8,8 @@ Requirements
   ``icpx`` for SYCL).
 - MPI (Open MPI, MPICH or Cray MPICH), unless ``STEER_MPI=OFF``.
 - An FFT library for AMReX's FFT module: FFTW on the CPU, cuFFT (CUDA), rocFFT (HIP) or oneMKL (SYCL).
-- Python 3, for the test scripts. Some tests also need numpy, PyYAML or scipy; they are not registered when the
-  module is missing (the configure step lists them).
+- Python 3, for the test scripts. Some tests also need numpy, PyYAML, scipy or matplotlib; they are not registered
+  when the module is missing (the configure step lists them).
 
 AMReX and GoogleTest are git submodules. AMReX is pinned to a fixed commit.
 
