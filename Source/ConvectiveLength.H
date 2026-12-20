@@ -93,7 +93,9 @@ Balance balance (amrex::Real z, amrex::Real zi, amrex::Real q, amrex::Real g_the
     const amrex::Real ws = std::cbrt(c1 * wstar3);
     const amrex::Real K = kappa * ws * z * (1 - zeta) * (1 - zeta);
     const amrex::Real shape = 1 - amrex::Real(1.2) * zeta;
-    const amrex::Real Bl = wstar3 / zi * amrex::max(shape, kProductionFloor);
+    // A local copy: amrex::max takes references, and a namespace constant bound to one is not usable in device code.
+    const amrex::Real floor = kProductionFloor;
+    const amrex::Real Bl = wstar3 / zi * amrex::max(shape, floor);
     const amrex::Real L = std::pow(cratio * K / std::cbrt(Bl), amrex::Real(0.75));
     const amrex::Real kz = kappa * z;
     const amrex::Real target = amrex::max(l0 * kz / (l0 + kz), amrex::min(kz, L));

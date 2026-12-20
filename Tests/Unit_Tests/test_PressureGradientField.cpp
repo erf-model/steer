@@ -141,7 +141,8 @@ TEST(PressureGradientField, TheForceAtAFaceIsTheMeanOfItsTwoCells)
     EXPECT_EQ(static_cast<double>(Rv.max(0)), r0);
 
     steer::subtract_pressure_gradient_field(&F, Ru, Rv);
-    const double eps = std::is_same_v<amrex::Real, double> ? 1e-17 : 1e-7;
+    // A few units in the last place of 0.25: a compiler may contract r - 0.5 (a + b) into a fused multiply-add.
+    const double eps = std::is_same_v<amrex::Real, double> ? 2e-16 : 1e-7;
     double worst = 0;
     amrex::Long faces = 0;
     const amrex::MultiFab* R[2] = {&Ru, &Rv};
