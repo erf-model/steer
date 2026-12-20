@@ -237,7 +237,8 @@ std::vector<std::string> check_forcing_options (const ForcingOptions& opt)
 namespace {
 
 const char* const kForcingKeys[] = {"gravity", "theta0", "coriolis", "latitude", "rotation_period", "coriolis_3d",
-                                    "geostrophic", "ug", "vg", "pressure_gradient"};
+                                    "geostrophic", "ug", "vg", "pressure_gradient",
+                                    "pressure_gradient_file"};
 
 } // namespace
 
@@ -258,6 +259,7 @@ ForcingOptions read_forcing_options ()
     if (err.empty()) {
         pp.query("gravity", opt.buoyancy.gravity);
         pp.query("theta0", opt.buoyancy.theta0);
+        pp.query("pressure_gradient_file", opt.pressure_gradient_file);
         auto flag = [&] (const char* key, bool& b) {
             int v = b ? 1 : 0;
             if (pp.query(key, v)) {

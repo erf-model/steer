@@ -1,5 +1,7 @@
 #include "Residual.H"
 
+#include "PressureGradientField.H"
+
 #include "BuildingForcing.H"
 #include "PvForcing.H"
 #include "PvHeat.H"
@@ -348,11 +350,15 @@ void residual (const State& q, const ResidualInputs& in, const Mesh& mesh, const
         if (in.buoyancy_in_momentum) { subtract_buoyancy(q.theta, theta_ref, in.buoyancy, mesh, tmp[2]); }
         subtract_coriolis(q.u, q.v, q.w, in.coriolis, mesh, tmp[0], tmp[1], tmp[2]);
         subtract_pressure_gradient(in.pressure_gradient, mesh, tmp[0], tmp[1], tmp[2]);
+        if (in.pressure_gradient_field != nullptr) {
+            amrex::Abort("steer: residual: forcing.pressure_gradient_file is not supported with an immersed ground");
+        }
         for (int c = 0; c < 3; ++c) { add_on_open_part(tmp[c], mesh.open_fraction(c), *Rm[c]); }
     } else {
         if (in.buoyancy_in_momentum) { subtract_buoyancy(q.theta, theta_ref, in.buoyancy, mesh, R.w); }
         subtract_coriolis(q.u, q.v, q.w, in.coriolis, mesh, R.u, R.v, R.w);
         subtract_pressure_gradient(in.pressure_gradient, mesh, R.u, R.v, R.w);
+        subtract_pressure_gradient_field(in.pressure_gradient_field, R.u, R.v);
     }
 
     // Continuity.

@@ -92,6 +92,9 @@ enum class WallDistanceKind { terrain_height, tucker };
 //! log_law: exact for a logarithmic profile over the ground, LogShear.H).
 enum class ShearStencil { central, log_law };
 
+//! turb.convective (ConvectiveLength.H).
+enum class ConvectiveMode { none, zi_fraction, zi_balance };
+
 //! turb.closure: the k–L closure, or none (laminar: the molecular diffusivities alone).
 enum class ClosureKind { kl, none };
 
@@ -135,6 +138,20 @@ struct ClosureOptions
     //! turb.long_tail_ri_onset = Ri_0 (0.01; 0: the ECMWF functions' step at Ri = 0+, or in (0, 1]):
     //! K_m and K_h scaled by min(1, Ri / Ri_0), so the floor starts at 0 in a neutral cell (LongTail.H).
     amrex::Real long_tail_ri_onset{amrex::Real(0.01)};
+    //! turb.convective (ConvectiveLength.H): the length cap, and with zi_balance the production of k, of a
+    //! convective layer whose depth is the map turb.convective_zi_file. Without the file: none. With the file
+    //! the default is zi_balance.
+    ConvectiveMode convective{ConvectiveMode::none};
+    std::string convective_name;   //!< as given ("": not given)
+    std::string convective_zi_file;
+    //! turb.convective_fraction = f (zi_fraction): the cap is max(max_geom_lscale, f zi). In (0, 1].
+    amrex::Real convective_fraction{amrex::Real(0.18)};
+    //! turb.convective_cmu = c (zi_balance): the closure's c_mu in the convective layer, K = c sqrt(k) L. In
+    //! [Cmu0, 2].
+    amrex::Real convective_cmu{amrex::Real(0.88)};
+    //! turb.convective_c1 = c_1 (zi_balance): w_s^3 = c_1 w_*^3. 0 (the default): 7 epsilon kappa with epsilon =
+    //! 0.1 (Troen and Mahrt 1986), 0.287 for kappa = 0.41; or in [0.05, 1].
+    amrex::Real convective_c1{0};
     //! turb.closure (kl): none is a laminar run (the molecular diffusivities, nu_t = 0, no k sources).
     ClosureKind kind{ClosureKind::kl};
     std::vector<std::string> given;   //!< the turb.* keys given (read_closure_options)
@@ -279,6 +296,11 @@ public:
     //! field must outlive the closure's use of it.
     void set_cap_weight (const amrex::MultiFab* w) { m_cap_weight = w; }
 
+    //! turb.convective (ConvectiveLength.H): a per-cell cap of the geometric length (one lateral ghost ring;
+    //! null: turb.max_geom_lscale in every cell) and an added production of k (valid cells; null: none). Both
+    //! must outlive the closure's use of them.
+    void set_convective (const amrex::MultiFab* cap, const amrex::MultiFab* production) { m_lmax = cap; m_conv_prod = production; }
+
     //! The strain correction (null: none). It must outlive the closure's use of it.
     void set_strain_correction (const StrainCorrection* c) { m_strain_fix = c; }
 
@@ -290,6 +312,10 @@ public:
 private:
     ClosureOptions m_opt;
     ClosureConstants m_c;
+    const amrex::MultiFab* m_lmax{nullptr};
+    const amrex::MultiFab* m_conv_prod{nullptr};
+    //! turb.max_geom_lscale on the level's cells, for the kernels without turb.convective (length_cap).
+    mutable amrex::MultiFab m_cap_uniform;
     amrex::MultiFab m_nut_prev;      //!< relaxation history (one ghost cell)
     bool m_relax_ended{false};       //!< end_relaxation() was called
     amrex::iMultiFab m_switches;     //!< frozen decisions, encoded (one ghost cell)
@@ -304,6 +330,8 @@ private:
     const StrainCorrection* m_strain_fix{nullptr};
     //! turb.closure = none: the molecular diffusivities on f, nu_t and every source 0.
     void evaluate_laminar (const State& q, ClosureFields& f) const;
+    //! The cap of the geometric length on dist's layout: turb.convective's field, or turb.max_geom_lscale.
+    [[nodiscard]] const amrex::MultiFab& length_cap (const amrex::MultiFab& dist) const;
     //! Abort unless the drag field (when set) is on q's cells.
     void check_canopy_layout (const char* op, const State& q) const;
     amrex::Real m_beta_p{1}, m_beta_d{4}, m_alpha{0};

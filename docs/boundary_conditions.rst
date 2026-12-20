@@ -885,7 +885,54 @@ the zone was tried with factor 1 at one patch size.
   part (a wake the parent does not resolve) meets the parent's values there. An ``outflow`` face is the alternative.
 - The Rayleigh layer and the side sponge relax :math:`u, v` and :math:`k` towards the ``bc.inflow_*`` profile, not the
   parent's field. With a nest face and no ``inflow`` face the Rayleigh layer may damp :math:`w` and :math:`\theta`
-  only (``bc.rayleigh_fields = w`` or ``w theta``) and the sponge is refused.
+  only (``bc.rayleigh_fields = w`` or ``w theta``) and the sponge is refused. ``bc.rayleigh_reference = parent``
+  changes the layer's target to the parent's field and lifts the limit on the fields (below).
+
+.. _nest-rayleigh-parent:
+
+**The parent's wind held aloft** (``bc.rayleigh_reference = parent``). The Rayleigh layer of a patch then adds
+
+.. math::
+
+   R_q \mathrel{+}= c_r \sin^2\!\left(\frac{\pi}{2}\,\frac{z - z_d}{z_\mathrm{top} - z_d}\right)\,(q - q_p)
+   \qquad z > z_d
+
+for each field :math:`q` of ``bc.rayleigh_fields``.
+
+- :math:`q_p`: the parent run's field at the same point of the patch (the field the nest faces and the relaxation
+  zone use: interpolated in :math:`x` and :math:`y` on the same level).
+- :math:`c_r`, :math:`z_d`, :math:`z_\mathrm{top}`: as for the layer above (``bc.rayleigh_dampcoef``,
+  ``bc.rayleigh_zdamp``, the top level). :math:`z` is the absolute height, or the height above the patch's ground with
+  ``bc.rayleigh_height = above_ground``.
+- :math:`c_r` is on the implicit diagonal, as for the profile's layer.
+
+Use: a patch on finer terrain inside a coarse or mesoscale parent. Below :math:`z_d` the patch solves its own wind
+over its own ground. Above :math:`z_d` the wind is drawn to the parent's, which carries what the patch cannot make
+(a wind that turns with height, a jet). ``bc.rayleigh_fields = u v`` holds the horizontal wind only. With
+``simplec.theta = frozen`` the patch holds the parent's :math:`\theta`, and ``theta`` in ``bc.rayleigh_fields`` has
+no effect.
+
+**Related work.** Draxl et al. (2021) couple a mesoscale model to a large-eddy simulation in another way. Their
+laterally periodic, flat domain receives the mesoscale pressure-gradient and advection terms as sources that vary
+with height and time; there is no nudging to the mesoscale state. They report that the mean wind speed, direction
+and potential temperature of the microscale run follow the mesoscale model's, so its bias in these is kept, while the
+shear and the temperature gradient within the boundary layer are changed by the microscale turbulence. They note that
+the use on complex terrain needs further work. The patch here takes another route: the mesoscale state on the lateral
+faces, with its :math:`\theta` held and its wind held aloft. It is steady, for one hour of the parent, and its fields vary in
+:math:`x` and :math:`y`. The same split is its design: aloft the patch is the parent's wind and can be no closer to
+measurements than the parent; below, the wind is solved over the patch's ground.
+For the size of the parent's own error aloft, Pronk et al. (2022) compare a mesoscale model's wind profiles with a
+lidar at a flat site in Oklahoma over one year: a mean bias near +0.5 m/s, positive at night and more often negative
+by day, and a daily cycle of larger amplitude than the measured one. Their results are for that model set-up and
+simple terrain.
+The parent's pressure-gradient term can be given to the patch as well, as a force in every cell
+(``forcing.pressure_gradient_file``, :ref:`pressure-gradient-file`); it is off by default.
+
+- **Limits.** The layer's strength grows from 0 at :math:`z_d` to :math:`c_r` at the top only; there is no layer of
+  constant strength. The parent's field is taken on the patch's levels, so over ground that differs from the parent's
+  the target is the parent's wind at the same level, not the same altitude. One :math:`c_r` and one :math:`z_d` serve
+  every field.
+- **Bit identity.** ``profile`` (the default) is the layer as before.
 - Buildings in a patch must keep clear of its nest faces (above); a building cut by a nest face is not supported.
 - A patch starts from its parent's field. Where the steady problem has more than one solution (separated flow behind
   a steep ridge, above), the patch can settle on another one than a uniform fine run from a profile.

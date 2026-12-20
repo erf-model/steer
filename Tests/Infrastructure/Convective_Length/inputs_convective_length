@@ -1,0 +1,33 @@
+# A heated periodic column for turb.convective: 8 x 8 x 16 cells of 160 m x 160 m x 25 m in four boxes, two levels
+# of grid sequencing (a held theta needs them), 25 SIMPLEC iterations a level, a constant pressure-gradient force.
+# The layer's depth is the map zi.xyq: 250 m to 355 m, different in every column. Given on the command line, since
+# the tests set them differently: turb.convective, turb.convective_zi_file, simplec.theta, bc.surface_stability,
+# bc.surface_heat_flux, forcing.gravity, io.plot_file and io.chk_file.
+mesh.n_cell           = 8 8 16
+mesh.prob_hi          = 1280. 1280. 400.
+mesh.is_periodic      = 1 1 0
+mesh.max_grid_size    = 4 4
+mesh.hierarchy_levels = 2
+
+terrain.type = flat
+
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+bc.surface_z0 = 0.1
+bc.theta_profile_z = 0.
+bc.theta_profile   = 300.
+bc.inflow_profile  = log_law
+bc.inflow_ustar    = 0.25
+bc.inflow_z0       = 0.1
+bc.inflow_direction = 250.
+
+init.first_guess = profile
+
+turb.max_geom_lscale = 30.
+turb.nut_relax       = 0.5
+
+forcing.pressure_gradient = 1.225e-4 -0.4e-4 0.
+
+steady.stage          = simplec
+steady.sequencing     = 1
+steady.max_iterations = 25

@@ -325,8 +325,10 @@ class RunContext:
         self.inflow_profile = self.s("bc.inflow_profile")
         # App.cpp: the profile is needed by the first guess (not a nest's) and by a restart.
         self.profile_needed = (self.initialize and self.first_guess != "nest") or bool(self.restart)
+        # bc.rayleigh_reference = parent: the layer relaxes towards the parent run, not the profile.
+        self.rayleigh_parent = self.s("bc.rayleigh_reference") == "parent"
         self.needs_profile = (bool(self.profile_faces) or self.positive("bc.sponge_width")
-                              or self.positive("bc.rayleigh_zdamp") or self.profile_needed)
+                              or (self.positive("bc.rayleigh_zdamp") and not self.rayleigh_parent) or self.profile_needed)
         self.coriolis = self.solve and self.flag("forcing.coriolis")
         self.geostrophic = self.coriolis and self.flag("forcing.geostrophic")
         self.closure = self.s("turb.closure")

@@ -66,6 +66,7 @@
 #include "Canopy.H"
 #include "CanopyDrag.H"
 #include "CanopyHeat.H"
+#include "ConvectiveLength.H"
 #include "Closure.H"
 #include "Convection.H"
 #include "Driver.H"
@@ -217,6 +218,8 @@ public:
     //! The surface-layer options of this level: the run's, with z0_map set to z0_map_field when there is a map.
     SurfaceLayerOptions surf;
     amrex::MultiFab z0_map_field;  //!< the roughness map (empty without bc.surface_z0_file)
+    amrex::MultiFab pressure_gradient_field;   //!< forcing.pressure_gradient_file (PressureGradientField.H)
+    ConvectiveLength convective_length;   //!< turb.convective
     amrex::MultiFab heat_flux_map_field;  //!< the heat-flux map (GroundHeatFlux.H; empty without bc.surface_heat_flux_file)
     //! A hybrid mesh's columns whose lower face lies inside the terrain (surf.immersed_columns; else empty).
     amrex::MultiFab immersed_columns;

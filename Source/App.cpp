@@ -38,6 +38,7 @@
 #include "Mesh.H"
 #include "MeshHierarchy.H"
 #include "Poisson.H"
+#include "PressureGradientField.H"
 #include "Sequencing.H"
 #include "TimeDriver.H"
 #include "TimeTerm.H"
@@ -476,6 +477,25 @@ std::string run_domain (const DomainRole& role)
     if (solve && nest == nullptr && nest_guess && simplec.theta_frozen && unsteady) {
         err.emplace_back("simplec.theta = frozen is not supported with steady.stage = unsteady and init.first_guess = nest "
                          "(a held theta in an unsteady patch is not tested)");
+    }
+    if (solve) {
+        convective::SetupFacts cf;
+        cf.mode = copt.convective;
+        cf.heat_flux_surface = surface_layer && surf.stability == SurfaceLayerOptions::Stability::heat_flux;
+        cf.theta_frozen = simplec.theta_frozen;
+        cf.gravity = fopt.buoyancy.gravity;
+        for (const auto& e : convective::check_setup(cf)) { err.push_back(e); }
+        PressureGradientFileFacts pgf;
+        pgf.file = fopt.pressure_gradient_file;
+        pgf.given = std::find(fopt.given.begin(), fopt.given.end(), "pressure_gradient_file") != fopt.given.end();
+        pgf.hierarchy_levels = in.mesh.hierarchy_levels;
+        pgf.nests = amrex::ParmParse("nest").contains("names") || role.nest != nullptr;
+        pgf.column_guess = iopt.first_guess == InitOptions::FirstGuess::column;
+        pgf.column_inflow = bin.inflow.kind == InflowProfileOptions::Kind::column;
+        pgf.immersed_ground = in.terrain.ground_immersed();
+        pgf.buildings = buildings_opt.active();
+        pgf.abl_drive = abl.drive != AblSetupOptions::Drive::unset;
+        for (const auto& e : check_pressure_gradient_file(pgf)) { err.push_back(e); }
     }
     for (const auto& e : check_column_guess(iopt, sopt, fopt, bin, surf, surface_layer)) { err.push_back(e); }
     for (const auto& e : check_column_sponge(iopt, fopt, bin, !in.io.restart.empty())) { err.push_back(e); }

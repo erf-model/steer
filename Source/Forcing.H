@@ -93,12 +93,15 @@ struct CoriolisOptions
 //! (m/s^2, the acceleration -(1/rho_0) grad p_large added to every momentum
 //! equation: ERF's abl_pressure_grad). Inputs forcing.*:
 //!   gravity, theta0, coriolis (0|1), latitude, rotation_period,
-//!   coriolis_3d (0|1), geostrophic (0|1), ug, vg, pressure_gradient (3 values).
+//!   coriolis_3d (0|1), geostrophic (0|1), ug, vg, pressure_gradient (3 values), pressure_gradient_file.
 struct ForcingOptions
 {
     BuoyancyOptions buoyancy;
     CoriolisOptions coriolis;
     amrex::Array<amrex::Real, 3> pressure_gradient{0, 0, 0};
+    //! forcing.pressure_gradient_file: a file of the horizontal kinematic pressure-gradient force (m/s^2) at every
+    //! cell centre of the mesh (PressureGradientField.H). "" (the default): none.
+    std::string pressure_gradient_file;
     //! The forcing.* keys given (for the has-no-effect checks).
     std::vector<std::string> given;
 };
