@@ -954,6 +954,117 @@ TEST (NestFaces, DiagonalIsTheSourcesDerivative)
     }
 }
 
+// bc.rayleigh_reference = parent: the Rayleigh layer's source is c(z) (q - q_parent), c = coef sin^2(pi/2 (z - zd) /
+// (ztop - zd)) above zd, for the fields of bc.rayleigh_fields only, with the parent's own value at each point (the
+// bilinear field of its level), and nothing below zd. Flat ground, so z is the level's height (the cell centre for
+// u, v, theta and k, the face for w). The diagonal is c.
+TEST (NestFaces, RayleighLayerRelaxesTowardsTheParent)
+{
+    Case c("ut_nestfaces_rayleigh_parent", false);
+    const double zd = 250, rc = 0.02, ztop = 800;
+    for (const bool with_k : {true, false}) {
+        steer::BoundaryInputs b = all_nest(c.dir.name);
+        b.rayleigh_zdamp = static_cast<amrex::Real>(zd);
+        b.rayleigh_dampcoef = static_cast<amrex::Real>(rc);
+        b.rayleigh_fields = {true, true, true, true, with_k};
+        b.rayleigh_parent = true;
+        const amrex::Geometry& g = c.f.geom;
+        ASSERT_TRUE(steer::check_boundary_inputs(b, g, steer::CoriolisOptions{}).empty());
+        const steer::NestFaces nf(*c.parent, b, g, c.f.mesh);
+        steer::BoundaryConditions bc(b, g, c.f.mesh, steer::CoriolisOptions{});
+        bc.set_nest_faces(&nf);
+        for (auto [mf, m] : fields6(c.f.q)) {
+            const int fld = m;
+            set_valid(*mf, [&] (int i, int j, int k) { return 3.0 + 0.5 * fld + 0.07 * i - 0.05 * j + 0.11 * k; });
+        }
+        steer::ResidualFields R;
+        R.define(c.f.ba, c.f.dm);
+        for (auto& r : R.fields()) { r.mf->setVal(amrex::Real(0)); }
+        bc.add_damping(c.f.q, R);
+
+        const auto& zl = c.f.mesh.zlevels();
+        const steer::Equation eqs[5] = {steer::Equation::u, steer::Equation::v, steer::Equation::w, steer::Equation::theta, steer::Equation::tke};
+        const steer::Loc locs[5] = {steer::Loc::xface, steer::Loc::yface, steer::Loc::zface, steer::Loc::cell, steer::Loc::cell};
+        amrex::MultiFab* qf[5] = {&c.f.q.u, &c.f.q.v, &c.f.q.w, &c.f.q.theta, &c.f.q.tke};
+        amrex::MultiFab* rf[5] = {&R.u, &R.v, &R.w, &R.theta, &R.tke};
+        const int fld[5] = {0, 1, 2, 4, 5};
+        const amrex::Box& dom = g.Domain();
+        Sum src, diag, damped, below;
+        for (int n = 0; n < 5; ++n) {
+            const amrex::IndexType t = qf[n]->ixType();
+            amrex::MultiFab A(qf[n]->boxArray(), c.f.dm, steer::n_implicit_coefs, 0);
+            A.setVal(amrex::Real(0));
+            bc.add_damping_to_implicit(eqs[n], locs[n], c.f.q.z_phys_nd, A);
+            amrex::MultiFab three(qf[n]->boxArray(), c.f.dm, 3, 0);
+            amrex::MultiFab::Copy(three, *qf[n], 0, 0, 1, 0);
+            amrex::MultiFab::Copy(three, *rf[n], 0, 1, 1, 0);
+            amrex::MultiFab::Copy(three, A, steer::coef_P, 2, 1, 0);
+            const bool on = n < 4 || with_k;
+            for (amrex::MFIter mfi(three, false); mfi.isValid(); ++mfi) {
+                const amrex::Box bx = mfi.validbox();
+                amrex::FArrayBox h(bx, 3, amrex::The_Pinned_Arena());
+                h.copy<amrex::RunOn::Device>(three[mfi], bx, 0, bx, 0, 3);
+                amrex::Gpu::streamSynchronize();
+                amrex::LoopOnCpu(bx, [&] (int i, int j, int k) {
+                    const amrex::IntVect iv(i, j, k);
+                    const double z = (n == 2) ? static_cast<double>(zl[k]) : 0.5 * (static_cast<double>(zl[k]) + static_cast<double>(zl[k + 1]));
+                    const double sn = std::sin(0.5 * 3.14159265358979323846 * (z - zd) / (ztop - zd));
+                    const double e = (on && z > zd) ? rc * sn * sn : 0.0;
+                    diag.add(h(iv, 2) - e);
+                    // The face points' parent values carry the flux correction: not compared (they are Dirichlet rows).
+                    const bool on_x = n == 0 && (i == dom.smallEnd(0) || i == dom.bigEnd(0) + 1);
+                    const bool on_y = n == 1 && (j == dom.smallEnd(1) || j == dom.bigEnd(1) + 1);
+                    if (on_x || on_y) { return; }
+                    const double par = bilinear(pos(g, t, i, 0), pos(g, t, j, 1), k, fld[n]);
+                    src.add(h(iv, 1) - e * (h(iv, 0) - par));
+                    if (e > 0) { ++damped.n; } else { ++below.n; }
+                });
+            }
+        }
+        for (Sum* s : {&src, &diag, &damped, &below}) { s->reduce(); }
+        EXPECT_GT(damped.n, 1000) << with_k;
+        EXPECT_GT(below.n, 1000) << with_k;
+        EXPECT_LT(src.err, kDouble ? 1.0e-13 : 1.0e-6) << with_k;
+        EXPECT_LT(diag.err, kDouble ? 1.0e-15 : 1.0e-8) << with_k;
+        // The state differs from the parent's by O(1): the source is not a round-off quantity.
+        EXPECT_GT(static_cast<double>(R.u.norminf()), 1.0e-3);
+        EXPECT_GT(static_cast<double>(R.w.norminf()), 1.0e-3);
+        EXPECT_EQ(R.tke.norminf() > amrex::Real(0), with_k);
+    }
+}
+
+// bc.rayleigh_reference: parent lifts the refusal of u, v and k in a patch's layer, needs a nest face, and the key
+// needs the layer.
+TEST (NestFaces, RayleighReferenceChecksNameTheKey)
+{
+    const steer::Inputs in = patch_inputs(parent_inputs(false));
+    const amrex::Geometry g = steer::make_geometry(in.mesh);
+    const steer::CoriolisOptions cor;
+    steer::BoundaryInputs b = all_nest("chk");
+    b.rayleigh_zdamp = 500;
+    b.rayleigh_dampcoef = amrex::Real(0.1);
+    EXPECT_TRUE(has(steer::check_boundary_inputs(b, g, cor), "bc.rayleigh_reference = parent relaxes them towards the parent"));
+    b.rayleigh_parent = true;
+    EXPECT_TRUE(steer::check_boundary_inputs(b, g, cor).empty());
+    // The sponge still has the profile as its target.
+    steer::BoundaryInputs s = b;
+    s.face[3] = steer::FaceType::outflow;
+    s.sponge_width = 100;
+    s.sponge_strength = amrex::Real(0.1);
+    EXPECT_TRUE(has(steer::check_boundary_inputs(s, g, cor), "bc.sponge_width > 0 is not supported with a nest face"));
+    // No nest face: no parent.
+    steer::BoundaryInputs o = b;
+    o.nest_parent.clear();
+    o.face[0] = steer::FaceType::inflow;
+    o.face[3] = steer::FaceType::outflow;
+    o.face[1] = o.face[4] = steer::FaceType::slip_wall;
+    EXPECT_TRUE(has(steer::check_boundary_inputs(o, g, cor), "bc.rayleigh_reference = parent needs a nest face"));
+    // The key without the layer.
+    steer::BoundaryInputs k = all_nest("chk");
+    k.given.emplace_back("rayleigh_reference");
+    EXPECT_TRUE(has(steer::check_boundary_inputs(k, g, cor), "bc.rayleigh_reference has no effect without bc.rayleigh_zdamp > 0"));
+}
+
 TEST (NestFaces, WidthZeroLeavesTheResidualAndTheDiagonal)
 {
     Zone z(0, 1.0);

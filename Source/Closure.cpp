@@ -26,7 +26,7 @@ namespace {
 const char* const kKeys[] = {"Cmu0", "Cb", "Rt_crit", "Rt_min", "max_geom_lscale", "tke_floor", "sigma_k",
                              "nu_molecular", "alpha_molecular", "kappa", "nut_relax", "nut_relax_end", "frozen_switch", "face_mean",
                              "wall_distance", "ri_gate", "realizability", "closure", "shear_stencil", "long_tail_length",
-                             "long_tail_ri_onset"};
+                             "long_tail_ri_onset", "convective", "convective_zi_file", "convective_fraction", "convective_cmu", "convective_c1"};
 
 //! The keys turb.closure = none keeps: every other key belongs to the k–L closure. turb.face_mean is not
 //! kept: with constant diffusivities every face mean gives the same face value.
@@ -120,7 +120,8 @@ void require_length_distance (const char* op, const amrex::MultiFab& dist, amrex
 //! with the canopy's length cap (fd the drag field, alpha 0: no cap; fd is
 //! then any cell field on the layout and is not read for a decision).
 void live_decisions (const amrex::MultiFab& tke, const amrex::MultiFab& N2, const amrex::MultiFab& dist, amrex::Real z0,
-                     const ClosureConstants& c, const amrex::MultiFab& fd, amrex::Real alpha, amrex::iMultiFab& out)
+                     const ClosureConstants& c, const amrex::MultiFab& fd, amrex::Real alpha, amrex::iMultiFab& out,
+                     const amrex::MultiFab& lmax)
 {
     for (amrex::MFIter mfi(out, false); mfi.isValid(); ++mfi) {
         const amrex::Box bx = lateral_grown(mfi.validbox());
@@ -129,9 +130,10 @@ void live_decisions (const amrex::MultiFab& tke, const amrex::MultiFab& N2, cons
         const auto n2 = N2.const_array(mfi);
         const auto d = dist.const_array(mfi);
         const auto f = fd.const_array(mfi);
+        const auto lm = lmax.const_array(mfi);
         amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
         {
-            const amrex::Real l_g = closure::geom_length(c.kappa * (d(i, j, k) + z0), c.l_g_max);
+            const amrex::Real l_g = closure::geom_length(c.kappa * (d(i, j, k) + z0), lm(i, j, k));
             o(i, j, k) = encode(closure::switches_for(kk(i, j, k), n2(i, j, k), l_g, c, f(i, j, k), alpha));
         });
     }
@@ -144,7 +146,7 @@ void live_decisions (const amrex::MultiFab& tke, const amrex::MultiFab& N2, cons
 //! the kernel).
 void floor_held_decisions (const amrex::MultiFab& tke, const amrex::MultiFab& N2, const amrex::MultiFab& dist,
                            amrex::Real z0, const ClosureConstants& c, const amrex::MultiFab& fd, amrex::Real alpha,
-                           const amrex::iMultiFab& frozen, amrex::iMultiFab& out)
+                           const amrex::iMultiFab& frozen, amrex::iMultiFab& out, const amrex::MultiFab& lmax)
 {
     for (amrex::MFIter mfi(out, false); mfi.isValid(); ++mfi) {
         const amrex::Box bx = lateral_grown(mfi.validbox());
@@ -154,9 +156,10 @@ void floor_held_decisions (const amrex::MultiFab& tke, const amrex::MultiFab& N2
         const auto n2 = N2.const_array(mfi);
         const auto d = dist.const_array(mfi);
         const auto f = fd.const_array(mfi);
+        const auto lm = lmax.const_array(mfi);
         amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
         {
-            const amrex::Real l_g = closure::geom_length(c.kappa * (d(i, j, k) + z0), c.l_g_max);
+            const amrex::Real l_g = closure::geom_length(c.kappa * (d(i, j, k) + z0), lm(i, j, k));
             const amrex::Real k_in = ((sw(i, j, k) & kFloorBit) != 0) ? c.tke_floor : kk(i, j, k);
             o(i, j, k) = encode(closure::switches_for(k_in, n2(i, j, k), l_g, c, f(i, j, k), alpha));
         });
@@ -259,6 +262,33 @@ std::vector<std::string> check_closure_options (const ClosureOptions& opt)
         && std::find(opt.given.begin(), opt.given.end(), "long_tail_ri_onset") != opt.given.end()) {
         err.emplace_back("turb.long_tail_ri_onset has no effect without turb.long_tail_length > 0");
     }
+    // turb.convective (ConvectiveLength.H).
+    const auto given = [&] (const char* key) { return std::find(opt.given.begin(), opt.given.end(), key) != opt.given.end(); };
+    bad(opt.convective_fraction, "convective_fraction", "finite, > 0 and <= 1", [&] { return opt.convective_fraction > 0 && opt.convective_fraction <= 1; });
+    // The lower bound is turb.Cmu0 where the number is used (zi_balance): a deck without the option is not held to it.
+    if (opt.convective == ConvectiveMode::zi_balance) {
+        bad(opt.convective_cmu, "convective_cmu", "finite, >= turb.Cmu0 and <= 2",
+            [&] { return !std::isnan(opt.Cmu0) && opt.convective_cmu >= opt.Cmu0 && opt.convective_cmu <= 2; });
+    } else {
+        bad(opt.convective_cmu, "convective_cmu", "finite, > 0 and <= 2", [&] { return opt.convective_cmu > 0 && opt.convective_cmu <= 2; });
+    }
+    if (opt.convective != ConvectiveMode::none && opt.convective_zi_file.empty()) {
+        err.emplace_back("turb.convective = " + opt.convective_name + " needs turb.convective_zi_file (the map of the layer's depth)");
+    }
+    if (opt.convective == ConvectiveMode::none && !opt.convective_zi_file.empty()) {
+        err.emplace_back("turb.convective_zi_file has no effect with turb.convective = none");
+    }
+    if (opt.convective != ConvectiveMode::zi_fraction && given("convective_fraction")) {
+        err.emplace_back("turb.convective_fraction has no effect unless turb.convective = zi_fraction");
+    }
+    bad(opt.convective_c1, "convective_c1", "0 (7 epsilon kappa) or finite, >= 0.05 and <= 1",
+        [&] { return opt.convective_c1 == 0 || (opt.convective_c1 >= amrex::Real(0.05) && opt.convective_c1 <= 1); });
+    if (opt.convective != ConvectiveMode::zi_balance && given("convective_c1")) {
+        err.emplace_back("turb.convective_c1 has no effect unless turb.convective = zi_balance");
+    }
+    if (opt.convective != ConvectiveMode::zi_balance && given("convective_cmu")) {
+        err.emplace_back("turb.convective_cmu has no effect unless turb.convective = zi_balance");
+    }
     return err;
 }
 
@@ -288,6 +318,19 @@ ClosureOptions read_closure_options ()
     pp.query("realizability", opt.realizability);
     pp.query("long_tail_length", opt.long_tail_length);
     pp.query("long_tail_ri_onset", opt.long_tail_ri_onset);
+    pp.query("convective", opt.convective_name);
+    pp.query("convective_zi_file", opt.convective_zi_file);
+    pp.query("convective_fraction", opt.convective_fraction);
+    pp.query("convective_cmu", opt.convective_cmu);
+    pp.query("convective_c1", opt.convective_c1);
+    // With the map and no turb.convective the mode is zi_balance (the layer's production as well as its length).
+    if (opt.convective_name == "zi_fraction") { opt.convective = ConvectiveMode::zi_fraction; }
+    else if (opt.convective_name == "zi_balance" || (opt.convective_name.empty() && !opt.convective_zi_file.empty())) {
+        opt.convective = ConvectiveMode::zi_balance;
+    }
+    else if (!opt.convective_name.empty() && opt.convective_name != "none") {
+        amrex::Abort("steer: turb.convective = " + opt.convective_name + ": must be none, zi_fraction or zi_balance");
+    }
     for (const char* key : kKeys) {
         if (pp.contains(key)) { opt.given.emplace_back(key); }
     }
@@ -464,7 +507,7 @@ namespace {
 struct EvalArrays
 {
     amrex::Box vb;   //!< the valid box (the diagnostics are written there only)
-    amrex::Array4<amrex::Real const> kk, n2, n2r, s2, d, cp, prev, fa;
+    amrex::Array4<amrex::Real const> kk, n2, n2r, s2, d, cp, prev, fa, lm;
     amrex::Array4<int const> dc;
     amrex::Array4<amrex::Real> cr, nu, gth, gk, nut, Lf, Rtf, Psf, Pbf, epsf, dsf, dse, dnf;
 };
@@ -486,7 +529,7 @@ void evaluate_point (int i, int j, int k, const EvalArrays& a, const EvalParams&
     const ClosureConstants& c = pm.c;
     const amrex::Real w = pm.w;
     const amrex::Real cap_none = std::numeric_limits<amrex::Real>::max();
-    const amrex::Real l_g = closure::geom_length(c.kappa * (a.d(i, j, k) + pm.z0), c.l_g_max);
+    const amrex::Real l_g = closure::geom_length(c.kappa * (a.d(i, j, k) + pm.z0), a.lm(i, j, k));
     const Switches s = decode(a.dc(i, j, k));
     // The canopy's length alpha / f where the decision capped it, with the divisor of ERF's
     // limited_length (never zero; the value is used only where the decision capped the cell).
@@ -627,6 +670,7 @@ void Closure::evaluate (const State& q, const amrex::MultiFab& dist_in, const Ro
     pm.lt_length = m_opt.long_tail_length;
     pm.lt_onset = m_opt.long_tail_ri_onset;
     const bool use_long_tail = (m_opt.long_tail_length > 0);
+    const amrex::MultiFab& lcap = length_cap(dist);
     for (amrex::MFIter mfi(f.nu, false); mfi.isValid(); ++mfi) {
         const amrex::Box bx = lateral_grown(mfi.validbox());
         EvalArrays a;
@@ -636,6 +680,7 @@ void Closure::evaluate (const State& q, const amrex::MultiFab& dist_in, const Ro
         a.n2r = N2.const_array(mfi);
         a.s2 = S2.const_array(mfi);
         a.d = dist.const_array(mfi);
+        a.lm = lcap.const_array(mfi);
         a.cp = cap.const_array(mfi);
         a.cr = f.cap_ratio.array(mfi);
         // A valid, finite array in every case: the history while it is blended
@@ -666,10 +711,34 @@ void Closure::evaluate (const State& q, const amrex::MultiFab& dist_in, const Ro
         }
     }
     for (auto* mf : {&f.nu, &f.gamma_theta, &f.gamma_tke, &f.nut}) { copy_vertical_ghosts(*mf); }
+    // turb.convective = zi_balance: the convective production of k (ConvectiveLength.H). It does not depend on k
+    // and is positive, so the source's k derivative and the Patankar diagonal are unchanged.
+    if (m_conv_prod != nullptr) { amrex::MultiFab::Add(f.Pb, *m_conv_prod, 0, 0, 1, 0); }
     // The canopy's wake production and short-circuit sink of k (CanopyTke.H), with the
     // sink on the Patankar and exact diagonals.
     f.canopy = (m_canopy_f != nullptr);
     if (f.canopy) { add_canopy_tke(q, *m_canopy_f, m_beta_p, m_beta_d, c.tke_floor, f); }
+}
+
+const amrex::MultiFab& Closure::length_cap (const amrex::MultiFab& dist) const
+{
+    if (m_lmax != nullptr) {
+        if (m_lmax->boxArray() != dist.boxArray() || m_lmax->DistributionMap() != dist.DistributionMap() || m_lmax->nGrow() < 1
+            || (m_conv_prod != nullptr && (m_conv_prod->boxArray() != dist.boxArray()
+                                           || m_conv_prod->DistributionMap() != dist.DistributionMap()))) {
+            amrex::Abort("steer: Closure: the fields of turb.convective (set_convective) are not on the wall distance's "
+                         "layout, or the cap has no ghost cell");
+        }
+        return *m_lmax;
+    }
+    // Without turb.convective the cap is turb.max_geom_lscale in every cell: the kernels read one field either way.
+    if (m_cap_uniform.empty() || m_cap_uniform.boxArray() != dist.boxArray()
+        || m_cap_uniform.DistributionMap() != dist.DistributionMap()) {
+        m_cap_uniform.clear();
+        m_cap_uniform.define(dist.boxArray(), dist.DistributionMap(), 1, 1);
+        m_cap_uniform.setVal(m_c.l_g_max);
+    }
+    return m_cap_uniform;
 }
 
 void Closure::evaluate_laminar (const State& q, ClosureFields& f) const
@@ -757,7 +826,7 @@ void Closure::freeze_switches (const State& q, const amrex::MultiFab& dist_in, c
     m_switches.clear();
     m_switches.define(q.p.boxArray(), q.p.DistributionMap(), 1, 1);
     m_switches.setVal(0);
-    live_decisions(q.tke, N2, dist, z0, m_c, canopy_field(dist), canopy_alpha(), m_switches);
+    live_decisions(q.tke, N2, dist, z0, m_c, canopy_field(dist), canopy_alpha(), m_switches, length_cap(dist));
 }
 
 void Closure::decide (const State& q, const amrex::MultiFab& N2, const amrex::MultiFab& dist, amrex::Real z0,
@@ -770,11 +839,11 @@ void Closure::decide (const State& q, const amrex::MultiFab& N2, const amrex::Mu
     }
     out.setVal(0);
     if (!frozen()) {
-        live_decisions(q.tke, N2, dist, z0, m_c, canopy_field(dist), canopy_alpha(), out);
+        live_decisions(q.tke, N2, dist, z0, m_c, canopy_field(dist), canopy_alpha(), out, length_cap(dist));
     } else if (m_scope == FreezeScope::all) {
         amrex::iMultiFab::Copy(out, m_switches, 0, 0, 1, 1);
     } else {
-        floor_held_decisions(q.tke, N2, dist, z0, m_c, canopy_field(dist), canopy_alpha(), m_switches, out);
+        floor_held_decisions(q.tke, N2, dist, z0, m_c, canopy_field(dist), canopy_alpha(), m_switches, out, length_cap(dist));
     }
 }
 
@@ -798,6 +867,7 @@ amrex::Long Closure::changed_switches (const State& q, const amrex::MultiFab& di
     const int fm = scope_mask(m_scope);
     amrex::ReduceOps<amrex::ReduceOpSum> rop;
     amrex::ReduceData<amrex::Long> data(rop);
+    const amrex::MultiFab& lcap = length_cap(dist);
     for (amrex::MFIter mfi(m_switches, false); mfi.isValid(); ++mfi) {
         const amrex::Box vb = mfi.validbox();
         const auto sw = m_switches.const_array(mfi);
@@ -805,9 +875,10 @@ amrex::Long Closure::changed_switches (const State& q, const amrex::MultiFab& di
         const auto n2 = N2.const_array(mfi);
         const auto d = dist.const_array(mfi);
         const auto f = fd.const_array(mfi);
+        const auto lm = lcap.const_array(mfi);
         rop.eval(vb, data, [=] AMREX_GPU_DEVICE (int i, int j, int k) -> amrex::GpuTuple<amrex::Long>
         {
-            const amrex::Real l_g = closure::geom_length(c.kappa * (d(i, j, k) + z0), c.l_g_max);
+            const amrex::Real l_g = closure::geom_length(c.kappa * (d(i, j, k) + z0), lm(i, j, k));
             const int now = encode(closure::switches_for(kk(i, j, k), n2(i, j, k), l_g, c, f(i, j, k), alpha));
             return {(now & fm) != (sw(i, j, k) & fm) ? amrex::Long(1) : amrex::Long(0)};
         });

@@ -332,8 +332,8 @@ them out of reach).
 The one-line mutants of the nest faces (``Source/NestFaces.cpp`` and its hooks in ``Source/BoundaryConditions.cpp``,
 ``Source/BoundaryDamping.cpp`` and ``Source/BoundaryInputs.cpp``; F52 in ``Source/NestParent.cpp``), each run against ``NestFaces.*`` on two ranks with
 the unit-test flags by ``tools/nest_faces_mutants.py`` (macOS arm64, AppleClang), and F40 by hand against
-``rt_nest_faces_hill_np1``. All 53 are killed (F41 to F52 came with the review's changes, F53 and F54 with
-``bc.nest_ratio``; there is no F45: the
+``rt_nest_faces_hill_np1``. All 62 are killed (F41 to F52 came with the review's changes, F53 and F54 with
+``bc.nest_ratio``, F55 to F63 with ``bc.rayleigh_reference``; there is no F45: the
 restart record without the parent's step is equivalent, as the content digest covers the ``Header``, which holds the
 step). F21 and F36 survived the first run; the hooks' comparison in
 ``DiagonalIsTheSourcesDerivative`` and the pinned record text in ``RestartRecordIsCheckedAgainstTheInputs`` were added
@@ -507,6 +507,33 @@ for them. One candidate was equivalent and is not in the table: a zone that star
    * - F54
      - ``bc.nest_ratio`` without a parent accepted
      - ``InputFaultsAreRefusedNamingTheKey``
+   * - F55
+     - The parent's Rayleigh layer towards 0, not the parent
+     - ``RayleighLayerRelaxesTowardsTheParent``
+   * - F56
+     - The parent's layer with the wrong sign
+     - ``RayleighLayerRelaxesTowardsTheParent``
+   * - F57
+     - The parent's layer on every field, whatever ``bc.rayleigh_fields``
+     - ``RayleighLayerRelaxesTowardsTheParent``
+   * - F58
+     - The layer towards the profile kept beside the parent's
+     - ``RayleighLayerRelaxesTowardsTheParent``
+   * - F59
+     - The parent's layer not added
+     - ``RayleighLayerRelaxesTowardsTheParent``
+   * - F60
+     - The parent's layer at every height (no start height)
+     - ``RayleighLayerRelaxesTowardsTheParent``
+   * - F61
+     - ``bc.rayleigh_reference = parent`` accepted with no nest face
+     - ``RayleighReferenceChecksNameTheKey``
+   * - F62
+     - u, v and k in a patch's layer still refused with ``parent``
+     - ``RayleighLayerRelaxesTowardsTheParent``, ``RayleighReferenceChecksNameTheKey``
+   * - F63
+     - ``bc.rayleigh_reference`` accepted without the layer
+     - ``RayleighReferenceChecksNameTheKey``
 
 The one-line mutants of the nest inputs (``Source/Nests.cpp``), each run against ``Nests.*`` on two ranks with the
 unit-test flags by ``tools/nests_mutants.py`` (macOS arm64, AppleClang). All 20 are killed.
@@ -5058,6 +5085,44 @@ GoogleTest suite
        finish's old :math:`k` production), and so does the GABLS1 column cooled at −2 K/h for 1 h and −0.5 K/h for
        9 h (it cycled with held steps of :math:`10^5` s); a 3-D run on the column's flux needs the held finish; the
        input checks.
+   * - ``ConvectiveLength.*``, CTests ``convective_length_*``, ``abort_convective_*``
+     - The mixing length of a convective layer of given depth (``turb.convective``, :ref:`convective-length`).
+       ``zi_balance`` at seven heights of two layers (:math:`z_i` = 1500 m with 0.2 K m/s, 400 m with 0.05 K m/s)
+       against numbers from a separate script: :math:`K`, :math:`L`, the cap and the production; :math:`K \to
+       \kappa w_s z` near the ground and its maximum at :math:`z_i/3`; :math:`w_*` = 2.14 m/s and :math:`w_s = 0.65 w_*` (Troen and Mahrt
+       1986, Eq. 8). With the cap the
+       closure's harmonic length is :math:`\min(\kappa z, L)`, and with :math:`k` from :math:`B = \varepsilon`
+       the closure's :math:`c\sqrt{k}L` is :math:`K`, over three depths, three fluxes and six heights; the cap is
+       never below ``turb.max_geom_lscale``. The level's fields on an 8 × 8 map with heated, cooled and flux-free
+       columns and one column without a depth, with a flux map and with a uniform flux, in one box and in four:
+       heated columns take the closed forms, the others keep ``turb.max_geom_lscale`` bit for bit and gain no
+       production, as do the cells at and above :math:`z_i` with ``zi_balance``; the cap's lateral ghosts hold the
+       neighbouring box's values. The closure with a cap field equals the closure with that cap as
+       ``turb.max_geom_lscale`` bit for bit (length, :math:`\nu_t`, :math:`P_s`, :math:`P_b`,
+       :math:`\varepsilon`), a field at ``turb.max_geom_lscale`` equals the run without the option, and the
+       production field is added to :math:`P_b` alone. The inputs: a mode without its map, the map with ``none``,
+       each mode's number with the other mode, and the ranges; :math:`c \ge` ``turb.Cmu0`` is asked with
+       ``zi_balance`` only. A flux so small that :math:`w_*^3` is zero leaves the cell as it is. The option's needs
+       (a ground with a heat flux, a held θ, gravity) are each named with the mode, and not asked without the
+       option. In a run (``Tests/Infrastructure/Convective_Length``, a heated periodic column of two sequenced
+       levels with a depth map of 250 m to 355 m): the log's largest production is
+       :math:`(g/\theta_0)\,q\,(1 - 1.2 z_1/z_i)` = 0.00313 m²/s³ and ``zi_fraction``'s caps are 45 m to 63.9 m;
+       the plotfile differs from the run without the option; and each need aborts with its full message. Mutants:
+       ``tools/convective_mutants.py``.
+   * - ``PressureGradientField.*``, ``Residual.PressureGradientFieldIsTheConstantForceWhenUniform``, CTests
+       ``pressure_gradient_file_*``, ``abort_pressure_gradient_file_*``
+     - A pressure-gradient force from a file (``forcing.pressure_gradient_file``, :ref:`pressure-gradient-file`).
+       A file with a different value in every cell of 24 × 20 × 6 cells in four boxes, periodic in x: every cell
+       and ghost cell of every box holds the file's value (the wrapped cell in x, the nearest cell in y and z); the
+       force at each :math:`u` and :math:`v` face is the mean of its two cells, written out again in the test, with
+       the periodic seam and a domain face pinned by hand. The reader names a missing file, each cell count that
+       differs, x and y exchanged, a cut header, one value too few or too many, NaN or ±infinity in either
+       block, and a value above 1 m/s² in size (1 m/s² itself is accepted). On the hill with a general state, a field of one value gives the residual of
+       ``forcing.pressure_gradient`` to the last bit, and changes :math:`R_u` and :math:`R_v` alone. In a run
+       (``Tests/Infrastructure/Pressure_Gradient_File``): 25 iterations of a periodic column with a file of one
+       value give the plotfile of the constant force to the last bit on two ranks, the log names the file and its
+       range, and a file of another mesh, a missing file, ``mesh.hierarchy_levels = 2``, the column first guess,
+       the inflow column, ``nest.names``, buildings, ``abl.drive`` and an immersed ground abort naming the key. Mutants: ``tools/pressure_gradient_field_mutants.py``.
    * - ``LongTail.*``, CTests ``abort_long_tail_length_range``, ``abort_long_tail_ri_onset_range``
      - Long-tail stable mixing (``turb.long_tail_length``, :ref:`long-tail`). The onset ramp
        (``turb.long_tail_ri_onset``): :math:`K_m` and :math:`K_h` are :math:`\min(1, Ri/Ri_0)` times the ECMWF
@@ -5397,6 +5462,12 @@ GoogleTest suite
        the same step, and the patch's place in the parent; not with the parent's path or a second read of the same
        parent. A checkpoint is accepted with its own record and refused, naming ``io.restart``, with another, with
        none where it has one, and with one where it has none.
+   * - ``NestFaces.RayleighLayerRelaxesTowardsTheParent``, ``NestFaces.RayleighReferenceChecksNameTheKey``
+     - ``bc.rayleigh_reference = parent``: the layer's source is :math:`c(z)(q - q_\mathrm{parent})` with the parent's
+       own value at each point, for the fields of ``bc.rayleigh_fields`` only, zero below ``bc.rayleigh_zdamp``,
+       and its diagonal is :math:`c`; the layer towards the profile is not added beside it. ``parent`` lifts the
+       refusal of u, v and tke in a patch's layer, needs a nest face, and the key needs the layer; each message
+       names the key.
    * - ``NestFaces.JointNestSurfacesAreSmoothBetweenTheParentsNodes``
      - A parent whose surfaces are quadratic in x and y comes back exactly at every valid and ghost node of a joint
        nest (``interpolate_ground_smooth``, bicubic Catmull-Rom); the bilinear form misses the curvature by 0.75 m at

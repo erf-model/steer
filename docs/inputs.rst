@@ -241,6 +241,9 @@ Quick reference
    * - ``bc.rayleigh_height``
      - ``absolute``
      - Height used by the Rayleigh layer
+   * - ``bc.rayleigh_reference``
+     - ``profile``
+     - What the Rayleigh layer relaxes towards: the profile or, in a patch, the parent run
    * - ``bc.sponge_width``, ``bc.sponge_strength``
      - ``0``, ``0``
      - Side sponge width (m) and strength (1/s)
@@ -502,6 +505,9 @@ Quick reference
    * - ``forcing.pressure_gradient``
      - ``0 0 0``
      - Constant pressure-gradient force (m/s²)
+   * - ``forcing.pressure_gradient_file``
+     - (none)
+     - File of a horizontal pressure-gradient force in every cell (m/s²)
    * - **Turbulence model** (`turb`_)
      -
      -
@@ -553,6 +559,21 @@ Quick reference
    * - ``turb.long_tail_ri_onset``
      - ``0.01``
      - Richardson number over which the long-tail floor ramps in from 0 (0: no ramp)
+   * - ``turb.convective``
+     - ``none``; ``zi_balance`` with ``turb.convective_zi_file``
+     - Mixing length of a convective layer of given depth, θ held: ``none``, ``zi_fraction`` or ``zi_balance``
+   * - ``turb.convective_zi_file``
+     - (none)
+     - Map of the layer's depth :math:`z_i`: ``x y zi`` points (m)
+   * - ``turb.convective_fraction``
+     - ``0.18``
+     - ``zi_fraction``: the length cap is this share of :math:`z_i`
+   * - ``turb.convective_cmu``
+     - ``0.88``
+     - ``zi_balance``: the closure's :math:`c_\mu` in the convective layer
+   * - ``turb.convective_c1``
+     - ``0``
+     - ``zi_balance``: :math:`c_1` of the velocity scale :math:`w_s^3 = c_1 w_*^3` (0: :math:`7\epsilon\kappa`)
    * - ``turb.face_mean``
      - ``arithmetic``
      - Face average of the diffusivities
@@ -1179,7 +1200,8 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
    * - ``bc.rayleigh_fields``
      - ``u v w theta tke``
      - One or more of ``u v w theta tke``; needs ``bc.rayleigh_zdamp`` > 0. With a ``nest`` face and no ``inflow``
-       face only ``w`` and ``theta`` (u, v and k relax towards the ``bc.inflow_*`` profile, not the parent). The
+       face only ``w`` and ``theta`` (u, v and k relax towards the ``bc.inflow_*`` profile, not the parent) unless
+       ``bc.rayleigh_reference = parent``. The
        nests of ``nest.names`` damp ``w`` and ``theta`` only unless ``nest.damping = outer``, which keeps this list
        in the nests too.
    * - ``bc.rayleigh_height``
@@ -1188,6 +1210,15 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
        (:math:`u, v, k` always use the height above the ground). ``absolute`` is measured from the terrain's zero:
        on an immersed ground (``terrain.representation = immersed_forcing`` or ``hybrid``) that is
        ``terrain.flat_height`` above the mesh's lower face.
+   * - ``bc.rayleigh_reference``
+     - ``profile``
+     - ``profile`` or ``parent``; needs ``bc.rayleigh_zdamp`` > 0. ``profile``: :math:`u, v` and :math:`k` relax
+       towards the ``bc.inflow_*`` profile, :math:`\theta` towards the sounding and :math:`w` to 0. ``parent``: every
+       field of ``bc.rayleigh_fields`` relaxes towards the parent run's field at the same point
+       (``bc.nest_parent``; :math:`w` towards the parent's :math:`w`), so a patch keeps the parent's wind aloft
+       (:ref:`the parent's wind held aloft <nest-rayleigh-parent>`). ``parent`` needs a ``nest`` face; with it :math:`u, v` and :math:`k` are
+       allowed in ``bc.rayleigh_fields`` with a ``nest`` face and no ``inflow`` face. Not available to the nests of
+       ``nest.names`` (the outer deck has no parent).
    * - ``bc.sponge_width``
      - ``0`` (off)
      - Finite, ≥ 0 (m); > 0 needs an inflow or outflow face and ``bc.sponge_strength`` > 0. Refused with a ``nest``
@@ -1696,6 +1727,18 @@ See :doc:`governing_equations`. Read with the SIMPLEC stage only.
    * - ``forcing.pressure_gradient``
      - ``0 0 0``
      - Three finite values (m/s²): a constant pressure-gradient force on :math:`u, v, w`.
+   * - ``forcing.pressure_gradient_file``
+     - (none)
+     - A binary file of the horizontal pressure-gradient force :math:`(F_x, F_y)` (m/s², finite) at every cell
+       centre of the run's mesh, each at most 1 m/s² in size, added to the :math:`u` and :math:`v` equations on top of
+       ``forcing.pressure_gradient`` (:ref:`pressure-gradient-file`). Little-endian: 3 int32 ``nx ny nz`` (equal
+       to ``mesh.n_cell``), then ``nx ny nz`` float64 of :math:`F_x` with :math:`k` outermost and :math:`i`
+       innermost, then the same of :math:`F_y`. The run aborts on a file that cannot be opened, is for another
+       mesh, is too short or too long, or holds a value that is not finite or above 1 m/s². Read at every start,
+       restarts included (it is not in the checkpoint); every rank reads the whole file (16 ``nx ny nz`` bytes
+       held during the read). Refused with ``mesh.hierarchy_levels`` > 1,
+       ``nest.names``, ``init.first_guess = column``, ``bc.inflow_profile = column``, an immersed ground
+       (``terrain.representation = immersed_forcing`` or ``hybrid``), ``buildings.type`` and ``abl.drive``.
 
 ``turb``
 --------
@@ -1783,6 +1826,36 @@ See :doc:`turbulence_model`. Read with the SIMPLEC stage only.
        the long-tail floor starts at 0 in a neutral cell instead of jumping to :math:`l^2 S` at :math:`Ri = 0^+`
        (:ref:`long-tail`). 0 is the ECMWF functions as they are, with that step (the behaviour before this input).
        Refused as a key with no effect without ``turb.long_tail_length`` > 0.
+   * - ``turb.convective``
+     - ``none``; ``zi_balance`` when ``turb.convective_zi_file`` is given
+     - ``none``, ``zi_fraction`` or ``zi_balance`` (:ref:`convective-length`): the cap of the closure's geometric
+       length in the columns where the ground's heat flux is upward, from the depth :math:`z_i` of
+       ``turb.convective_zi_file``. ``none``: ``turb.max_geom_lscale`` everywhere. ``zi_fraction``: the cap is
+       :math:`\max(` ``turb.max_geom_lscale`` :math:`, f z_i)` at every height of the column. ``zi_balance``: below
+       :math:`z_i` the length is that of a convective layer's eddy viscosity with :math:`k` in balance with the
+       buoyant production, and that production is added to the :math:`k` equation. ``zi_fraction`` and
+       ``zi_balance`` abort without ``turb.convective_zi_file``, without ``bc.zlo = surface_layer`` and
+       ``bc.surface_stability = heat_flux``, without ``simplec.theta = frozen`` and with ``forcing.gravity = 0``.
+   * - ``turb.convective_zi_file``
+     - (none)
+     - A text file of ``x y zi`` points (m; :math:`z_i` above the ground, finite and at most 20 000 m in size), read
+       like ``bc.surface_heat_flux_file`` (``terrain.idw_neighbors``, ``terrain.idw_power``). Columns with
+       :math:`z_i \le 0` are left as they are. Refused as a key with no effect with ``turb.convective = none``.
+   * - ``turb.convective_fraction``
+     - ``0.18``
+     - Finite, > 0 and ≤ 1: :math:`f` of ``turb.convective = zi_fraction``. Refused as a key with no effect with
+       any other ``turb.convective``.
+   * - ``turb.convective_cmu``
+     - ``0.88``
+     - Finite, ≥ ``turb.Cmu0`` (with ``zi_balance``; > 0 otherwise) and ≤ 2: :math:`c`, the closure's :math:`c_\mu`
+       in the convective layer, of ``turb.convective = zi_balance`` (:ref:`convective-length`). Refused as a key with no effect with any other
+       ``turb.convective``.
+   * - ``turb.convective_c1``
+     - ``0``
+     - 0, or finite, ≥ 0.05 and ≤ 1: :math:`c_1` of the convective velocity scale :math:`w_s^3 = c_1 w_*^3` of
+       ``turb.convective = zi_balance``. 0 is :math:`7\epsilon\kappa` with :math:`\epsilon` = 0.1 (Troen and Mahrt
+       1986), 0.287 for the default ``turb.kappa``; Holtslag and Boville (1993) give 0.6. Refused as a key with no
+       effect with any other ``turb.convective``.
    * - ``turb.face_mean``
      - ``arithmetic``
      - ``arithmetic`` or ``logarithmic`` (:doc:`discretization`).

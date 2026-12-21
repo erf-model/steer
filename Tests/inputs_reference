@@ -417,13 +417,22 @@
 #
 # bc.rayleigh_fields = u v w theta tke
 #     One or more of u v w theta tke; needs bc.rayleigh_zdamp > 0. With a nest face and no inflow face only w and
-#     theta (u, v and k relax towards the bc.inflow_* profile, not the parent). The nests of nest.names damp w and
-#     theta only unless nest.damping = outer, which keeps this list in the nests too.
+#     theta (u, v and k relax towards the bc.inflow_* profile, not the parent) unless bc.rayleigh_reference =
+#     parent. The nests of nest.names damp w and theta only unless nest.damping = outer, which keeps this list in
+#     the nests too.
 #
 # bc.rayleigh_height = absolute
 #     absolute or above_ground: the height used for the layer's coefficient and for θ's reference (u, v, k always
 #     use the height above the ground). absolute is measured from the terrain's zero: on an immersed ground
 #     (terrain.representation = immersed_forcing or hybrid) that is terrain.flat_height above the mesh's lower face.
+#
+# bc.rayleigh_reference = profile
+#     profile or parent; needs bc.rayleigh_zdamp > 0. profile: u, v and k relax towards the bc.inflow_* profile, θ
+#     towards the sounding and w to 0. parent: every field of bc.rayleigh_fields relaxes towards the parent run's
+#     field at the same point (bc.nest_parent; w towards the parent's w), so a patch keeps the parent's wind aloft
+#     (the parent's wind held aloft, docs/boundary_conditions.rst). parent needs a nest face; with it u, v and k are
+#     allowed in bc.rayleigh_fields with a nest face and no inflow face. Not available to the nests of nest.names
+#     (the outer deck has no parent).
 #
 # bc.sponge_width = 0    # off
 #     Finite, ≥ 0 (m); > 0 needs an inflow or outflow face and bc.sponge_strength > 0. Refused with a nest face and
@@ -938,6 +947,17 @@
 #
 # forcing.pressure_gradient = 0 0 0
 #     Three finite values (m/s²): a constant pressure-gradient force on u, v, w.
+#
+# forcing.pressure_gradient_file =    # none
+#     A binary file of the horizontal pressure-gradient force (F_x, F_y) (m/s², finite) at every cell centre of the
+#     run's mesh, each at most 1 m/s² in size, added to the u and v equations on top of forcing.pressure_gradient
+#     (pressure-gradient-file, docs/governing_equations.rst). Little-endian: 3 int32 nx ny nz (equal to
+#     mesh.n_cell), then nx ny nz float64 of F_x with k outermost and i innermost, then the same of F_y. The run
+#     aborts on a file that cannot be opened, is for another mesh, is too short or too long, or holds a value that
+#     is not finite or above 1 m/s². Read at every start, restarts included (it is not in the checkpoint); every
+#     rank reads the whole file (16 nx ny nz bytes held during the read). Refused with mesh.hierarchy_levels > 1,
+#     nest.names, init.first_guess = column, bc.inflow_profile = column, an immersed ground (terrain.representation
+#     = immersed_forcing or hybrid), buildings.type and abl.drive.
 
 # ==================================================================================================================
 # turb
@@ -1023,6 +1043,35 @@
 #     Ri/Ri_0), so the long-tail floor starts at 0 in a neutral cell instead of jumping to l^2 S at Ri = 0^+
 #     (long-tail, docs/turbulence_model.rst). 0 is the ECMWF functions as they are, with that step (the behaviour
 #     before this input). Refused as a key with no effect without turb.long_tail_length > 0.
+#
+# turb.convective =    # none; zi_balance when turb.convective_zi_file is given
+#     none, zi_fraction or zi_balance (convective-length, docs/turbulence_model.rst): the cap of the closure's
+#     geometric length in the columns where the ground's heat flux is upward, from the depth z_i of
+#     turb.convective_zi_file. none: turb.max_geom_lscale everywhere. zi_fraction: the cap is max(
+#     turb.max_geom_lscale , f z_i) at every height of the column. zi_balance: below z_i the length is that of a
+#     convective layer's eddy viscosity with k in balance with the buoyant production, and that production is added
+#     to the k equation. zi_fraction and zi_balance abort without turb.convective_zi_file, without bc.zlo =
+#     surface_layer and bc.surface_stability = heat_flux, without simplec.theta = frozen and with forcing.gravity =
+#     0.
+#
+# turb.convective_zi_file =    # none
+#     A text file of x y zi points (m; z_i above the ground, finite and at most 20 000 m in size), read like
+#     bc.surface_heat_flux_file (terrain.idw_neighbors, terrain.idw_power). Columns with z_i ≤ 0 are left as they
+#     are. Refused as a key with no effect with turb.convective = none.
+#
+# turb.convective_fraction = 0.18
+#     Finite, > 0 and ≤ 1: f of turb.convective = zi_fraction. Refused as a key with no effect with any other
+#     turb.convective.
+#
+# turb.convective_cmu = 0.88
+#     Finite, ≥ turb.Cmu0 (with zi_balance; > 0 otherwise) and ≤ 2: c, the closure's c_μ in the convective layer, of
+#     turb.convective = zi_balance (convective-length, docs/turbulence_model.rst). Refused as a key with no effect
+#     with any other turb.convective.
+#
+# turb.convective_c1 = 0
+#     0, or finite, ≥ 0.05 and ≤ 1: c_1 of the convective velocity scale w_s^3 = c_1 w_*^3 of turb.convective =
+#     zi_balance. 0 is 7ε κ with ε = 0.1 (Troen and Mahrt 1986), 0.287 for the default turb.kappa; Holtslag and
+#     Boville (1993) give 0.6. Refused as a key with no effect with any other turb.convective.
 #
 # turb.face_mean = arithmetic
 #     arithmetic or logarithmic (docs/discretization.rst).

@@ -523,6 +523,122 @@ flat case of ``Tests/Canonical_RANS/Nests_Flat_ABL`` (``inputs_stable_gabls1`` w
 (steady iterations with the default ``turb.long_tail_ri_onset = 0.01``, and in brackets with ``0``, the step; the
 column first guess is the column of the same closure in each run.)
 
+.. _convective-length:
+
+Mixing length of a convective layer of given depth
+--------------------------------------------------
+
+With θ held (``simplec.theta = frozen``) the closure cannot learn the depth of a convective boundary layer. Its
+geometric length is capped at ``turb.max_geom_lscale`` (100 m by default) whatever the depth, and the buoyant
+production of :math:`k` is that of the held profile, which is near zero in a mixed layer. Daytime mixing is then too
+weak and the wind near the ground too slow. ``turb.convective`` takes the depth :math:`z_i` as an input, a map of
+``x y zi`` points (``turb.convective_zi_file``; a weather model's boundary-layer height is one source), and acts in
+the columns where the ground's heat flux :math:`q` (``bc.surface_heat_flux`` or ``bc.surface_heat_flux_file``) is
+upward and :math:`z_i > 0`. The other columns are unchanged.
+
+``zi_fraction``
+   The cap is :math:`\max(l_0, f z_i)` at every height of the column, with :math:`l_0` = ``turb.max_geom_lscale``
+   and :math:`f` = ``turb.convective_fraction``. The closure's harmonic form
+   :math:`l_g = l_{\max}\kappa z/(l_{\max} + \kappa z)` is kept, so the length reaches the cap only far above the
+   ground; this is why :math:`f` = 0.18 and not the 0.1 of a mixing length that is itself :math:`0.1 z_i`.
+
+``zi_balance`` (the default with the map)
+   Below :math:`z_i` the target is the eddy viscosity of a convective layer of Troen and Mahrt (1986, Eqs. 6 to 8,
+   with their exponent :math:`p` = 2; the same profile is Eq. 3.9 of Holtslag and Boville 1993),
+
+   .. math::
+
+      K(z) = \kappa\, w_s\, z \left(1 - \frac{z}{z_i}\right)^2, \qquad w_s^3 = 7\,\epsilon\,\kappa\, w_*^3, \qquad
+      w_*^3 = \frac{g}{\theta_0}\, q\, z_i,
+
+   with :math:`\epsilon` = 0.1, the surface layer's share of the depth, so :math:`w_s \simeq 0.65\, w_*`. The
+   friction-velocity part of their velocity scale :math:`(u_*^3 + 7\epsilon\kappa w_*^3)^{1/3}` is left out.
+   Holtslag and Boville (1993, Eq. A11) give 0.6 in place of :math:`7\epsilon\kappa` = 0.28, from
+   :math:`\phi_m = (1 - 15 z/L)^{-1/3}` at :math:`0.1 z_i` (their Eq. A8); ``turb.convective_c1`` sets the constant (0, the default: :math:`7\epsilon\kappa`), and 0.6 makes
+   :math:`K` about 1.3 times larger. The buoyant production
+   is that of a layer whose heat flux falls linearly to :math:`-0.2 q` at :math:`z_i` (a linear flux profile; an
+   entrainment ratio of −0.2 is one of the values of Troen and Mahrt's Fig. 2),
+
+   .. math::
+
+      B(z) = \frac{w_*^3}{z_i}\left(1 - 1.2\,\frac{z}{z_i}\right).
+
+   The closure has :math:`\varepsilon = C_{\mu 0}^3 k^{3/2}/L` and :math:`\nu_t = c_\mu \sqrt{k}\, L`. With
+   :math:`k` in balance, :math:`B = \varepsilon`, it returns :math:`K` when
+
+   .. math::
+
+      L = \left(\frac{C_{\mu 0}}{c}\,\frac{K}{B^{1/3}}\right)^{3/4},
+
+   where :math:`c` = ``turb.convective_cmu`` is the closure's :math:`c_\mu` in the layer (0.83 to 0.90 for a
+   smoothed :math:`R_t` of −2.1 to −2.3, against :math:`C_{\mu 0}` = 0.5562 in neutral flow). In :math:`L`, :math:`B` is floored at
+   a tenth of its value at the ground, since :math:`B` itself reaches zero at :math:`z_i/1.2`. The geometric length
+   is :math:`\min(\kappa z, L)`, never below the length without the option, and :math:`B` (not floored, zero above
+   :math:`z_i/1.2`) is added to the production of :math:`k`. At and above :math:`z_i` nothing changes. Where shear
+   dominates, the length without the option is the larger one and is kept.
+
+   Limits of the form:
+
+   - :math:`w_*` cancels in :math:`K/B^{1/3}`, so :math:`L/z_i` depends on :math:`z/z_i` alone, with a maximum of
+     0.07 near :math:`0.4 z_i` (0.09 with :math:`c_1` = 0.6). A column with any upward flux takes the full length,
+     and its neighbour with none keeps :math:`l_0`: the length steps across the line :math:`q = 0` of a flux map,
+     while :math:`B` goes to zero smoothly. With :math:`l_0` = 100 m the option changes the length only where
+     :math:`0.07 z_i` exceeds the harmonic length: not at all for :math:`z_i` = 400 m, up to about 500 m height for
+     :math:`z_i` = 1000 m.
+   - The identity is for the stated :math:`c`. In a cell where the held θ is neutral the closure's :math:`c_\mu`
+     is :math:`C_{\mu 0}` and it returns :math:`(C_{\mu 0}/c) K = 0.63 K`; in an unstable cell the closure also
+     lengthens :math:`L`, and it returns up to about :math:`1.3 K`.
+   - The closure's own buoyant production, from the held θ gradient, is kept, and :math:`B` is added to it. Where
+     the held profile has a superadiabatic surface layer consistent with :math:`q`, the two are the same flux and
+     the production there is about :math:`2B`; in a slightly stable upper mixed layer the closure's own term is
+     negative and offsets :math:`B`.
+   - The cap is formed with :math:`\kappa z` and the closure uses :math:`\kappa (z + z_0)`, so with a finite cap
+     the length exceeds the target by a share of order :math:`z_0/z`, below 1 % where the cap is finite.
+
+Both need ``simplec.theta = frozen``, ``bc.zlo = surface_layer`` with ``bc.surface_stability = heat_flux`` and
+``forcing.gravity`` > 0, and abort otherwise. The fields are built once per level from the map; a restart rebuilds
+them from the same files. The column first guess and the inflow column (``bc.inflow_profile = column``) do not use
+the option. It has been run on a body-fitted ground only: an immersed ground, buildings, a canopy and joint nests
+(``nest.names``) are not refused and not tested. A run where no column has an upward flux is unchanged.
+
+**Results** (one daytime hour over the AWAKEN site in Oklahoma, a 25 km patch of 125 m cells with θ and the lateral
+faces from a weather model's forecast, ``simplec.theta = frozen``, ``turb.max_geom_lscale = 100`` and a Rayleigh
+layer on :math:`w` above 2130 m; the reference is that forecast, so these are differences between two models and
+not errors against measurements; the ``zi_balance`` run had 0.29 for :math:`7\epsilon\kappa`, which is 0.287 with the
+default :math:`\kappa` = 0.41):
+
+.. list-table::
+   :header-rows: 1
+
+   * - ``turb.convective``
+     - Wind difference, rms (m/s)
+     - Cells differing by more than 0.5 m/s
+     - Eddy viscosity at 313 m and 568 m (m²/s)
+     - Steady iterations
+   * - ``none`` (cap 100 m)
+     - 0.39
+     - 19 %
+     -
+     - about 160
+   * - ``zi_fraction``, 0.18
+     - 0.25
+     - 6 %
+     - 133 and 173
+     - about 160
+   * - **zi_balance**
+     - **0.21**
+     - **3 %**
+     - **170 and 164**
+     - **about 160**
+
+The forecast's own eddy viscosity, estimated from its fields, is 131 and 154 m²/s at the two heights. ``zi_balance``
+carries about twice the forecast's :math:`k` in the mixed layer (3.4 against 2.2 m²/s² at 313 m). The layer of large
+eddy viscosity ends lower than the forecast's in both modes (near 1000 m against 1600 m).
+
+The forecast is an analysis of NOAA's High-Resolution Rapid Refresh model (public domain, from NOAA's open archive);
+thanks to NOAA and the model's developers for the open data. None of it is in the repository, and the runs' decks
+are local.
+
 .. _nut-relax-end:
 
 Ending the relaxation of :math:`\nu_t`

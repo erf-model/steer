@@ -13,7 +13,8 @@ ERROR:
 - forcing.* (Source/Forcing.cpp): every key without a stage; geostrophic
   forcing without Coriolis or at latitude 0; forcing.ug, forcing.vg without
   it; the Coriolis keys without forcing.coriolis = 1; forcing.theta0 with
-  forcing.gravity = 0;
+  forcing.gravity = 0; forcing.pressure_gradient_file (Source/PressureGradientField.cpp) with more than one mesh,
+  the column, an immersed ground or buildings;
 - turb.* (Source/Closure.cpp, Source/App.cpp): every key without a stage;
   turb.Rt_min not below turb.Rt_crit; the k-L keys and the options that need
   the closure with turb.closure = none; turb.frozen_switch without
@@ -350,6 +351,7 @@ class ForcingChecker(Checker):
             self.error("forcing.ug" if ug else "forcing.vg", "STEER stops: forcing.ug, forcing.vg are set but "
                                                              "forcing.geostrophic is off; they would be ignored.",
                        "Set forcing.geostrophic = 1, or remove them.")
+        self._pressure_gradient_file()
         if c.r("forcing.gravity") == 0:
             self.no_effect("forcing.theta0", "with forcing.gravity = 0")
         if not cor:
@@ -366,12 +368,74 @@ class ForcingChecker(Checker):
                         % (_g(math.hypot(ug, vg)), _g(math.degrees(math.atan2(vg, ug)) % 360.0))
             self.info("forcing.coriolis", text + ".")
 
+    def _pressure_gradient_file(self):
+        """forcing.pressure_gradient_file (Source/PressureGradientField.cpp): one mesh, no column, a body-fitted
+        ground without buildings."""
+        c, key = self.ctx, "forcing.pressure_gradient_file"
+        if not self.given(key):
+            return
+        pre = "STEER stops: %s " % key
+        if not c.s(key):
+            self.error(key, pre + "must name a file.", "Give the file, or remove the key.")
+        if c.levels > 1:
+            self.error(key, pre + "needs mesh.hierarchy_levels = 1 (the file is on one mesh).",
+                       "Set mesh.hierarchy_levels = 1.")
+        if self.given("nest.names"):
+            self.error(key, pre + "is not supported with nest.names (the file is on one mesh).",
+                       "Run the nest as its own run (bc.nest_parent) with its own file.")
+        if c.first_guess == "column":
+            self.error(key, pre + "is not supported with init.first_guess = column (the column does not carry the "
+                                  "force).", "Use init.first_guess = profile or nest.")
+        if c.inflow_profile == "column":
+            self.error(key, pre + "is not supported with bc.inflow_profile = column (the column does not carry the "
+                                  "force).", "Use another inflow profile.")
+        if c.s("terrain.representation") in ("immersed_forcing", "hybrid"):
+            self.error(key, pre + "is not supported with an immersed ground yet (terrain.representation).",
+                       "Use terrain.representation = body_fitted.")
+        if c.s("buildings.type") not in ("", "none"):
+            self.error(key, pre + "is not supported with buildings.type yet.", "Remove the buildings or the file.")
+        if self.given("abl.drive"):
+            self.error(key, pre + "is not supported with abl.drive (the set-up names the run's drive).",
+                       "Remove abl.drive or the file.")
+
 
 @register
 class TurbulenceChecker(Checker):
     """The closure (turb.*): keys that need the stage or the k-L closure; the recommended lee setting."""
 
     name = "turbulence"
+
+    def _convective(self):
+        """turb.convective (ConvectiveLength.H): the mode is zi_balance when only the map is given."""
+        c = self.ctx
+        has_map = self.given("turb.convective_zi_file")
+        mode = c.s("turb.convective") or ("zi_balance" if has_map else "none")
+        if mode not in ("none", "zi_fraction", "zi_balance"):
+            return                                    # the values check reports it
+        if mode == "none":
+            self.no_effect("turb.convective_zi_file", "with turb.convective = none")
+        if mode != "zi_fraction":
+            self.no_effect("turb.convective_fraction", "unless turb.convective = zi_fraction")
+        if mode != "zi_balance":
+            self.no_effect("turb.convective_cmu", "unless turb.convective = zi_balance")
+            self.no_effect("turb.convective_c1", "unless turb.convective = zi_balance")
+        if mode == "none":
+            return
+        if not has_map:
+            self.error("turb.convective", "STEER stops: turb.convective = %s needs turb.convective_zi_file." % mode,
+                       "Give the map of the layer's depth as 'x y zi' points (m).")
+        cmu, cmu0 = c.r("turb.convective_cmu"), c.r("turb.Cmu0")
+        if mode == "zi_balance" and cmu is not None and cmu < (cmu0 if cmu0 is not None else 0.5562):
+            self.error("turb.convective_cmu", "STEER stops: turb.convective_cmu = %s: must be at least turb.Cmu0." % _g(cmu))
+        if not c.theta_frozen:
+            self.error("turb.convective", "STEER stops: turb.convective = %s needs simplec.theta = frozen." % mode,
+                       "With theta solved the closure's own buoyant production acts; remove turb.convective.")
+        if not (c.surface_layer and c.s("bc.surface_stability") == "heat_flux"):
+            self.error("turb.convective", "STEER stops: turb.convective = %s needs bc.zlo = surface_layer with "
+                       "bc.surface_stability = heat_flux." % mode, "The option uses the ground's heat flux.")
+        g = c.r("forcing.gravity")
+        if g is not None and not g > 0:
+            self.error("turb.convective", "STEER stops: turb.convective = %s needs forcing.gravity > 0." % mode)
 
     def run(self):
         c = self.ctx
@@ -390,6 +454,7 @@ class TurbulenceChecker(Checker):
         elif c.closure == "kl":
             if not c.positive("turb.long_tail_length"):
                 self.no_effect("turb.long_tail_ri_onset", "without turb.long_tail_length > 0")
+            self._convective()
             relax = c.r("turb.nut_relax")
             if c.r("turb.nut_relax_end") and (relax is None or relax >= 1):
                 self.no_effect("turb.nut_relax_end", "with turb.nut_relax = 1 (nu_t is not relaxed)",

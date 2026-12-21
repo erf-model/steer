@@ -4,6 +4,7 @@
 #include "ColumnGuess.H"
 #include "GroundHeatFlux.H"
 #include "HybridTerrain.H"
+#include "PressureGradientField.H"
 #include "SurfaceRoughness.H"
 
 #include "WallDistance.H"
@@ -324,6 +325,27 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
         // below and above the domain copy the nearest layer's, as height_above_ground's.
         surface_height_above_ground(buildings->geometry()->surface(), geom, dist);
     }
+    // turb.convective (ConvectiveLength.H): the length cap and the production of k of a convective layer, from the
+    // map of its depth and the ground's heat flux, by height above the ground.
+    if (s.copt.convective != ConvectiveMode::none) {
+        // The application reports these with the deck's other errors; a caller that did not ask is stopped here.
+        convective::SetupFacts cf;
+        cf.mode = s.copt.convective;
+        cf.heat_flux_surface = s.surface_layer && s.surf.stability == SurfaceLayerOptions::Stability::heat_flux;
+        cf.theta_frozen = s.simplec.theta_frozen;
+        cf.gravity = s.fopt.buoyancy.gravity;
+        const auto cerr = convective::check_setup(cf);
+        if (!cerr.empty()) { amrex::Abort("steer: " + cerr.front()); }
+        convective::LevelInputs ci;
+        ci.g_theta = s.fopt.buoyancy.gravity / s.fopt.buoyancy.theta0;
+        ci.heat_flux = s.surf.heat_flux;
+        ci.heat_flux_map = surf.heat_flux_map;
+        ci.idw_neighbors = s.idw_neighbors;
+        ci.idw_power = static_cast<double>(s.idw_power);
+        convective_length.define(s.copt, ci, geom, ba, dm, dist);
+        closure.set_convective(&convective_length.cap(), convective_length.production());
+        amrex::Print() << "steer: " << label << "turb.convective: " << convective_length.summary() << "\n";
+    }
     if (building_tke != nullptr) {
         // The closure's length sees the buildings (BuildingTke.H). The hybrid convection blend
         // keeps the ground's distance.
@@ -363,6 +385,14 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
         closure.set_strain_correction(log_shear.get());
     }
     res_in = residual_inputs(s, closure, dist, bc, surf);
+    if (!s.fopt.pressure_gradient_file.empty()) {
+        if (!label.empty()) { amrex::Abort("steer: LevelSolver: forcing.pressure_gradient_file is for level 0 only"); }
+        read_pressure_gradient_field(s.fopt.pressure_gradient_file, geom, ba, dm, pressure_gradient_field);
+        res_in.pressure_gradient_field = &pressure_gradient_field;
+        amrex::Print() << "steer: " << label << "forcing.pressure_gradient_file = " << s.fopt.pressure_gradient_file << ": F_x " << pressure_gradient_field.min(0)
+                       << " to " << pressure_gradient_field.max(0) << ", F_y " << pressure_gradient_field.min(1) << " to "
+                       << pressure_gradient_field.max(1) << " m/s2\n";
+    }
     res_in.buildings = buildings;
     if ((s.pv != nullptr || s.pv_heat != nullptr) && !label.empty()) { amrex::Abort("steer: LevelSolver: the PV panels are for level 0 only"); }
     res_in.pv = s.pv;

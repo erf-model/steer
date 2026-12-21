@@ -32,6 +32,7 @@ io.chk_file (Source/Inputs.cpp); ADVICE for a long run without a checkpoint
 (docs/running.rst: the checkpoint is what io.restart continues from).
 """
 import os
+import struct
 import re
 
 from ..checker import Checker, register
@@ -127,6 +128,12 @@ class FilesChecker(Checker):
         if c.surface_layer:
             self._file("bc.surface_z0_file")
             self._file("bc.surface_heat_flux_file")
+        if c.solve and c.s("turb.convective") != "none":
+            self._file("turb.convective_zi_file")
+        if c.solve:
+            path = self._file("forcing.pressure_gradient_file")
+            if path:
+                self._pressure_gradient(path)
         if c.s("vapour.type") == "passive":
             path = self._file("vapour.ground_flux_file")
             if path:
@@ -216,6 +223,26 @@ class FilesChecker(Checker):
 
     def _format(self, key, problem, advice):
         self.error(key, "STEER stops: %s = %s: %s." % (key, self.ctx.s(key), problem), advice)
+
+    def _pressure_gradient(self, path):
+        """The file's header and size against mesh.n_cell (read_pressure_gradient_file). The values are not read:
+        STEER also stops on one that is not finite or above 1 m/s2 in size."""
+        key, n = "forcing.pressure_gradient_file", self.ctx.n_cell
+        advice = "The file holds 3 int32 (nx ny nz), then nx ny nz float64 of F_x and of F_y, little-endian."
+        with open(path, "rb") as handle:
+            head = handle.read(12)
+        if len(head) < 12:
+            self._format(key, "is shorter than its header (3 int32: nx ny nz)", advice)
+            return
+        shape = struct.unpack("<3i", head)
+        if n and tuple(n) != shape:
+            self._format(key, "is for %d x %d x %d cells; the mesh has %d x %d x %d" % (shape + tuple(n)),
+                         "Make the file on this run's mesh.")
+            return
+        want = 12 + 16 * shape[0] * shape[1] * shape[2]
+        if min(shape) > 0 and os.path.getsize(path) != want:
+            self._format(key, "is too %s: it must hold 2 nx ny nz float64 after the header"
+                         % ("short" if os.path.getsize(path) < want else "long"), advice)
 
     def _zlevels(self, path):
         rows, problem = read_rows(path)

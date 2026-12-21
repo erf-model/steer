@@ -17,6 +17,7 @@ set(STEER_SOURCES
     MeshHierarchy.cpp
     Poisson.cpp
     Vapour.cpp
+    ConvectiveLength.cpp
     WallDistance.cpp
     CVFluxes.cpp
     Convection.cpp
@@ -67,6 +68,7 @@ set(STEER_SOURCES
     Simplec.cpp
     NestBuildings.cpp
     PvArray.cpp
+    PressureGradientField.cpp
     PvForcing.cpp
     PvHeat.cpp
     PvLoads.cpp

@@ -673,6 +673,55 @@ TEST(Residual, IsTheSumOfItsParts)
 }
 
 // Option and input checks name what is wrong, and the residual stops on them.
+// forcing.pressure_gradient_file in the residual: on the hill with a general state, a field of one value in every
+// cell gives the residual of the constant force forcing.pressure_gradient to the last bit (0.5 (F + F) = F), in u
+// and v; w and the scalars do not see it. A field of 1.5e-3 and -0.5e-3 m/s^2 lowers R_u and raises R_v by those.
+TEST(Residual, PressureGradientFieldIsTheConstantForceWhenUniform)
+{
+    PCase c = make_mesh(32, 24, 16, 120);
+    const Flow fl = steer::trtest::make_flow(c, 120);
+    steer::State q;
+    define_state(q, c);
+    for (int d = 0; d < 3; ++d) {
+        steer::trtest::fill_loc(field_of(q, static_cast<Equation>(d)), steer::velocity_loc(d), c,
+                                    [&] (double x, double y, double z) { return fl.vel(d, x, y, z); });
+    }
+    steer::trtest::fill_loc(q.theta, Loc::cell, c, [&] (double x, double y, double z) { return 296 + 2 * fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.tke, Loc::cell, c, [&] (double x, double y, double z) { return 0.2 + 0.1 * fl.q(x, y, z); });
+    steer::trtest::fill_loc(q.p, Loc::cell, c, [&] (double x, double y, double z) { return 4 * fl.q(x, y, z); });
+    Coefficients co;
+    co.make(c, 5, 13);
+    co.in.theta_ref = linear_profile(295, 0.004);
+    const amrex::Real fx = amrex::Real(1.5e-3), fy = amrex::Real(-0.5e-3);
+
+    steer::ResidualFields none, constant, field;
+    steer::residual(q, co.in, c.mesh, c.geom, none);
+    co.in.pressure_gradient = {fx, fy, 0};
+    steer::residual(q, co.in, c.mesh, c.geom, constant);
+    co.in.pressure_gradient = {0, 0, 0};
+    amrex::MultiFab F(c.ba, c.dm, 2, 1);
+    F.setVal(fx, 0, 1, 1);
+    F.setVal(fy, 1, 1, 1);
+    co.in.pressure_gradient_field = &F;
+    steer::residual(q, co.in, c.mesh, c.geom, field);
+
+    const auto a = std::as_const(constant).fields();
+    const auto b = std::as_const(field).fields();
+    const auto n = std::as_const(none).fields();
+    for (int e = 0; e < 6; ++e) {
+        amrex::MultiFab d(a[e]->boxArray(), a[e]->DistributionMap(), 1, 0);
+        amrex::MultiFab::Copy(d, *b[e], 0, 0, 1, 0);
+        amrex::MultiFab::Subtract(d, *a[e], 0, 0, 1, 0);
+        EXPECT_EQ(static_cast<double>(d.norminf(0)), 0.0) << e;
+        amrex::MultiFab::Copy(d, *b[e], 0, 0, 1, 0);
+        amrex::MultiFab::Subtract(d, *n[e], 0, 0, 1, 0);
+        const double want = e == 0 ? -1.5e-3 : e == 1 ? 0.5e-3 : 0.0;
+        // The residuals are of order 1 on this state: the difference carries their round-off.
+        EXPECT_NEAR(static_cast<double>(d.min(0)), want, tol(1e-12, 1e-5)) << e;
+        EXPECT_NEAR(static_cast<double>(d.max(0)), want, tol(1e-12, 1e-5)) << e;
+    }
+}
+
 TEST(Residual, InvalidInputsAreRefused)
 {
     steer::CoriolisOptions co;

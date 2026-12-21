@@ -113,6 +113,7 @@ bc.rayleigh_zdamp real 1 >=0
 bc.rayleigh_dampcoef real 1 >=0
 bc.rayleigh_fields u,v,w,theta,tke 1+
 bc.rayleigh_height absolute,above_ground 1
+bc.rayleigh_reference profile,parent 1
 bc.sponge_width real 1 >=0
 bc.sponge_strength real 1 >=0
 bc.outflow_transport mirror,from_velocity 1
@@ -216,6 +217,7 @@ forcing.geostrophic flag 1
 forcing.ug real 1
 forcing.vg real 1
 forcing.pressure_gradient real 3
+forcing.pressure_gradient_file str 1
 turb.closure kl,none 1
 turb.Cmu0 real 1 >0
 turb.Cb real 1 >0
@@ -234,6 +236,11 @@ turb.ri_gate real 1 0|>=1e-6&<=1
 turb.realizability real 1 0|>=0.01&<=10
 turb.long_tail_length real 1 >=0
 turb.long_tail_ri_onset real 1 0|>=1e-6&<=1
+turb.convective none,zi_fraction,zi_balance 1
+turb.convective_zi_file str 1
+turb.convective_fraction real 1 >0&<=1
+turb.convective_cmu real 1 >0&<=2
+turb.convective_c1 real 1 0|>=0.05&<=1
 turb.face_mean arithmetic,logarithmic 1
 turb.wall_distance terrain_height,tucker 1
 turb.shear_stencil central,log_law 1

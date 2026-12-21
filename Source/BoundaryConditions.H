@@ -85,7 +85,10 @@
 //   Rayleigh  R += c(z) (q - q_ref) above z_damp,  c = coef sin^2(pi/2 (z - z_damp)/(z_top - z_damp))
 //   sponge    R += c(s) (q - q_ref) within `width` of an inflow or outflow face, s the
 //             distance to it,  c = strength (1 - s/width)^2
-// with q_ref the inflow profile's wind, theta and k, and 0 for w. Both are
+// with q_ref the inflow profile's wind, theta and k, and 0 for w. With
+// bc.rayleigh_reference = parent the Rayleigh layer's q_ref is the parent
+// run's field at the point, w included (a patch: the wind aloft stays the
+// parent's while the patch's own ground shapes the flow below). Both are
 // sources inside residual() (jvp sees them) and c is on the implicit
 // diagonal (the line solves see it).
 
@@ -153,6 +156,11 @@ struct BoundaryInputs
     //! absolute (ERF) or above the local ground (a layer that follows a
     //! tall ridge).
     bool rayleigh_above_ground{false};
+    //! bc.rayleigh_reference = parent: the layer relaxes every field of
+    //! bc.rayleigh_fields towards the parent run's field at the same point
+    //! (NestFaces::parent_fields; a patch with bc.nest_parent), not towards
+    //! the bc.inflow_* profile, the sounding and 0 for w (profile, the default).
+    bool rayleigh_parent{false};
     //! The height of the terrain's zero in the mesh's frame (m), from which absolute heights
     //! (bc.rayleigh_zdamp with bc.rayleigh_height = absolute) are measured: terrain.flat_height on an
     //! immersed ground (terrain.representation = immersed_forcing or hybrid), whose mesh is shifted that far below
@@ -284,6 +292,10 @@ public:
     void add_damping (const State& q, ResidualFields& R) const;
     //! Its diagonal, c(x, y, z), added to the implicit side (apply_to_implicit calls it).
     void add_damping_to_implicit (Equation eq, Loc loc, const amrex::MultiFab& z_nd, amrex::MultiFab& A) const;
+    //! bc.rayleigh_reference = parent: the Rayleigh layer's source c(z) (q - q_parent) for the fields of
+    //! bc.rayleigh_fields, q_parent the nest faces' parent fields (set_nest_faces first; aborts otherwise).
+    //! Public for the device kernel; add_damping calls it.
+    void add_rayleigh_to_parent (const State& q, ResidualFields& R) const;
 
     //! The canopy cells (f > 0 in the drag field f, cell-centred on the mesh's
     //! layout; valid cells of every rank) in the first cell column inside an

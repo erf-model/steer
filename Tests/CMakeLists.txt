@@ -53,6 +53,7 @@ add_executable(unit_tests
     Unit_Tests/test_BuildingTke.cpp
     Unit_Tests/test_Buildings.cpp
     Unit_Tests/test_PvArray.cpp
+    Unit_Tests/test_PressureGradientField.cpp
     Unit_Tests/test_PvForcing.cpp
     Unit_Tests/test_PvHeat.cpp
     Unit_Tests/test_PvPorous.cpp
@@ -73,6 +74,7 @@ add_executable(unit_tests
     Unit_Tests/test_ColumnStopTheta.cpp
     Unit_Tests/test_ColumnSponge.cpp
     Unit_Tests/test_LongTail.cpp
+    Unit_Tests/test_ConvectiveLength.cpp
     Unit_Tests/test_ColumnCanopy.cpp
     Unit_Tests/test_StabilityFunctions.cpp
     Unit_Tests/test_Driver.cpp
@@ -282,6 +284,82 @@ steer_add_test(NAME smoke_restart NP 3 LABELS "regression;smoke" RUN_DIR ${SMOKE
 steer_add_test(NAME smoke_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED smoke_restart
               COMMAND ${FCOMPARE} --allow_diff_grids smoke_plt00000 restart_plt00000)
+
+# --- forcing.pressure_gradient_file (PressureGradientField.H) -----------------
+# A file with one force in every cell gives the constant force's plotfile to the last bit (fcompare's default
+# tolerances are zero; both runs on two ranks, since the pressure solve's sums depend on the rank count); the log
+# names the file; a file of another mesh, a missing file and the refusals abort.
+set(PGF_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/Pressure_Gradient_File)
+set(PGF_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/pressure_gradient_file)
+set(PGF_DECK ${PGF_CASE}/inputs_pressure_gradient_file init.first_guess=profile bc.inflow_profile=log_law)
+add_test(NAME pressure_gradient_file_clean
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
+                 ${PGF_DIR})
+set_tests_properties(pressure_gradient_file_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP pgf_clean)
+add_test(NAME pressure_gradient_file_make
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import subprocess, sys; s = sys.argv[1]; [subprocess.check_call([sys.executable, s] + a.split()) for a in sys.argv[2:]]"
+                 ${PGF_CASE}/make_pressure_gradient_file.py "8 8 16 1.225e-4 -0.4e-4 pg.bin" "8 8 15 1.225e-4 -0.4e-4 pg_other.bin"
+         WORKING_DIRECTORY ${PGF_DIR})
+set_tests_properties(pressure_gradient_file_make PROPERTIES LABELS "regression;smoke" FIXTURES_REQUIRED pgf_clean
+                     FIXTURES_SETUP pgf_file)
+steer_add_test(NAME pressure_gradient_file_constant NP 2 LABELS "regression;smoke" RUN_DIR ${PGF_DIR}
+              FIXTURES_REQUIRED pgf_clean FIXTURES_SETUP pgf_constant
+              COMMAND $<TARGET_FILE:steer> ${PGF_DECK}
+                      "forcing.pressure_gradient=1.225e-4 -0.4e-4 0." io.plot_file=constant_plt io.chk_file=constant_chk
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pressure_gradient_file_run NP 2 LABELS "regression;smoke" RUN_DIR ${PGF_DIR}
+              FIXTURES_REQUIRED pgf_file FIXTURES_SETUP pgf_run
+              PREFIX ${EXPECT_ABORT} --success
+                     "forcing\\.pressure_gradient_file = pg\\.bin: F_x 0\\.0001225 to 0\\.0001225, F_y -4e-05 to -4e-05 m/s2" --
+              COMMAND $<TARGET_FILE:steer> ${PGF_DECK}
+                      forcing.pressure_gradient_file=pg.bin io.plot_file=pgf_plt io.chk_file=pgf_chk ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pressure_gradient_file_matches_constant NP 1 LABELS "regression;smoke" RUN_DIR ${PGF_DIR}
+              FIXTURES_REQUIRED "pgf_constant;pgf_run"
+              COMMAND ${FCOMPARE} constant_plt00025 pgf_plt00025)
+steer_add_test(NAME abort_pressure_gradient_file_shape NP 1 LABELS "regression;smoke" RUN_DIR ${PGF_DIR}
+              FIXTURES_REQUIRED pgf_file
+              PREFIX ${EXPECT_ABORT}
+                     "forcing\\.pressure_gradient_file = pg_other\\.bin is for 8 x 8 x 15 cells; the mesh has 8 x 8 x 16" --
+              COMMAND $<TARGET_FILE:steer> ${PGF_DECK}
+                      forcing.pressure_gradient_file=pg_other.bin io.plot_file=shape_plt io.chk_file=shape_chk
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pressure_gradient_file_missing NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "forcing\\.pressure_gradient_file = no_such_file\\.bin cannot be opened" --
+              COMMAND $<TARGET_FILE:steer> ${PGF_DECK} io.plot_file=x_plt io.chk_file=x_chk
+                      forcing.pressure_gradient_file=no_such_file.bin ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pressure_gradient_file_hierarchy NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "forcing\\.pressure_gradient_file needs mesh\\.hierarchy_levels = 1" --
+              COMMAND $<TARGET_FILE:steer> ${PGF_DECK} io.plot_file=x_plt io.chk_file=x_chk
+                      forcing.pressure_gradient_file=pg.bin mesh.hierarchy_levels=2 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pressure_gradient_file_column_guess NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "forcing\\.pressure_gradient_file is not supported with init\\.first_guess = column" --
+              COMMAND $<TARGET_FILE:steer> ${PGF_CASE}/inputs_pressure_gradient_file bc.inflow_profile=log_law
+                      forcing.pressure_gradient_file=pg.bin init.first_guess=column io.plot_file=x_plt io.chk_file=x_chk ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pressure_gradient_file_nests NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "forcing\\.pressure_gradient_file is not supported with nest\\.names" --
+              COMMAND $<TARGET_FILE:steer> ${PGF_DECK} io.plot_file=x_plt io.chk_file=x_chk
+                      forcing.pressure_gradient_file=pg.bin nest.names=a "nest.a.lo=320 320" "nest.a.hi=960 960"
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pressure_gradient_file_column_inflow NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "forcing\\.pressure_gradient_file is not supported with bc\\.inflow_profile = column" --
+              COMMAND $<TARGET_FILE:steer> ${PGF_CASE}/inputs_pressure_gradient_file init.first_guess=profile
+                      io.plot_file=x_plt io.chk_file=x_chk forcing.pressure_gradient_file=pg.bin bc.inflow_profile=column
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pressure_gradient_file_buildings NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "forcing\\.pressure_gradient_file is not supported with buildings\\.type yet" --
+              COMMAND $<TARGET_FILE:steer> ${PGF_DECK} io.plot_file=x_plt io.chk_file=x_chk
+                      forcing.pressure_gradient_file=pg.bin buildings.type=immersed_forcing
+                      buildings.file=${BUILDING_CUBE_CASE}/cube.txt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pressure_gradient_file_abl_drive NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "forcing\\.pressure_gradient_file is not supported with abl\\.drive" --
+              COMMAND $<TARGET_FILE:steer> ${PGF_DECK} io.plot_file=x_plt io.chk_file=x_chk
+                      forcing.pressure_gradient_file=pg.bin abl.drive=pressure_driven ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pressure_gradient_file_immersed NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "forcing\\.pressure_gradient_file is not supported with an immersed ground yet" --
+              COMMAND $<TARGET_FILE:steer> ${PGF_DECK} io.plot_file=x_plt io.chk_file=x_chk
+                      forcing.pressure_gradient_file=pg.bin terrain.representation=immersed_forcing ${STEER_TEST_AMREX_FLAGS})
 
 # --- The building geometry (Buildings.H): plotfile, restart, refusals --------
 set(BUILDINGS_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/Building_Field)
@@ -2183,6 +2261,66 @@ steer_add_test(NAME abort_long_tail_ri_onset_range NP 1 LABELS "regression;smoke
               PREFIX ${EXPECT_ABORT} "turb\\.long_tail_ri_onset = 1\\.50*: must be 0 \\(no ramp\\) or in \\[1e-6, 1\\]" --
               COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
                       turb.long_tail_length=30 turb.long_tail_ri_onset=1.5 ${STEER_TEST_AMREX_FLAGS})
+# turb.convective (ConvectiveLength.H): a bad value, a mode without its map and the fraction's range abort naming
+# the key.
+steer_add_test(NAME abort_convective_value NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.convective = on: must be none, zi_fraction or zi_balance" --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      turb.convective=on ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_convective_needs_map NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.convective = zi_balance needs turb\\.convective_zi_file" --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      turb.convective=zi_balance ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_convective_fraction_range NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.convective_fraction = 1\\.50*: must be finite, > 0 and <= 1" --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      turb.convective=zi_fraction turb.convective_zi_file=zi.xyq turb.convective_fraction=1.5
+                      ${STEER_TEST_AMREX_FLAGS})
+# turb.convective in a run (Infrastructure/Convective_Length): the level's fields from the map and the flux (the log
+# pins (g/theta_0) q (1 - 1.2 z_1/zi) and 0.18 zi), the closure's use of them (the run differs from the run without
+# the option), and what the option needs, each with its full message.
+set(CVL_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/Convective_Length)
+set(CVL_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/convective_length)
+set(CVL_HEAT bc.surface_stability=heat_flux bc.surface_heat_flux=0.1)
+add_test(NAME convective_length_clean
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
+                 ${CVL_DIR})
+set_tests_properties(convective_length_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP cvl_clean)
+steer_add_test(NAME convective_length_none NP 2 LABELS "regression;smoke" RUN_DIR ${CVL_DIR}
+              FIXTURES_REQUIRED cvl_clean FIXTURES_SETUP cvl_none
+              COMMAND $<TARGET_FILE:steer> ${CVL_CASE}/inputs_convective_length ${CVL_HEAT} simplec.theta=frozen
+                      io.plot_file=none_plt io.chk_file=none_chk ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME convective_length_balance NP 2 LABELS "regression;smoke" RUN_DIR ${CVL_DIR}
+              FIXTURES_REQUIRED cvl_clean FIXTURES_SETUP cvl_balance
+              PREFIX ${EXPECT_ABORT} --success
+                     "steer: turb\\.convective: length cap 30 to .* m; added production of k up to 0\\.00313[0-9]* m2/s3; zi 250 to 355 m" --
+              COMMAND $<TARGET_FILE:steer> ${CVL_CASE}/inputs_convective_length ${CVL_HEAT} simplec.theta=frozen
+                      turb.convective_zi_file=${CVL_CASE}/zi.xyq io.plot_file=balance_plt io.chk_file=balance_chk
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME convective_length_fraction NP 3 LABELS "regression;smoke" RUN_DIR ${CVL_DIR}
+              FIXTURES_REQUIRED cvl_clean
+              PREFIX ${EXPECT_ABORT} --success "steer: turb\\.convective: length cap 45 to 63\\.9 m; zi 250 to 355 m" --
+              COMMAND $<TARGET_FILE:steer> ${CVL_CASE}/inputs_convective_length ${CVL_HEAT} simplec.theta=frozen
+                      turb.convective=zi_fraction turb.convective_zi_file=${CVL_CASE}/zi.xyq io.plot_file=fraction_plt
+                      io.chk_file=fraction_chk ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME convective_length_changes_the_run NP 1 LABELS "regression;smoke" RUN_DIR ${CVL_DIR}
+              FIXTURES_REQUIRED "cvl_none;cvl_balance"
+              COMMAND ${FCOMPARE} none_plt00025 balance_plt00025)
+set_tests_properties(convective_length_changes_the_run PROPERTIES WILL_FAIL TRUE)
+steer_add_test(NAME abort_convective_needs_heat_flux NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "turb\\.convective = zi_balance needs bc\\.zlo = surface_layer with bc\\.surface_stability = heat_flux" --
+              COMMAND $<TARGET_FILE:steer> ${CVL_CASE}/inputs_convective_length simplec.theta=frozen
+                      turb.convective_zi_file=${CVL_CASE}/zi.xyq ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_convective_needs_frozen_theta NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.convective = zi_fraction needs simplec\\.theta = frozen" --
+              COMMAND $<TARGET_FILE:steer> ${CVL_CASE}/inputs_convective_length ${CVL_HEAT} turb.convective=zi_fraction
+                      turb.convective_zi_file=${CVL_CASE}/zi.xyq ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_convective_needs_gravity NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.convective = zi_balance needs forcing\\.gravity > 0" --
+              COMMAND $<TARGET_FILE:steer> ${CVL_CASE}/inputs_convective_length ${CVL_HEAT} simplec.theta=frozen
+                      forcing.gravity=0 turb.convective_zi_file=${CVL_CASE}/zi.xyq ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME abort_theta_ref_height_value NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "bc\\.theta_ref_height = terrain: must be absolute or above_ground" --
               COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral

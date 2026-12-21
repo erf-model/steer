@@ -22,6 +22,9 @@ two-equation turbulence models. *Journal of Marine Systems* 21, 29–53.
 Davies, H. C. (1976). A lateral boundary formulation for multi-level prediction models. *Quarterly Journal of the
 Royal Meteorological Society* 102, 405–418.
 
+Draxl, C., Allaerts, D., Quon, E., Churchfield, M. (2021). Coupling mesoscale budget components to large-eddy
+simulations for wind-energy applications. *Boundary-Layer Meteorology* 179, 73–98. doi:10.1007/s10546-020-00584-z.
+
 Dyer, A. J. (1974). A review of flux-profile relationships. *Boundary-Layer Meteorology* 7, 363–372.
 
 ECMWF (2023). *IFS Documentation Cy48r1, Part IV: Physical Processes*. European Centre for Medium-Range Weather
@@ -49,6 +52,9 @@ Harman, I. N., Finnigan, J. J. (2007). A simple unified theory for flow in the c
 Harris, L. M., Durran, D. R. (2010). An idealized comparison of one-way and two-way grid nesting. *Monthly
 Weather Review* 138, 2174–2187. https://doi.org/10.1175/2010MWR3080.1
 
+Holtslag, A. A. M., Boville, B. A. (1993). Local versus nonlocal boundary-layer diffusion in a global climate
+model. *Journal of Climate* 6, 1825–1842.
+
 Klemp, J. B. (2011). A terrain-following coordinate with smoothed coordinate surfaces. *Monthly Weather Review* 139,
 2163–2169.
 
@@ -70,6 +76,10 @@ Computational Physics* 59, 232–246.
 O'Brien, J. J. (1970). Alternative solutions to the classical vertical velocity problem. *Journal of Applied
 Meteorology* 9, 197–203.
 
+Pronk, V., Bodini, N., Optis, M., Lundquist, J. K., Moriarty, P., Draxl, C., Purkayastha, A., Young, E. (2022). Can
+reanalysis products outperform mesoscale numerical weather prediction models in modeling the wind resource in simple
+terrain? *Wind Energy Science* 7, 487–504. doi:10.5194/wes-7-487-2022. Creative Commons Attribution 4.0.
+
 Sanz, C. (2003). A note on k-ε modelling of vegetation canopy air-flows. *Boundary-Layer Meteorology* 108,
 191–197.
 
@@ -87,6 +97,9 @@ turbulence to the atmospheric boundary layer over sea ice. *Boundary-Layer Meteo
 
 Taylor, P. A., Teunissen, H. W. (1987). The Askervein Hill project: overview and background data.
 *Boundary-Layer Meteorology* 39, 15–39.
+
+Troen, I. B., Mahrt, L. (1986). A simple model of the atmospheric boundary layer; sensitivity to surface
+evaporation. *Boundary-Layer Meteorology* 37, 129–148.
 
 Tucker, P. G. (2003). Differential equation-based wall distance computation for DES and RANS. *Journal of
 Computational Physics* 190, 229–248.

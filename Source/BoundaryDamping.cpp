@@ -98,6 +98,7 @@ void BoundaryConditions::add_damping (const State& q, ResidualFields& R) const
 {
     if (m_nest != nullptr) { m_nest->add_relaxation(q, R); }
     if (!damping_on()) { return; }
+    if (m_in.rayleigh_parent && m_in.rayleigh_zdamp > 0) { add_rayleigh_to_parent(q, R); }
     const int klo = m_geom.Domain().smallEnd(2);
     const InflowProfile::View prof = m_profile.view();
     const DampingCoef coef = damping_coef(m_in, m_geom, m_mesh.zlevels().back());
@@ -108,8 +109,10 @@ void BoundaryConditions::add_damping (const State& q, ResidualFields& R) const
     const int ff[5] = {f_u, f_v, f_w, f_theta, f_tke};
     for (int n = 0; n < 5; ++n) {
         const int f = ff[n];
-        const bool with_rayleigh = m_in.rayleigh_fields[static_cast<std::size_t>(n)];
+        // bc.rayleigh_reference = parent: the Rayleigh part is add_rayleigh_to_parent's; the sponge stays here.
+        const bool with_rayleigh = m_in.rayleigh_fields[static_cast<std::size_t>(n)] && !m_in.rayleigh_parent;
         const bool above_ground = m_in.rayleigh_above_ground;
+        if (!with_rayleigh && !coef.sponge) { continue; }
         for (amrex::MFIter mfi(*rf[n], amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
             const amrex::Box bx = mfi.tilebox();
             const auto r = rf[n]->array(mfi);
@@ -143,6 +146,45 @@ void BoundaryConditions::add_damping (const State& q, ResidualFields& R) const
                     const amrex::Real ref = (f == f_w) ? amrex::Real(0) : profile_value(prof, f, h);
                     r(i, j, k) += cs * (a(i, j, k) - ref);
                 }
+            });
+        }
+    }
+}
+
+void BoundaryConditions::add_rayleigh_to_parent (const State& q, ResidualFields& R) const
+{
+    if (m_nest == nullptr) {
+        amrex::Abort("steer: BoundaryConditions: bc.rayleigh_reference = parent, but the nest faces were not attached "
+                     "(set_nest_faces)");
+    }
+    const int klo = m_geom.Domain().smallEnd(2);
+    const DampingCoef coef = damping_coef(m_in, m_geom, m_mesh.zlevels().back());
+    const bool above_ground = m_in.rayleigh_above_ground;
+    const State& par = m_nest->parent_fields();
+    if (q.p.boxArray() != par.theta.boxArray() || q.p.DistributionMap() != par.theta.DistributionMap()) {
+        amrex::Abort("steer: BoundaryConditions: bc.rayleigh_reference = parent: the state is not on the layout the parent "
+                     "was read for");
+    }
+    const amrex::MultiFab* qf[5] = {&q.u, &q.v, &q.w, &q.theta, &q.tke};
+    const amrex::MultiFab* pf[5] = {&par.u, &par.v, &par.w, &par.theta, &par.tke};
+    amrex::MultiFab* rf[5] = {&R.u, &R.v, &R.w, &R.theta, &R.tke};
+    for (int n = 0; n < 5; ++n) {
+        if (!m_in.rayleigh_fields[static_cast<std::size_t>(n)]) { continue; }
+        const int tt = (n < 3) ? (1 << n) : 0;
+        for (amrex::MFIter mfi(*rf[n], amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
+            const amrex::Box bx = mfi.tilebox();
+            const auto r = rf[n]->array(mfi);
+            const auto a = qf[n]->const_array(mfi);
+            const auto p = pf[n]->const_array(mfi);
+            const amrex::Box zb = q.z_phys_nd[mfi].box();
+            const NodeZ nz{q.z_phys_nd.const_array(mfi), amrex::lbound(zb), amrex::ubound(zb)};
+            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+            {
+                amrex::Real h, zc;
+                point_heights(tt, nz, i, j, k, klo, h, zc);
+                // The parent's value at the point itself (the same level k: no level refines in z).
+                const amrex::Real cr = coef.rayleigh_part(above_ground ? h : zc - coef.zorg);
+                if (cr > 0) { r(i, j, k) += cr * (a(i, j, k) - p(i, j, k)); }
             });
         }
     }

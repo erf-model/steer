@@ -163,6 +163,8 @@ struct ResidualInputs
     CoriolisOptions coriolis;
     //! The constant kinematic pressure-gradient force (m/s^2) on u, v, w (Forcing.H).
     amrex::Array<amrex::Real, 3> pressure_gradient{0, 0, 0};
+    //! forcing.pressure_gradient_file (PressureGradientField.H): F_x, F_y at the cell centres, or null.
+    const amrex::MultiFab* pressure_gradient_field{nullptr};
     JvpScales jvp_scales;
     //! The wall model (SurfaceLayer.H) on the ground; null: none, and the
     //! ground fluxes come from the ghost cells like any interior face.

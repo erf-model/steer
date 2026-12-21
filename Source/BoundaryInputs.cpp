@@ -60,7 +60,7 @@ BoundaryInputs read_boundary_inputs ()
     const char* keys[] = {"xlo", "xhi", "ylo", "yhi", "zlo", "zhi", "inflow_profile", "inflow_ustar", "inflow_z0",
                           "inflow_speed", "inflow_zref", "inflow_alpha", "inflow_direction", "inflow_file", "inflow_tke_length",
                           "theta_profile_z", "theta_profile", "theta_ref_height", "zhi_theta_grad", "rayleigh_zdamp",
-                          "rayleigh_dampcoef", "rayleigh_fields", "rayleigh_height", "sponge_width", "sponge_strength",
+                          "rayleigh_dampcoef", "rayleigh_fields", "rayleigh_height", "rayleigh_reference", "sponge_width", "sponge_strength",
                           "outflow_transport", "mio_inflow_angle", "xlo_wall_velocity", "xhi_wall_velocity", "ylo_wall_velocity", "yhi_wall_velocity",
                           "zlo_wall_velocity", "zhi_wall_velocity", "nest_parent", "nest_relax_width", "nest_relax_factor", "nest_ratio"};
     std::vector<std::string> errs;
@@ -137,6 +137,12 @@ BoundaryInputs read_boundary_inputs ()
             if (rh == "absolute") { in.rayleigh_above_ground = false; }
             else if (rh == "above_ground") { in.rayleigh_above_ground = true; }
             else { amrex::Abort("steer: bc.rayleigh_height = " + rh + ": must be absolute or above_ground"); }
+        }
+        std::string rr = "profile";
+        if (pp.query("rayleigh_reference", rr)) {
+            if (rr == "profile") { in.rayleigh_parent = false; }
+            else if (rr == "parent") { in.rayleigh_parent = true; }
+            else { amrex::Abort("steer: bc.rayleigh_reference = " + rr + ": must be profile or parent"); }
         }
         std::string transport = "mirror";
         if (pp.query("outflow_transport", transport)) {
@@ -229,7 +235,7 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
         }
     }
     auto given = [&] (const char* k) { return std::find(in.given.begin(), in.given.end(), k) != in.given.end(); };
-    const bool needs_profile = any_inflow || any_mixed || in.sponge_width > 0 || in.rayleigh_zdamp > 0 || in.profile_needed;
+    const bool needs_profile = any_inflow || any_mixed || in.sponge_width > 0 || (in.rayleigh_zdamp > 0 && !in.rayleigh_parent) || in.profile_needed;
     if (needs_profile) {
         for (const auto& e : check_inflow_profile_options(in.inflow)) { err.push_back(e); }
         // The keys of the other kinds would be read and ignored.
@@ -305,6 +311,8 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
         err.emplace_back("bc.rayleigh_fields has no effect without bc.rayleigh_zdamp > 0");
     } else if (given("rayleigh_height") && !(in.rayleigh_zdamp > 0)) {
         err.emplace_back("bc.rayleigh_height has no effect without bc.rayleigh_zdamp > 0");
+    } else if (given("rayleigh_reference") && !(in.rayleigh_zdamp > 0)) {
+        err.emplace_back("bc.rayleigh_reference has no effect without bc.rayleigh_zdamp > 0");
     } else if (in.rayleigh_zdamp > 0 && !(in.rayleigh_dampcoef > 0)) {
         err.emplace_back("bc.rayleigh_zdamp > 0 needs bc.rayleigh_dampcoef > 0");
     }
@@ -330,6 +338,10 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
     }
     // The nest faces (NestFaces.H).
     const bool any_nest = has_nest_face(in);
+    if (in.rayleigh_parent && !any_nest) {
+        err.emplace_back("bc.rayleigh_reference = parent needs a nest face (bc.xlo, bc.xhi, bc.ylo or bc.yhi = nest, with "
+                         "bc.nest_parent): there is no parent run to relax towards");
+    }
     if (any_nest && any_mixed) {
         err.emplace_back("bc.xlo ... bc.yhi = mass_inflow_outflow is not supported with a nest face (a patch's faces are the "
                          "parent's; use nest, outflow or periodic)");
@@ -356,10 +368,10 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
         // shares the outer deck's layer, which damps the parent the same way (rayleigh_from_outer).
         if (!any_inflow) {
             const auto& rf = in.rayleigh_fields;
-            if (in.rayleigh_zdamp > 0 && (rf[0] || rf[1] || rf[4]) && !in.rayleigh_from_outer) {
+            if (in.rayleigh_zdamp > 0 && (rf[0] || rf[1] || rf[4]) && !in.rayleigh_from_outer && !in.rayleigh_parent) {
                 err.emplace_back("bc.rayleigh_fields: with a nest face and no inflow face the Rayleigh layer may damp w and theta "
                                  "only (bc.rayleigh_fields = w, or w theta): u, v and tke would relax towards the bc.inflow_* "
-                                 "profile, not the parent");
+                                 "profile, not the parent (bc.rayleigh_reference = parent relaxes them towards the parent)");
             }
             if (in.sponge_width > 0) {
                 err.emplace_back("bc.sponge_width > 0 is not supported with a nest face and no inflow face: the sponge relaxes "

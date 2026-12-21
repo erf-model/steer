@@ -51,7 +51,8 @@ Momentum sources
 - :math:`f_c = 4\pi/T`: twice the Earth's rotation rate, with rotation period :math:`T` (86 400 s).
 - :math:`\varphi`: latitude. The :math:`\cos\varphi` terms can be switched off (``forcing.coriolis_3d``).
 - :math:`(u_g, v_g)`: geostrophic wind. It requires Coriolis forcing and :math:`\varphi \ne 0`.
-- :math:`\mathbf F`: a constant pressure-gradient force, as ERF's ``abl_pressure_grad``.
+- :math:`\mathbf F`: a constant pressure-gradient force, as ERF's ``abl_pressure_grad``, and, with
+  ``forcing.pressure_gradient_file``, a horizontal force given in every cell (below).
 - :math:`g`: gravitational acceleration.
 - :math:`\theta_\mathrm{ref}(z)`: the reference sounding ``bc.theta_profile``, read at each cell's mesh height
   (``bc.theta_ref_height = absolute``, the default) or at its height above its column's ground (``above_ground``).
@@ -80,6 +81,45 @@ slopes of 0.05–0.3 and depths of 0.1–2 km. ``above_ground`` is an option for
 terrain-following by construction, not a physical model.
 
 The forcing inputs are in the ``forcing`` namespace (:doc:`inputs`).
+
+.. _pressure-gradient-file:
+
+A pressure-gradient force from a file
+-------------------------------------
+
+``forcing.pressure_gradient_file`` names a file of
+
+.. math::
+
+   (F_x, F_y) = -\frac{1}{\rho}\,\nabla_h\, p_\mathrm{large}
+
+at every cell centre of the mesh, with :math:`p_\mathrm{large}` the pressure of a larger-scale model and
+:math:`\nabla_h` its gradient at constant height. The force at a :math:`u` face is the mean of :math:`F_x` in the
+two cells of the face, and at a :math:`v` face the mean of :math:`F_y`; past a domain face the nearest cell stands
+for the missing one, and a periodic direction wraps. A file with one value in every cell gives the run of
+``forcing.pressure_gradient`` with that value to the last bit. The file is made outside STEER, on the mesh of the
+run that reads it (:doc:`inputs` gives its layout).
+
+*Use.* A patch that holds a weather model's :math:`\theta` and its wind aloft
+(:ref:`the layer held to a parent <nest-rayleigh-parent>`) has no large-scale pressure gradient of its own below the held layer: the wind there is
+driven from the faces and from above. The file gives it the model's gradient. Draxl et al. (2021) drive a periodic
+large-eddy simulation with a mesoscale model's pressure-gradient and advection terms in the same way; here the force
+varies in :math:`x` and :math:`y` as well as with height, and there is no advection term.
+
+*Limits.*
+
+- Over the weather model's own terrain, the gradient at constant height near the ground holds the pressure of the
+  model's slope-following cold or warm air. In the model that part is balanced by its buoyancy and drag, on its
+  terrain. In the runs made so far it was 0.01 to 0.1 m/s², ten to a hundred times the gradient aloft, and the patch, on finer terrain, has no force
+  that balances it.
+- With buoyancy in the momentum equation (:math:`\theta` solved, ``forcing.gravity`` > 0), the hydrostatic part of
+  the same gradient is already in the patch's own pressure. The file then counts it twice.
+- The force is fixed during the run: it does not respond to the patch's flow.
+- The column first guess and the inflow column do not carry it (both are refused).
+- With ``forcing.geostrophic = 1`` the run has two large-scale gradients: the geostrophic term and the file. This is
+  not refused; give one of the two.
+- A named set-up (``abl.drive``) owns the run's drive, and the file is refused with it.
+- Every rank reads the whole file, 16 bytes a cell, and holds it during the read.
 
 Steady-state problem
 --------------------

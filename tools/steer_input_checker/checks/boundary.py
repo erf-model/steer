@@ -310,7 +310,7 @@ class DampingChecker(Checker):
             self.error("bc.rayleigh_zdamp", "STEER stops: bc.rayleigh_zdamp = %s: must be in [0, the top level %s m)%s."
                        % (_g(zd), _g(c.ztop), how), "Give a depth below the top level.")
         if not on:
-            for k in ("rayleigh_dampcoef", "rayleigh_fields", "rayleigh_height"):
+            for k in ("rayleigh_dampcoef", "rayleigh_fields", "rayleigh_height", "rayleigh_reference"):
                 self.no_effect("bc." + k, "without bc.rayleigh_zdamp > 0")
         elif coef is not None and not coef > 0:
             self.error("bc.rayleigh_zdamp", "STEER stops: bc.rayleigh_zdamp > 0 needs bc.rayleigh_dampcoef > 0.",
@@ -446,6 +446,10 @@ class NestChecker(Checker):
                                "Use a narrower zone.")
         if not (width and width > 0):
             self.no_effect("bc.nest_relax_factor", "without bc.nest_relax_width > 0")
+        if c.rayleigh_parent and c.positive("bc.rayleigh_zdamp") and not faces:
+            self.error("bc.rayleigh_reference", "STEER stops: bc.rayleigh_reference = parent needs a nest face (there is "
+                                                "no parent run to relax towards).",
+                       "Set the lateral faces to nest with bc.nest_parent, or bc.rayleigh_reference = profile.")
         if not faces:
             return
         if c.inflow_faces and not c.outflow_faces:
@@ -456,11 +460,12 @@ class NestChecker(Checker):
                 self.error("bc." + f, "STEER stops: bc.%s = %s is not supported with a nest face: the parent's flow "
                                       "crosses that face." % (f, c.face[f]), "Use nest, outflow or (both faces) periodic.")
         if not c.inflow_faces:
-            if c.positive("bc.rayleigh_zdamp") and any(c.rayleigh_field(n) for n in ("u", "v", "tke")):
+            if (c.positive("bc.rayleigh_zdamp") and any(c.rayleigh_field(n) for n in ("u", "v", "tke"))
+                    and not c.rayleigh_parent):
                 self.error("bc.rayleigh_fields", "STEER stops: with a nest face and no inflow face the Rayleigh layer may "
                                                  "damp w and theta only (u, v and tke would relax towards the "
                                                  "bc.inflow_* profile, not the parent).",
-                           "Set bc.rayleigh_fields = w theta.")
+                           "Set bc.rayleigh_fields = w theta, or bc.rayleigh_reference = parent.")
             if c.positive("bc.sponge_width"):
                 self.error("bc.sponge_width", "STEER stops: bc.sponge_width > 0 is not supported with a nest face and no "
                                               "inflow face.", "Remove the sponge.")

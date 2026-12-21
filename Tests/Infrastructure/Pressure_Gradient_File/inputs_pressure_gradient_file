@@ -1,0 +1,27 @@
+# A periodic column driven by a horizontal pressure-gradient force, for forcing.pressure_gradient_file: 8 x 8 x 16
+# cells of 160 m x 160 m x 25 m in four boxes, 25 SIMPLEC iterations from a log-law profile. The force is given on
+# the command line, as forcing.pressure_gradient (the constant) or as forcing.pressure_gradient_file (the same value
+# in every cell, written by make_pressure_gradient_file.py): the two runs give the same plotfile to the last bit.
+# init.first_guess, bc.inflow_profile, io.plot_file and io.chk_file are given on the command line too (the tests set
+# them differently).
+mesh.n_cell        = 8 8 16
+mesh.prob_hi       = 1280. 1280. 400.
+mesh.is_periodic   = 1 1 0
+mesh.max_grid_size = 4 4
+
+terrain.type = flat
+
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+bc.surface_z0 = 0.1
+bc.theta_profile_z = 0.
+bc.theta_profile   = 300.
+bc.inflow_ustar    = 0.25
+bc.inflow_z0       = 0.1
+bc.inflow_direction = 250.
+
+turb.max_geom_lscale = 30.
+
+steady.stage          = simplec
+turb.nut_relax        = 0.5
+steady.max_iterations = 25

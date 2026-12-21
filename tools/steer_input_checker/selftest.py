@@ -11,6 +11,7 @@ dirs (directories made beside the deck), ranks, gpu, made_by_run, overrides.
 tools/test_steer_input_checker.py runs the same table under unittest.
 """
 import os
+import struct
 import tempfile
 
 from . import check_deck
@@ -74,6 +75,14 @@ SPONGE = "init.column_velocity_sponge_height = 600\n"
 
 HYBRID_HILL = "terrain.type = agnesi\nterrain.hill_height = 100\nterrain.hill_half_width = 500\n"
 
+PGF = "forcing.pressure_gradient_file = pg.bin\n"
+
+
+def _pgf(nx, ny, nz):
+    """A forcing.pressure_gradient_file of zeros for nx x ny x nz cells."""
+    return struct.pack("<3i", nx, ny, nz) + bytes(16 * nx * ny * nz)
+
+
 CASES = [
     # --- the bases themselves ---------------------------------------------------------------------------
     ("base_plain", "plain", "", ["W steady.stage"], ["E *"]),
@@ -111,6 +120,30 @@ CASES = [
     ("ri_onset_range", "solve", "turb.long_tail_length = 30\nturb.long_tail_ri_onset = 1e-7\n", ["E turb.long_tail_ri_onset values"], []),
     ("ri_onset_ok", "solve", "turb.long_tail_length = 30\nturb.long_tail_ri_onset = 0\n", [], ["E turb.long_tail_ri_onset"]),
     ("ri_onset_no_tail", "solve", "turb.long_tail_ri_onset = 0.02\n", ["E turb.long_tail_ri_onset turbulence"], []),
+    # turb.convective: its values, the map it needs, the number of the other mode, and the held theta
+    ("convective_bad", "solve", "turb.convective = on\n", ["E turb.convective values"], []),
+    ("convective_no_map", "solve", "turb.convective = zi_fraction\n", ["E turb.convective turbulence"], []),
+    ("convective_map_none", "solve", "turb.convective = none\nturb.convective_zi_file = zi.xyq\n",
+     ["E turb.convective_zi_file turbulence"], []),
+    ("convective_fraction_other_mode", "solve", "turb.convective_zi_file = zi.xyq\nturb.convective_fraction = 0.2\n",
+     ["E turb.convective_fraction turbulence"], []),
+    ("convective_theta_solved", "solve", "turb.convective_zi_file = zi.xyq\n", ["E turb.convective turbulence"], []),
+    ("convective_off_ok", "solve", "turb.convective = none\n", [], ["E turb.convective"]),
+    # forcing.pressure_gradient_file: the file's header and size against the mesh, and what it refuses
+    ("pgf_ok", "solve", PGF, [], ["E forcing.pressure_gradient_file"], {"files": {"pg.bin": _pgf(16, 16, 8)}}),
+    ("pgf_missing", "solve", PGF, ["E forcing.pressure_gradient_file files"], []),
+    ("pgf_other_mesh", "solve", PGF, ["E forcing.pressure_gradient_file files"], [], {"files": {"pg.bin": _pgf(16, 8, 16)}}),
+    ("pgf_short", "solve", PGF, ["E forcing.pressure_gradient_file files"], [], {"files": {"pg.bin": _pgf(16, 16, 8)[:-8]}}),
+    ("pgf_no_header", "solve", PGF, ["E forcing.pressure_gradient_file files"], [], {"files": {"pg.bin": b"\x10\x00\x00\x00"}}),
+    ("pgf_levels", "solve", PGF + "mesh.hierarchy_levels = 2\nmesh.max_grid_size = 8\n",
+     ["E forcing.pressure_gradient_file forcing"], [], {"files": {"pg.bin": _pgf(16, 16, 8)}}),
+    ("pgf_column", "solve", PGF + COLUMN, ["E forcing.pressure_gradient_file forcing"], [], {"files": {"pg.bin": _pgf(16, 16, 8)}}),
+    ("pgf_immersed", "solve", PGF + IMMERSED, ["E forcing.pressure_gradient_file forcing"], [],
+     {"files": {"pg.bin": _pgf(16, 16, 8)}}),
+    ("pgf_long", "solve", PGF, ["E forcing.pressure_gradient_file files"], [], {"files": {"pg.bin": _pgf(16, 16, 8) + bytes(8)}}),
+    ("pgf_abl_drive", "solve", PGF + "abl.drive = pressure_driven\n", ["E forcing.pressure_gradient_file forcing"], [],
+     {"files": {"pg.bin": _pgf(16, 16, 8)}}),
+    ("pgf_nests", "solve", PGF + NEST_A, ["E forcing.pressure_gradient_file forcing"], [], {"files": {"pg.bin": _pgf(16, 16, 8)}}),
     ("value_count", "solve", "mesh.max_grid_size = 8 8 8\n", ["E mesh.max_grid_size values"], []),
     ("value_flag", "solve", "io.write_plotfile = 2\n", ["E io.write_plotfile values"], []),
     ("value_tke_floor_small", "solve", "turb.tke_floor = 1e-20\n", ["E turb.tke_floor values"], []),
@@ -422,6 +455,13 @@ CASES = [
      "simplec.theta = frozen\ncanopy.type = patches\ncanopy.file = c.txt\ncanopy.heat = fixed\ncanopy.leaf_theta = 302\n"
      "canopy.heat_frozen = blend\n", ["E canopy.heat_frozen"], [], dict(PARENT, files=dict(PARENT["files"], **{"c.txt": "1 800 800 20 200 0.2 3 0.8\n"}))),
     ("nest_ratio_ok", "nest", "bc.nest_ratio = 4\n", [], ["E bc.nest_ratio", "W bc.nest_ratio"], PARENT),
+    # bc.rayleigh_reference: u, v and tke in the layer need the parent; the parent needs a nest face and the layer
+    ("nest_rayleigh_uv_profile", "nest", "bc.rayleigh_zdamp = 200\nbc.rayleigh_dampcoef = 0.1\nbc.rayleigh_fields = u v\n", ["E bc.rayleigh_fields nest"], [], PARENT),
+    ("nest_rayleigh_uv_parent", "nest", "bc.rayleigh_zdamp = 200\nbc.rayleigh_dampcoef = 0.1\nbc.rayleigh_fields = u v\nbc.rayleigh_reference = parent\n", [],
+     ["E bc.rayleigh_fields", "E bc.rayleigh_reference"], PARENT),
+    ("rayleigh_parent_no_nest", "inflow", "bc.rayleigh_zdamp = 200\nbc.rayleigh_dampcoef = 0.1\nbc.rayleigh_reference = parent\n", ["E bc.rayleigh_reference nest"], []),
+    ("rayleigh_reference_no_layer", "nest", "bc.rayleigh_reference = parent\n", ["E bc.rayleigh_reference damping"], [], PARENT),
+    ("rayleigh_reference_bad", "nest", "bc.rayleigh_zdamp = 200\nbc.rayleigh_dampcoef = 0.1\nbc.rayleigh_reference = outer\n", ["E bc.rayleigh_reference values"], [], PARENT),
     ("nest_ratio_six", "nest", "bc.nest_ratio = 6\n", ["E bc.nest_ratio nest"], [], PARENT),
     ("nest_ratio_no_parent", "solve", "bc.nest_ratio = 4\n", ["E bc.nest_ratio nest"], []),
     ("nest_blend_too_wide", "nest", "terrain.nest_blend_width = 500\n",
@@ -849,7 +889,7 @@ def run_case(case):
         for rel, body in extras.get("files", {}).items():
             path = os.path.join(folder, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w") as handle:
+            with open(path, "wb" if isinstance(body, bytes) else "w") as handle:
                 handle.write(body)
         deck = os.path.join(folder, "inputs")
         with open(deck, "w") as handle:
