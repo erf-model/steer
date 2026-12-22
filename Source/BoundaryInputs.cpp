@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace steer {
@@ -60,7 +61,8 @@ BoundaryInputs read_boundary_inputs ()
     const char* keys[] = {"xlo", "xhi", "ylo", "yhi", "zlo", "zhi", "inflow_profile", "inflow_ustar", "inflow_z0",
                           "inflow_speed", "inflow_zref", "inflow_alpha", "inflow_direction", "inflow_file", "inflow_tke_length",
                           "theta_profile_z", "theta_profile", "theta_ref_height", "zhi_theta_grad", "rayleigh_zdamp",
-                          "rayleigh_dampcoef", "rayleigh_fields", "rayleigh_height", "rayleigh_reference", "sponge_width", "sponge_strength",
+                          "rayleigh_dampcoef", "rayleigh_fields", "rayleigh_height", "rayleigh_reference", "rayleigh_zi_file",
+                          "rayleigh_zi_factor", "rayleigh_zi_depth", "rayleigh_parent_w", "sponge_width", "sponge_strength",
                           "outflow_transport", "mio_inflow_angle", "xlo_wall_velocity", "xhi_wall_velocity", "ylo_wall_velocity", "yhi_wall_velocity",
                           "zlo_wall_velocity", "zhi_wall_velocity", "nest_parent", "nest_relax_width", "nest_relax_factor", "nest_ratio"};
     std::vector<std::string> errs;
@@ -143,6 +145,17 @@ BoundaryInputs read_boundary_inputs ()
             if (rr == "profile") { in.rayleigh_parent = false; }
             else if (rr == "parent") { in.rayleigh_parent = true; }
             else { amrex::Abort("steer: bc.rayleigh_reference = " + rr + ": must be profile or parent"); }
+        }
+        if (pp.query("rayleigh_zi_file", in.rayleigh_zi_file) && in.rayleigh_zi_file.empty()) {
+            amrex::Abort("steer: bc.rayleigh_zi_file: the file's name must not be empty");
+        }
+        pp.query("rayleigh_zi_factor", in.rayleigh_zi_factor);
+        pp.query("rayleigh_zi_depth", in.rayleigh_zi_depth);
+        std::string pw = "parent";
+        if (pp.query("rayleigh_parent_w", pw)) {
+            if (pw == "parent") { in.rayleigh_parent_w_zero = false; }
+            else if (pw == "zero") { in.rayleigh_parent_w_zero = true; }
+            else { amrex::Abort("steer: bc.rayleigh_parent_w = " + pw + ": must be parent or zero"); }
         }
         std::string transport = "mirror";
         if (pp.query("outflow_transport", transport)) {
@@ -332,6 +345,28 @@ std::vector<std::string> check_boundary_inputs (const BoundaryInputs& in, const 
         err.emplace_back("bc.sponge_strength has no effect without bc.sponge_width > 0");
     } else if (in.sponge_width > 0 && !(in.sponge_strength > 0)) {
         err.emplace_back("bc.sponge_width > 0 needs bc.sponge_strength > 0");
+    }
+    // The columns' layer and w's reference (RayleighColumn.H): both belong to the layer that relaxes towards a parent.
+    const bool has_zi = !in.rayleigh_zi_file.empty();
+    if (has_zi && !in.rayleigh_parent) {
+        err.emplace_back("bc.rayleigh_zi_file needs bc.rayleigh_reference = parent (the columns' layer relaxes towards the "
+                         "parent run)");
+    }
+    for (const auto& [name, value] : {std::pair<const char*, amrex::Real>{"rayleigh_zi_factor", in.rayleigh_zi_factor},
+                                      std::pair<const char*, amrex::Real>{"rayleigh_zi_depth", in.rayleigh_zi_depth}}) {
+        // isnan first: the ordered comparison traps on NaN.
+        if (std::isnan(value) || !(value > 0 && std::isfinite(value))) {
+            err.emplace_back(std::string("bc.") + name + " = " + std::to_string(value) + ": must be finite and > 0");
+        } else if (given(name) && !has_zi) {
+            err.emplace_back(std::string("bc.") + name + " has no effect without bc.rayleigh_zi_file");
+        }
+    }
+    if (given("rayleigh_parent_w")) {
+        if (!in.rayleigh_parent) {
+            err.emplace_back("bc.rayleigh_parent_w has no effect without bc.rayleigh_reference = parent");
+        } else if (!in.rayleigh_fields[2]) {
+            err.emplace_back("bc.rayleigh_parent_w has no effect without w in bc.rayleigh_fields");
+        }
     }
     if (given("outflow_transport") && !(any_outflow || any_mixed)) {
         err.emplace_back("bc.outflow_transport has no effect without an outflow face (outflow or mass_inflow_outflow)");

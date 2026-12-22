@@ -37,7 +37,7 @@ UNIT = [
  ("F6", "any value of simplec.theta accepted", S,
   'else if (theta != "solve") {', 'else if (false) {'),
  ("F7", "the stage accepts residual inputs that do not match the option", S,
-  "if (opt.theta_frozen == in.buoyancy_in_momentum) {", "if (false) {"),
+  "if ((opt.theta_frozen && !opt.theta_buoyant) == in.buoyancy_in_momentum) {", "if (false) {"),
  ("F16", "the ground extension left out of the fill", B,
   "if (m_theta_ground_extension && !homogeneous) {", "if (false) {"),
  ("F17", "the ground extension in homogeneous fills too", B,
@@ -49,7 +49,7 @@ UNIT = [
 ]
 APP = [
  ("F8", "the residual inputs keep the momentum buoyancy with frozen theta", Q,
-  "    r.buoyancy_in_momentum = !s.simplec.theta_frozen;\n", ""),
+  "    r.buoyancy_in_momentum = !s.simplec.theta_frozen || s.simplec.theta_buoyant;\n", ""),
  ("F9", "the coarsest level not reset", Q,
   "            print_initializer(r, iopt, setup.popt, label);\n            reset_frozen_theta(h, l, setup, iopt, frozen_source(ls), *ql, frozen_name);\n",
   "            print_initializer(r, iopt, setup.popt, label);\n"),

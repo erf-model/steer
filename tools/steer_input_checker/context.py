@@ -335,7 +335,9 @@ class RunContext:
         self.realizability = self.r("turb.realizability") if self.solve else 0.0
         sig = self.r("convection.hybrid_sigma_max")
         self.hybrid = self.solve and sig is not None and sig > 0
-        self.theta_frozen = self.solve and self.s("simplec.theta") == "frozen"
+        self.theta_frozen = self.solve and self.s("simplec.theta") in ("frozen", "frozen_buoyant")
+        # simplec.theta = frozen_buoyant: theta held, its buoyancy force kept (a patch of a parent run only).
+        self.theta_buoyant = self.solve and self.s("simplec.theta") == "frozen_buoyant"
         self.sweep = self.s("steady.sweep")
         self.sequencing = self.solve and self.flag("steady.sequencing")
         self.canopy = self.s("canopy.type") in ("patches", "map")

@@ -52,6 +52,22 @@ std::vector<std::string> check_simplec_options (const SimplecOptions& opt)
     return err;
 }
 
+std::vector<std::string> check_frozen_buoyant (const SimplecOptions& opt, bool patch, amrex::Real gravity)
+{
+    std::vector<std::string> err;
+    if (!opt.theta_buoyant) { return err; }
+    if (!patch) {
+        err.emplace_back("simplec.theta = frozen_buoyant needs init.first_guess = nest (a patch that holds its parent run's "
+                         "theta; a theta given by height above the ground has a buoyancy force that is not tested)");
+    }
+    // isnan first: the ordered comparison traps on NaN (the forcing checks report it).
+    if (!std::isnan(gravity) && !(gravity > 0)) {
+        err.emplace_back("simplec.theta = frozen_buoyant has no effect with forcing.gravity = 0 (no buoyancy force; use "
+                         "simplec.theta = frozen)");
+    }
+    return err;
+}
+
 SimplecOptions read_simplec_options ()
 {
     SimplecOptions opt;
@@ -73,7 +89,8 @@ SimplecOptions read_simplec_options ()
         std::string theta = "solve";
         pp.query("theta", theta);
         if (theta == "frozen") { opt.theta_frozen = true; }
-        else if (theta != "solve") { err.emplace_back("simplec.theta = " + theta + ": must be solve or frozen"); }
+        else if (theta == "frozen_buoyant") { opt.theta_frozen = true; opt.theta_buoyant = true; }
+        else if (theta != "solve") { err.emplace_back("simplec.theta = " + theta + ": must be solve, frozen or frozen_buoyant"); }
         // Read but ignored without the cap: refuse it.
         const bool margin_given = std::find(opt.given.begin(), opt.given.end(), "w_vnn_cap_slope_margin") != opt.given.end();
         if (margin_given && opt.w_vnn_cap == 0) {
@@ -392,9 +409,12 @@ SimplecStage::SimplecStage (const SimplecOptions& opt, int sweeps, const Residua
     if (in.closure == nullptr && in.nu == nullptr) {
         amrex::Abort("steer: SimplecStage: without a closure the residual inputs need the diffusivities");
     }
-    if (opt.theta_frozen == in.buoyancy_in_momentum) {
+    if (opt.theta_buoyant && !opt.theta_frozen) {
+        amrex::Abort("steer: SimplecStage: theta_buoyant (simplec.theta = frozen_buoyant) needs theta_frozen");
+    }
+    if ((opt.theta_frozen && !opt.theta_buoyant) == in.buoyancy_in_momentum) {
         amrex::Abort("steer: SimplecStage: simplec.theta = frozen needs the residual inputs without buoyancy in momentum "
-                     "(buoyancy_in_momentum = false), and only it turns that off");
+                     "(buoyancy_in_momentum = false), and only it turns that off (frozen_buoyant keeps it)");
     }
     if (opt.theta_frozen && in.canopy_heat != nullptr) {
         // The leaf heat with theta frozen is the blend (CanopyHeat.H); skip passes no canopy_heat.

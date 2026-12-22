@@ -461,6 +461,21 @@ CASES = [
      ["E bc.rayleigh_fields", "E bc.rayleigh_reference"], PARENT),
     ("rayleigh_parent_no_nest", "inflow", "bc.rayleigh_zdamp = 200\nbc.rayleigh_dampcoef = 0.1\nbc.rayleigh_reference = parent\n", ["E bc.rayleigh_reference nest"], []),
     ("rayleigh_reference_no_layer", "nest", "bc.rayleigh_reference = parent\n", ["E bc.rayleigh_reference damping"], [], PARENT),
+    # The columns' layer and w's reference belong to the parent's layer; frozen_buoyant to a patch.
+    ("rayleigh_zi_parent", "nest", "bc.rayleigh_zdamp = 200\nbc.rayleigh_dampcoef = 0.1\nbc.rayleigh_fields = u v w\nbc.rayleigh_reference = parent\nbc.rayleigh_zi_file = zi.xyz\n"
+     "bc.rayleigh_zi_factor = 0.8\nbc.rayleigh_parent_w = zero\n", [],
+     ["E bc.rayleigh_zi_file", "E bc.rayleigh_zi_factor", "E bc.rayleigh_parent_w"], PARENT),
+    ("rayleigh_zi_no_parent", "nest", "bc.rayleigh_zdamp = 200\nbc.rayleigh_dampcoef = 0.1\nbc.rayleigh_fields = w\n"
+     "bc.rayleigh_zi_file = zi.xyz\n", ["E bc.rayleigh_zi_file damping"], [], PARENT),
+    ("rayleigh_zi_depth_no_file", "nest", "bc.rayleigh_zdamp = 200\nbc.rayleigh_dampcoef = 0.1\nbc.rayleigh_fields = u v w\nbc.rayleigh_reference = parent\nbc.rayleigh_zi_depth = 0.5\n",
+     ["E bc.rayleigh_zi_depth damping"], [], PARENT),
+    ("rayleigh_zi_depth_zero", "nest", "bc.rayleigh_zdamp = 200\nbc.rayleigh_dampcoef = 0.1\nbc.rayleigh_fields = u v w\nbc.rayleigh_reference = parent\nbc.rayleigh_zi_file = zi.xyz\n"
+     "bc.rayleigh_zi_depth = 0\n", ["E bc.rayleigh_zi_depth values"], [], PARENT),
+    ("rayleigh_parent_w_no_w", "nest", "bc.rayleigh_zdamp = 200\nbc.rayleigh_dampcoef = 0.1\nbc.rayleigh_fields = u v\n"
+     "bc.rayleigh_reference = parent\nbc.rayleigh_parent_w = zero\n", ["E bc.rayleigh_parent_w damping"], [], PARENT),
+    ("frozen_buoyant_patch", "nest", "simplec.theta = frozen_buoyant\n", [], ["E simplec.theta"], PARENT),
+    ("frozen_buoyant_no_patch", "solve", "steady.sequencing = 1\nsimplec.theta = frozen_buoyant\n",
+     ["E simplec.theta pressure"], []),
     ("rayleigh_reference_bad", "nest", "bc.rayleigh_zdamp = 200\nbc.rayleigh_dampcoef = 0.1\nbc.rayleigh_reference = outer\n", ["E bc.rayleigh_reference values"], [], PARENT),
     ("nest_ratio_six", "nest", "bc.nest_ratio = 6\n", ["E bc.nest_ratio nest"], [], PARENT),
     ("nest_ratio_no_parent", "solve", "bc.nest_ratio = 4\n", ["E bc.nest_ratio nest"], []),

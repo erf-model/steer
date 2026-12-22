@@ -95,6 +95,10 @@ struct SimplecOptions
     //! momentum equations carry no buoyancy (a prescribed stratification, van
     //! der Laan et al. 2024; docs/solution_algorithm.rst).
     bool theta_frozen{false};
+    //! simplec.theta = frozen_buoyant (theta_frozen is set too): theta is held as with frozen, and the momentum
+    //! equations keep the buoyancy force of the held field, g (theta - theta_ref) / theta_0 upwards
+    //! (docs/solution_algorithm.rst). A patch that holds its parent's theta only (App.cpp refuses the rest).
+    bool theta_buoyant{false};
     std::vector<std::string> given;                  //!< the simplec.* keys given
 };
 
@@ -109,6 +113,10 @@ inline constexpr amrex::Real w_vnn_cap_tested_aspect = amrex::Real(50.78);
 SimplecOptions read_simplec_options ();
 //! The range checks alone, each message naming simplec.<key>.
 std::vector<std::string> check_simplec_options (const SimplecOptions& opt);
+//! What simplec.theta = frozen_buoyant needs of the run (empty: fine, or the option is not set): a patch that
+//! holds its parent run's theta (patch: init.first_guess = nest outside a joint run's nests) and
+//! forcing.gravity > 0. Each message names the key.
+std::vector<std::string> check_frozen_buoyant (const SimplecOptions& opt, bool patch, amrex::Real gravity);
 
 //! Scratch fields of the stage's pieces (defined on first use, kept).
 struct SimplecWorkspace

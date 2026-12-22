@@ -120,6 +120,7 @@ std::string run_domain (const DomainRole& role)
     ForcingOptions fopt;
     ConvectionInputs cin;
     SimplecOptions simplec;
+    std::string frozen_name = "simplec.theta = frozen";   // the value the user gave, for the messages
     NewtonStageOptions newton_opt;
     bool surface_layer = false;
     if (initialize || solve) {
@@ -167,12 +168,13 @@ std::string run_domain (const DomainRole& role)
                              "checkpoint, so a restart would not continue the run)");
         }
         simplec = read_simplec_options();
+        if (simplec.theta_buoyant) { frozen_name = "simplec.theta = frozen_buoyant"; }
         if (newton && simplec.theta_frozen) {
-            err.emplace_back("simplec.theta = frozen is not supported with steady.stage = simplec_newton (the Newton stage "
+            err.emplace_back(frozen_name + " is not supported with steady.stage = simplec_newton (the Newton stage "
                              "solves theta)");
         }
         if (simplec.theta_frozen && !in.io.restart.empty()) {
-            err.emplace_back("simplec.theta = frozen is not supported with io.restart (theta is held at the first guess; restart with "
+            err.emplace_back(frozen_name + " is not supported with io.restart (theta is held at the first guess; restart with "
                              "simplec.theta = solve, or start again from the first guess)");
         }
         if (newton) {
@@ -431,8 +433,8 @@ std::string run_domain (const DomainRole& role)
     }
     if (solve && buildings_opt.active() && simplec.theta_frozen && !buildings_opt.theta_mode_name.empty()
         && buildings_opt.theta_mode != BuildingThetaMode::none) {
-        err.emplace_back("buildings.theta_mode = " + buildings_opt.theta_mode_name + " has no effect with simplec.theta = frozen "
-                         "(theta is data, not solved; leave the key out or give none)");
+        err.emplace_back("buildings.theta_mode = " + buildings_opt.theta_mode_name + " has no effect with " + frozen_name
+                         + " (theta is data, not solved; leave the key out or give none)");
     }
     if (solve && canopy_opt.active() && canopy_opt.heat.on() && !simplec.theta_frozen
         && std::find(canopy_opt.given.begin(), canopy_opt.given.end(), "heat_frozen") != canopy_opt.given.end()) {
@@ -468,15 +470,33 @@ std::string run_domain (const DomainRole& role)
     // then blend it again (the same reason as for nest.names, below).
     if (solve && nest == nullptr && nest_guess && simplec.theta_frozen && canopy_opt.active() && canopy_opt.heat.on()
         && canopy_opt.heat.frozen == CanopyFrozenHeat::blend) {
-        err.emplace_back("init.first_guess = nest is not supported with simplec.theta = frozen and canopy.heat_frozen = "
+        err.emplace_back("init.first_guess = nest is not supported with " + frozen_name + " and canopy.heat_frozen = "
                          "blend (the parent run's theta may already carry the leaves' heat, and the patch would blend it again; "
                          "use canopy.heat_frozen = skip)");
     }
     // Frozen theta meets the unsteady stage only in a patch (elsewhere it needs grid sequencing, which that stage
     // refuses); it is refused there too.
     if (solve && nest == nullptr && nest_guess && simplec.theta_frozen && unsteady) {
-        err.emplace_back("simplec.theta = frozen is not supported with steady.stage = unsteady and init.first_guess = nest "
+        err.emplace_back(frozen_name + " is not supported with steady.stage = unsteady and init.first_guess = nest "
                          "(a held theta in an unsteady patch is not tested)");
+    }
+    if (solve) {
+        if (nest != nullptr && simplec.theta_buoyant) {
+            err.emplace_back("simplec.theta = frozen_buoyant is not supported with nest.names (the nests of one run; it is "
+                             "for a patch of a parent run, init.first_guess = nest)");
+        } else {
+            for (auto& e : check_frozen_buoyant(simplec, nest_guess, fopt.buoyancy.gravity)) { err.push_back(std::move(e)); }
+        }
+        // A reference by height above the ground is not a function of z alone over terrain: it would add a force.
+        if (simplec.theta_buoyant && bin.theta_ref.above_ground) {
+            err.emplace_back("simplec.theta = frozen_buoyant is not supported with bc.theta_ref_height = above_ground (over "
+                             "terrain that reference adds a force of its own; use absolute)");
+        }
+        // The columns' layer measures its height from the mesh's lower face, which an immersed ground is not.
+        if (!bin.rayleigh_zi_file.empty() && in.terrain.ground_immersed()) {
+            err.emplace_back("bc.rayleigh_zi_file is not supported with terrain.representation = " + in.terrain.representation
+                             + " (the layer's base is a height above the ground, measured from the mesh's lower face)");
+        }
     }
     if (solve) {
         convective::SetupFacts cf;
@@ -1042,6 +1062,10 @@ std::string run_domain (const DomainRole& role)
                 std::snprintf(tl, sizeof(tl), "steer: theta frozen at the parent run's theta (bc.nest_parent), interpolated: "
                               "min %.15e, max %.15e, mean %.6f K", static_cast<double>(tmin), static_cast<double>(tmax), tmean);
                 amrex::Print() << tl << "\n";
+                if (simplec.theta_buoyant) {
+                    amrex::Print() << "steer: simplec.theta = frozen_buoyant: the w equation keeps the buoyancy force of the "
+                                      "held theta\n";
+                }
             }
         } else if (initialize && !sequencing) {
             const InitResult r = initialize_state(iopt, bin, popt, mesh, geom, state, nullptr, fopt.coriolis, column.get(),

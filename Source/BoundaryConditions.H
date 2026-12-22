@@ -161,6 +161,15 @@ struct BoundaryInputs
     //! (NestFaces::parent_fields; a patch with bc.nest_parent), not towards
     //! the bc.inflow_* profile, the sounding and 0 for w (profile, the default).
     bool rayleigh_parent{false};
+    //! bc.rayleigh_zi_file ("x y zi" points, m; RayleighColumn.H): with bc.rayleigh_reference = parent the layer
+    //! also starts at bc.rayleigh_zi_factor zi above the ground of each column and reaches the full rate
+    //! bc.rayleigh_zi_depth zi higher. The layer of bc.rayleigh_zdamp stays: the rate is the larger of the two.
+    std::string rayleigh_zi_file;
+    amrex::Real rayleigh_zi_factor{1};
+    amrex::Real rayleigh_zi_depth{1};
+    //! bc.rayleigh_parent_w = zero: with bc.rayleigh_reference = parent, w relaxes towards 0, not towards the
+    //! parent's w (parent, the default).
+    bool rayleigh_parent_w_zero{false};
     //! The height of the terrain's zero in the mesh's frame (m), from which absolute heights
     //! (bc.rayleigh_zdamp with bc.rayleigh_height = absolute) are measured: terrain.flat_height on an
     //! immersed ground (terrain.representation = immersed_forcing or hybrid), whose mesh is shifted that far below
@@ -293,7 +302,8 @@ public:
     //! Its diagonal, c(x, y, z), added to the implicit side (apply_to_implicit calls it).
     void add_damping_to_implicit (Equation eq, Loc loc, const amrex::MultiFab& z_nd, amrex::MultiFab& A) const;
     //! bc.rayleigh_reference = parent: the Rayleigh layer's source c(z) (q - q_parent) for the fields of
-    //! bc.rayleigh_fields, q_parent the nest faces' parent fields (set_nest_faces first; aborts otherwise).
+    //! bc.rayleigh_fields, q_parent the nest faces' parent fields (set_nest_faces first; aborts otherwise), 0 for w
+    //! with bc.rayleigh_parent_w = zero; c also has the columns' layer with bc.rayleigh_zi_file (set_rayleigh_zi).
     //! Public for the device kernel; add_damping calls it.
     void add_rayleigh_to_parent (const State& q, ResidualFields& R) const;
 
@@ -325,6 +335,10 @@ public:
     //! must outlive this object and its copies. Needed before the first fill
     //! when a face is nest (fill_ghosts aborts without it).
     void set_nest_faces (const NestFaces* nest) { m_nest = nest; }
+    //! The map of bc.rayleigh_zi_file on this level (read_rayleigh_zi_map: the ground slab of the cells' boxes,
+    //! one lateral ghost ring), which must outlive this object and its copies. Needed before the first residual
+    //! when the file is given (add_damping aborts without it).
+    void set_rayleigh_zi (const amrex::MultiFab* zi) { m_zi = zi; }
 
     //! The solid fractions of the x and y faces of an immersed ground (Buildings::beta_face; buildings decks pass none),
     //! which must outlive this object and its copies; null: none. An inflow face's normal velocity is then 0
@@ -355,6 +369,7 @@ private:
     InflowProfile m_profile;
     bool m_theta_ground_extension{false};   //!< set_theta_ground_extension
     const NestFaces* m_nest{nullptr};       //!< set_nest_faces
+    const amrex::MultiFab* m_zi{nullptr};   //!< set_rayleigh_zi
     std::array<const amrex::MultiFab*, 2> m_solid_face{nullptr, nullptr};   //!< set_solid_faces
     //! Built once per layout: a new BoxArray per fill would rebuild AMReX's
     //! copy pattern every time. The cache holds its layouts (no id reuse).

@@ -244,6 +244,15 @@ Quick reference
    * - ``bc.rayleigh_reference``
      - ``profile``
      - What the Rayleigh layer relaxes towards: the profile or, in a patch, the parent run
+   * - ``bc.rayleigh_zi_file``
+     - none
+     - Map of the boundary-layer height (m): the parent's layer also starts at that height in each column
+   * - ``bc.rayleigh_zi_factor``, ``bc.rayleigh_zi_depth``
+     - ``1``, ``1``
+     - The columns' layer starts at factor × z_i and is at full strength depth × z_i higher
+   * - ``bc.rayleigh_parent_w``
+     - ``parent``
+     - ``zero``: the parent's layer relaxes w to 0, not to the parent's w
    * - ``bc.sponge_width``, ``bc.sponge_strength``
      - ``0``, ``0``
      - Side sponge width (m) and strength (1/s)
@@ -721,7 +730,8 @@ Quick reference
      - The cap's safety margin on sloping ground (0: off)
    * - ``simplec.theta``
      - ``solve``
-     - ``frozen``: θ prescribed (the inflow profile's, or a parent run's in a patch), buoyancy in the closure only
+     - ``frozen``: θ prescribed (the inflow profile's, or a parent run's in a patch), buoyancy in the closure only;
+       ``frozen_buoyant``: the same in a patch, with the buoyancy force of the held θ
    * - **Poisson solver** (`solver`_)
      -
      -
@@ -850,13 +860,13 @@ Quick reference
      - ``ridge_x`` (a ridge along y, varying in x), ``ridge_y`` or ``round``; ``agnesi`` only.
    * - ``terrain.idw_neighbors``
      - ``6``
-     - ≥ 1; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``vapour.ground_flux_file`` or
-       ``canopy.type = map`` only. Points used for each height (and each column's :math:`z_0`, :math:`q` or
+     - ≥ 1; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``bc.rayleigh_zi_file``,
+       ``turb.convective_zi_file``, ``vapour.ground_flux_file`` or ``canopy.type = map`` only. Points used for each height (and each column's :math:`z_0`, :math:`q` or
        :math:`E` of the ground maps, and the canopy's maps).
    * - ``terrain.idw_power``
      - ``2``
-     - Finite, > 0; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``vapour.ground_flux_file`` or
-       ``canopy.type = map`` only.
+     - Finite, > 0; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``bc.rayleigh_zi_file``,
+       ``turb.convective_zi_file``, ``vapour.ground_flux_file`` or ``canopy.type = map`` only.
        Weight exponent :math:`p` in
        :math:`d^{-p}`.
    * - ``terrain.hierarchy_passes``
@@ -1219,6 +1229,32 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
        (:ref:`the parent's wind held aloft <nest-rayleigh-parent>`). ``parent`` needs a ``nest`` face; with it :math:`u, v` and :math:`k` are
        allowed in ``bc.rayleigh_fields`` with a ``nest`` face and no ``inflow`` face. Not available to the nests of
        ``nest.names`` (the outer deck has no parent).
+   * - ``bc.rayleigh_zi_file``
+     - none
+     - A file of ``x y zi`` points (m; ``#`` starts a comment), the boundary-layer height :math:`z_i` of the parent,
+       interpolated to the columns as the roughness map is (``terrain.idw_neighbors``, ``terrain.idw_power``). Needs
+       ``bc.rayleigh_reference = parent``. The layer then also starts at ``bc.rayleigh_zi_factor`` :math:`z_i` above
+       the ground of each column and reaches ``bc.rayleigh_dampcoef`` at ``bc.rayleigh_zi_depth`` :math:`z_i`
+       higher; the layer of ``bc.rayleigh_zdamp`` stays, and the rate is the larger of the two
+       (:ref:`a base per column <nest-rayleigh-column>`). Every point's :math:`z_i` must be finite and in
+       [1, 20000] m; the file needs at least ``terrain.idw_neighbors`` points. Refused with
+       ``terrain.representation = immersed_forcing`` or ``hybrid`` (the height above the ground is measured from the
+       mesh's lower face). The run prints the least and the largest :math:`z_i` on each level. Read again on a
+       restart; not in the checkpoint, and a restart with another map is not refused.
+   * - ``bc.rayleigh_zi_factor``
+     - ``1``
+     - Finite, > 0; needs ``bc.rayleigh_zi_file``. The base of a column's layer in units of its :math:`z_i`. Not in
+       the checkpoint: a restart with another value is not refused.
+   * - ``bc.rayleigh_zi_depth``
+     - ``1``
+     - Finite, > 0; needs ``bc.rayleigh_zi_file``. The height over which a column's layer grows from 0 to
+       ``bc.rayleigh_dampcoef``, in units of its :math:`z_i`. Not in the checkpoint, as the factor.
+   * - ``bc.rayleigh_parent_w``
+     - ``parent``
+     - ``parent`` or ``zero``; needs ``bc.rayleigh_reference = parent`` and ``w`` in ``bc.rayleigh_fields``.
+       ``zero``: the layer relaxes :math:`w` towards 0 and the other fields towards the parent's. For a patch on
+       finer terrain than the parent's: the parent's :math:`w` belongs to the parent's ground. The run prints a line
+       when ``zero`` is set. Not in the checkpoint: a restart with the other value is not refused.
    * - ``bc.sponge_width``
      - ``0`` (off)
      - Finite, ≥ 0 (m); > 0 needs an inflow or outflow face and ``bc.sponge_strength`` > 0. Refused with a ``nest``
@@ -1835,7 +1871,7 @@ See :doc:`turbulence_model`. Read with the SIMPLEC stage only.
        :math:`z_i` the length is that of a convective layer's eddy viscosity with :math:`k` in balance with the
        buoyant production, and that production is added to the :math:`k` equation. ``zi_fraction`` and
        ``zi_balance`` abort without ``turb.convective_zi_file``, without ``bc.zlo = surface_layer`` and
-       ``bc.surface_stability = heat_flux``, without ``simplec.theta = frozen`` and with ``forcing.gravity = 0``.
+       ``bc.surface_stability = heat_flux``, without ``simplec.theta = frozen`` (or ``frozen_buoyant``) and with ``forcing.gravity = 0``.
    * - ``turb.convective_zi_file``
      - (none)
      - A text file of ``x y zi`` points (m; :math:`z_i` above the ground, finite and at most 20 000 m in size), read
@@ -2231,7 +2267,7 @@ See :doc:`solution_algorithm`. Read with ``steady.stage = simplec`` or ``simplec
        aspect ratio is above the tested 50.78. Changes the path, not the answer. May change across a restart.
    * - ``simplec.theta``
      - ``solve``
-     - ``solve`` or ``frozen``. ``frozen``: θ is the inflow profile's θ by height above the ground on every sequenced
+     - ``solve``, ``frozen`` or ``frozen_buoyant``. ``frozen``: θ is the inflow profile's θ by height above the ground on every sequenced
        level (the steady column's θ with ``init.first_guess = column`` and a non-neutral ``init.column_stability``)
        and is not solved (in a canopy with ``canopy.heat_frozen = blend``, blended towards the leaves' θ,
        :doc:`canopy`); the momentum equations carry no buoyancy force, the closure keeps :math:`N^2`
@@ -2242,6 +2278,14 @@ See :doc:`solution_algorithm`. Read with ``steady.stage = simplec`` or ``simplec
        ``steady.stage = simplec_newton``, with ``io.restart``, and in a patch with ``steady.stage = unsteady``.
        With ``frozen``, ``theta`` in ``bc.rayleigh_fields`` and ``bc.zhi_theta_grad`` have no effect, and in a
        patch with ``nest`` faces on its four sides ``bc.theta_profile`` is not used.
+       ``frozen_buoyant``: θ is held as with ``frozen``, and the :math:`w` equation keeps the buoyancy force of the
+       held field, :math:`g(\theta - \theta_\mathrm{ref})/\theta_0` (:doc:`solution_algorithm`, prescribed potential
+       temperature). Needs ``init.first_guess = nest`` (a patch that holds its parent's θ) and
+       ``forcing.gravity`` > 0; refused elsewhere (the nests of ``nest.names`` included), with the ``abl.*``
+       presets and with ``bc.theta_ref_height = above_ground``. Every limit of ``frozen`` holds. The run prints a
+       line when the force is kept.
+       :math:`\theta_\mathrm{ref}` is ``bc.theta_profile`` (``bc.theta_ref_height``), which this option does use in
+       a patch with four ``nest`` faces: give the patch the parent's mean sounding.
 
 ``solver``
 ----------

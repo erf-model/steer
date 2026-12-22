@@ -5,6 +5,7 @@
 #include "GroundHeatFlux.H"
 #include "HybridTerrain.H"
 #include "PressureGradientField.H"
+#include "RayleighColumn.H"
 #include "SurfaceRoughness.H"
 
 #include "WallDistance.H"
@@ -75,7 +76,7 @@ ResidualInputs residual_inputs (const RunSetup& s, const Closure& closure, const
     r.theta = s.cin.theta;
     r.hybrid = s.cin.hybrid;
     r.buoyancy = s.fopt.buoyancy;
-    r.buoyancy_in_momentum = !s.simplec.theta_frozen;
+    r.buoyancy_in_momentum = !s.simplec.theta_frozen || s.simplec.theta_buoyant;
     r.coriolis = s.fopt.coriolis;
     r.pressure_gradient = s.fopt.pressure_gradient;
     r.surface = s.surface_layer ? &surf : nullptr;
@@ -266,6 +267,16 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
     if (inject != nullptr && newton) { amrex::Abort("steer: LevelSolver: the nests' injection needs the SIMPLEC stage"); }
     bc.set_theta_ground_extension(s.simplec.theta_frozen);
     bc.set_nest_faces(s.nest);
+    if (!s.bin.rayleigh_zi_file.empty()) {
+        read_rayleigh_zi_map(s.bin.rayleigh_zi_file, s.idw_neighbors, static_cast<double>(s.idw_power), geom, ba, dm,
+                             rayleigh_zi_field);
+        bc.set_rayleigh_zi(&rayleigh_zi_field);
+        amrex::Print() << "steer: " << label << "bc.rayleigh_zi_file: the Rayleigh layer also starts at "
+                       << s.bin.rayleigh_zi_factor << " zi above the ground, zi " << rayleigh_zi_summary(rayleigh_zi_field) << "\n";
+    }
+    if (s.bin.rayleigh_parent_w_zero) {
+        amrex::Print() << "steer: " << label << "bc.rayleigh_parent_w = zero: the parent's layer relaxes w towards 0\n";
+    }
     if (buildings != nullptr && buildings->immersed_ground() && buildings->geometry() != nullptr) {
         bc.set_solid_faces(&buildings->geometry()->beta_face(0), &buildings->geometry()->beta_face(1));
     }

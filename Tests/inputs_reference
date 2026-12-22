@@ -83,12 +83,13 @@
 #     ridge_x (a ridge along y, varying in x), ridge_y or round; agnesi only.
 #
 # terrain.idw_neighbors = 6
-#     ≥ 1; xyz, bc.surface_z0_file, bc.surface_heat_flux_file, vapour.ground_flux_file or canopy.type = map only.
-#     Points used for each height (and each column's z_0, q or E of the ground maps, and the canopy's maps).
+#     ≥ 1; xyz, bc.surface_z0_file, bc.surface_heat_flux_file, bc.rayleigh_zi_file, turb.convective_zi_file,
+#     vapour.ground_flux_file or canopy.type = map only. Points used for each height (and each column's z_0, q or E
+#     of the ground maps, and the canopy's maps).
 #
 # terrain.idw_power = 2
-#     Finite, > 0; xyz, bc.surface_z0_file, bc.surface_heat_flux_file, vapour.ground_flux_file or canopy.type = map
-#     only. Weight exponent p in d^(-p).
+#     Finite, > 0; xyz, bc.surface_z0_file, bc.surface_heat_flux_file, bc.rayleigh_zi_file, turb.convective_zi_file,
+#     vapour.ground_flux_file or canopy.type = map only. Weight exponent p in d^(-p).
 #
 # terrain.hierarchy_passes = 1
 #     Integer from 0 to 64; only with mesh.hierarchy_levels > 1. The ground of level l is smoothed by this number
@@ -433,6 +434,31 @@
 #     (the parent's wind held aloft, docs/boundary_conditions.rst). parent needs a nest face; with it u, v and k are
 #     allowed in bc.rayleigh_fields with a nest face and no inflow face. Not available to the nests of nest.names
 #     (the outer deck has no parent).
+#
+# bc.rayleigh_zi_file =    # none
+#     A file of x y zi points (m; # starts a comment), the boundary-layer height z_i of the parent, interpolated to
+#     the columns as the roughness map is (terrain.idw_neighbors, terrain.idw_power). Needs bc.rayleigh_reference =
+#     parent. The layer then also starts at bc.rayleigh_zi_factor z_i above the ground of each column and reaches
+#     bc.rayleigh_dampcoef at bc.rayleigh_zi_depth z_i higher; the layer of bc.rayleigh_zdamp stays, and the rate is
+#     the larger of the two (a base per column, docs/boundary_conditions.rst). Every point's z_i must be finite and
+#     in [1, 20000] m; the file needs at least terrain.idw_neighbors points. Refused with terrain.representation =
+#     immersed_forcing or hybrid (the height above the ground is measured from the mesh's lower face). The run
+#     prints the least and the largest z_i on each level. Read again on a restart; not in the checkpoint, and a
+#     restart with another map is not refused.
+#
+# bc.rayleigh_zi_factor = 1
+#     Finite, > 0; needs bc.rayleigh_zi_file. The base of a column's layer in units of its z_i. Not in the
+#     checkpoint: a restart with another value is not refused.
+#
+# bc.rayleigh_zi_depth = 1
+#     Finite, > 0; needs bc.rayleigh_zi_file. The height over which a column's layer grows from 0 to
+#     bc.rayleigh_dampcoef, in units of its z_i. Not in the checkpoint, as the factor.
+#
+# bc.rayleigh_parent_w = parent
+#     parent or zero; needs bc.rayleigh_reference = parent and w in bc.rayleigh_fields. zero: the layer relaxes w
+#     towards 0 and the other fields towards the parent's. For a patch on finer terrain than the parent's: the
+#     parent's w belongs to the parent's ground. The run prints a line when zero is set. Not in the checkpoint: a
+#     restart with the other value is not refused.
 #
 # bc.sponge_width = 0    # off
 #     Finite, ≥ 0 (m); > 0 needs an inflow or outflow face and bc.sponge_strength > 0. Refused with a nest face and
@@ -1051,8 +1077,8 @@
 #     turb.max_geom_lscale , f z_i) at every height of the column. zi_balance: below z_i the length is that of a
 #     convective layer's eddy viscosity with k in balance with the buoyant production, and that production is added
 #     to the k equation. zi_fraction and zi_balance abort without turb.convective_zi_file, without bc.zlo =
-#     surface_layer and bc.surface_stability = heat_flux, without simplec.theta = frozen and with forcing.gravity =
-#     0.
+#     surface_layer and bc.surface_stability = heat_flux, without simplec.theta = frozen (or frozen_buoyant) and
+#     with forcing.gravity = 0.
 #
 # turb.convective_zi_file =    # none
 #     A text file of x y zi points (m; z_i above the ground, finite and at most 20 000 m in size), read like
@@ -1409,16 +1435,22 @@
 #     is above the tested 50.78. Changes the path, not the answer. May change across a restart.
 #
 # simplec.theta = solve
-#     solve or frozen. frozen: θ is the inflow profile's θ by height above the ground on every sequenced level (the
-#     steady column's θ with init.first_guess = column and a non-neutral init.column_stability) and is not solved
-#     (in a canopy with canopy.heat_frozen = blend, blended towards the leaves' θ, docs/canopy.rst); the momentum
-#     equations carry no buoyancy force, the closure keeps N^2 (docs/solution_algorithm.rst, prescribed potential
-#     temperature). Needs grid sequencing (steady.sequencing = 1, mesh.hierarchy_levels > 1) or init.first_guess =
-#     nest. A patch (init.first_guess = nest) holds the θ of its parent run (bc.nest_parent), interpolated, whether
-#     the parent solved θ or held it; a nest of nest.names holds the θ it starts from (the outer domain's,
-#     interpolated). Refused with steady.stage = simplec_newton, with io.restart, and in a patch with steady.stage =
-#     unsteady. With frozen, theta in bc.rayleigh_fields and bc.zhi_theta_grad have no effect, and in a patch with
-#     nest faces on its four sides bc.theta_profile is not used.
+#     solve, frozen or frozen_buoyant. frozen: θ is the inflow profile's θ by height above the ground on every
+#     sequenced level (the steady column's θ with init.first_guess = column and a non-neutral init.column_stability)
+#     and is not solved (in a canopy with canopy.heat_frozen = blend, blended towards the leaves' θ,
+#     docs/canopy.rst); the momentum equations carry no buoyancy force, the closure keeps N^2
+#     (docs/solution_algorithm.rst, prescribed potential temperature). Needs grid sequencing (steady.sequencing = 1,
+#     mesh.hierarchy_levels > 1) or init.first_guess = nest. A patch (init.first_guess = nest) holds the θ of its
+#     parent run (bc.nest_parent), interpolated, whether the parent solved θ or held it; a nest of nest.names holds
+#     the θ it starts from (the outer domain's, interpolated). Refused with steady.stage = simplec_newton, with
+#     io.restart, and in a patch with steady.stage = unsteady. With frozen, theta in bc.rayleigh_fields and
+#     bc.zhi_theta_grad have no effect, and in a patch with nest faces on its four sides bc.theta_profile is not
+#     used. frozen_buoyant: θ is held as with frozen, and the w equation keeps the buoyancy force of the held field,
+#     g(θ - θ_ref)/θ_0 (docs/solution_algorithm.rst, prescribed potential temperature). Needs init.first_guess =
+#     nest (a patch that holds its parent's θ) and forcing.gravity > 0; refused elsewhere (the nests of nest.names
+#     included), with the abl.* presets and with bc.theta_ref_height = above_ground. Every limit of frozen holds.
+#     The run prints a line when the force is kept. θ_ref is bc.theta_profile (bc.theta_ref_height), which this
+#     option does use in a patch with four nest faces: give the patch the parent's mean sounding.
 
 # ==================================================================================================================
 # solver

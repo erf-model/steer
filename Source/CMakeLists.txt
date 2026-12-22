@@ -69,6 +69,7 @@ set(STEER_SOURCES
     NestBuildings.cpp
     PvArray.cpp
     PressureGradientField.cpp
+    RayleighColumn.cpp
     PvForcing.cpp
     PvHeat.cpp
     PvLoads.cpp

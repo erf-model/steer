@@ -3,6 +3,8 @@
 #include "BoundaryConditions.H"
 #include "BoundaryConditions_K.H"
 #include "NestFaces.H"
+#include "RayleighColumn.H"
+#include "SurfaceRoughness.H"
 
 #include "CVFluxes.H"
 #include "Heights_K.H"
@@ -92,6 +94,113 @@ void point_heights (int t, const NodeZ& nz, int i, int j, int k, int klo, amrex:
     else { h = height_above_ground<stencil::CC>(nz, i, j, k, klo); zc = point_z<stencil::CC>(nz, i, j, k); }
 }
 
+//! The Rayleigh layer's rate (1/s) at the point (i, j, k) of type tt: the layer of bc.rayleigh_zdamp.
+struct FixedRate
+{
+    DampingCoef coef;
+    NodeZ nz;
+    int tt, klo;
+    bool above_ground;
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::Real operator() (int i, int j, int k) const noexcept
+    {
+        amrex::Real h, zc;
+        point_heights(tt, nz, i, j, k, klo, h, zc);
+        return coef.rayleigh_part(above_ground ? h : zc - coef.zorg);
+    }
+};
+
+//! The same with the columns' layer of bc.rayleigh_zi_file (RayleighColumn.H): the larger of the two rates.
+//! zi: the map's slab of this box (at k = kz; one lateral ghost ring); (di, dj): the offset to the second column of
+//! an x or y face point, (0, 0) for a cell or a z face.
+struct ColumnRate
+{
+    FixedRate fixed;
+    amrex::Array4<const amrex::Real> zi;
+    amrex::Real factor, depth;
+    int di, dj, kz;
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::Real operator() (int i, int j, int k) const noexcept
+    {
+        amrex::Real h, zc;
+        point_heights(fixed.tt, fixed.nz, i, j, k, fixed.klo, h, zc);
+        const amrex::Real z = amrex::Real(0.5) * (zi(i - di, j - dj, kz) + zi(i, j, kz));
+        return amrex::max(fixed.coef.rayleigh_part(fixed.above_ground ? h : zc - fixed.coef.zorg),
+                          rayleigh_column::rate(fixed.coef.rc, z, factor, depth, h));
+    }
+};
+
+//! No Rayleigh layer on this field.
+struct NoRate
+{
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::Real operator() (int, int, int) const noexcept { return amrex::Real(0); }
+};
+
+//! The parent's value at the point itself (the same level k: no level refines in z).
+struct ParentValue
+{
+    amrex::Array4<const amrex::Real> p;
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::Real operator() (int i, int j, int k) const noexcept { return p(i, j, k); }
+};
+
+//! bc.rayleigh_parent_w = zero: w's reference.
+struct ZeroValue
+{
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::Real operator() (int, int, int) const noexcept { return amrex::Real(0); }
+};
+
+//! r += c (a - ref): one kernel per pair of rate and reference.
+template <class Rate, class Ref>
+void relax_towards (const amrex::Box& bx, const amrex::Array4<amrex::Real>& r, const amrex::Array4<const amrex::Real>& a,
+                    const Rate& rate, const Ref& ref)
+{
+    amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+    {
+        const amrex::Real cr = rate(i, j, k);
+        if (cr > 0) { r(i, j, k) += cr * (a(i, j, k) - ref(i, j, k)); }
+    });
+}
+
+//! a_P += c + the sponge's rate: one kernel per rate. nx, ny: the point is on an x or y face.
+template <class Rate>
+void add_rate_to_diagonal (const amrex::Box& bx, const amrex::Array4<amrex::Real>& a, const Rate& rate, const DampingCoef& coef,
+                           const amrex::GpuArray<amrex::Real, 3>& plo, const amrex::GpuArray<amrex::Real, 3>& dx, bool nx, bool ny)
+{
+    amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+    {
+        const amrex::Real x = plo[0] + (i + (nx ? 0 : amrex::Real(0.5))) * dx[0];
+        const amrex::Real y = plo[1] + (j + (ny ? 0 : amrex::Real(0.5))) * dx[1];
+        a(i, j, k, coef_P) += rate(i, j, k) + coef.sponge_part(x, y);
+    });
+}
+
+//! The map's slab of the box of mfi (BoundaryConditions::set_rayleigh_zi) with the layer's inputs, for a point of
+//! type tt.
+ColumnRate column_rate (const FixedRate& fixed, const amrex::MultiFab& zi, const amrex::MFIter& mfi, const BoundaryInputs& in)
+{
+    const auto a = zi.const_array(mfi);
+    return ColumnRate{fixed, a, in.rayleigh_zi_factor, in.rayleigh_zi_depth, fixed.tt == stencil::XF ? 1 : 0,
+                      fixed.tt == stencil::YF ? 1 : 0, amrex::lbound(a).z};
+}
+
+//! Aborts unless the map of bc.rayleigh_zi_file was attached on the layout of like (a field of the level).
+void check_zi_map (const BoundaryInputs& in, const amrex::MultiFab* zi, const amrex::MultiFab& like)
+{
+    if (in.rayleigh_zi_file.empty()) { return; }
+    if (zi == nullptr) {
+        amrex::Abort("steer: BoundaryConditions: bc.rayleigh_zi_file is given, but its map was not attached (set_rayleigh_zi)");
+    }
+    if (zi->nComp() != 1 || !zi->ixType().cellCentered() || zi->nGrowVect()[0] < 1 || zi->nGrowVect()[1] < 1
+        || zi->boxArray() != ground_slab(amrex::convert(like.boxArray(), amrex::IntVect(0)))
+        || zi->DistributionMap() != like.DistributionMap()) {
+        amrex::Abort("steer: BoundaryConditions: bc.rayleigh_zi_file: the map is not on this level's ground slab with one "
+                     "lateral ghost ring");
+    }
+}
+
 } // namespace
 
 void BoundaryConditions::add_damping (const State& q, ResidualFields& R) const
@@ -165,30 +274,66 @@ void BoundaryConditions::add_rayleigh_to_parent (const State& q, ResidualFields&
         amrex::Abort("steer: BoundaryConditions: bc.rayleigh_reference = parent: the state is not on the layout the parent "
                      "was read for");
     }
+    check_zi_map(m_in, m_zi, q.p);
+    const bool columns = !m_in.rayleigh_zi_file.empty();
     const amrex::MultiFab* qf[5] = {&q.u, &q.v, &q.w, &q.theta, &q.tke};
     const amrex::MultiFab* pf[5] = {&par.u, &par.v, &par.w, &par.theta, &par.tke};
     amrex::MultiFab* rf[5] = {&R.u, &R.v, &R.w, &R.theta, &R.tke};
     for (int n = 0; n < 5; ++n) {
         if (!m_in.rayleigh_fields[static_cast<std::size_t>(n)]) { continue; }
         const int tt = (n < 3) ? (1 << n) : 0;
+        const bool to_zero = (n == 2 && m_in.rayleigh_parent_w_zero);
         for (amrex::MFIter mfi(*rf[n], amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
             const amrex::Box bx = mfi.tilebox();
             const auto r = rf[n]->array(mfi);
             const auto a = qf[n]->const_array(mfi);
-            const auto p = pf[n]->const_array(mfi);
             const amrex::Box zb = q.z_phys_nd[mfi].box();
             const NodeZ nz{q.z_phys_nd.const_array(mfi), amrex::lbound(zb), amrex::ubound(zb)};
-            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
-            {
-                amrex::Real h, zc;
-                point_heights(tt, nz, i, j, k, klo, h, zc);
-                // The parent's value at the point itself (the same level k: no level refines in z).
-                const amrex::Real cr = coef.rayleigh_part(above_ground ? h : zc - coef.zorg);
-                if (cr > 0) { r(i, j, k) += cr * (a(i, j, k) - p(i, j, k)); }
-            });
+            const FixedRate fixed{coef, nz, tt, klo, above_ground};
+            const ParentValue parent{pf[n]->const_array(mfi)};
+            // One kernel per option: the layer with or without the columns' part, towards the parent or 0.
+            if (columns) {
+                const ColumnRate col = column_rate(fixed, *m_zi, mfi, m_in);
+                if (to_zero) { relax_towards(bx, r, a, col, ZeroValue{}); } else { relax_towards(bx, r, a, col, parent); }
+            } else if (to_zero) {
+                relax_towards(bx, r, a, fixed, ZeroValue{});
+            } else {
+                relax_towards(bx, r, a, fixed, parent);
+            }
         }
     }
 }
+
+namespace {
+
+//! The canopy cells of f in an inflow column and in a damping layer (this rank): one kernel per rate.
+//! in_*: 0 no, 1 inflow, 2 mass_inflow_outflow at the low and high x and y faces; x0 ... y1: the domain's ends.
+template <class Rate>
+void count_canopy_zones (const amrex::Box& bx, const amrex::Array4<const amrex::Real>& fa, const NodeZ& nz, const Rate& rate,
+                         bool rayleigh_counts, const DampingCoef& coef, const InflowProfile::View& prof,
+                         const amrex::GpuArray<int, 4>& in_face, const amrex::GpuArray<int, 4>& ends, int klo,
+                         const amrex::GpuArray<amrex::Real, 3>& plo, const amrex::GpuArray<amrex::Real, 3>& dx,
+                         amrex::ReduceOps<amrex::ReduceOpSum, amrex::ReduceOpSum>& rop,
+                         amrex::ReduceData<amrex::Long, amrex::Long>& data)
+{
+    rop.eval(bx, data, [=] AMREX_GPU_DEVICE (int i, int j, int k) -> amrex::GpuTuple<amrex::Long, amrex::Long>
+    {
+        if (!(fa(i, j, k) > 0)) { return {0, 0}; }
+        amrex::Real h, zc;
+        point_heights(stencil::CC, nz, i, j, k, klo, h, zc);
+        auto at = [&] (int kd, bool on, int d, bool lo) {
+            return on && (kd == 1 || (kd == 2 && profile_enters(prof, d, lo, h)));
+        };
+        const bool inflow = at(in_face[0], i == ends[0], 0, true) || at(in_face[1], i == ends[1], 0, false)
+                         || at(in_face[2], j == ends[2], 1, true) || at(in_face[3], j == ends[3], 1, false);
+        const amrex::Real x = plo[0] + (i + amrex::Real(0.5)) * dx[0];
+        const amrex::Real y = plo[1] + (j + amrex::Real(0.5)) * dx[1];
+        const bool damped = (rayleigh_counts && rate(i, j, k) > 0) || coef.sponge_part(x, y) > 0;
+        return {inflow ? amrex::Long(1) : amrex::Long(0), damped ? amrex::Long(1) : amrex::Long(0)};
+    });
+}
+
+} // namespace
 
 BoundaryConditions::CanopyZoneCounts BoundaryConditions::canopy_in_boundary_zones (const amrex::MultiFab& f,
                                                                                    const amrex::MultiFab& z_nd) const
@@ -201,15 +346,17 @@ BoundaryConditions::CanopyZoneCounts BoundaryConditions::canopy_in_boundary_zone
         const FaceType t = m_in.face[amrex::Orientation(d, s)];
         return (t == FaceType::inflow) ? 1 : (t == FaceType::mass_inflow_outflow) ? 2 : 0;
     };
-    const int in_xlo = kind(0, amrex::Orientation::low), in_xhi = kind(0, amrex::Orientation::high);
-    const int in_ylo = kind(1, amrex::Orientation::low), in_yhi = kind(1, amrex::Orientation::high);
+    const amrex::GpuArray<int, 4> in_face{kind(0, amrex::Orientation::low), kind(0, amrex::Orientation::high),
+                                          kind(1, amrex::Orientation::low), kind(1, amrex::Orientation::high)};
+    const amrex::GpuArray<int, 4> ends{dom.smallEnd(0), dom.bigEnd(0), dom.smallEnd(1), dom.bigEnd(1)};
     const InflowProfile::View prof = m_profile.view();
-    const int x0 = dom.smallEnd(0), x1 = dom.bigEnd(0), y0 = dom.smallEnd(1), y1 = dom.bigEnd(1);
     const DampingCoef coef = damping_coef(m_in, m_geom, m_mesh.zlevels().back());
     const bool above_ground = m_in.rayleigh_above_ground;
-    // The Rayleigh layer counts when it relaxes a field other than w (u, v, theta, k) towards the profile.
+    // The Rayleigh layer counts when it relaxes a field other than w (u, v, theta, k) towards its reference.
     const auto& rf = m_in.rayleigh_fields;
-    const bool rayleigh_to_profile = rf[0] || rf[1] || rf[3] || rf[4];
+    const bool rayleigh_counts = rf[0] || rf[1] || rf[3] || rf[4];
+    const bool columns = !m_in.rayleigh_zi_file.empty();
+    check_zi_map(m_in, m_zi, f);
     const auto plo = m_geom.ProbLoArray();
     const auto dx = m_geom.CellSizeArray();
     amrex::ReduceOps<amrex::ReduceOpSum, amrex::ReduceOpSum> rop;
@@ -219,21 +366,13 @@ BoundaryConditions::CanopyZoneCounts BoundaryConditions::canopy_in_boundary_zone
         const auto fa = f.const_array(mfi);
         const amrex::Box zb = z_nd[mfi].box();
         const NodeZ nz{z_nd.const_array(mfi), amrex::lbound(zb), amrex::ubound(zb)};
-        rop.eval(bx, data, [=] AMREX_GPU_DEVICE (int i, int j, int k) -> amrex::GpuTuple<amrex::Long, amrex::Long>
-        {
-            if (!(fa(i, j, k) > 0)) { return {0, 0}; }
-            amrex::Real h, zc;
-            point_heights(stencil::CC, nz, i, j, k, klo, h, zc);
-            auto at = [&] (int kd, bool on, int d, bool lo) {
-                return on && (kd == 1 || (kd == 2 && profile_enters(prof, d, lo, h)));
-            };
-            const bool inflow = at(in_xlo, i == x0, 0, true) || at(in_xhi, i == x1, 0, false)
-                             || at(in_ylo, j == y0, 1, true) || at(in_yhi, j == y1, 1, false);
-            const amrex::Real x = plo[0] + (i + amrex::Real(0.5)) * dx[0];
-            const amrex::Real y = plo[1] + (j + amrex::Real(0.5)) * dx[1];
-            const bool damped = (rayleigh_to_profile && coef.rayleigh_part(above_ground ? h : zc - coef.zorg) > 0) || coef.sponge_part(x, y) > 0;
-            return {inflow ? amrex::Long(1) : amrex::Long(0), damped ? amrex::Long(1) : amrex::Long(0)};
-        });
+        const FixedRate fixed{coef, nz, stencil::CC, klo, above_ground};
+        if (columns) {
+            count_canopy_zones(bx, fa, nz, column_rate(fixed, *m_zi, mfi, m_in), rayleigh_counts, coef, prof, in_face, ends, klo,
+                               plo, dx, rop, data);
+        } else {
+            count_canopy_zones(bx, fa, nz, fixed, rayleigh_counts, coef, prof, in_face, ends, klo, plo, dx, rop, data);
+        }
     }
     auto v = data.value(rop);
     amrex::Long n[2] = {amrex::get<0>(v), amrex::get<1>(v)};
@@ -254,19 +393,22 @@ void BoundaryConditions::add_damping_to_implicit (Equation eq, Loc loc, const am
     const auto dx = m_geom.CellSizeArray();
     const int tt = static_cast<int>(loc);
     const bool nx = (tt & 1) != 0, ny = (tt & 2) != 0;
+    const bool columns = with_rayleigh && !m_in.rayleigh_zi_file.empty();
+    if (columns) { check_zi_map(m_in, m_zi, z_nd); }
     for (amrex::MFIter mfi(A, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi) {
         const amrex::Box bx = mfi.tilebox();
         const auto a = A.array(mfi);
         const amrex::Box zb = z_nd[mfi].box();
         const NodeZ nz{z_nd.const_array(mfi), amrex::lbound(zb), amrex::ubound(zb)};
-        amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
-        {
-            amrex::Real h, zc;
-            point_heights(tt, nz, i, j, k, klo, h, zc);
-            const amrex::Real x = plo[0] + (i + (nx ? 0 : amrex::Real(0.5))) * dx[0];
-            const amrex::Real y = plo[1] + (j + (ny ? 0 : amrex::Real(0.5))) * dx[1];
-            a(i, j, k, coef_P) += (with_rayleigh ? coef.rayleigh_part(above_ground ? h : zc - coef.zorg) : amrex::Real(0)) + coef.sponge_part(x, y);
-        });
+        const FixedRate fixed{coef, nz, tt, klo, above_ground};
+        // One kernel per option: no layer on this field, the layer, or the layer with the columns' part.
+        if (columns) {
+            add_rate_to_diagonal(bx, a, column_rate(fixed, *m_zi, mfi, m_in), coef, plo, dx, nx, ny);
+        } else if (with_rayleigh) {
+            add_rate_to_diagonal(bx, a, fixed, coef, plo, dx, nx, ny);
+        } else {
+            add_rate_to_diagonal(bx, a, NoRate{}, coef, plo, dx, nx, ny);
+        }
     }
 }
 

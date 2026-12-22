@@ -224,6 +224,13 @@ class PressureChecker(Checker):
         cap, margin = c.r("simplec.w_vnn_cap"), c.r("simplec.w_vnn_cap_slope_margin")
         if not (cap is not None and cap > 0):
             self.no_effect("simplec.w_vnn_cap_slope_margin", "without simplec.w_vnn_cap > 0")
+        if c.theta_buoyant:
+            if self.given("nest.names") or c.first_guess != "nest":
+                self.error("simplec.theta", "STEER stops: simplec.theta = frozen_buoyant needs init.first_guess = nest (a "
+                                            "patch that holds its parent run's theta).", "Use simplec.theta = frozen.")
+            if c.s("bc.theta_ref_height") == "above_ground":
+                self.error("simplec.theta", "STEER stops: simplec.theta = frozen_buoyant is not supported with "
+                                            "bc.theta_ref_height = above_ground.", "Use bc.theta_ref_height = absolute.")
         if c.theta_frozen:
             if c.newton:
                 self.error("simplec.theta", "STEER stops: simplec.theta = frozen is not supported with steady.stage = "
