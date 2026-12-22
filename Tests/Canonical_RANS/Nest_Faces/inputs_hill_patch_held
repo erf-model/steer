@@ -1,0 +1,27 @@
+# The patch of rt_nest_faces_held: inputs_hill_patch_restart with a hill twice as tall as the parent's (120 m
+# against 60 m), so the patch's own flow differs from the parent's aloft and the layer that holds the parent's
+# wind has something to hold against. The command line gives the parent (bc.nest_parent), the first guess, the
+# boxes and the sounding; check_nest_faces.py held adds the layer and simplec.theta.
+mesh.n_cell        = 32 24 16
+mesh.prob_lo       = 400. 300. 0.
+mesh.prob_hi       = 1200. 900. 800.
+mesh.is_periodic   = 0 0 0
+mesh.dz0           = 10.
+
+terrain.type            = agnesi
+terrain.hill_shape      = round
+terrain.hill_height     = 120.
+terrain.hill_half_width = 250.
+terrain.smoothing       = 0
+
+bc.xlo = nest
+bc.xhi = nest
+bc.ylo = nest
+bc.yhi = nest
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+bc.surface_z0 = 0.1
+
+steady.stage = simplec
+
+turb.max_geom_lscale = 30.

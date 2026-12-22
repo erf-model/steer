@@ -906,6 +906,34 @@ for each field :math:`q` of ``bc.rayleigh_fields``.
   ``bc.rayleigh_height = above_ground``.
 - :math:`c_r` is on the implicit diagonal, as for the profile's layer.
 
+.. _nest-rayleigh-column:
+
+**A base per column** (``bc.rayleigh_zi_file``). One :math:`z_d` serves a patch whose boundary layer has one depth.
+Where the depth varies across the patch, a map of the parent's boundary-layer height :math:`z_i(x, y)` gives each
+column its own base:
+
+.. math::
+
+   c_\mathrm{col} = c_r \sin^2\!\left(\frac{\pi}{2}\,\min\!\left(\frac{h - f z_i}{d\, z_i},\, 1\right)\right)
+   \quad h > f z_i, \qquad
+   c = \max\bigl(c_\mathrm{fixed},\, c_\mathrm{col}\bigr)
+
+- :math:`h`: the height above the column's ground. :math:`z_i`: the map's value in the column; at a :math:`u` or
+  :math:`v` point the mean of its two columns.
+- :math:`f`, :math:`d`: ``bc.rayleigh_zi_factor`` and ``bc.rayleigh_zi_depth`` (1 and 1: the layer starts at
+  :math:`z_i` and is at full strength from :math:`2 z_i`).
+- :math:`c_\mathrm{fixed}`: the layer above :math:`z_d` (the formula above), which stays. :math:`c` replaces it in
+  the source and on the implicit diagonal.
+- Unlike the layer above :math:`z_d`, the columns' layer has a part of constant strength, above
+  :math:`(f + d)\,z_i`.
+- Body-fitted ground only: on an immersed or hybrid ground the key is refused.
+
+``bc.rayleigh_parent_w = zero`` relaxes :math:`w` towards 0 in the parent's layer, the other fields still towards the
+parent's. The parent's :math:`w` belongs to the parent's ground; over finer ground the patch has its own. Holding
+:math:`u` and :math:`v` to the parent's while :math:`w` goes to 0 is not divergence-free over a hill, so some
+:math:`w` remains (in ``rt_nest_faces_held`` the largest :math:`|w|` above :math:`2 z_i` falls to half of the free
+run's, not to 0).
+
 Use: a patch on finer terrain inside a coarse or mesoscale parent. Below :math:`z_d` the patch solves its own wind
 over its own ground. Above :math:`z_d` the wind is drawn to the parent's, which carries what the patch cannot make
 (a wind that turns with height, a jet). ``bc.rayleigh_fields = u v`` holds the horizontal wind only. With

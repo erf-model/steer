@@ -209,6 +209,47 @@ van der Laan et al. (2024): the stratification is prescribed, and buoyancy acts 
 - :math:`N^2`, :math:`c_\mu`, :math:`c_\mu'`, :math:`\nu_t'`, :math:`P_b`: the closure's stability terms
   (:doc:`turbulence_model`), unchanged; ``forcing.gravity`` and ``forcing.theta0`` still set them.
 
+**With the force** (``simplec.theta = frozen_buoyant``). In a patch that holds its parent's :math:`\theta`
+(``init.first_guess = nest``), the held field can keep its buoyancy force:
+
+.. math::
+
+   R_w = R_w^{\,g=0} - \frac{g}{\theta_0}\,\overline{(\theta - \theta_\mathrm{ref})}^{\,z}
+
+- :math:`\overline{\,\cdot\,}^{\,z}`: the mean of the two cells of a :math:`z` face, as with :math:`\theta` solved.
+- :math:`\theta_\mathrm{ref}`: the sounding ``bc.theta_profile``. A :math:`\theta_\mathrm{ref}` by absolute height
+  (``bc.theta_ref_height = absolute``, the default; ``above_ground`` is refused here) changes the pressure only.
+  On flat ground the discrete pressure gradient absorbs it to round-off. Over terrain with stretched levels a
+  remainder of the order of :math:`10^{-3}` of the force that :math:`\theta_\mathrm{ref}` does not remove is left
+  (a 2-D estimate on a hill of 120 m with a stretch ratio of 1.15), as with :math:`\theta` solved. Give the parent's
+  mean sounding, so that the part left to the pressure is small.
+- :math:`\theta` stays data: no residual, no sweep, and the closure's terms as above. The predictor's
+  point-implicit buoyancy terms are kept; with :math:`R_\theta = 0` they add
+  :math:`(g/\theta_0)\max(\partial\theta/\partial z, 0)\,\tau_\theta` to the diagonal of the :math:`w` rows, which
+  changes the path and not the converged answer. With :math:`\theta` held there is no coupled :math:`\theta` step
+  for this term to stabilise; it slows :math:`w` by the factor :math:`1 + N^2\tau_\theta\,\Delta\tau`: 1.04 in the
+  test below, of the order of 10 in a strong inversion (:math:`N^2 = 10^{-3}` s\ :sup:`-2`) at a pseudo-time step
+  of 100 s.
+- The force is that of the parent's :math:`\theta` on the patch's levels. It carries the parent's horizontal
+  temperature differences (a cold pool, a heated slope, a wave's tilted surfaces) into the patch's momentum. The
+  patch's own flow cannot change them.
+- **The patch's ground against the parent's.** The patch takes the parent's :math:`\theta` level by level, not by
+  altitude. Where the patch's ground is :math:`\Delta h` above the parent's, the held :math:`\theta` is the
+  parent's from :math:`\Delta h` lower, and the force gains :math:`-(g/\theta_0)\,\Gamma\,\Delta h` near the ground
+  (:math:`\Gamma` the parent's gradient): the force of a :math:`\theta` that follows the ground, estimated under
+  **Why** below. With :math:`\Gamma` = 5 K/km and :math:`\Delta h` = 60 m it is 0.01 m/s². It is small where the
+  patch's ground is close to the parent's or the layer near the ground is well mixed, and it is the larger part of
+  the force in ``rt_nest_faces_held``, whose patch doubles the parent's hill. The held :math:`\theta` is not
+  corrected to altitude.
+- Refused outside a patch: there the whole held :math:`\theta` is given by height above the ground, and its force
+  has not been tested.
+- **Where it does not fit.** (1) An unstable held :math:`\theta` (a warm spot): the force is a fixed source, since
+  the flow cannot mix or carry the heat away, and steady updrafts set by advection and diffusion alone are to be
+  expected. (2) Terrain of the patch that would make its own stratified response (a low Froude number
+  :math:`U/(N h)`): the restoring force on the air the patch itself lifts is absent, so lee waves and blocking by
+  terrain the parent does not resolve are not produced. (3) A parent :math:`\theta` that is not in balance with
+  the parent's wind (one hour of a weather model): the force has no steady counterpart, and the run may not settle.
+
 **What it does.** Every sequenced level sets :math:`\theta` from the inflow profile in place of the sounding or the
 prolonged field, and logs the range and mean it set. The SIMPLEC stage then skips the :math:`\theta` sweep and
 reports a :math:`\theta` residual of 0, so the convergence test (:ref:`convergence-criteria`) covers the momentum,

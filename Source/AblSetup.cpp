@@ -143,8 +143,11 @@ void check_theta (Theta theta, Drive drive, const AblSetupFacts& f, std::vector<
     if (theta != Theta::neutral && f.forcing.buoyancy.gravity == 0) {
         err.emplace_back(pre + "refuses forcing.gravity = 0 (theta would not act on the flow)");
     }
-    if (theta != Theta::frozen && f.simplec.theta_frozen) {
+    if (theta != Theta::frozen && f.simplec.theta_frozen && !f.simplec.theta_buoyant) {
         err.emplace_back(pre + "refuses simplec.theta = frozen (use abl.theta = frozen)");
+    }
+    if (f.simplec.theta_buoyant) {
+        err.emplace_back(pre + "refuses simplec.theta = frozen_buoyant (the presets hold theta without its buoyancy force)");
     }
     if (theta != Theta::surface_flux && flux_surface) {
         err.emplace_back(pre + "refuses bc.surface_stability = heat_flux (use abl.theta = surface_flux)");

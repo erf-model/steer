@@ -96,6 +96,7 @@ add_executable(unit_tests
     Unit_Tests/test_NestInject.cpp
     Unit_Tests/test_NestFaces.cpp
     Unit_Tests/test_NestParent.cpp
+    Unit_Tests/test_RayleighColumn.cpp
     Unit_Tests/test_Nests.cpp
     Unit_Tests/test_Transfer.cpp
     Unit_Tests/test_Sequencing.cpp
@@ -2330,7 +2331,7 @@ steer_add_test(NAME abort_theta_ref_height_value NP 1 LABELS "regression;smoke"
 # Frozen with a stratified column first guess and with nests runs in
 # rt_nests_flat_abl_*; in a patch of a parent run, in rt_nest_faces_frozen.
 steer_add_test(NAME abort_simplec_theta_value NP 1 LABELS "regression;smoke"
-              PREFIX ${EXPECT_ABORT} "simplec\\.theta = fixed: must be solve or frozen" --
+              PREFIX ${EXPECT_ABORT} "simplec\\.theta = fixed: must be solve, frozen or frozen_buoyant" --
               COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
                       simplec.theta=fixed ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME abort_simplec_theta_newton NP 1 LABELS "regression;smoke"
@@ -2848,6 +2849,38 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
                   PREFIX ${NESTF_CHECK} frozen frozen_parent_plt_final frozen_patch 8 6 1e-10 0.01 0.15 0.06 --
                   COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch_restart "mesh.max_grid_size=13 9"
                           bc.nest_parent=frozen_parent_chk_final init.first_guess=nest ${NESTF_OTHER}
+                          ${STEER_TEST_AMREX_FLAGS})
+    # The parent's wind held above a height given per column (bc.rayleigh_zi_file, bc.rayleigh_parent_w = zero), and
+    # the buoyancy force of the held theta (simplec.theta = frozen_buoyant): the same patch three times.
+    # check_nest_faces.py held lists the checks.
+    steer_add_test(NAME rt_nest_faces_held NP 3 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                  FIXTURES_REQUIRED nest_faces_frozen_parent
+                  PREFIX ${NESTF_CHECK} held frozen_parent_plt_final held_patch 8 6 0.05 0.08 0.01 --
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch_held "mesh.max_grid_size=13 9"
+                          bc.nest_parent=frozen_parent_chk_final init.first_guess=nest ${NESTF_STABLE}
+                          ${STEER_TEST_AMREX_FLAGS})
+    # The reference by height above the ground would add a force of its own over the hill.
+    steer_add_test(NAME abort_frozen_buoyant_ref_above_ground NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                  FIXTURES_REQUIRED nest_faces_frozen_parent
+                  PREFIX ${EXPECT_ABORT}
+                         "simplec\\.theta = frozen_buoyant is not supported with bc\\.theta_ref_height = above_ground" --
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch_held
+                          bc.nest_parent=frozen_parent_chk_final init.first_guess=nest ${NESTF_STABLE}
+                          simplec.theta=frozen_buoyant bc.theta_ref_height=above_ground ${STEER_TEST_AMREX_FLAGS})
+    # The columns' layer on an immersed ground: its height would be measured from the mesh's lower face.
+    steer_add_test(NAME abort_rayleigh_zi_immersed NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                  FIXTURES_REQUIRED nest_faces_frozen_parent
+                  PREFIX ${EXPECT_ABORT}
+                         "bc\\.rayleigh_zi_file is not supported with terrain\\.representation = immersed_forcing" --
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_patch_held
+                          bc.nest_parent=frozen_parent_chk_final init.first_guess=nest ${NESTF_STABLE}
+                          terrain.representation=immersed_forcing terrain.flat_height=40. bc.rayleigh_zdamp=700.
+                          bc.rayleigh_dampcoef=0.2 bc.rayleigh_reference=parent bc.rayleigh_zi_file=zi.xyz
+                          ${STEER_TEST_AMREX_FLAGS})
+    # frozen_buoyant outside a patch is refused: a theta given by height above the ground is not tested with its force.
+    steer_add_test(NAME abort_frozen_buoyant_no_patch NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}
+                  PREFIX ${EXPECT_ABORT} "simplec\\.theta = frozen_buoyant needs init\\.first_guess = nest" --
+                  COMMAND $<TARGET_FILE:steer> ${NEST_FACES_CASE}/inputs_hill_parent ${NESTF_STABLE} simplec.theta=frozen_buoyant
                           ${STEER_TEST_AMREX_FLAGS})
     # The leaves' blend in a patch with frozen theta: the parent run's theta would be blended again.
     steer_add_test(NAME abort_nest_faces_frozen_canopy_blend NP 1 LABELS "regression;smoke" RUN_DIR ${NESTF_DIR}

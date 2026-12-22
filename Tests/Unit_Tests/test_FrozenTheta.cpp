@@ -14,6 +14,7 @@
 #include "TransportTestHelpers.H"
 
 #include <AMReX_ParallelDescriptor.H>
+#include <AMReX_ParallelReduce.H>
 #include <AMReX_ParmParse.H>
 
 #include <gtest/gtest.h>
@@ -25,6 +26,7 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -182,8 +184,14 @@ TEST (FrozenTheta, ReaderAndRefusals)
     EXPECT_TRUE(o.theta_frozen);
     ASSERT_EQ(o.given.size(), 1u);
     EXPECT_EQ(o.given[0], "theta");
+    EXPECT_FALSE(o.theta_buoyant);
     clear();
-    for (const char* bad : {"Frozen", "fixed", "", "1"}) {
+    pp.add("theta", std::string("frozen_buoyant"));
+    o = steer::read_simplec_options();
+    EXPECT_TRUE(o.theta_frozen);
+    EXPECT_TRUE(o.theta_buoyant);
+    clear();
+    for (const char* bad : {"Frozen", "fixed", "", "1", "buoyant", "frozen_buoyant "}) {
         pp.add("theta", std::string(bad));
         try {
             (void)steer::read_simplec_options();
@@ -239,6 +247,102 @@ TEST (FrozenTheta, ThetaHeldAndNoBuoyancyInMomentum)
     // The old path: theta solved, buoyancy in w.
     EXPECT_GT(max_abs_diff(s.theta, q0.theta), 1e-6);
     EXPECT_GT(max_abs_diff(s.w, a.w), 1e-6);
+}
+
+// ---------------------------------------------------------------------------
+// simplec.theta = frozen_buoyant: theta is held to the last bit, as with frozen, and the momentum keeps the buoyancy
+// force of the held field. After three iterations from the same random state: w differs from the frozen stage's;
+// with gravity off the two stages agree bit for bit (the option adds the force and nothing else). The force is the
+// one the residual carries with theta solved: R_w with it minus R_w without it is -(g / theta_0) times the face mean
+// of theta - theta_ref (the closed form, at every interior z face).
+TEST (FrozenTheta, FrozenBuoyantHoldsThetaAndKeepsTheForce)
+{
+    PCase c = flat_case(8, 8, 8, 800, 800, 400, 4);
+    steer::State q0;
+    random_state(q0, c);
+
+    auto run = [&] (bool buoyant, double gravity, steer::State& q) {
+        steer::SimplecOptions opt;
+        opt.theta_frozen = true;
+        opt.theta_buoyant = buoyant;
+        Laminar lam;
+        lam.make(c, 5.0);
+        lam.in.buoyancy.gravity = static_cast<amrex::Real>(gravity);
+        lam.in.buoyancy_in_momentum = buoyant;
+        define_state(q, c);
+        copy_state(q, q0);
+        run_laminar(q, lam, opt, c, 3);
+    };
+    steer::State fb, fz, fb0, fz0;
+    run(true, 9.81, fb);
+    run(false, 9.81, fz);
+    run(true, 0.0, fb0);
+    run(false, 0.0, fz0);
+    EXPECT_EQ(max_abs_diff(fb.theta, q0.theta), 0);
+    EXPECT_GT(max_abs_diff(fb.w, fz.w), 1e-6);
+    for (auto [f, g, name] : {std::tuple{&fb0.u, &fz0.u, "u"}, std::tuple{&fb0.v, &fz0.v, "v"}, std::tuple{&fb0.w, &fz0.w, "w"},
+                              std::tuple{&fb0.p, &fz0.p, "p"}, std::tuple{&fb0.tke, &fz0.tke, "k"}}) {
+        EXPECT_EQ(max_abs_diff(*f, *g), 0) << name;
+    }
+
+    // The force itself: the residual with and without it differs by (g / theta_0) times the face mean of
+    // theta - theta_ref, on the interior z faces.
+    Laminar lam;
+    lam.make(c, 5.0);
+    lam.in.buoyancy.gravity = amrex::Real(9.81);
+    steer::State q;
+    define_state(q, c);
+    copy_state(q, q0);
+    lam.in.bc->fill_ghosts(q, nullptr, lam.in.buoyancy, false, nullptr);
+    steer::ResidualFields Ron, Roff;
+    Ron.define(c.ba, c.dm);
+    Roff.define(c.ba, c.dm);
+    lam.in.buoyancy_in_momentum = true;
+    steer::residual(q, lam.in, c.mesh, c.geom, Ron, nullptr, nullptr, nullptr);
+    lam.in.buoyancy_in_momentum = false;
+    steer::residual(q, lam.in, c.mesh, c.geom, Roff, nullptr, nullptr, nullptr);
+    const double gt = 9.81 / static_cast<double>(lam.in.buoyancy.theta0);
+    const double tref = static_cast<double>(lam.in.theta_ref.theta.front());
+    ASSERT_TRUE(std::all_of(lam.in.theta_ref.theta.begin(), lam.in.theta_ref.theta.end(),
+                            [&] (amrex::Real t) { return static_cast<double>(t) == tref; }));
+    double err = 0, size = 0;
+    const int klo = c.geom.Domain().smallEnd(2), khi = c.geom.Domain().bigEnd(2);
+    for (amrex::MFIter mfi(Ron.w, false); mfi.isValid(); ++mfi) {
+        const amrex::Box bx = mfi.validbox();
+        amrex::FArrayBox on(bx, 1, amrex::The_Pinned_Arena()), off(bx, 1, amrex::The_Pinned_Arena());
+        amrex::FArrayBox th(q.theta[mfi].box(), 1, amrex::The_Pinned_Arena());
+        on.copy<amrex::RunOn::Device>(Ron.w[mfi], bx, 0, bx, 0, 1);
+        off.copy<amrex::RunOn::Device>(Roff.w[mfi], bx, 0, bx, 0, 1);
+        th.copy<amrex::RunOn::Device>(q.theta[mfi], th.box(), 0, th.box(), 0, 1);
+        amrex::Gpu::streamSynchronize();
+        amrex::LoopOnCpu(bx, [&] (int i, int j, int k) {
+            if (k <= klo || k > khi) { return; }   // the ground and the top are Dirichlet rows
+            const amrex::IntVect iv(i, j, k), below(i, j, k - 1);
+            const double force = gt * 0.5 * ((static_cast<double>(th(below)) - tref) + (static_cast<double>(th(iv)) - tref));
+            err = std::max(err, std::abs((static_cast<double>(on(iv)) - static_cast<double>(off(iv))) + force));
+            size = std::max(size, std::abs(force));
+        });
+    }
+    amrex::ParallelAllReduce::Max(err, amrex::ParallelDescriptor::Communicator());
+    amrex::ParallelAllReduce::Max(size, amrex::ParallelDescriptor::Communicator());
+    EXPECT_GT(size, 1.0e-3);
+    EXPECT_LT(err, (std::is_same_v<amrex::Real, double> ? 1.0e-12 : 1.0e-4) * size);
+}
+
+// The run-level needs of frozen_buoyant: a patch that holds its parent's theta, and gravity.
+TEST (FrozenTheta, FrozenBuoyantNeedsAPatchAndGravity)
+{
+    auto has = [] (const std::vector<std::string>& err, const std::string& what) {
+        return std::any_of(err.begin(), err.end(), [&] (const std::string& e) { return e.find(what) != std::string::npos; });
+    };
+    steer::SimplecOptions opt;
+    opt.theta_frozen = true;
+    EXPECT_TRUE(steer::check_frozen_buoyant(opt, false, amrex::Real(0)).empty());   // frozen alone: nothing to check
+    opt.theta_buoyant = true;
+    EXPECT_TRUE(steer::check_frozen_buoyant(opt, true, amrex::Real(9.81)).empty());
+    EXPECT_TRUE(has(steer::check_frozen_buoyant(opt, false, amrex::Real(9.81)), "simplec.theta = frozen_buoyant needs init.first_guess = nest"));
+    EXPECT_TRUE(has(steer::check_frozen_buoyant(opt, true, amrex::Real(0)), "simplec.theta = frozen_buoyant has no effect with forcing.gravity = 0"));
+    EXPECT_EQ(steer::check_frozen_buoyant(opt, false, amrex::Real(0)).size(), 2u);
 }
 
 // ---------------------------------------------------------------------------
@@ -307,6 +411,15 @@ TEST (FrozenTheta, StageRefusesMismatchedResidualInputs)
     EXPECT_THROW(steer::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
     lam.in.buoyancy_in_momentum = true;
     EXPECT_NO_THROW(steer::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm));
+    // frozen_buoyant keeps the momentum buoyancy, and is frozen.
+    opt.theta_frozen = true;
+    opt.theta_buoyant = true;
+    EXPECT_NO_THROW(steer::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm));
+    lam.in.buoyancy_in_momentum = false;
+    EXPECT_THROW(steer::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
+    opt.theta_frozen = false;
+    lam.in.buoyancy_in_momentum = true;
+    EXPECT_THROW(steer::SimplecStage(opt, 2, lam.in, nullptr, lam.popt, c.mesh, c.geom, c.z, 0, c.ba, c.dm), std::runtime_error);
 }
 
 // ---------------------------------------------------------------------------

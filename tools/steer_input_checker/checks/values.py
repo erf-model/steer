@@ -114,6 +114,10 @@ bc.rayleigh_dampcoef real 1 >=0
 bc.rayleigh_fields u,v,w,theta,tke 1+
 bc.rayleigh_height absolute,above_ground 1
 bc.rayleigh_reference profile,parent 1
+bc.rayleigh_zi_file str 1
+bc.rayleigh_zi_factor real 1 >0
+bc.rayleigh_zi_depth real 1 >0
+bc.rayleigh_parent_w parent,zero 1
 bc.sponge_width real 1 >=0
 bc.sponge_strength real 1 >=0
 bc.outflow_transport mirror,from_velocity 1
@@ -312,7 +316,7 @@ simplec.alpha_p real 1 >0&<=1
 simplec.rotation_relax real 1 >0&<=1
 simplec.w_vnn_cap real 1 0|>=16
 simplec.w_vnn_cap_slope_margin real 1 0|>=1
-simplec.theta solve,frozen 1
+simplec.theta solve,frozen,frozen_buoyant 1
 solver.poisson_backend gmres_fft,mlmg,gmres_mlmg 1
 solver.poisson_reltol real 1 >0&<1
 solver.poisson_abstol real 1 >=0

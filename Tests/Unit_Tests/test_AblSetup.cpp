@@ -318,6 +318,7 @@ TEST (AblSetup, ThetaRefusals)
         {Theta::capped, "Rayleigh layer", [] (AblSetupFacts& f) { f.bc.rayleigh_fields[3] = false; }},
         {Theta::capped, "forcing.gravity = 0", [] (AblSetupFacts& f) { f.forcing.buoyancy.gravity = 0; }},
         {Theta::frozen, "needs simplec.theta = frozen", [] (AblSetupFacts& f) { f.simplec.theta_frozen = false; }},
+        {Theta::frozen, "refuses simplec.theta = frozen_buoyant", [] (AblSetupFacts& f) { f.simplec.theta_buoyant = true; }},
         {Theta::frozen, "stratified bc.theta_profile", [] (AblSetupFacts& f) { f.bc.theta_ref.theta = {300, 300}; }},
         {Theta::surface_flux, "needs bc.zlo = surface_layer", [] (AblSetupFacts& f) { f.surface_layer = false; }},
         {Theta::surface_flux, "needs bc.zlo = surface_layer",

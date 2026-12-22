@@ -68,7 +68,7 @@ std::vector<std::string> check_setup (const SetupFacts& f)
         err.emplace_back(what + " needs bc.zlo = surface_layer with bc.surface_stability = heat_flux (the ground's heat flux)");
     }
     if (!f.theta_frozen) {
-        err.emplace_back(what + " needs simplec.theta = frozen (with theta solved the closure's own buoyant production acts)");
+        err.emplace_back(what + " needs simplec.theta = frozen or frozen_buoyant (with theta solved the closure's own buoyant production acts)");
     }
     // isnan first: the ordered comparison traps on NaN.
     if (std::isnan(f.gravity) || !(f.gravity > 0)) {

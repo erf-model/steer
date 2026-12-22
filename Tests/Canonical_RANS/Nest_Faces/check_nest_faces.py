@@ -6,6 +6,7 @@
     check_nest_faces.py open  PARENT_PLOTFILE PREFIX OX OY TOL_VEL TOL_TKE NET_LO NET_HI -- COMMAND [ARGS ...]
     check_nest_faces.py same FIELD PLOTFILE_A PLOTFILE_B
     check_nest_faces.py frozen PARENT_PLOTFILE PREFIX OX OY TOL_THETA MIN_RANGE TOL_VEL TOL_TKE -- COMMAND [ARGS ...]
+    check_nest_faces.py held PARENT_PLOTFILE PREFIX OX OY TOL_HELD MIN_FREE MIN_W -- COMMAND [ARGS ...]
 
 COMMAND is run with io.plot_file=PREFIX_plt io.chk_file=PREFIX_chk appended
 (the decks do not name their outputs).
@@ -55,6 +56,27 @@ iteration (PREFIX_one) and to steady (PREFIX). Checked:
    above the ground has 0.0015 K on the first level and differs from the
    held field by up to 0.28 K, so it fails checks 4 and 5;
 6. check 4 of patch (u, v, w, k against the parent, TOL_VEL and TOL_TKE).
+
+held: a patch that holds its parent's wind above a height given per column (bc.rayleigh_reference = parent with
+bc.rayleigh_zi_file and bc.rayleigh_parent_w = zero), with theta frozen. The checker writes the map PREFIX_zi.xyz
+(zi from 150 m to 260 m across the patch; the layer starts at zi and is at full rate from 2 zi) and runs COMMAND,
+which gives none of these keys and whose hill is twice as tall as the parent's (inputs_hill_patch_held), three
+times to steady: with simplec.theta=frozen and no layer (PREFIX_free), with the layer (PREFIX_held), and with the
+layer and simplec.theta=frozen_buoyant (PREFIX_buoyant). The comparisons leave out the two cells next to each lateral face (the parent's values enter
+there). Checked:
+
+1. the two runs with the map print the map's line, with its least and largest zi;
+2. the three runs reach the steady verdict;
+3. above 2 zi of each column, u and v of PREFIX_held are within TOL_HELD (m/s) of the parent's, interpolated
+   bilinearly on the level, and the largest |w| is at most 0.6 of that of PREFIX_free (w relaxes towards 0, while
+   the parent's u and v, held beside it, still ask for the parent's w);
+4. the layer is what holds them: without it (PREFIX_free) the taller hill moves u or v there by at least MIN_FREE
+   and |w| reaches at least MIN_FREE;
+5. below zi the layer adds nothing: in PREFIX_held the taller hill moves u or v there by at least MIN_FREE, and every
+   column has cells there;
+6. theta of PREFIX_buoyant equals theta of PREFIX_held bit for bit (both hold the parent's);
+7. the buoyancy force acts: the largest |w| difference between PREFIX_buoyant and PREFIX_held below zi is at
+   least MIN_W (m/s).
 
 same: FIELD of two plotfiles on the same cells is equal bit for bit (no run).
 
@@ -225,6 +247,113 @@ def frozen(parent_plt, prefix, ox, oy, tol_theta, min_range, tol_vel, tol_tke, c
     return bad + two_by_two(parent_plt, final, ox, oy, tol_vel, tol_tke)
 
 
+def held(parent_plt, prefix, ox, oy, tol_held, min_free, min_w, cmd):
+    bad = []
+    zi_file = prefix + "_zi.xyz"
+    with open(zi_file, "w") as f:
+        # Points 50 m apart, from 50 m outside the patch (400..1200 m by 300..900 m).
+        for jy in range(15):
+            for ix in range(19):
+                x, y = 350.0 + 50.0 * ix, 250.0 + 50.0 * jy
+                f.write(f"{x} {y} {150.0 + 0.1 * (x - 400.0) + 0.05 * (y - 300.0)}\n")
+    layer = ["bc.rayleigh_zdamp=700.", "bc.rayleigh_dampcoef=0.2", "bc.rayleigh_fields=u v w tke", "bc.rayleigh_reference=parent",
+             "bc.rayleigh_height=above_ground", f"bc.rayleigh_zi_file={zi_file}", "bc.rayleigh_parent_w=zero",
+             "terrain.idw_neighbors=4"]   # the map alone makes the interpolation's keys valid on an analytic hill
+    runs = {"free": ["simplec.theta=frozen"], "held": ["simplec.theta=frozen"] + layer,
+            "buoyant": ["simplec.theta=frozen_buoyant"] + layer}
+    F = {}
+    for name, extra in runs.items():
+        log = run(named(f"{prefix}_{name}", cmd) + extra + ["steady.max_iterations=3000"])
+        if not re.search(r"^steer: steady after \d+ iterations", log, re.M):
+            bad.append(f"{name}: the run did not reach the steady verdict")
+        said = re.search(r"^steer: bc\.rayleigh_zi_file: the Rayleigh layer also starts at 1 zi above the ground, zi min (\S+), "
+                         r"max (\S+) m$", log, re.M)
+        if name != "free" and not said:
+            bad.append(f"{name}: the log does not print the map's line")
+        elif name != "free" and not (149.0 < float(said.group(1)) < 160.0 and 250.0 < float(said.group(2)) < 261.0):
+            bad.append(f"{name}: the map's zi runs from {said.group(1)} to {said.group(2)} m, not from about 150 to 260 m")
+        w_line = re.search(r"^steer: bc\.rayleigh_parent_w = zero: the parent's layer relaxes w towards 0$", log, re.M)
+        if (name != "free") != bool(w_line):
+            bad.append(f"{name}: the line of bc.rayleigh_parent_w = zero is {'missing' if name != 'free' else 'printed'}")
+        b_line = re.search(r"^steer: simplec\.theta = frozen_buoyant: the w equation keeps the buoyancy force of the held theta$",
+                           log, re.M)
+        if (name == "buoyant") != bool(b_line):
+            bad.append(f"{name}: the line of simplec.theta = frozen_buoyant is {'missing' if name == 'buoyant' else 'printed'}")
+    if bad:
+        return bad
+    for name in runs:
+        hq, F[name] = erf_plotfile.read_fields(keep_last(f"{prefix}_{name}", "plt"), ["u", "v", "w", "theta", "z"])
+    hp, P = erf_plotfile.read_fields(parent_plt, ["u", "v"])
+    nx, ny, nz = [hq["hi"][d] - hq["lo"][d] + 1 for d in range(3)]
+
+    def nb(n, o):
+        return (o + n // 2, o + n // 2 - 1) if n % 2 == 0 else (o + n // 2, o + n // 2 + 1)
+    def worse(a, b):
+        return a if not b > a else b   # a NaN is kept
+
+    def off_parent(name, i, j, k, i0, i1, j0, j1):
+        d = 0.0
+        for c in ("u", "v"):
+            p = P[c]
+            b = 0.75 * (0.75 * p[i0][j0][k] + 0.25 * p[i1][j0][k]) + 0.25 * (0.75 * p[i0][j1][k] + 0.25 * p[i1][j1][k])
+            d = worse(d, abs(F[name][c][i][j][k] - b))
+        return d
+    aloft = {"held": 0.0, "free": 0.0}
+    w_aloft = {"held": 0.0, "free": 0.0}
+    low = 0.0
+    n_above = n_below = 0
+    dw = 0.0
+    thin = False
+    z = F["held"]["z"]
+    for i in range(2, nx - 2):
+        i0, i1 = nb(i, ox)
+        for j in range(2, ny - 2):
+            j0, j1 = nb(j, oy)
+            zi = 150.0 + 0.1 * (25.0 * (i + 0.5)) + 0.05 * (25.0 * (j + 0.5))
+            ground = z[i][j][0] - 0.5 * (z[i][j][1] - z[i][j][0]) / 1.04   # the first cell's centre is half a cell up
+            below = 0
+            for k in range(nz):
+                h = z[i][j][k] - ground
+                if h < 0.95 * zi:
+                    below += 1
+                    dw = worse(dw, abs(F["buoyant"]["w"][i][j][k] - F["held"]["w"][i][j][k]))
+                    low = worse(low, off_parent("held", i, j, k, i0, i1, j0, j1))
+                if h > 2.05 * zi:
+                    n_above += 1
+                    for name in aloft:
+                        aloft[name] = worse(aloft[name], off_parent(name, i, j, k, i0, i1, j0, j1))
+                        w_aloft[name] = worse(w_aloft[name], abs(F[name]["w"][i][j][k]))
+            n_below += below
+            thin = thin or below == 0
+    print(f"check_nest_faces: above 2 zi ({n_above} cells): max |u, v - parent| = {aloft['held']:.3e} m/s with the layer "
+          f"(allowed {tol_held:g}), {aloft['free']:.3e} without it (needed at least {min_free:g}); max |w| = "
+          f"{w_aloft['held']:.3e} with it (allowed 0.6 of the next), {w_aloft['free']:.3e} without it (needed at least {min_free:g})")
+    print(f"check_nest_faces: below zi ({n_below} cells): max |u, v - parent| = {low:.3e} m/s with the layer (needed at least {min_free:g})")
+    if n_above < 500:
+        bad.append(f"only {n_above} cells lie above 2 zi: the test is vacuous")
+    if not aloft["held"] <= tol_held:
+        bad.append(f"above 2 zi the held run differs from the parent by {aloft['held']:.3e} m/s (allowed {tol_held:g})")
+    if not w_aloft["held"] <= 0.6 * w_aloft["free"]:
+        bad.append(f"above 2 zi |w| of the held run is {w_aloft['held']:.3e} m/s, above 0.6 of the free run's {w_aloft['free']:.3e}")
+    if not (aloft["free"] >= min_free and w_aloft["free"] >= min_free):
+        bad.append(f"without the layer the difference above 2 zi is {aloft['free']:.3e} m/s and |w| {w_aloft['free']:.3e} "
+                   f"(needed {min_free:g}): the test does not show the layer")
+    if not low >= min_free:
+        bad.append(f"below zi the held run differs from the parent by only {low:.3e} m/s (needed {min_free:g}): the patch "
+                   "does not keep its own flow over its own hill")
+    if thin:
+        bad.append("a column has no cell below zi")
+    moved = sum(1 for i in range(nx) for j in range(ny) for k in range(nz)
+                if not F["buoyant"]["theta"][i][j][k] == F["held"]["theta"][i][j][k])
+    print(f"check_nest_faces: theta of the buoyant run differs from the held run's in {moved} cells; below zi ({n_below} cells) "
+          f"max |w difference| = {dw:.3e} m/s (needed at least {min_w:g})")
+    if moved:
+        bad.append(f"theta differs between the buoyant and the held run in {moved} cells")
+    if not dw >= min_w:
+        bad.append(f"the buoyancy force changes w by only {dw:.3e} m/s below zi (needed {min_w:g})")
+    return bad
+
+
 def same(field, a, b):
     ha, A = erf_plotfile.read_fields(a, [field])
     hb, B = erf_plotfile.read_fields(b, [field])
@@ -258,6 +387,8 @@ def main(argv):
                     removed=args[0] == "patch")
     elif args[0] == "frozen" and len(args) == 9:
         bad = frozen(args[1], args[2], int(args[3]), int(args[4]), float(args[5]), float(args[6]), float(args[7]), float(args[8]), cmd)
+    elif args[0] == "held" and len(args) == 8:
+        bad = held(args[1], args[2], int(args[3]), int(args[4]), float(args[5]), float(args[6]), float(args[7]), cmd)
     else:
         print(__doc__)
         return 2

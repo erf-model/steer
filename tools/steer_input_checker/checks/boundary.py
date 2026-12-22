@@ -310,12 +310,31 @@ class DampingChecker(Checker):
             self.error("bc.rayleigh_zdamp", "STEER stops: bc.rayleigh_zdamp = %s: must be in [0, the top level %s m)%s."
                        % (_g(zd), _g(c.ztop), how), "Give a depth below the top level.")
         if not on:
-            for k in ("rayleigh_dampcoef", "rayleigh_fields", "rayleigh_height", "rayleigh_reference"):
+            for k in ("rayleigh_dampcoef", "rayleigh_fields", "rayleigh_height", "rayleigh_reference", "rayleigh_zi_file",
+                      "rayleigh_zi_factor", "rayleigh_zi_depth", "rayleigh_parent_w"):
                 self.no_effect("bc." + k, "without bc.rayleigh_zdamp > 0")
-        elif coef is not None and not coef > 0:
+        else:
+            # The columns' layer (bc.rayleigh_zi_file) and w's reference belong to the parent's layer.
+            if self.given("bc.rayleigh_zi_file"):
+                if not c.rayleigh_parent:
+                    self.error("bc.rayleigh_zi_file", "STEER stops: bc.rayleigh_zi_file needs bc.rayleigh_reference = parent "
+                                                      "(the columns' layer relaxes towards the parent run).",
+                               "Set bc.rayleigh_reference = parent, or remove the map.")
+                if c.s("terrain.representation") in ("immersed_forcing", "hybrid"):
+                    self.error("bc.rayleigh_zi_file", "STEER stops: bc.rayleigh_zi_file is not supported with an immersed or "
+                                                      "hybrid ground.", "Use a terrain-following patch.")
+            else:
+                for k in ("rayleigh_zi_factor", "rayleigh_zi_depth"):
+                    self.no_effect("bc." + k, "without bc.rayleigh_zi_file")
+            if self.given("bc.rayleigh_parent_w"):
+                if not c.rayleigh_parent:
+                    self.no_effect("bc.rayleigh_parent_w", "without bc.rayleigh_reference = parent")
+                elif not c.rayleigh_field("w"):
+                    self.no_effect("bc.rayleigh_parent_w", "without w in bc.rayleigh_fields")
+        if on and coef is not None and not coef > 0:
             self.error("bc.rayleigh_zdamp", "STEER stops: bc.rayleigh_zdamp > 0 needs bc.rayleigh_dampcoef > 0.",
                        "Give the layer's rate, bc.rayleigh_dampcoef (1/s).")
-        elif c.ztop:
+        elif on and c.ztop:
             self.info("bc.rayleigh_zdamp", "Rayleigh layer: the top %s m (%.0f %% of %s m), on %s."
                       % (_g(zd), 100.0 * zd / c.ztop, _g(c.ztop), " ".join(c.tokens("bc.rayleigh_fields"))))
         width, strength = c.r("bc.sponge_width"), c.r("bc.sponge_strength")

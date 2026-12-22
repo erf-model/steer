@@ -535,6 +535,70 @@ for them. One candidate was equivalent and is not in the table: a zone that star
      - ``bc.rayleigh_reference`` accepted without the layer
      - ``RayleighReferenceChecksNameTheKey``
 
+The one-line mutants of the columns' layer (``bc.rayleigh_zi_file``, ``bc.rayleigh_parent_w``; ``Source/RayleighColumn.H``,
+``Source/RayleighColumn.cpp``, ``Source/BoundaryDamping.cpp``, ``Source/BoundaryInputs.cpp``) and of
+``simplec.theta = frozen_buoyant`` (``Source/Simplec.cpp``, ``Source/Sequencing.cpp``, ``Source/AblSetup.cpp``), each
+applied by hand and run against the unit tests named here on one and three ranks, then, where those pass, against
+``rt_nest_faces_held`` and ``abort_frozen_buoyant_no_patch`` (macOS arm64, AppleClang). All 16 are killed. C4 and C11
+survived the first run: the test's map then never left the fixed layer the larger, and the refusal's text was not
+pinned; the map now reaches 1356 m on a mesh 800 m deep, and the test reads the message.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 6 50 44
+
+   * - Mutant
+     - Change
+     - Killed by
+   * - C1
+     - The column's rate :math:`c\sin` in place of :math:`c\sin^2`
+     - ``RateMatchesTheClosedForm``, ``RayleighColumnLayerFollowsTheMap``
+   * - C2
+     - The layer's depth :math:`d` in place of :math:`d\,z_i`
+     - ``RateMatchesTheClosedForm``, ``RayleighColumnLayerFollowsTheMap``
+   * - C3
+     - :math:`z_i` at a u or v point taken from one column
+     - ``RayleighColumnLayerFollowsTheMap``
+   * - C4
+     - The fixed layer dropped where the map is given (no max)
+     - ``RayleighColumnLayerFollowsTheMap``
+   * - C5
+     - ``bc.rayleigh_parent_w = zero`` ignored
+     - ``RayleighColumnLayerFollowsTheMap``
+   * - C6
+     - The implicit diagonal without the columns' layer
+     - ``RayleighColumnLayerFollowsTheMap``
+   * - C7
+     - ``bc.rayleigh_zi_factor`` ignored
+     - ``RayleighColumnLayerFollowsTheMap``
+   * - C8
+     - The map not attached to the level's boundary conditions (``Source/Sequencing.cpp``)
+     - ``rt_nest_faces_held``
+   * - C9
+     - ``frozen_buoyant`` without the force in the residual inputs (``Source/Sequencing.cpp``)
+     - ``rt_nest_faces_held``
+   * - C10
+     - The reader does not set the buoyant flag
+     - ``FrozenTheta.ReaderAndRefusals``
+   * - C11
+     - A :math:`z_i` under 1 m accepted
+     - ``RayleighColumnMapRefusesBadDepths``
+   * - C12
+     - The file accepted without ``bc.rayleigh_reference = parent``
+     - ``RayleighColumnChecksNameTheKey``
+   * - C13
+     - ``frozen_buoyant`` accepted outside a patch
+     - ``FrozenTheta.FrozenBuoyantNeedsAPatchAndGravity``
+   * - C14
+     - The stage takes ``frozen_buoyant`` without the momentum buoyancy
+     - ``FrozenTheta.StageRefusesMismatchedResidualInputs``
+   * - C15
+     - Factor or depth accepted without the file
+     - ``RayleighColumnChecksNameTheKey``
+   * - C16
+     - An ``abl.*`` preset accepts ``frozen_buoyant``
+     - ``AblSetup.ThetaRefusals``
+
 The one-line mutants of the nest inputs (``Source/Nests.cpp``), each run against ``Nests.*`` on two ranks with the
 unit-test flags by ``tools/nests_mutants.py`` (macOS arm64, AppleClang). All 20 are killed.
 
@@ -3320,6 +3384,26 @@ Current tests
        with an inflow face on xlo and an outflow face on xhi (``inputs_hill_patch_inflow``, 20 iterations), θ is the
        one-iteration run's bit for bit. ``canopy.heat_frozen = blend`` (``canopy_inside.txt``),
        ``buildings.theta_mode = ambient`` and ``steady.stage = unsteady`` each stop the run, naming the key.
+   * - ``rt_nest_faces_held`` (fixture ``rt_nest_faces_frozen_parent``), ``abort_frozen_buoyant_no_patch``, ``abort_frozen_buoyant_ref_above_ground``, ``abort_rayleigh_zi_immersed``
+     - The parent's wind held above a height given per column, and the buoyancy force of the held θ
+       (``bc.rayleigh_zi_file``, ``bc.rayleigh_parent_w = zero``, ``simplec.theta = frozen_buoyant``). The patch of
+       ``inputs_hill_patch_held`` has a hill of 120 m where the parent's is 60 m. It runs three times to steady on
+       three ranks in nine boxes: with frozen θ and no layer (111 iterations), with the layer over a map of
+       :math:`z_i` from 150 m to 260 m, and with the layer and ``frozen_buoyant``. Above :math:`2 z_i`, two cells in
+       from the nest faces, u and v are within 0.05 m/s of the parent's with the layer (0.024 m/s) and at least
+       0.08 m/s from it without (0.104 m/s); the largest :math:`|w|` is at most 0.6 of the free run's (0.085 against
+       0.173 m/s). Below :math:`z_i` the held run still differs from the parent (2.5 m/s). θ of the buoyant run is
+       the held run's bit for bit, and its w differs by at least 0.01 m/s below :math:`z_i` (0.10 m/s). The log
+       lines of the map, of ``bc.rayleigh_parent_w = zero`` and of ``frozen_buoyant`` are required where set and
+       refused where not. The runs with the map give ``terrain.idw_neighbors = 4``, which the map alone makes valid on
+       an analytic hill. What the w difference measures: the patch's hill is 60 m taller than the parent's, and the
+       held θ is the parent's level by level, so the force here is mostly that of the ground difference
+       (:math:`g\Gamma\Delta h/\theta_0` = 0.01 m/s²), not a temperature difference of the parent's own. The test
+       shows that the force acts and θ stays held; it does not validate the force against a reference.
+       ``frozen_buoyant`` in the parent's own deck (no patch) stops the run, naming the key
+       (``abort_frozen_buoyant_no_patch``), as do ``frozen_buoyant`` with ``bc.theta_ref_height = above_ground``
+       (``abort_frozen_buoyant_ref_above_ground``) and ``bc.rayleigh_zi_file`` on an immersed ground
+       (``abort_rayleigh_zi_immersed``).
    * - ``rt_nests_one_process``
      - Nests in one run (``Tests/Canonical_RANS/Nests_One_Process``): the hill parent of ``Nest_Faces`` with a
        Rayleigh layer on every field above 400 m, and two touching nests given by ``nest.names`` and their corners
@@ -4587,11 +4671,18 @@ GoogleTest suite
      - Three iterations of the laminar stage from a random state whose θ is up to 5 K from the reference, on 4
        boxes: with θ frozen, θ is unchanged to the last bit and its residual is 0 at every iteration, and u, v, w,
        p and k are bit for bit those of the frozen stage with gravity off; with θ solved, θ moves and w differs.
+   * - ``FrozenTheta.FrozenBuoyantHoldsThetaAndKeepsTheForce``, ``FrozenTheta.FrozenBuoyantNeedsAPatchAndGravity``
+     - ``simplec.theta = frozen_buoyant`` (the reader sets both flags, in ``ReaderAndRefusals``): after three
+       iterations θ is unchanged to the last bit and w differs from the frozen stage's; with gravity off the two
+       stages agree bit for bit in u, v, w, p and k; the w residual with the force minus the one without it is
+       :math:`-(g/\theta_0)` times the face mean of :math:`\theta - \theta_\mathrm{ref}` at every interior z face.
+       The option is refused outside a patch and with ``forcing.gravity = 0``, each message naming the key.
    * - ``FrozenTheta.ClosureKeepsTheBuoyancy``
      - With the k–L closure and θ frozen at a stable 10 K/km, one iteration gives a total :math:`\nu` below 0.9
        times that with gravity off (the closure's :math:`N^2`).
    * - ``FrozenTheta.StageRefusesMismatchedResidualInputs``
-     - The stage refuses frozen θ with the momentum buoyancy on, and the momentum buoyancy off without frozen θ.
+     - The stage refuses frozen θ with the momentum buoyancy on, and the momentum buoyancy off without frozen θ;
+       it takes ``frozen_buoyant`` with the momentum buoyancy on only, and refuses the buoyant flag without frozen θ.
    * - ``FrozenTheta.GroundGhostsExtendTheFirstTwoCells``
      - With the ground extension on, θ's two ground ghost layers are :math:`2\theta_0 - \theta_1` and
        :math:`3\theta_0 - 2\theta_1` on uniform layers, in every column of 4 boxes (lateral ghost columns
@@ -5468,6 +5559,16 @@ GoogleTest suite
        and its diagonal is :math:`c`; the layer towards the profile is not added beside it. ``parent`` lifts the
        refusal of u, v and tke in a patch's layer, needs a nest face, and the key needs the layer; each message
        names the key.
+   * - ``RayleighColumn.RateMatchesTheClosedForm``, ``NestFaces.RayleighColumnLayerFollowsTheMap``,
+       ``NestFaces.RayleighColumnMapRefusesBadDepths``, ``NestFaces.RayleighColumnChecksNameTheKey``
+     - ``bc.rayleigh_zi_file``: the column's rate at pinned heights (0 at the base, :math:`c\sin^2(\pi/8)`,
+       :math:`c/2`, :math:`c` from the full-strength height on). On the flat patch in uneven boxes with a map that
+       differs in every column: source and diagonal equal the closed form
+       :math:`\max(c_\mathrm{fixed}, c_\mathrm{col})` at every point of u, v, w, θ and k, with :math:`z_i` at a u or
+       v point the mean of its two columns; with ``bc.rayleigh_parent_w = zero`` w's source is :math:`c\,w`, with
+       and without the map; the residual aborts while the map is not attached. One point of 0.5, 0, −20 or
+       30 000 m among points of 300 m, with six neighbours, is refused, naming the key. Factor and depth must be finite and positive and need the file; the file
+       and ``bc.rayleigh_parent_w`` need ``parent``; ``bc.rayleigh_parent_w`` needs w in ``bc.rayleigh_fields``.
    * - ``NestFaces.JointNestSurfacesAreSmoothBetweenTheParentsNodes``
      - A parent whose surfaces are quadratic in x and y comes back exactly at every valid and ghost node of a joint
        nest (``interpolate_ground_smooth``, bicubic Catmull-Rom); the bilinear form misses the curvature by 0.75 m at
