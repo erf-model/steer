@@ -1,0 +1,10 @@
+/* Tables: wrap long cells instead of scrolling sideways, and keep the text at reading size. */
+.content table.docutils td, .content table.docutils th { white-space: normal; vertical-align: top; }
+.content table.docutils td p, .content table.docutils th p { margin-bottom: 0; }
+
+/* Landing-page cards. */
+.sd-card { border-radius: 8px; }
+.sd-card .sd-card-title { color: var(--color-brand-primary); }
+
+/* Figures on a white plate, so that plots stay readable in the dark theme. */
+.content figure img { background: #fff; border-radius: 4px; padding: 4px; }

@@ -1,4 +1,6 @@
-# Documentation build: plain reStructuredText, Sphinx's built-in math
-# (MathJax) and the Read the Docs theme.
+# Documentation build: reStructuredText, MathJax, the Furo theme, a copy button on
+# code blocks, and the cards and tabs of sphinx-design.
 sphinx>=7.0
-sphinx_rtd_theme>=1.0
+furo
+sphinx-copybutton
+sphinx-design

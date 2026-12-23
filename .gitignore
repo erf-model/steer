@@ -85,3 +85,6 @@ column_guess.dat
 /plt*/
 /chk*/
 /docs/notes/
+
+# Run folders of the documentation's walkthroughs.
+/runs/

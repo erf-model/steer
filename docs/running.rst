@@ -7,7 +7,7 @@ STEER takes one input file and, optionally, extra inputs on the command line:
 
    mpirun -n 2 build-rel/steer inputs_file [key=value ...]
 
-For a first run, follow :doc:`tutorial_column`.
+For a first run, follow :doc:`getting_started`.
 
 What a run does
 ---------------

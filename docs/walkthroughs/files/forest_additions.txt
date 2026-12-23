@@ -1,0 +1,6 @@
+
+canopy.type = patches
+canopy.file = forest.txt
+
+io.plot_file        = forest_plt
+io.write_checkpoint = 0

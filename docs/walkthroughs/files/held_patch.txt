@@ -1,0 +1,26 @@
+# The parent run: its checkpoint gives the faces, the start and theta
+bc.nest_parent     = parent_chk00084
+init.first_guess   = nest
+bc.theta_profile_z = 0. 400. 800.
+bc.theta_profile   = 300. 300. 304.
+
+# theta held to the parent's, with its buoyancy force
+simplec.theta = frozen_buoyant
+
+# u, v and k held to the parent's above zi, w damped to zero there
+bc.rayleigh_reference = parent
+bc.rayleigh_height    = above_ground
+bc.rayleigh_fields    = u v w tke
+bc.rayleigh_zdamp     = 600.
+bc.rayleigh_dampcoef  = 0.2
+bc.rayleigh_parent_w  = zero
+bc.rayleigh_zi_file   = zi.xyz
+
+# The ground's heat flux and the mixing of a convective layer of depth zi
+bc.surface_stability   = heat_flux
+bc.surface_heat_flux   = 0.1
+turb.convective         = zi_balance
+turb.convective_zi_file = zi.xyz
+
+io.plot_file = patch_plt
+io.chk_file  = patch_chk
