@@ -50,8 +50,9 @@ and checks it. The last one runs it:
    python3 $REPO/tools/make_steer_case.py hill_neutral.yaml
    cd hill_neutral && ./run.sh
 
-The run uses 4 MPI ranks (``run.ranks``) and takes under a minute on a laptop. The end of its log says why it
-stopped:
+The run takes under a minute on a laptop. It uses one MPI rank (``run.ranks``), because its 64 × 64 cells make a
+single box. A larger mesh is split into boxes of at most ``mesh.max_grid_size`` cells a side (64 by default), and can
+use up to one rank per box. The end of the log says why the run stopped:
 
 .. code-block:: bash
 
@@ -94,7 +95,7 @@ hill. The wind is fastest over the top and slowest behind it.
    * - ``turb00158``
      - The turbulence model's fields
    * - ``plt_level1_…``, ``plt_level2_…``
-     - The coarse solutions the run started from
+     - The coarse meshes the run started on: cell heights and volumes, no wind
 
 :doc:`output` describes every file and :doc:`plotting` every kind of picture.
 

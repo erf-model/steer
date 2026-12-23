@@ -22,6 +22,6 @@ wind:
 surface:
   roughness: 0.05            # m
 run:
-  ranks: 4
+  ranks: 1
 steer_inputs:                # any other STEER input
   terrain.representation: hybrid

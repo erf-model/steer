@@ -4,7 +4,7 @@ A wind library and GIS files
 **You will** run five wind directions once, then ask for the wind of any direction and speed between them in under a
 second, and write it for a GIS or a fire-behaviour model.
 
-**You need** 2 MPI ranks and about a minute.
+**You need** 1 MPI rank and about a minute.
 
 .. figure:: ../figures/walkthroughs/library_directions.png
    :width: 100%

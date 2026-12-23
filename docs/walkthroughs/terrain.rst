@@ -4,7 +4,7 @@ Wind over complex terrain
 **You will** pick a site by latitude and longitude, download its elevation, and compute the steady wind over it. Then
 you will run Askervein Hill from a hand-written deck.
 
-**You need** 4 MPI ranks, about 2 minutes and an internet connection for the elevation tiles.
+**You need** 2 MPI ranks (one for the butte), about 2 minutes and an internet connection for the elevation tiles.
 
 .. figure:: ../figures/walkthroughs/terrain_butte.png
    :width: 100%
@@ -33,7 +33,7 @@ Run it
    cp $REPO/docs/walkthroughs/files/butte.yaml .
    python3 $REPO/tools/fetch_terrain.py butte.yaml
    python3 $REPO/tools/make_steer_case.py butte.yaml
-   cd butte && MPI="mpirun -n 4" ./run.sh
+   cd butte && MPI="mpirun -n 1" ./run.sh
    grep "steady after" log.txt
 
 #. ``fetch_terrain.py`` downloads the elevation tiles once, keeps them in a cache, and writes ``dem.asc``, a

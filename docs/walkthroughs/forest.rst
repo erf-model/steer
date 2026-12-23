@@ -14,8 +14,8 @@ Forests
 Run it
 ------
 
-The deck starts from a ridge that is already in the repository. Its building lines are removed, and six lines add the
-trees:
+The deck starts from a ridge that is already in the repository. Its building lines are removed, two lines add the
+trees, and two set the output:
 
 .. code-block:: bash
 

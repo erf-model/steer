@@ -7,7 +7,7 @@ below the terrain, and the terrain is cut out of its lowest layers.
 
 **You will** run the hill of :doc:`../getting_started` on both kinds of mesh and compare them.
 
-**You need** 4 MPI ranks and about two and a half minutes.
+**You need** 1 MPI rank and about two minutes.
 
 .. figure:: ../figures/walkthroughs/immersed_hybrid.png
    :width: 100%
@@ -56,7 +56,7 @@ Two things differ in the YAML file: one mesh level, and the kind of terrain.
    :start-at: steer_inputs:
 
 The hybrid run is steady after 141 iterations (the usual mesh takes 158, after its coarse levels). It takes longer in
-time, about 90 s against 50 s, because it has no coarse levels to start from. Its log describes
+time, about 75 s against 45 s, because it has no coarse levels to start from. Its log describes
 the cut:
 
 .. code-block:: text

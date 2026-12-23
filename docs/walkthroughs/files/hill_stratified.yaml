@@ -28,4 +28,4 @@ atmosphere:
 surface:
   roughness: 0.05            # m
 run:
-  ranks: 4
+  ranks: 1

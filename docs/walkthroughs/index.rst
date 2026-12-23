@@ -25,7 +25,7 @@ The pages are independent. :doc:`terrain` is a good first one. Times are wall ti
      - Run time
    * - :doc:`terrain`
      - Download the terrain of a real butte and compute the wind over it; then Askervein Hill from a deck
-     - 4
+     - 2
      - 2 min
    * - :doc:`solar`
      - Load on each panel table, panel temperature, and a ten-row array as a porous slab
@@ -49,11 +49,11 @@ The pages are independent. :doc:`terrain` is a good first one. Times are wall ti
      - 5 s
    * - :doc:`library`
      - Five wind directions, then any wind in between, as GIS and fire-model files
-     - 2
+     - 1
      - 1 min
    * - :doc:`stability`
      - An inversion above a hill, and nine hours of night-time cooling in a column
-     - 4
+     - 1
      - 2 min
    * - :doc:`unsteady`
      - Ten minutes of flow over a hill, in time
@@ -61,8 +61,8 @@ The pages are independent. :doc:`terrain` is a good first one. Times are wall ti
      - 10 s
    * - :doc:`immersed`
      - The hill cut out of a smoother mesh
-     - 4
-     - 2.5 min
+     - 1
+     - 2 min
 
 .. toctree::
    :hidden:

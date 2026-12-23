@@ -4,7 +4,7 @@ Stable air and inversions
 **You will** put an inversion just above a hill and compare the wind with neutral air. Then you will cool the ground
 for nine hours in a one-dimensional column and read the night-time wind profile.
 
-**You need** 4 MPI ranks and about two minutes; the column takes under a second.
+**You need** 1 MPI rank and about two minutes; the column takes under a second.
 
 .. figure:: ../figures/walkthroughs/stability_inversion.png
    :width: 100%

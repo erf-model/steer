@@ -51,9 +51,9 @@ parent does not, as a fine patch in a weather model does.
    # 2. The patch: a mesh and its terrain, plus the lines that tie it to the parent
    cp $REPO/docs/walkthroughs/files/zi.xyz .
    cat $NEST/inputs_hill_patch_held $REPO/docs/walkthroughs/files/held_patch.txt > inputs_patch
-   mpirun -n 2 $STEER inputs_patch
+   mpirun -n 1 $STEER inputs_patch
 
-Both are steady in about 90 iterations, a few seconds each. These are the lines that tie the patch to its parent:
+Both are steady in about 90 iterations, a few seconds each. The patch is a single box, so it uses one rank. These are the lines that tie the patch to its parent:
 
 .. tab-set::
 
