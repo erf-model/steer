@@ -16,6 +16,7 @@ the case description (`docs/case_setup.rst`).
 | `hill.yaml` | A Gaussian hill from an ESRI ASCII grid in a projected frame, off the domain centre, on a plane rising to the east. |
 | `upstream.yaml` | `wind.upstream_roughness: auto` from 270 degrees over a half-plane regional map (0.03 m west of x = 1200 m, 1 m east), which also sets the ground; `wind.drive: geostrophic_inflow` at 45 degrees north with the recommended lee setting. |
 | `gryning.yaml` | `wind.profile: gryning` (the wind profile of the whole boundary layer, Gryning et al. 2007), neutral, over 10 km of flat ground from 270 degrees. |
+| `jet.yaml` | `wind.profile: low_level_jet` (a nocturnal jet, Shapiro and Fedorovich 2010), 18 m/s at 200 m, over 10 km of flat ground in air held stable. |
 | `check_case_setup.py` | Copies a YAML file to the run directory (writes `hill.asc` for the hill and `regional.xyz` for `upstream`), writes the case, runs `run.sh` and checks the result. |
 
 ## Data and acknowledgements
@@ -31,7 +32,7 @@ python3 <repo>/Tests/Infrastructure/Case_Setup/check_case_setup.py flat_sweep --
 ```
 
 ## Expected Results
-Every YAML file here has a wind of 8 m/s at 10 m over z0 = 0.03 m. The 10 m wind is the planar mean, linear in
+Every YAML file here but `jet.yaml` has a wind of 8 m/s at 10 m over z0 = 0.03 m. The 10 m wind is the planar mean, linear in
 ln(z + z0) between the cell centres around 10 m.
 - All cases: `make_steer_case.py --strict` exits with 0 (written, the deck checker finds no error or warning) and
   `run.sh` exits with 0.
@@ -81,12 +82,16 @@ ln(z + z0) between the cell centres around 10 m.
   the log) to 1 %, and 9 km from the inflow face still to 3 %, at 10, 50, 100, 200, 300 and 600 m. Measured on 2
   ranks: 0.10 % and 2.2 %. Mutants: the boundary layer's height left out of the middle term
   gives 16 % at 600 m in the first column; the ground's k at every height gives 3.5 % at 10 m after 9 km.
+- `jet`: STEER's steady verdict; in the first column the largest wind is 18 m/s (1 %) in the cell nearest 200 m (or the
+  next), and the wind of the lowest cell over that of the last cell below 20 m is the stable log law's
+  (ln((z + z0)/z0) + 5 z/L) to 2 %; 9 km from the inflow face the largest wind is within 2 % and 25 m of the jet's, and
+  the 10 m wind within 15 % of the first column's. Measured on 2 ranks: 17.99 m/s, 1.1 %; 18.11 m/s at 209 m, 7.9 %.
 - Each tolerance fails on a one-line mutant of the tool: u* from ln(z / z0) in place of ln((z + z0) / z0) gives
   8.0035 m/s (4.4e-4); a DEM read half a cell off gives an RMS of 0.66 %.
 
 ## CTest
 `rt_case_setup_flat_sweep`, `rt_case_setup_flat_nest`, `rt_case_setup_column_target`, `rt_case_setup_column_axis`,
-`rt_case_setup_hill`, `rt_case_setup_upstream`, `rt_case_setup_gryning`
+`rt_case_setup_hill`, `rt_case_setup_upstream`, `rt_case_setup_gryning`, `rt_case_setup_jet`
 (labels `regression;smoke`; not on Windows, where `run.sh` cannot run). They and `steer_case_selftest` (the tool's
 unit tests, `tools/test_steer_case.py`) are registered only when the configure's Python has PyYAML and numpy.
 `steer_input_checker_selftest` runs the deck checker's unit tests (standard library only).

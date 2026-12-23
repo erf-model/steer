@@ -29,7 +29,7 @@ import shutil
 import yaml
 
 from . import fetch
-from . import gryning
+from . import gryning, jet
 from . import library
 from . import resume
 from . import roughness as roughness_mod
@@ -48,7 +48,8 @@ COLUMN_ITERATIONS = 200
 SMOOTHING = {"btf": 0, "stf": 1, "sullivan": 2}
 
 COLUMN_TABLE = "column/column_guess.dat"   # the column run's table, from the terrain run's folder
-GRYNING_TABLE = "gryning_table.dat"         # wind.profile = gryning, in each run folder
+PROFILE_TABLES = {"gryning": "gryning_table.dat", "low_level_jet": "jet_table.dat"}   # wind.profile: in each run folder
+PROFILE_PAPERS = {"gryning": "Gryning et al. (2007)", "low_level_jet": "Shapiro and Fedorovich (2010)"}
 
 
 class Result:
@@ -80,7 +81,7 @@ class Builder:
         self.terrain = None
         self.roughness = None
         self.patch_terrain = {}
-        self.profiles = {}             # direction -> gryning.Profile (wind.profile = gryning)
+        self.profiles = {}             # direction -> gryning.Profile or jet.Profile (PROFILE_TABLES)
         self.upstream = {}             # direction -> fetch.DirectionResult (wind.upstream_roughness = auto)
         self.notes = []
         self._noted = set()
@@ -123,6 +124,29 @@ class Builder:
             self._upstream_roughness()
         if p.profile == "gryning":
             self._gryning_profiles()
+        elif p.profile == "low_level_jet":
+            self._jet_profile()
+
+    def _jet_profile(self):
+        """The one jet of all directions, with notes on what the user may not expect of it."""
+        p = self.plan
+        if self.terrain is not None:
+            if self.terrain.lowest + p.height >= p.top:
+                raise CaseError("wind.height = %g: the jet is above domain.top (%g m) everywhere: the ground is at %.6g m or "
+                                "higher" % (p.height, p.top, self.terrain.lowest))
+            if self.terrain.highest + p.height >= p.top:
+                self.notes.append("wind.height = %g: the jet reaches domain.top (%g m) over the highest ground (%.6g m)"
+                                  % (p.height, p.top, self.terrain.highest))
+        first = p.dz0 or p.top / p.layers
+        if jet.SURFACE_LAYER * p.height < first:
+            self.notes.append("wind.height = %g is the height of the jet: its surface layer, %g m, is thinner than the first "
+                              "layer (%.4g m)" % (p.height, jet.SURFACE_LAYER * p.height, first))
+        prof = jet.Profile(p.speed, p.height, p.upstream_roughness, 1.0 / p.obukhov if p.obukhov else 0.0,
+                           p.jet_mixing_ratio, p.jet_phase)
+        self.profiles = {direction: prof for direction in p.directions}
+        if p.obukhov is None:
+            self.notes.append("wind.profile = low_level_jet: the surface layer is neutral; wind.obukhov_length, with "
+                              "atmosphere.theta = frozen, makes it stable")
 
     def _gryning_profiles(self):
         """The profile of each direction (one, unless wind.upstream_roughness = auto gives each its own z0)."""
@@ -130,7 +154,7 @@ class Builder:
         flux = p.surface_heat_flux if p.theta == "surface_flux" else None
         for direction in p.directions:
             prof = gryning.solve(p.speed, p.height, self._z0(direction), p.gryning_zi, p.gryning_middle,
-                                 p.gryning_obukhov, p.gryning_f, flux, p.theta_values[0])
+                                 p.obukhov, p.gryning_f, flux, p.theta_values[0])
             self.profiles[direction] = prof
             if prof.speed(10.0) <= gryning.LOWEST_SPEED_10M:
                 self.notes.append("wind.profile = gryning: %.3g m/s at 10 m from %g degrees; the paper's data have more "
@@ -138,7 +162,7 @@ class Builder:
             if p.gryning_zi is None and prof.zi > p.top:
                 self.notes.append("wind.boundary_layer_height = auto gives %.4g m from %g degrees, above domain.top (%g m)"
                                   % (prof.zi, direction, p.top))
-        if p.theta == "frozen" and p.gryning_obukhov is None and p.theta_values[1] > p.theta_values[0]:
+        if p.theta == "frozen" and p.obukhov is None and p.theta_values[1] > p.theta_values[0]:
             self.notes.append("wind.profile = gryning: the profile is neutral over a sounding that is stable from the "
                               "ground; wind.obukhov_length makes it stable")
 
@@ -198,9 +222,9 @@ class Builder:
         return self.plan.upstream_roughness
 
     def _ustar(self, direction):
-        """u* of the log-law or gryning inflow for a wind from ``direction`` (None for the other profiles)."""
+        """u* of the log-law, gryning or low_level_jet inflow for a wind from ``direction`` (None for the other profiles)."""
         p = self.plan
-        if p.profile == "gryning":
+        if p.profile in PROFILE_TABLES:
             return self.profiles[direction].ustar
         if not p.upstream_auto:
             return p.ustar
@@ -416,9 +440,9 @@ class Builder:
             deck.set("bc.inflow_profile", "file")
             deck.set("bc.inflow_file", _rel(os.path.join(case_dir, "inflow_table.dat"), run_dir))
             deck.set("bc.inflow_z0", float(z0_up))
-        elif p.profile == "gryning":
+        elif p.profile in PROFILE_TABLES:
             deck.set("bc.inflow_profile", "file")
-            deck.set("bc.inflow_file", GRYNING_TABLE, "Gryning et al. (2007): %.6g m/s at %.6g m" % (p.speed, p.height))
+            deck.set("bc.inflow_file", PROFILE_TABLES[p.profile], PROFILE_PAPERS[p.profile] + ": %.6g m/s at %.6g m" % (p.speed, p.height))
             deck.set("bc.inflow_z0", float(z0_up))
         elif p.profile == "power_law":
             deck.set("bc.inflow_profile", "power_law")
@@ -810,7 +834,8 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
             result.files.append(target)
         for run, direction in zip(runs, plan.directions):
             if direction in builder.profiles:
-                rel = GRYNING_TABLE if run["dir"] == "." else run["dir"] + "/" + GRYNING_TABLE
+                name = PROFILE_TABLES[plan.profile]
+                rel = name if run["dir"] == "." else run["dir"] + "/" + name
                 low = min(0.0, builder.terrain.lowest) if builder.terrain is not None else 0.0
                 os.makedirs(os.path.join(case_dir, run["dir"]), exist_ok=True)
                 gryning.write_table(os.path.join(case_dir, rel), builder.profiles[direction],
@@ -916,8 +941,8 @@ def _summary(case, plan, builder, result, runs, checked):
                         plan.dx / 2.0, plan.dy / 2.0))
     lines.append("Wind    drive %s, theta %s" % (plan.drive, plan.theta))
     for direction, prof in sorted(builder.profiles.items()):
-        lines.append("        gryning from %g degrees: %.6g m/s at %.6g m gives %s"
-                     % (direction, plan.speed, plan.height, gryning.describe(prof)))
+        lines.append("        %s from %g degrees: %.6g m/s at %.6g m gives %s"
+                     % (plan.profile, direction, plan.speed, plan.height, prof.describe()))
     if plan.ustar is not None:
         lines.append("        log law: %.6g m/s at %.6g m over z0 = %.6g m gives u* = %.6g m/s"
                      % (plan.speed, plan.height, plan.upstream_roughness, plan.ustar))

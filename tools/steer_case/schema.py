@@ -154,8 +154,8 @@ SPEC = {
         "max_grid_size": Key("integer", 64, "Largest box size in x and y.", lo=1),
     },
     "wind": {
-        "speed": Key("number", None, "Wind speed at the reference height.", unit="m/s", lo=0.0, lo_open=True),
-        "height": Key("number", None, "Reference height above the ground.", unit="m", lo=0.0, lo_open=True),
+        "speed": Key("number", None, "Wind speed at the reference height (the jet's maximum with profile: low_level_jet).", unit="m/s", lo=0.0, lo_open=True),
+        "height": Key("number", None, "Reference height above the ground (the jet's height with profile: low_level_jet).", unit="m", lo=0.0, lo_open=True),
         "direction": Key("number", None, "Direction the wind comes from, clockwise from north (270: from the west).",
                          unit="degrees", lo=0.0, hi=360.0),
         "directions": Key("any", None, "A sweep: a list of directions, or start, stop and step. One run folder per "
@@ -165,15 +165,22 @@ SPEC = {
                      "wind; the inflow profile comes from a column run made first).",
                      choices=("inflow_only", "couette", "geostrophic_column", "geostrophic_inflow")),
         "profile": Key("choice", "log_law", "The inflow profile: log_law, power_law, gryning (the log law "
-                       "extended through the boundary layer, Gryning et al. 2007) or table (a file of "
-                       "z u v theta [k] rows).", choices=("log_law", "power_law", "gryning", "table")),
+                       "extended through the boundary layer, Gryning et al. 2007), low_level_jet (a nocturnal jet, "
+                       "Shapiro and Fedorovich 2010, whose maximum is wind.speed at wind.height) or table (a file of "
+                       "z u v theta [k] rows).", choices=("log_law", "power_law", "gryning", "low_level_jet", "table")),
         "boundary_layer_height": Key("number", AUTO, "Height of the boundary layer, above wind.height. auto: a "
                                      "tenth of the friction velocity over the Coriolis parameter (needs a latitude, "
                                      "at least 5 degrees). With profile: gryning.", unit="m", lo=0.0, lo_open=True,
                                      words=(AUTO,)),
         "obukhov_length": Key("number", None, "Obukhov length of a stable profile, at least 10. Default: neutral. With "
-                              "profile: gryning and atmosphere.theta: frozen (surface_flux sets it from the flux, stable "
-                              "or unstable).", unit="m"),
+                              "profile: gryning, or low_level_jet (at least a tenth of the jet's height), and atmosphere.theta: frozen (with gryning, surface_flux "
+                              "sets it from the flux, stable or unstable).", unit="m"),
+        "jet_mixing_ratio": Key("number", 0.1, "Eddy viscosity of the night over that of the day before; a smaller one "
+                                "gives a fuller profile, and may have none for few hours. With profile: low_level_jet.", lo=1.0e-4, hi=0.1),
+        "jet_hours": Key("number", AUTO, "Hours since the mixing dropped at sunset. auto: 2.5 over the Coriolis "
+                         "parameter, near the strongest jet (needs no latitude). A number needs a latitude, and must be "
+                         "0.5 to pi over the Coriolis parameter. With profile: low_level_jet.", unit="h", lo=0.0,
+                         lo_open=True, words=(AUTO,)),
         "middle_length": Key("number", AUTO, "Length scale of the middle of the boundary layer. auto: the paper's fit "
                              "(needs a latitude, at least 5 degrees). none: infinite. With profile: gryning.", unit="m", lo=0.0, lo_open=True,
                              words=(AUTO, NONE)),
@@ -199,6 +206,8 @@ SPEC = {
             "base": Key("number", None, "Height of the inversion's base.", unit="m", lo=0.0, lo_open=True),
             "thickness": Key("number", None, "Thickness of the inversion.", unit="m", lo=0.0, lo_open=True),
             "strength": Key("number", None, "Rise of potential temperature across the inversion.", unit="K", lo=0.0),
+            "shape": Key("choice", "linear", "linear (straight lines between the base and the top of the inversion) or smooth "
+                         "(the curve of Rampanelli and Zardi 2004 between the same lines).", choices=("linear", "smooth")),
         },
         "lapse_rate": Key("number", None, "Gradient of potential temperature above the inversion (or above the "
                           "ground without one); also the gradient held at the top.", unit="K/m", lo=0.0),
@@ -213,7 +222,7 @@ SPEC = {
             "fields": Key("strings", None, "Fields damped. Default: w (w and theta with theta: capped).",
                           choices=("u", "v", "w", "theta", "tke")),
         },
-        "latitude": Key("number", None, "Latitude of the Coriolis force, and of the auto values of wind.profile: gryning. "
+        "latitude": Key("number", None, "Latitude of the Coriolis force, of the auto values of wind.profile: gryning, and of wind.jet_hours. "
                         "Default: that of domain.center_lat_lon.",
                         unit="degrees", lo=-90.0, hi=90.0),
         "geostrophic_wind": Key("numbers", None, "Geostrophic wind (east, north components). With a geostrophic "
