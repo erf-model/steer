@@ -29,6 +29,7 @@ import shutil
 import yaml
 
 from . import fetch
+from . import gryning
 from . import library
 from . import resume
 from . import roughness as roughness_mod
@@ -47,6 +48,7 @@ COLUMN_ITERATIONS = 200
 SMOOTHING = {"btf": 0, "stf": 1, "sullivan": 2}
 
 COLUMN_TABLE = "column/column_guess.dat"   # the column run's table, from the terrain run's folder
+GRYNING_TABLE = "gryning_table.dat"         # wind.profile = gryning, in each run folder
 
 
 class Result:
@@ -78,6 +80,7 @@ class Builder:
         self.terrain = None
         self.roughness = None
         self.patch_terrain = {}
+        self.profiles = {}             # direction -> gryning.Profile (wind.profile = gryning)
         self.upstream = {}             # direction -> fetch.DirectionResult (wind.upstream_roughness = auto)
         self.notes = []
         self._noted = set()
@@ -118,6 +121,20 @@ class Builder:
             self.notes += self.roughness.notes
         if p.upstream_auto:
             self._upstream_roughness()
+        if p.profile == "gryning":
+            self._gryning_profiles()
+
+    def _gryning_profiles(self):
+        """The profile of each direction (one, unless wind.upstream_roughness = auto gives each its own z0)."""
+        p = self.plan
+        flux = p.surface_heat_flux if p.theta == "surface_flux" else None
+        for direction in p.directions:
+            prof = gryning.solve(p.speed, p.height, self._z0(direction), p.gryning_zi, p.gryning_middle,
+                                 p.gryning_obukhov, p.gryning_f, flux, p.theta_values[0])
+            self.profiles[direction] = prof
+            if prof.speed(10.0) <= gryning.LOWEST_SPEED_10M:
+                self.notes.append("wind.profile = gryning: %.3g m/s at 10 m from %g degrees; the paper's data have more "
+                                  "than %g m/s" % (prof.speed(10.0), direction, gryning.LOWEST_SPEED_10M))
 
     def _upstream_roughness(self):
         """wind.upstream_roughness = auto: the inflow's z0 of each direction from the regional map (fetch.py)."""
@@ -175,8 +192,10 @@ class Builder:
         return self.plan.upstream_roughness
 
     def _ustar(self, direction):
-        """u* of the log-law inflow for a wind from ``direction`` (None when the profile is not the log law)."""
+        """u* of the log-law or gryning inflow for a wind from ``direction`` (None for the other profiles)."""
         p = self.plan
+        if p.profile == "gryning":
+            return self.profiles[direction].ustar
         if not p.upstream_auto:
             return p.ustar
         if p.profile == "log_law" and not p.geostrophic and p.speed and p.height:
@@ -390,6 +409,10 @@ class Builder:
         elif p.profile == "table":
             deck.set("bc.inflow_profile", "file")
             deck.set("bc.inflow_file", _rel(os.path.join(case_dir, "inflow_table.dat"), run_dir))
+            deck.set("bc.inflow_z0", float(z0_up))
+        elif p.profile == "gryning":
+            deck.set("bc.inflow_profile", "file")
+            deck.set("bc.inflow_file", GRYNING_TABLE, "Gryning et al. (2007): %.6g m/s at %.6g m" % (p.speed, p.height))
             deck.set("bc.inflow_z0", float(z0_up))
         elif p.profile == "power_law":
             deck.set("bc.inflow_profile", "power_law")
@@ -779,6 +802,14 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
         for target, source in plan.copied_files.items():
             shutil.copyfile(source, os.path.join(case_dir, target))
             result.files.append(target)
+        for run, direction in zip(runs, plan.directions):
+            if direction in builder.profiles:
+                rel = os.path.normpath(os.path.join(run["dir"], GRYNING_TABLE))
+                os.makedirs(os.path.join(case_dir, run["dir"]), exist_ok=True)
+                gryning.write_table(os.path.join(case_dir, rel), builder.profiles[direction],
+                                    wind.towards_from_meteorological(direction), plan.top, plan.theta_heights,
+                                    plan.theta_values, case["model"]["tke_floor"])
+                result.files.append(rel)
         resume.write_data(case_dir, list(result.files))
         result.files.append(resume.DATA)
         for rel, deck, kind, overrides in result.decks:
@@ -876,6 +907,9 @@ def _summary(case, plan, builder, result, runs, checked):
                      % (patch.name, patch.x_lo, patch.x_hi, patch.y_lo, patch.y_hi, patch.nx, patch.ny, plan.layers,
                         plan.dx / 2.0, plan.dy / 2.0))
     lines.append("Wind    drive %s, theta %s" % (plan.drive, plan.theta))
+    for direction, prof in sorted(builder.profiles.items()):
+        lines.append("        gryning from %g degrees: %.6g m/s at %.6g m gives %s"
+                     % (direction, plan.speed, plan.height, gryning.describe(prof)))
     if plan.ustar is not None:
         lines.append("        log law: %.6g m/s at %.6g m over z0 = %.6g m gives u* = %.6g m/s"
                      % (plan.speed, plan.height, plan.upstream_roughness, plan.ustar))

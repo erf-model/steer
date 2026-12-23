@@ -88,6 +88,8 @@ What the tool does
   column's table. From 270 degrees in that case, slip walls left the 3-D run up to 72 % of the top wind off the column's;
   the turned faces leave 2.0 % (``rt_case_setup_column_axis``). The log law gives
   :math:`u_* = \kappa U_\mathrm{ref} / \ln((z_\mathrm{ref} + z_0)/z_0)`, :math:`\kappa = 0.41`.
+  ``wind.profile = gryning`` extends the log law to the top of the boundary layer (`Wind profile of the whole
+  boundary layer`_).
 - **Drive** (``abl.drive``, :doc:`howto`). ``inflow_only`` and ``couette`` (a moving lid at the log law's speed at
   the top) need no rotation. ``geostrophic_column`` writes a 1-D column run first: with ``atmosphere.geostrophic_wind``
   not given, the column turns and scales the geostrophic wind until the wind at ``wind.height`` is ``wind.speed``
@@ -307,6 +309,106 @@ and turns 18.36 degrees from the stress; the drag law gives 15.944 m/s and 23.51
 Directions follow the case description: the direction the wind comes from, clockwise from north. The neutral
 column is rotation-invariant (it is solved for :math:`u + iv`), so :math:`|G|` and the turning angle are the same
 in every direction to round-off; ``rt_case_setup_column_axis`` checks this from 0, 270 and 240 degrees.
+
+Wind profile of the whole boundary layer
+----------------------------------------
+
+The log law holds in the lowest 50 to 80 m. ``wind.profile = gryning`` extends it to the top of the boundary layer
+with the profile of Gryning et al. (2007), whose data are two tall masts (160 and 250 m) over flat ground. The tool
+writes it as a table, ``gryning_table.dat`` in each run folder, which STEER reads as ``bc.inflow_profile = file``.
+
+.. math::
+
+   U(z) = \frac{u_*}{\kappa}\left[\ln\frac{z + z_0}{z_0} + s(z) + \frac{z}{M} - \frac{z^2}{2 M z_i}\right]
+   \quad (z \le z_i), \qquad U(z) = U(z_i) \quad (z > z_i),
+
+.. math::
+
+   s = 0 \ \text{(neutral)}, \qquad
+   s = \frac{5z}{L}\left(1 - \frac{z}{2z_i}\right) \ (L > 0), \qquad
+   s = -\psi\!\left(\frac{z}{L}\right) \ (L < 0),
+
+.. math::
+
+   \psi = \frac{3}{2}\ln\frac{1 + x + x^2}{3} - \sqrt{3}\arctan\frac{1 + 2x}{\sqrt{3}} + \frac{\pi}{\sqrt{3}},
+   \qquad x = \left(1 - \frac{12z}{L}\right)^{1/3}.
+
+- :math:`u_*`: friction velocity at the ground, found so that :math:`U` is ``wind.speed`` at ``wind.height``;
+  :math:`z_0`: ``wind.upstream_roughness``; :math:`\kappa = 0.41`.
+- :math:`z_i`: ``wind.boundary_layer_height``. ``auto`` is the paper's :math:`0.1\,u_*/|f|`, :math:`f` the Coriolis
+  parameter; the paper recommends a measured height where there is one.
+- :math:`M`: ``wind.middle_length``. ``auto`` is the paper's fit,
+  :math:`u_*/(|f| M) = [55 - 2\ln(u_*/(|f| z_0))]\,e^{-y^2/400}` with :math:`y = u_*/(|f| L)`; ``none`` is infinite.
+  The paper's neutral data give about 150 m. The fit scatters by a factor of about 2 for unstable air.
+- :math:`L`: the Obukhov length. Neutral by default. With ``atmosphere.theta = frozen`` it is ``wind.obukhov_length``;
+  with ``surface_flux`` it follows from ``atmosphere.surface_heat_flux`` :math:`q` and the ground's :math:`\theta_0`,
+  :math:`L = -u_*^3\theta_0/(\kappa g q)`. Where two :math:`u_*` meet the wind over a cooled surface, the larger is
+  taken.
+- **Turbulence.** The table holds :math:`k = u_*^2 (1 - z/z_i)^2/C_{\mu 0}^2`, the closure's equilibrium for the
+  paper's friction velocity, which falls linearly to 0 at :math:`z_i`. It has no part from buoyancy.
+- **Differences from the paper.** :math:`\ln((z + z_0)/z_0)`, STEER's log law, for :math:`\ln(z/z_0)`; 5 for the
+  stable constant, which the paper writes as :math:`b` without a value (Dyer 1974, and STEER's wall law).
+- **Refused:** :math:`L` between -50 and 10 m (outside the paper's data), an Obukhov length over a neutral surface
+  (``neutral``, ``capped``), a geostrophic or ``couette`` drive, and ``auto`` without a latitude. Below 3 m/s at
+  10 m, the paper's lowest wind, the summary says so.
+
+**How long the profile lasts.** Change of the wind from the inflow profile, 9 km from the inflow face, over flat
+ground: 8 m/s at 10 m, :math:`z_0 = 0.03` m, 100 m cells, first layer 4 m, top 1000 m, no driving force. Neutral:
+:math:`z_i = 600` m, :math:`M = 150` m. Stable: :math:`L = 200` m, :math:`z_i = 300` m, :math:`M = 250` m, 1 K per
+100 m held below 300 m. Cooled: :math:`q = -0.02` K m/s, the stable case's heights. Heated: :math:`q = 0.05` K m/s,
+:math:`z_i = 800` m, :math:`M = 500` m. Only the first row is in CTest (``rt_case_setup_gryning``).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 15 15 15 15
+
+   * - Case
+     - 10 m
+     - 50 m
+     - 100 m
+     - 300 m
+   * - **Neutral, gryning**
+     - **0.8 %**
+     - **-0.5 %**
+     - **-1.4 %**
+     - **-1.9 %**
+   * - Neutral, gryning without the :math:`k` column
+     - 3.3 %
+     - 1.9 %
+     - 0.9 %
+     - -1.3 %
+   * - Neutral, log law
+     - -8.0 %
+     - -6.4 %
+     - -4.5 %
+     - 0.0 %
+   * - Stable, gryning
+     - -3.7 %
+     - -9.0 %
+     - -9.2 %
+     - 1.3 %
+   * - Stable, log law
+     - -26.7 %
+     - -20.3 %
+     - -9.8 %
+     - 2.1 %
+   * - Cooled, gryning
+     - -0.9 %
+     - -2.7 %
+     - -4.0 %
+     - -1.9 %
+   * - Heated, gryning
+     - -6.1 %
+     - -4.8 %
+     - -3.7 %
+     - -0.7 %
+   * - Heated, log law
+     - -2.4 %
+     - -3.8 %
+     - -4.0 %
+     - -0.8 %
+
+Over heated ground the log law's 10 m wind changed less than this profile's in this case.
 
 Upstream roughness of each direction
 ------------------------------------

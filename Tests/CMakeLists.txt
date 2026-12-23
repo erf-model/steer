@@ -5052,6 +5052,12 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_fetch
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_fetch_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # The boundary-layer wind profile of Gryning et al. (2007) (tools/steer_case/gryning.py,
+    # wind.profile = gryning) against integrals of its gradients.
+    add_test(NAME steer_gryning_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_gryning
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_gryning_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # The terrain download (tools/fetch_terrain.py) on tiles made in the test: no network.
     add_test(NAME steer_dem_selftest
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_dem
@@ -5079,7 +5085,7 @@ if(_steer_case_python EQUAL 0)
             string(JOIN " " _case_launch ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
                    ${STEER_MPIEXEC_PREFLAGS})
         endif()
-        foreach(case IN ITEMS flat_sweep flat_nest column_target column_axis hill upstream)
+        foreach(case IN ITEMS flat_sweep flat_nest column_target column_axis hill upstream gryning)
             set(_case_dir ${CMAKE_CURRENT_BINARY_DIR}/run/rt_case_setup_${case})
             file(MAKE_DIRECTORY ${_case_dir})
             add_test(NAME rt_case_setup_${case}
@@ -5118,7 +5124,7 @@ if(_steer_case_python EQUAL 0)
     endif()
 else()
     message(STATUS "STEER: PyYAML or numpy not found for ${Python3_EXECUTABLE}; "
-                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_atm_selftest, steer_gis_selftest, steer_resume_selftest, steer_fetch_selftest, "
+                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_atm_selftest, steer_gis_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, "
                    "steer_dem_selftest, steer_window_selftest, rt_case_setup_*, rt_library_ensemble and "
                    "rt_library_hill are not registered")
 endif()

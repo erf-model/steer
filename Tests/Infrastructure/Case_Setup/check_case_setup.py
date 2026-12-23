@@ -3,7 +3,7 @@
 
     check_case_setup.py CASE --steer EXE [--mpi "mpiexec -n 2"] [-- key=value ...]
 
-CASE is flat_sweep, flat_nest, column_target, column_axis, hill or upstream (the YAML file
+CASE is flat_sweep, flat_nest, column_target, column_axis, hill, upstream or gryning (the YAML file
 of that name beside this script). The run happens in the current directory: the YAML
 file is copied there (hill.asc or regional.xyz is written there), the case folder
 is written with --overwrite, and run.sh runs with STEER=EXE and MPI=<--mpi>
@@ -37,7 +37,9 @@ The checks pin closed forms, not the code's own output:
 - upstream: wind.upstream_roughness = auto over a half-plane regional map that
   also sets the ground: the wind from 270 degrees takes the map's 0.03 m west of
   the domain (the decks' bc.inflow_z0 and the column's bc.surface_z0), and the
-  10 m wind more than 4 cells from the x faces varies by less than 1 % along x.
+  10 m wind more than 4 cells from the x faces varies by less than 1 % along x;
+- gryning: the neutral profile of Gryning et al. (2007, Eq. 8, with z + z0 in the log) at the first
+  column (1 %) and 9 km from the inflow face (3 %), at 10, 50, 100, 200, 300 and 600 m.
 """
 import argparse
 import json
@@ -120,6 +122,21 @@ def check_upstream(folder):
     inner = along_x[4:-4]
     check("(max - min) / max of the 10 m wind along x, 4 cells from the x faces", (max(inner) - min(inner)) / max(inner),
           0.0, 1e-2, "abs")
+
+
+def check_gryning(folder):
+    """The wind of gryning.yaml against Eq. 8 near the inflow face and 9 km from it, at six heights."""
+    check("STEER's steady verdict", steady(folder), 1.0, 0.0, "abs")
+    zi, middle = 600.0, 150.0
+
+    def shape(z):
+        return math.log((z + Z0) / Z0) + z / middle - z * z / (2.0 * zi * middle)
+    hdr, data = erf_plotfile.read_fields(last_plotfile(folder), ["u", "z"])
+    nx = len(data["z"])
+    for i, tol in ((0, 1e-2), (int(0.9 * nx), 3e-2)):
+        for z in (10.0, 50.0, 100.0, 200.0, 300.0, 600.0):
+            check("column %d: speed at %g m (m/s)" % (i, z), log_interp(data["z"][i][0], data["u"][i][0], z),
+                  SPEED * shape(z) / shape(HEIGHT), tol, "rel")
 
 
 def check(name, value, target, tol, kind):
@@ -313,7 +330,7 @@ def main():
         n = argv.index("--")
         argv, extra = argv[:n], argv[n + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("case", choices=("flat_sweep", "flat_nest", "column_target", "column_axis", "hill", "upstream"))
+    ap.add_argument("case", choices=("flat_sweep", "flat_nest", "column_target", "column_axis", "hill", "upstream", "gryning"))
     ap.add_argument("--steer", required=True, help="the STEER executable")
     ap.add_argument("--mpi", default="", help="the launcher run.sh puts before STEER (empty: none)")
     ap.add_argument("--precision", choices=("DOUBLE", "SINGLE"), default="DOUBLE", help="STEER's precision "
@@ -360,6 +377,8 @@ def main():
         check_library(opts.case, (0.0, 270.0, 240.0), opts.precision == "SINGLE")
     elif opts.case == "upstream":
         check_upstream(opts.case)
+    elif opts.case == "gryning":
+        check_gryning(opts.case)
     else:
         check_hill(opts.case, 1500.0, 4.0)
 

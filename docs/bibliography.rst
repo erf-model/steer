@@ -46,6 +46,10 @@ equations and a multigrid method. *Journal of Computational Physics* 48, 387–4
 Green, S. R. (1992). Modelling turbulent air flow in a stand of widely-spaced trees. *PHOENICS Journal of
 Computational Fluid Dynamics and Its Applications* 5, 294–312.
 
+Gryning, S.-E., Batchvarova, E., Brümmer, B., Jørgensen, H., Larsen, S. (2007). On the extension of the wind profile
+over homogeneous terrain beyond the surface boundary layer. *Boundary-Layer Meteorology* 124, 251–268.
+https://doi.org/10.1007/s10546-007-9166-9.
+
 Harman, I. N., Finnigan, J. J. (2007). A simple unified theory for flow in the canopy and roughness sublayer.
 *Boundary-Layer Meteorology* 123, 339–363.
 

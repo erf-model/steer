@@ -164,8 +164,18 @@ SPEC = {
                      "at the log law's speed), geostrophic_column or geostrophic_inflow (Coriolis and a geostrophic "
                      "wind; the inflow profile comes from a column run made first).",
                      choices=("inflow_only", "couette", "geostrophic_column", "geostrophic_inflow")),
-        "profile": Key("choice", "log_law", "The inflow profile: log_law, power_law or table (a file of "
-                       "z u v theta [k] rows).", choices=("log_law", "power_law", "table")),
+        "profile": Key("choice", "log_law", "The inflow profile: log_law, power_law, gryning (the log law "
+                       "extended through the boundary layer, Gryning et al. 2007) or table (a file of "
+                       "z u v theta [k] rows).", choices=("log_law", "power_law", "gryning", "table")),
+        "boundary_layer_height": Key("number", AUTO, "Height of the boundary layer, above wind.height. auto: a tenth of the friction velocity over the Coriolis parameter "
+                                     "(needs a latitude). With profile: gryning.", unit="m", lo=0.0, lo_open=True,
+                                     words=(AUTO,)),
+        "obukhov_length": Key("number", None, "Obukhov length of the profile: >= 10 (stable) or <= -50 (unstable), the "
+                              "range of the paper's data. Default: neutral. With profile: gryning and atmosphere.theta: "
+                              "frozen (surface_flux sets it from the flux).", unit="m"),
+        "middle_length": Key("number", AUTO, "Length scale of the middle of the boundary layer. auto: the paper's fit "
+                             "(needs a latitude). none: infinite. With profile: gryning.", unit="m", lo=0.0, lo_open=True,
+                             words=(AUTO, NONE)),
         "power_law_exponent": Key("number", None, "Exponent of the power law (STEER's default 0.14).", lo=0.0, lo_open=True),
         "table": Key("path", None, "The profile table; copied into the case folder. With profile: table."),
         "upstream_roughness": Key("number", None, "Roughness length of the inflow profile. Default: surface.roughness. "
