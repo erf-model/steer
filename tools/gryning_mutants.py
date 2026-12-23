@@ -29,17 +29,26 @@ M = [
  ("G13", G, "the Obukhov length's sign", "inv_L = -wind.KAPPA", "inv_L = wind.KAPPA"),
  ("G14", G, "300 K in the Obukhov length", "(theta0 * ustar ** 3)", "(300.0 * ustar ** 3)"),
  ("G15", G, "f signed in the automatic height", "HEIGHT_C * ustar / abs(f)", "HEIGHT_C * ustar / f"),
- ("G16", G, "the bisection keeps the wrong half", "if excess(mid) <= 0.0:", "if excess(mid) > 0.0:"),
+ ("G16", G, "the bisection keeps the wrong half", "lambda u: excess(u) < 0.0)[1]", "lambda u: excess(u) > 0.0)[1]"),
  ("G17", G, "the components swapped", "u * c, u * s", "u * s, u * c"),
  ("G18", G, "theta from the height below", "return a + (b - a) * (z - z0) / (z1 - z0)", "return a"),
  ("G19", G, "the boundary layer's height left out of the table", "(self.zi,) + tuple(extra)", "tuple(extra)"),
- ("G20", G, "coarse heights", "TABLE_RATIO = 1.03", "TABLE_RATIO = 1.2"),
- ("G21", G, "the range of L under a heat flux not kept", "            return None\n    height", "            pass\n    height"),
- ("P1", P, "the range of the Obukhov length not checked", "if gryning.UNSTABLE_L_MAX < obukhov < gryning.STABLE_L_MIN:", "if False:"),
+ ("G20", G, "coarse heights", "TABLE_RATIO = 1.06", "TABLE_RATIO = 1.2"),
+ ("G21", G, "the range of L under a heat flux not kept", "if inv_L > 1.0 / STABLE_L_MIN or inv_L < 1.0 / UNSTABLE_L_MAX:", "if False:"),
+ ("P1", P, "the range of the Obukhov length not checked", "if obukhov < gryning.STABLE_L_MIN:", "if False:"),
  ("P2", P, "an Obukhov length accepted over a neutral surface", "elif a[\"theta\"] != \"frozen\":", "elif False:"),
  ("P3", P, "the keys ignored with another profile", "            if \"wind.\" + name in given:\n                problems.append(\"wind.%s has no effect without wind.profile = gryning\"", "            if False:\n                problems.append(\"wind.%s has no effect without wind.profile = gryning\""),
  ("P4", P, "a boundary layer below the reference height", "zi != \"auto\" and w[\"height\"] is not None and zi <= w[\"height\"]", "False"),
  ("P5", P, "an unused latitude accepted", "a[\"latitude\"] is not None and not plan.gryning_auto", "False"),
+ ("G22", G, "the edges of the allowed u* not looked for", "if (g_a is None) != (g_b is None):", "if False:"),
+ ("G23", G, "a table with ten times the rows", "TABLE_RATIO = 1.06 ", "TABLE_RATIO = 1.005 "),
+ ("P6", P, "a stable length over a sounding that falls", "and values[1] <= values[0]:", "and False:"),
+ ("P7", P, "steer_inputs may change what the table was written with", "if key in (case[\"steer_inputs\"] or {}):", "if False:"),
+ ("P8", P, "the Obukhov length dropped", "plan.gryning_middle, plan.gryning_obukhov = middle, obukhov", "plan.gryning_middle, plan.gryning_obukhov = middle, None"),
+ ("P9", P, "a fixed boundary-layer height", "plan.gryning_zi = None if zi == \"auto\" else zi", "plan.gryning_zi = None if zi == \"auto\" else 600.0"),
+ ("P10", P, "estimates near the equator", "abs(lat) < gryning.LATITUDE_MIN", "lat == 0.0"),
+ ("B5", B, "the ground's roughness in bc.inflow_z0", "(p.speed, p.height))\n            deck.set(\"bc.inflow_z0\", float(z0_up))", "(p.speed, p.height))\n            deck.set(\"bc.inflow_z0\", float(p.surface_roughness))"),
+ ("B6", B, "the table ends at the top over ground below 0", "plan.top - low,", "plan.top,"),
  ("B1", B, "the heat flux not passed", "flux = p.surface_heat_flux if p.theta == \"surface_flux\" else None", "flux = None"),
  ("B2", B, "the table not in the data list", "                result.files.append(rel)\n        resume", "        resume"),
  ("B3", B, "one direction's wind for all", "                                    wind.towards_from_meteorological(direction), plan.top", "                                    wind.towards_from_meteorological(plan.directions[0]), plan.top"),
@@ -76,7 +85,7 @@ def main(selected):
     if unknown:
         raise SystemExit("no mutant named %s" % sorted(unknown))
     chosen = [m for m in M if not selected or m[0] in selected]
-    base = one(("base", G, "the unchanged code", "TABLE_RATIO = 1.03", "TABLE_RATIO = 1.03"))
+    base = one(("base", G, "the unchanged code", "TABLE_RATIO = 1.06", "TABLE_RATIO = 1.06"))
     if base[2] is not False:
         raise SystemExit("the tests fail on the unchanged code: no mutant was run %s" % base[3])
     with concurrent.futures.ThreadPoolExecutor(4) as pool:

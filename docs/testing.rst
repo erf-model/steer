@@ -4269,7 +4269,7 @@ Current tests
        header, corner, ``.prj`` and a round trip; the command line's refusals), and the boundary-layer wind profile
        (``wind.profile = gryning``: each stability branch against a numerical integral of the paper's gradient, curves
        read from its figures, its Eq. 31 by hand, 324 reference winds, the tables and the refusals;
-       ``tools/gryning_mutants.py`` runs 30 one-line mutants, all killed). The last eight need PyYAML and numpy. Label
+       ``tools/gryning_mutants.py`` runs 39 one-line mutants, all killed). The last eight need PyYAML and numpy. Label
        ``unit``.
        ``steer_case_selftest`` also checks that ``Tests/inputs_yaml_reference`` is what
        ``tools/make_steer_case.py --write-yaml-reference`` writes and that, uncommented, it is YAML holding every key

@@ -4,6 +4,8 @@ import math
 import os
 import unittest
 
+import numpy as np
+
 from test_steer_case import CaseDir, base_case, changed
 
 from steer_case import CaseError, gryning
@@ -51,7 +53,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_hovsore_curves(self):
         """u/u* read from the curves of the paper's Figs. 4 and 7 (to about 1), with z0, L, M of its Table 3, zi of
-        Table 2 and kappa = 0.4."""
+        Table 2 and kappa = 0.4. The stable constant is a choice: 4 would pass here too, 6 would not."""
         for z0, zi, middle, length, z, value in ((0.014, 320.0, 150.0, None, 160.0, 25.5), (0.018, 500.0, None, -71.0, 160.0, 18.3),
                                                  (0.008, 200.0, 250.0, 108.0, 40.0, 25.2)):
             prof = gryning.Profile(1.0, z0, zi, 1.0 / middle if middle else 0.0, 1.0 / length if length else 0.0, kappa=0.4)
@@ -98,6 +100,28 @@ class SolveTests(unittest.TestCase):
         self.assertLess(prof.ustar, neutral)
         self.assertGreater(prof.ustar, 0.85 * neutral)
 
+    def test_solutions_at_the_edges_of_the_range_are_found(self):
+        """Made from u* and L just inside the range, closer to its edge than one step of the scan."""
+        for ustar, length in ((0.3, -50.05), (0.45, -51.0), (0.2, 10.02)):
+            made = gryning.Profile(ustar, Z0, 600.0, 1.0 / M, 1.0 / length)
+            flux = -ustar ** 3 * 300.0 / (0.41 * 9.81 * length)
+            prof = gryning.solve(made.speed(10.0), 10.0, Z0, 600.0, M, heat_flux=flux)
+            if length < 0.0:
+                self.assertAlmostEqual(prof.ustar, ustar, places=8)
+            else:                                     # the windy branch: never the smaller u*
+                self.assertGreaterEqual(prof.ustar, ustar - 1.0e-9)
+        edge = gryning.solve(5.025, 10.0, Z0, zi=None, middle=M, f=0.1 * 0.352 / 10.0)       # zi just above 10 m
+        self.assertGreater(edge.zi, 10.0)
+
+    def test_the_refusal_names_the_limit(self):
+        for args, keys, text in (((80.0, 10.0, 5.0, 600.0, M), {}, "friction velocity between"),
+                                 ((8.0, 10.0, 1.0e-5, 600.0), {"f": 2.0e-8}, "wind.middle_length"),
+                                 ((8.0, 10.0, Z0, None, M), {"f": 1.0}, "wind.boundary_layer_height above")):
+            with self.assertRaises(CaseError) as caught:
+                gryning.solve(*args, **keys)
+            self.assertIn(text, str(caught.exception))
+        self.assertNotIn("surface_heat_flux", str(caught.exception))
+
     def test_no_solution_is_refused(self):
         with self.assertRaises(CaseError) as caught:
             gryning.solve(2.0, 10.0, Z0, zi=600.0, middle="none", heat_flux=-0.05)
@@ -124,12 +148,19 @@ class CaseTests(CaseDir):
             (changed(base_case(), wind__middle_length="none"), "wind.middle_length has no effect"),
             (changed(base_case(), wind__profile="gryning"), "wind.boundary_layer_height and wind.middle_length = auto: needs"),
             (gryning_case(wind__middle_length="auto"), "wind.middle_length = auto: needs atmosphere.latitude"),
-            (gryning_case(wind__middle_length="auto", atmosphere__latitude=0.0), "not 0"),
+            (gryning_case(wind__middle_length="auto", atmosphere__latitude=4.9), "at least 5 degrees from the equator"),
             (gryning_case(atmosphere__latitude=45.0), "atmosphere.latitude has no effect"),
             (gryning_case(wind__boundary_layer_height=5.0), "must be above wind.height"),
             (gryning_case(wind__obukhov_length=5.0, **frozen), "wind.obukhov_length = 5"),
             (gryning_case(wind__obukhov_length=-20.0, **frozen), "wind.obukhov_length = -20"),
             (gryning_case(wind__obukhov_length=0.0, **frozen), "wind.obukhov_length = 0"),
+            (gryning_case(wind__obukhov_length=-100.0, **frozen), "use atmosphere.theta = surface_flux for unstable air"),
+            (gryning_case(wind__obukhov_length=100.0, atmosphere__theta="frozen",
+                          atmosphere__sounding={"heights": [0.0, 300.0, 1100.0], "theta": [303.0, 300.0, 305.4]}),
+             "atmosphere.theta must rise from the ground"),
+            (gryning_case(steer_inputs={"turb.Cmu0": 0.4}), "steer_inputs.turb.Cmu0: not with wind.profile = gryning"),
+            (gryning_case(atmosphere__theta="surface_flux", atmosphere__surface_heat_flux=0.1,
+                          steer_inputs={"bc.surface_heat_flux": -0.02}), "steer_inputs.bc.surface_heat_flux: not with"),
             (gryning_case(wind__obukhov_length=100.0), "wind.obukhov_length needs atmosphere.theta = frozen"),
             (gryning_case(wind__obukhov_length=100.0, atmosphere__theta="surface_flux", atmosphere__surface_heat_flux=-0.01),
              "atmosphere.surface_heat_flux sets the Obukhov length"),
@@ -167,8 +198,12 @@ class CaseTests(CaseDir):
             self.assertEqual(theta, 300.0)
             self.assertAlmostEqual(k, max(1.0e-6, (prof.ustar * max(0.0, 1.0 - z / 600.0) / 0.5562) ** 2), delta=1.0e-8)
         for (za, ua, *_), (zb, ub, *_) in zip(rows[1:], rows[2:]):          # STEER interpolates linearly; from z0/10 up
-            mid = 0.5 * (za + zb)
-            self.assertAlmostEqual(math.sqrt(0.5) * (ua + ub), prof.speed(mid), delta=6.0e-4 * prof.ustar / 0.41)  # 1.1e-4 (log) + (0.03 z)^2 / (8 M zi)
+            mid = 0.5 * (za + zb)                     # off by the second derivative: the log's and the parabola's part
+            bound = (0.06 ** 2 / 8.0 + (zb - za) ** 2 / (8.0 * 150.0 * 600.0)) * prof.ustar / 0.41
+            self.assertAlmostEqual(math.sqrt(0.5) * (ua + ub), prof.speed(mid), delta=1.01 * bound + 1.0e-6)
+        self.assertLess(len(rows), 160)               # STEER searches the table row by row
+        first = result.plan.dz0 or result.plan.top / result.plan.layers
+        self.assertLess(rows[1][0], 0.1 * first)
         self.assertIn("gryning from 225 degrees", result.summary)
 
     def test_theta_column_holds_the_sounding(self):
@@ -188,6 +223,37 @@ class CaseTests(CaseDir):
                              heat_flux=0.1, theta0=290.0)
         self.assertLess(prof.inv_L, 0.0)
         self.assertAlmostEqual(self.table(result.case_dir)[-1][1], prof.speed(1000.0), delta=1.0e-6)
+
+    def test_every_key_reaches_the_table(self):
+        """Heights and lengths other than the other tests', and a roughness upstream that is not the ground's."""
+        raw = gryning_case(wind__boundary_layer_height=450.0, wind__middle_length=220.0, wind__obukhov_length=120.0,
+                           wind__upstream_roughness=0.2, atmosphere__theta="frozen", atmosphere__sounding=SOUNDING)
+        deck, _ = self.deck(raw)
+        self.assertEqual(float(deck["bc.inflow_z0"][0]), 0.2)
+        result = self.build(raw, overwrite=True)
+        speed, height = raw["wind"]["speed"], raw["wind"]["height"]
+
+        def shape(z):                                 # Eq. 15 written out
+            return math.log((z + 0.2) / 0.2) + 5.0 * z / 120.0 * (1.0 - z / 900.0) + z / 220.0 * (1.0 - z / 900.0)
+        top = self.table(result.case_dir)[-1]
+        self.assertAlmostEqual(top[1], speed * shape(450.0) / shape(height), delta=1.0e-6)
+        self.assertFalse(any("the profile is neutral over" in note for note in result.notes))
+
+    def test_neutral_profile_over_a_stable_sounding_is_noted(self):
+        result = self.build(gryning_case(atmosphere__theta="frozen", atmosphere__sounding=SOUNDING))
+        self.assertTrue(any("the profile is neutral over" in note for note in result.notes))
+
+    def test_auto_height_above_the_top_is_noted(self):
+        result = self.build(gryning_case(wind__boundary_layer_height="auto", atmosphere__latitude=6.0))
+        self.assertTrue(any("above domain.top" in note for note in result.notes))
+
+    def test_ground_below_zero_extends_the_table(self):
+        x, y = np.meshgrid(np.arange(-3000.0, 3001.0, 100.0), np.arange(-3000.0, 3001.0, 100.0))
+        z = -100.0 * np.exp(-(x ** 2 + y ** 2) / (2.0 * 600.0 ** 2))
+        np.savetxt(os.path.join(self.dir, "pit.xyz"), np.column_stack([x.ravel(), y.ravel(), z.ravel()]), fmt="%.4f")
+        result = self.build(gryning_case(terrain={"file": "pit.xyz", "zero_level": "none"}), overwrite=True)
+        self.assertLess(result.terrain.lowest, -90.0)
+        self.assertAlmostEqual(self.table(result.case_dir)[-1][0], result.plan.top - result.terrain.lowest, places=5)
 
     def test_auto_takes_the_latitude(self):
         for keys in ({"atmosphere__latitude": -40.0}, {"domain__center": None, "domain__center_lat_lon": [-40.0, 175.0]}):

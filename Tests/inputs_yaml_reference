@@ -178,16 +178,15 @@
 #
 #   boundary_layer_height: auto    # [m]
 #       # Height of the boundary layer, above wind.height. auto: a tenth of the friction velocity over the Coriolis
-#       # parameter (needs a latitude). With profile: gryning. Accepts a number > 0, or auto.
+#       # parameter (needs a latitude, at least 5 degrees). With profile: gryning. Accepts a number > 0, or auto.
 #
 #   obukhov_length:    # none [m]
-#       # Obukhov length of the profile: >= 10 (stable) or <= -50 (unstable), the range of the paper's data.
-#       # Default: neutral. With profile: gryning and atmosphere.theta: frozen (surface_flux sets it from the flux).
-#       # Accepts a number.
+#       # Obukhov length of a stable profile, at least 10. Default: neutral. With profile: gryning and
+#       # atmosphere.theta: frozen (surface_flux sets it from the flux, stable or unstable). Accepts a number.
 #
 #   middle_length: auto    # [m]
-#       # Length scale of the middle of the boundary layer. auto: the paper's fit (needs a latitude). none:
-#       # infinite. With profile: gryning. Accepts a number > 0, or auto or none.
+#       # Length scale of the middle of the boundary layer. auto: the paper's fit (needs a latitude, at least 5
+#       # degrees). none: infinite. With profile: gryning. Accepts a number > 0, or auto or none.
 #
 #   power_law_exponent:    # none
 #       # Exponent of the power law (STEER's default 0.14). Accepts a number > 0.
@@ -254,7 +253,8 @@
 #         # Fields damped. Default: w (w and theta with theta: capped). Accepts a list of words.
 #
 #   latitude:    # none [degrees]
-#       # Latitude of the Coriolis force. Default: that of domain.center_lat_lon. Accepts a number ≥ -90 and ≤ 90.
+#       # Latitude of the Coriolis force, and of the auto values of wind.profile: gryning. Default: that of
+#       # domain.center_lat_lon. Accepts a number ≥ -90 and ≤ 90.
 #
 #   geostrophic_wind:    # none [m/s]
 #       # Geostrophic wind (east, north components). With a geostrophic drive: given here, or found by the column

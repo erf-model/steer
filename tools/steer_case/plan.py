@@ -331,6 +331,7 @@ def _resolve_gryning(case, given, problems, plan, geostrophic, drive):
     """The keys of wind.profile = gryning (gryning.py)."""
     w, a = case["wind"], case["atmosphere"]
     plan.gryning_auto = False
+    plan.gryning_obukhov = None
     if w["profile"] != "gryning":
         for name in ("boundary_layer_height", "obukhov_length", "middle_length"):
             if "wind." + name in given:
@@ -347,24 +348,31 @@ def _resolve_gryning(case, given, problems, plan, geostrophic, drive):
         lat = a["latitude"]
         if lat is None and case["domain"]["center_lat_lon"] is not None:
             lat = case["domain"]["center_lat_lon"][0]
-        if lat is None or lat == 0.0:
-            problems.append("wind.%s = auto: needs atmosphere.latitude or domain.center_lat_lon, not 0 (or give a number)"
-                            % " and wind.".join(autos))
+        if lat is None or abs(lat) < gryning.LATITUDE_MIN:
+            problems.append("wind.%s = auto: needs atmosphere.latitude or domain.center_lat_lon, at least %g degrees from "
+                            "the equator (or give a number)" % (" and wind.".join(autos), gryning.LATITUDE_MIN))
         else:
             plan.gryning_f = wind.coriolis_parameter(lat)
     if zi != "auto" and w["height"] is not None and zi <= w["height"]:
         problems.append("wind.boundary_layer_height = %g: must be above wind.height (%g m)" % (zi, w["height"]))
     if obukhov is not None:
-        if gryning.UNSTABLE_L_MAX < obukhov < gryning.STABLE_L_MIN:
-            problems.append("wind.obukhov_length = %g: must be >= %g m (stable) or <= %g m (unstable), the range of the "
-                            "profile's data; leave it out for neutral air"
-                            % (obukhov, gryning.STABLE_L_MIN, gryning.UNSTABLE_L_MAX))
+        if obukhov < gryning.STABLE_L_MIN:
+            problems.append("wind.obukhov_length = %g: must be >= %g m (stable, the range of the profile's data); leave it "
+                            "out for neutral air, and use atmosphere.theta = surface_flux for unstable air"
+                            % (obukhov, gryning.STABLE_L_MIN))
         if a["theta"] == "surface_flux":
             problems.append("wind.obukhov_length: not with atmosphere.theta = surface_flux (atmosphere.surface_heat_flux "
                             "sets the Obukhov length)")
         elif a["theta"] != "frozen":
             problems.append("wind.obukhov_length needs atmosphere.theta = frozen (a sounding), or surface_flux with "
                             "atmosphere.surface_heat_flux in its place: with %s the surface is neutral" % a["theta"])
+    fixed = ["turb.Cmu0", "turb.kappa"]
+    if a["theta"] == "surface_flux":
+        fixed += ["bc.surface_heat_flux", "forcing.gravity", "forcing.theta0"]
+    for key in fixed:
+        if key in (case["steer_inputs"] or {}):
+            problems.append("steer_inputs.%s: not with wind.profile = gryning (the inflow table is written with %s)"
+                            % (key, "atmosphere.surface_heat_flux" if key == "bc.surface_heat_flux" else "the tool's value"))
     plan.gryning_zi = None if zi == "auto" else zi
     plan.gryning_middle, plan.gryning_obukhov = middle, obukhov
 
@@ -400,6 +408,10 @@ def _resolve_atmosphere(case, given, problems, plan):
         problems.extend(err.problems)
     plan.theta_heights, plan.theta_values = heights, values
     uniform = atmosphere.is_uniform(values)
+    if plan.profile == "gryning" and plan.gryning_obukhov is not None and theta == "frozen" and not uniform \
+            and values[1] <= values[0]:
+        problems.append("wind.obukhov_length = %g (stable): atmosphere.theta must rise from the ground (its lowest segment "
+                        "goes from %g to %g K)" % (plan.gryning_obukhov, values[0], values[1]))
     plan.top_theta_gradient = atmosphere.gradient_at_top(heights, values)
     if theta == "neutral" and not uniform:
         problems.append("atmosphere.theta = neutral: not with an inversion, a lapse rate or a sounding that varies; "

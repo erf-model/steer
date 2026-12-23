@@ -135,6 +135,12 @@ class Builder:
             if prof.speed(10.0) <= gryning.LOWEST_SPEED_10M:
                 self.notes.append("wind.profile = gryning: %.3g m/s at 10 m from %g degrees; the paper's data have more "
                                   "than %g m/s" % (prof.speed(10.0), direction, gryning.LOWEST_SPEED_10M))
+            if p.gryning_zi is None and prof.zi > p.top:
+                self.notes.append("wind.boundary_layer_height = auto gives %.4g m from %g degrees, above domain.top (%g m)"
+                                  % (prof.zi, direction, p.top))
+        if p.theta == "frozen" and p.gryning_obukhov is None and p.theta_values[1] > p.theta_values[0]:
+            self.notes.append("wind.profile = gryning: the profile is neutral over a sounding that is stable from the "
+                              "ground; wind.obukhov_length makes it stable")
 
     def _upstream_roughness(self):
         """wind.upstream_roughness = auto: the inflow's z0 of each direction from the regional map (fetch.py)."""
@@ -804,11 +810,13 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
             result.files.append(target)
         for run, direction in zip(runs, plan.directions):
             if direction in builder.profiles:
-                rel = os.path.normpath(os.path.join(run["dir"], GRYNING_TABLE))
+                rel = GRYNING_TABLE if run["dir"] == "." else run["dir"] + "/" + GRYNING_TABLE
+                low = min(0.0, builder.terrain.lowest) if builder.terrain is not None else 0.0
                 os.makedirs(os.path.join(case_dir, run["dir"]), exist_ok=True)
                 gryning.write_table(os.path.join(case_dir, rel), builder.profiles[direction],
-                                    wind.towards_from_meteorological(direction), plan.top, plan.theta_heights,
-                                    plan.theta_values, case["model"]["tke_floor"])
+                                    wind.towards_from_meteorological(direction), plan.top - low,
+                                    plan.dz0 or plan.top / plan.layers, plan.theta_heights, plan.theta_values,
+                                    case["model"]["tke_floor"])
                 result.files.append(rel)
         resume.write_data(case_dir, list(result.files))
         result.files.append(resume.DATA)

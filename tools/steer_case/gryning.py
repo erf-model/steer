@@ -39,7 +39,9 @@ UNSTABLE_L_MAX = -50.0    # L < -50 m in unstable air (Table 1)
 CMU0 = 0.5562             # turb.Cmu0's default
 GRAVITY = 9.81            # forcing.gravity's default
 LOWEST_SPEED_10M = 3.0    # m/s: the paper's data have more at 10 m
-TABLE_RATIO = 1.03        # ratio of the table's heights: linear between them, the log is within 1.2e-4 (u*/kappa units)
+TABLE_RATIO = 1.06        # ratio of the table's heights: linear between them, the log is within 4.5e-4 (u*/kappa units)
+TABLE_START = 0.05        # the first height above 0, in first layers: no cell of the mesh is lower
+LATITUDE_MIN = 5.0        # degrees: the estimates with f grow without bound towards the equator
 USTAR_RANGE = (1.0e-3, 20.0)   # m/s: where u* is looked for
 SCAN = 800
 
@@ -83,10 +85,11 @@ class Profile:
         local = self.ustar * max(0.0, 1.0 - z / self.zi)
         return max(floor, (local / CMU0) ** 2)
 
-    def heights(self, top, extra=()):
-        """0, a geometric series from z0/10 to the top, zi and the heights of ``extra`` inside."""
+    def heights(self, top, first_layer, extra=()):
+        """0, a geometric series from a twentieth of the first layer to the top, zi and the heights of ``extra`` inside.
+        The series is short because STEER searches the table row by row."""
         z = [0.0]
-        step = 0.1 * self.z0
+        step = TABLE_START * first_layer
         while step < top:
             z.append(step)
             step *= TABLE_RATIO
@@ -99,68 +102,88 @@ class Profile:
         return out
 
 
-def _candidate(ustar, z0, zi, middle, inv_L, f, heat_flux, theta0):
-    """The Profile of a trial u*, or None where it leaves the ranges."""
+def _candidate(ustar, height, z0, zi, middle, inv_L, f, heat_flux, theta0):
+    """(Profile of a trial u*, None), or (None, the limit it breaks)."""
     if heat_flux is not None:
         inv_L = -wind.KAPPA * GRAVITY * heat_flux / (theta0 * ustar ** 3)      # Eq. 10
         if inv_L > 1.0 / STABLE_L_MIN or inv_L < 1.0 / UNSTABLE_L_MAX:
-            return None
-    height = zi if zi is not None else HEIGHT_C * ustar / abs(f)
+            return None, "an Obukhov length (from atmosphere.surface_heat_flux = %g K m/s) of at least %g m or at most %g m" % (
+                heat_flux, STABLE_L_MIN, UNSTABLE_L_MAX)
+    top = zi if zi is not None else HEIGHT_C * ustar / abs(f)
+    if top <= height:
+        return None, "wind.boundary_layer_height above wind.height"
     if middle == "auto":
         inv_M = inverse_middle_length(ustar, z0, f, inv_L)
         if inv_M < 0.0:
-            return None
+            return None, "a positive wind.middle_length from the paper's fit (give a number)"
     else:
         inv_M = 0.0 if middle == "none" else 1.0 / middle
-    return Profile(ustar, z0, height, inv_M, inv_L)
+    return Profile(ustar, z0, top, inv_M, inv_L), None
 
 
 def solve(speed, height, z0, zi=None, middle="auto", obukhov=None, f=None, heat_flux=None, theta0=300.0):
     """The Profile with ``speed`` at ``height``.
 
     zi (m) or None for 0.1 u*/|f|; middle (m), "auto" (Eq. 31) or "none"; obukhov (m) or None (neutral), or
-    heat_flux (K m/s), which gives L from u*. u* then stands on both sides: the speed is scanned over u* and the root
-    refined by bisection. Where two u* give the speed (a cooled surface has a windy and a calm branch) the larger is
-    taken. Raises CaseError when none does.
+    heat_flux (K m/s), which gives L from u*. u* then stands on both sides: the speed is scanned over u*, each edge of
+    the allowed u* is found by bisection, and so is the root. Where two u* give the speed (a cooled surface has a
+    windy and a calm branch) the larger is taken. Raises CaseError when none does.
     """
     inv_L = 0.0 if obukhov is None else 1.0 / obukhov
+    limits, reached = [], []
 
     def excess(ustar):
-        prof = _candidate(ustar, z0, zi, middle, inv_L, f, heat_flux, theta0)
-        return None if prof is None or prof.zi <= height else prof.speed(height) - speed
+        prof, limit = _candidate(ustar, height, z0, zi, middle, inv_L, f, heat_flux, theta0)
+        if prof is None:
+            if limit not in limits:
+                limits.append(limit)
+            return None
+        reached.append(prof.speed(height))
+        return reached[-1] - speed
+
+    def bisect(a, b, left):
+        """The neighbouring numbers around the point where ``left`` turns from true (at a) to false (at b)."""
+        while True:
+            mid = 0.5 * (a + b)
+            if mid in (a, b):
+                return a, b
+            if left(mid):
+                a = mid
+            else:
+                b = mid
 
     lo, hi = USTAR_RANGE
     above, g_above = hi, excess(hi)
     for i in range(SCAN - 1, -1, -1):
         below = lo * (hi / lo) ** (i / float(SCAN))
         g_below = excess(below)
-        if g_above is not None and g_below is not None and g_below <= 0.0 <= g_above:
-            a, b = below, above
-            for _ in range(200):
-                mid = 0.5 * (a + b)
-                if mid in (a, b):
-                    break
-                if excess(mid) <= 0.0:
-                    a = mid
-                else:
-                    b = mid
-            return _candidate(b, z0, zi, middle, inv_L, f, heat_flux, theta0)
+        a, g_a, b, g_b = below, g_below, above, g_above
+        if (g_a is None) != (g_b is None):                      # an edge of the allowed u* lies between
+            if g_a is None:
+                a = bisect(a, b, lambda u: excess(u) is None)[1]
+                g_a = excess(a)
+            else:
+                b = bisect(a, b, lambda u: excess(u) is not None)[0]
+                g_b = excess(b)
+        if g_a is not None and g_b is not None and g_a <= 0.0 <= g_b:
+            root = bisect(a, b, lambda u: excess(u) < 0.0)[1]
+            return _candidate(root, height, z0, zi, middle, inv_L, f, heat_flux, theta0)[0]
         above, g_above = below, g_below
-    why = "wind.boundary_layer_height above wind.height"
-    if heat_flux is not None:
-        why += " and an Obukhov length above %g m or below %g m, which atmosphere.surface_heat_flux = %g sets" % (
-            STABLE_L_MIN, UNSTABLE_L_MAX, heat_flux)
-    raise CaseError("wind.profile = gryning: no friction velocity gives wind.speed = %g m/s at wind.height = %g m with %s"
-                    % (speed, height, why))
+    why = "a friction velocity between %g and %g m/s" % USTAR_RANGE
+    if limits:
+        why += ", " + " and ".join(limits)
+    found = "the wind there is %.4g to %.4g m/s" % (min(reached), max(reached)) if reached else "there is no such profile"
+    raise CaseError("wind.profile = gryning: wind.speed = %g m/s at wind.height = %g m cannot be met with %s: %s"
+                    % (speed, height, why, found))
 
 
-def write_table(path, prof, towards, top, theta_heights, theta_values, tke_floor):
+def write_table(path, prof, towards, top, first_layer, theta_heights, theta_values, tke_floor):
     """z u v theta k rows for bc.inflow_file, from the ground to ``top``."""
     c, s = wind.unit_vector(towards)
     with open(path, "w", encoding="utf-8") as out:
         out.write("# Gryning et al. (2007) wind profile, doi:10.1007/s10546-007-9166-9; written by make_steer_case.py\n")
         out.write("# %s\n# z (m)  u (m/s)  v (m/s)  theta (K)  k (m2/s2)\n" % describe(prof))
-        for z in prof.heights(top, theta_heights):
+        for z in prof.heights(top, first_layer, theta_heights):
             u = prof.speed(z)
             out.write("%.10g %.10g %.10g %.10g %.10g\n" % (z, u * c, u * s, _interpolate(z, theta_heights, theta_values),
                                                           prof.tke(z, tke_floor)))
