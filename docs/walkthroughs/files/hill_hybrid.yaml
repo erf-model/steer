@@ -1,0 +1,27 @@
+# The hill immersed in a mesh that follows its lower envelope.
+case:
+  name: hill_hybrid
+domain:
+  center: [2000., 2000.]     # the hilltop, in the frame of hill.asc (m)
+  half_width: 1500.          # m from the centre to each face
+  top: 1500.                 # m
+terrain:
+  file: hill.asc             # written by hill.py
+  border:                    # flat ground at the faces
+    flat_width: 200.
+    slope_width: 300.
+mesh:
+  cell_size: 50.
+  first_layer: 5.
+  stretch_ratio: 1.1
+  hierarchy_levels: 1        # an immersed ground needs one mesh level
+wind:
+  speed: 8.                  # m/s at wind.height
+  height: 10.
+  direction: 270.            # from the west
+surface:
+  roughness: 0.05            # m
+run:
+  ranks: 1
+steer_inputs:                # any other STEER input
+  terrain.representation: hybrid

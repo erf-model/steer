@@ -6,12 +6,22 @@ project = "STEER"
 author = "STEER contributors"
 copyright = "2026, Alliance for Energy Innovation, LLC"
 
-extensions = ["sphinx.ext.mathjax"]
+extensions = ["sphinx.ext.mathjax", "sphinx_copybutton", "sphinx_design"]
 templates_path = []
 exclude_patterns = ["_build"]
 
-html_theme = "sphinx_rtd_theme"
-html_static_path = []
+html_theme = "furo"
+html_title = "STEER"
+html_static_path = ["_static"]
+html_css_files = ["steer.css"]
+html_theme_options = {
+    "light_css_variables": {"color-brand-primary": "#0b6e8a", "color-brand-content": "#0b6e8a"},
+    "dark_css_variables": {"color-brand-primary": "#4fc3dc", "color-brand-content": "#4fc3dc"},
+    "navigation_with_keys": True,
+    "source_repository": "https://github.com/erf-model/steer/",
+    "source_branch": "main",
+    "source_directory": "docs/",
+}
 
 master_doc = "index"
 

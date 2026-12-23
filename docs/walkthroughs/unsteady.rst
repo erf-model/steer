@@ -1,18 +1,26 @@
-Tutorial 5: An unsteady run — the 2-D hill in time
-==================================================
+Unsteady flow
+=============
 
 The steady solver looks for a state that no longer changes. The unsteady solver follows the flow in physical time
-instead, with the same equations and the same turbulence model. This tutorial runs the hill of
-:doc:`tutorial_hill` for ten minutes of physical time in about 20 seconds on two ranks.
+instead, with the same equations and the same turbulence model. Use it for a wake that sheds vortices, for a steady run
+that never settles, or when you want the history itself.
 
-**You will learn to:** switch a deck to the unsteady stage, choose the time step and the inner stop, read the log
-of the physical steps, and find the time averages and the probe histories.
+**You will** run the hill of :doc:`../tutorial_hill` for ten minutes of physical time, read the log of the time steps, and
+find the averages and the probe histories.
+
+**You need** 2 MPI ranks and about 10 seconds.
+
+.. figure:: ../figures/walkthroughs/unsteady_probes.png
+   :width: 80%
+
+   The wind along the hill at the four probes. It starts from a first guess and is still adjusting to the hill after
+   ten minutes.
 
 The setup
 ---------
 
 ``Tests/Canonical_RANS/Unsteady_Hill_2D/inputs_unsteady_hill2d`` has the hill, the mesh and the forcing of
-tutorial 3, with z-line Jacobi sweeps where tutorial 3 uses LU-SGS. These lines make it unsteady:
+:doc:`../tutorial_hill`, with z-line Jacobi sweeps where that page uses LU-SGS. These lines make it unsteady:
 
 .. code-block:: text
 
@@ -39,14 +47,13 @@ the step's own residual has fallen by ``unsteady.inner_drop_orders`` orders (:re
 Running
 -------
 
-From a scratch directory:
-
 .. code-block:: bash
 
-   mpirun -n 2 ../../build-rel/steer ../../Tests/Canonical_RANS/Unsteady_Hill_2D/inputs_unsteady_hill2d \
+   mkdir -p $REPO/runs/unsteady && cd $REPO/runs/unsteady
+   mpirun -n 2 $STEER $REPO/Tests/Canonical_RANS/Unsteady_Hill_2D/inputs_unsteady_hill2d \
        init.first_guess=profile \
        unsteady.stop_time=600. unsteady.dt=60. unsteady.average_start=300. \
-       unsteady.probes_file=../../Tests/Canonical_RANS/Unsteady_Hill_2D/probes_hill2d.txt \
+       unsteady.probes_file=$REPO/Tests/Canonical_RANS/Unsteady_Hill_2D/probes_hill2d.txt \
        unsteady.plot_interval=5
 
 - ``unsteady.stop_time`` and ``unsteady.dt`` give ten steps of 60 s. ``unsteady.cfl`` in place of ``unsteady.dt``
@@ -75,7 +82,7 @@ The log
    steer: wrote unsteady_hill2d_plt00248
    steer: wrote chk00248
 
-There is one line per physical step. The first two steps need 48 inner iterations and the later ones about 19:
+There is one line per physical step. The last digits depend on the build. The first two steps need 48 inner iterations and the later ones about 19:
 the pseudo-time CFL is held at ``steady.cfl0`` for the first ``steady.residual_ref_iterations`` (100 in this deck)
 inner iterations of the run and rises towards ``steady.cfl_max`` after that. The summary counts the steps that stopped at
 ``unsteady.max_inner`` before reaching the drop; here there are none. A run with many such steps needs a smaller
@@ -114,12 +121,22 @@ Things to try
 - **A longer run.** Raise ``unsteady.stop_time``. This hill has a steady state, so the changes per step die out
   and the variances over a late window become small.
 - **A start from the steady state.** Run the z-line deck of the same hill
-  (``Tests/Canonical_RANS/Neutral_Hill_2D/inputs_steady_hill2d``, the mesh of tutorial 3) first,
+  (``Tests/Canonical_RANS/Neutral_Hill_2D/inputs_steady_hill2d``, the mesh of :doc:`../tutorial_hill`) first,
   then give its checkpoint as ``io.restart`` in place of ``init.first_guess``. The unsteady run then starts at
   :math:`t = 0` from that state (the test ``rt_unsteady_hill2d_from_steady`` does this from an early checkpoint).
 - **A smaller step.** Backward Euler is first order and damps oscillations. For a flow that sheds vortices, halve
-  the step and compare the amplitudes (:doc:`buildings`, Validation, has the numbers of a laminar cylinder).
+  the step and compare the amplitudes (:doc:`../buildings`, Validation, has the numbers of a laminar cylinder).
 
-What an unsteady run does not accept (grid sequencing, the near-ground upwind blend, nests) is listed in
-:doc:`howto` (Run unsteady RANS). :doc:`results` compares the time mean of unsteady runs with the steady runs of
-the same decks.
+Limits
+------
+
+- Backward Euler: first order in time.
+- Grid sequencing, the near-ground upwind blend, nests and immersed terrain are refused (:doc:`../howto`, Run unsteady
+  RANS).
+- Still RANS: the large, regular motions of a wake appear, the turbulence itself stays modelled.
+
+Where next
+----------
+
+- :ref:`time-driver`: how a step is solved and when it stops.
+- :doc:`../results` compares the time mean of unsteady runs with the steady runs of the same decks.

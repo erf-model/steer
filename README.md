@@ -52,8 +52,10 @@ ctest --test-dir build-rel -L unit --output-on-failure
 mpirun -n 2 build-rel/steer Tests/Infrastructure/Smoke_Restart/inputs_smoke
 ```
 
-The [tutorials](https://erf-model.github.io/steer/) walk through a single column, a flat boundary layer, a hill
-and Askervein Hill.
+[Getting started](https://erf-model.github.io/steer/getting_started.html) takes you to a first picture of the wind. The
+[walkthroughs](https://erf-model.github.io/steer/walkthroughs/index.html) have one worked example per capability:
+complex terrain, solar panels, HRRR and other weather models, forests, buildings, nests, wind libraries, stable air,
+unsteady flow and immersed terrain.
 
 ## Case set-up tools
 
