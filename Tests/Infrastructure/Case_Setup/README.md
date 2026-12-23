@@ -15,6 +15,7 @@ the case description (`docs/case_setup.rst`).
 | `column_axis.yaml` | `column_target`'s set-up with the 10 m wind along y (from 0 degrees) and along x (from 270 degrees): the geostrophic wind turns with height, so the faces parallel to the 10 m wind are inflow and outflow faces, not slip walls. A third direction, 240 degrees, is off the axes for `library.json`. |
 | `hill.yaml` | A Gaussian hill from an ESRI ASCII grid in a projected frame, off the domain centre, on a plane rising to the east. |
 | `upstream.yaml` | `wind.upstream_roughness: auto` from 270 degrees over a half-plane regional map (0.03 m west of x = 1200 m, 1 m east), which also sets the ground; `wind.drive: geostrophic_inflow` at 45 degrees north with the recommended lee setting. |
+| `gryning.yaml` | `wind.profile: gryning` (the wind profile of the whole boundary layer, Gryning et al. 2007), neutral, over 10 km of flat ground from 270 degrees. |
 | `check_case_setup.py` | Copies a YAML file to the run directory (writes `hill.asc` for the hill and `regional.xyz` for `upstream`), writes the case, runs `run.sh` and checks the result. |
 
 ## Data and acknowledgements
@@ -76,12 +77,16 @@ ln(z + z0) between the cell centres around 10 m.
   outflow face drop a further 0.8 %, an effect of the outflow face that a uniform roughness gives too (the decks
   are those of `wind.upstream_roughness: 0.03`, comments aside). Mutant: the meteorological direction read as the
   direction the wind blows towards gives 0.715 m in both decks and 11.8 %.
+- `gryning`: the wind in the first column is Eq. 8 of Gryning et al. (2007, doi:10.1007/s10546-007-9166-9; `z + z0` in
+  the log) to 1 %, and 9 km from the inflow face still to 3 %, at 10, 50, 100, 200, 300 and 600 m. Measured on 2
+  ranks: 0.10 % and 2.2 %. Mutants: the boundary layer's height left out of the middle term
+  gives 16 % at 600 m in the first column; the ground's k at every height gives 3.5 % at 10 m after 9 km.
 - Each tolerance fails on a one-line mutant of the tool: u* from ln(z / z0) in place of ln((z + z0) / z0) gives
   8.0035 m/s (4.4e-4); a DEM read half a cell off gives an RMS of 0.66 %.
 
 ## CTest
 `rt_case_setup_flat_sweep`, `rt_case_setup_flat_nest`, `rt_case_setup_column_target`, `rt_case_setup_column_axis`,
-`rt_case_setup_hill`, `rt_case_setup_upstream`
+`rt_case_setup_hill`, `rt_case_setup_upstream`, `rt_case_setup_gryning`
 (labels `regression;smoke`; not on Windows, where `run.sh` cannot run). They and `steer_case_selftest` (the tool's
 unit tests, `tools/test_steer_case.py`) are registered only when the configure's Python has PyYAML and numpy.
 `steer_input_checker_selftest` runs the deck checker's unit tests (standard library only).

@@ -1,0 +1,26 @@
+# The wind profile of the whole boundary layer (wind.profile: gryning; Gryning et al. 2007), neutral, over 10 km of
+# flat ground. check_case_setup.py: the wind 9 km from the inflow face is still the profile's to 3 %.
+case:
+  name: gryning
+domain:
+  west: 5000.            # m from the centre
+  east: 5000.
+  south: 200.
+  north: 200.
+  top: 1000.             # m
+mesh:
+  cell_size: 100.        # m
+  layers: 40
+  first_layer: 4.        # m
+wind:
+  speed: 8.              # m/s at wind.height
+  height: 10.            # m
+  direction: 270.        # degrees the wind comes from, clockwise from north
+  profile: gryning
+  boundary_layer_height: 600.   # m
+  middle_length: 150.    # m: the paper's neutral value
+  side_faces: periodic
+surface:
+  roughness: 0.03        # m
+solver:
+  max_iterations: 600

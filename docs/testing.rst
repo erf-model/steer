@@ -4170,7 +4170,8 @@ Current tests
        ``table`` or ``full`` is refused. ``rt_iteration_table_columns`` (label ``regression``, about 15 s) pins
        the first two rows of the flat neutral case's table, which fixes the column of each residual.
    * - ``rt_case_setup_flat_sweep``, ``rt_case_setup_flat_nest``, ``rt_case_setup_column_target``,
-       ``rt_case_setup_column_axis``, ``rt_case_setup_hill``, ``rt_case_setup_upstream``
+       ``rt_case_setup_column_axis``, ``rt_case_setup_hill``, ``rt_case_setup_upstream``,
+       ``rt_case_setup_gryning``
      - The case set-up tool end to end (``Tests/Infrastructure/Case_Setup``, :doc:`case_setup`): a YAML file
        becomes a case folder, its decks pass the deck checker, ``run.sh`` runs STEER on 2 ranks, and the result
        meets the closed forms the YAML file asks for. Not on Windows; registered only when the configure's Python
@@ -4253,7 +4254,8 @@ Current tests
        command line. All 95 are killed. One more (the archive's system byte left to the platform) is
        equivalent on Linux and macOS and is not in the table.
    * - ``steer_input_checker_selftest``, ``steer_case_selftest``, ``steer_dem_selftest``, ``steer_window_selftest``,
-       ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``
+       ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
+       ``steer_gryning_selftest``
      - The Python unit tests of the deck checker (standard library only), the case set-up tool, the terrain
        download (on tiles made in the test, no network), the case set-up window (offscreen; its window tests
        skip without PySide6 and pyqtgraph) and the wind library (on plotfiles written in the test: several boxes,
@@ -4264,8 +4266,10 @@ Current tests
        half-plane map, a uniform map, the closed form of the weight on a step map, two inflow faces, coverage, the
        decks of a sweep and the refusals), and the library's ensemble statistics and WindNinja-format grids (a
        hand-written two-sector library: closed-form mean, spread, percentiles, exceedance and reversal; the grid
-       header, corner, ``.prj`` and a round trip; the command line's refusals). The last seven need PyYAML and
-       numpy. Label
+       header, corner, ``.prj`` and a round trip; the command line's refusals), and the boundary-layer wind profile
+       (``wind.profile = gryning``: each stability branch against a numerical integral of the paper's gradient, curves
+       read from its figures, its Eq. 31 by hand, 324 reference winds, the tables and the refusals;
+       ``tools/gryning_mutants.py`` runs 39 one-line mutants, all killed). The last eight need PyYAML and numpy. Label
        ``unit``.
        ``steer_case_selftest`` also checks that ``Tests/inputs_yaml_reference`` is what
        ``tools/make_steer_case.py --write-yaml-reference`` writes and that, uncommented, it is YAML holding every key

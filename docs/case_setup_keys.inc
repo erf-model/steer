@@ -201,7 +201,19 @@
    * - ``wind.profile``
      - –
      - log_law
-     - The inflow profile: log_law, power_law or table (a file of z u v theta [k] rows). Accepts log_law, power_law, table.
+     - The inflow profile: log_law, power_law, gryning (the log law extended through the boundary layer, Gryning et al. 2007) or table (a file of z u v theta [k] rows). Accepts log_law, power_law, gryning, table.
+   * - ``wind.boundary_layer_height``
+     - m
+     - auto
+     - Height of the boundary layer, above wind.height. auto: a tenth of the friction velocity over the Coriolis parameter (needs a latitude, at least 5 degrees). With profile: gryning. Accepts a number > 0, or auto.
+   * - ``wind.obukhov_length``
+     - m
+     - none
+     - Obukhov length of a stable profile, at least 10. Default: neutral. With profile: gryning and atmosphere.theta: frozen (surface_flux sets it from the flux, stable or unstable). Accepts a number.
+   * - ``wind.middle_length``
+     - m
+     - auto
+     - Length scale of the middle of the boundary layer. auto: the paper's fit (needs a latitude, at least 5 degrees). none: infinite. With profile: gryning. Accepts a number > 0, or auto or none.
    * - ``wind.power_law_exponent``
      - –
      - none
@@ -280,7 +292,7 @@
    * - ``atmosphere.latitude``
      - degrees
      - none
-     - Latitude of the Coriolis force. Default: that of domain.center_lat_lon. Accepts a number ≥ -90 and ≤ 90.
+     - Latitude of the Coriolis force, and of the auto values of wind.profile: gryning. Default: that of domain.center_lat_lon. Accepts a number ≥ -90 and ≤ 90.
    * - ``atmosphere.geostrophic_wind``
      - m/s
      - none
