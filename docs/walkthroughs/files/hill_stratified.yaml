@@ -1,0 +1,31 @@
+# The hill under an inversion just above its top.
+case:
+  name: hill_stratified
+domain:
+  center: [2000., 2000.]     # the hilltop, in the frame of hill.asc (m)
+  half_width: 1500.          # m from the centre to each face
+  top: 1500.                 # m
+terrain:
+  file: hill.asc             # written by hill.py
+  border:                    # flat ground at the faces
+    flat_width: 200.
+    slope_width: 300.
+mesh:
+  cell_size: 50.
+  first_layer: 5.
+  stretch_ratio: 1.1
+wind:
+  speed: 8.                  # m/s at wind.height
+  height: 10.
+  direction: 270.            # from the west
+atmosphere:
+  theta: capped              # solve for potential temperature
+  inversion:                 # 6 K between 200 m and 250 m
+    base: 200.
+    thickness: 50.
+    strength: 6.
+  lapse_rate: 0.003          # K/m above the inversion
+surface:
+  roughness: 0.05            # m
+run:
+  ranks: 4

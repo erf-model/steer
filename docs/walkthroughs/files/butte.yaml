@@ -1,0 +1,22 @@
+case:
+  name: butte
+domain:
+  center_lat_lon: [43.40, -113.02]   # Big Southern Butte, Idaho
+  half_width: 6400.                  # m from the centre to each face
+  top: 3000.                         # m above the lowest ground
+terrain:
+  file: dem.asc
+  border:                            # blend to flat ground at the faces
+    flat_width: 500.
+    slope_width: 1000.
+    level: mean
+mesh:
+  cell_size: 200.
+  first_layer: 10.
+  stretch_ratio: 1.1
+wind:
+  speed: 8.
+  height: 10.
+  direction: 225.                    # from the south-west
+surface:
+  roughness: 0.03

@@ -61,7 +61,7 @@ Each mesh node gets the inverse-distance-weighted height of its nearest points. 
 domain, including a margin beyond its edges.
 
 **From an ERF terrain file.** Set ``terrain.type = erf_grid`` and ``terrain.file`` to ERF's structured terrain file,
-as in :doc:`tutorial_askervein`.
+as in :doc:`walkthroughs/terrain`.
 
 **Check the mesh first.** Run with ``steady.stage = none`` (the default): STEER builds the mesh, prints its
 quality report, writes a plotfile and a checkpoint, and stops. Look at the largest slope and the smallest layer thickness. If STF

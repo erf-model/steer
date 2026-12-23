@@ -49,3 +49,13 @@ Layout
                     steer_gui.py), input reference, drift check, VERSIONS check,
                     Kestrel scripts (tools/kestrel/)
    external/        AMReX and GoogleTest submodules
+
+Name and history
+----------------
+
+STEER stands for Steady Terrain-following and Embedded RANS: the terrain enters either through a terrain-following
+mesh or embedded (immersed) in a flat or hybrid mesh. The code was called ablsteady until October 2026 and GUST until
+December 2026. It moved from `erf-model/gust-abl <https://github.com/erf-model/gust-abl>`__ to
+`erf-model/steer <https://github.com/erf-model/steer>`__ with its full history. Pull request and issue numbers before
+the move (``#1`` to ``#168`` in these pages and in commit messages) refer to erf-model/gust-abl. Version 1.0.0 is the
+first release named STEER; "GUST v1.0.0" in these pages means the last release under the old name (October 2026).

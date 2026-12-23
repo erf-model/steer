@@ -1,0 +1,21 @@
+# A sweep of five wind directions over the hill, for a wind library.
+case:
+  name: hill_library
+domain:
+  center: [2000., 2000.]
+  half_width: 1200.
+  top: 1000.
+terrain:
+  file: hill.asc             # written by hill.py
+mesh:
+  cell_size: 50.
+  layers: 20
+  first_layer: 4.
+wind:
+  speed: 8.
+  height: 10.
+  directions: [260., 265., 270., 275., 280.]
+surface:
+  roughness: 0.03
+run:
+  ranks: 2

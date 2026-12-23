@@ -1,0 +1,2 @@
+# type  x    y   height  diameter  cd    lai  laimax
+2       150  80  20.     100       0.20  4.0  0.7

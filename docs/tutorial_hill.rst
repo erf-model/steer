@@ -129,4 +129,4 @@ What you have seen
 - Line LU-SGS (``steady.sweep = lusgs``) converges in fewer iterations than z-line Jacobi.
 - For cases with Coriolis forcing, ``init.first_guess = column`` halves the iterations.
 
-Next: :doc:`tutorial_askervein` uses real terrain and an inflow boundary.
+Next: :doc:`walkthroughs/terrain` uses real terrain and an inflow boundary.
