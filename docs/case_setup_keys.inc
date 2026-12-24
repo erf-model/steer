@@ -181,11 +181,11 @@
    * - ``wind.speed``
      - m/s
      - none
-     - Wind speed at the reference height. Accepts a number > 0.
+     - Wind speed at the reference height (the jet's maximum with profile: low_level_jet). Accepts a number > 0.
    * - ``wind.height``
      - m
      - none
-     - Reference height above the ground. Accepts a number > 0.
+     - Reference height above the ground (the jet's height with profile: low_level_jet). Accepts a number > 0.
    * - ``wind.direction``
      - degrees
      - none
@@ -201,7 +201,7 @@
    * - ``wind.profile``
      - –
      - log_law
-     - The inflow profile: log_law, power_law, gryning (the log law extended through the boundary layer, Gryning et al. 2007) or table (a file of z u v theta [k] rows). Accepts log_law, power_law, gryning, table.
+     - The inflow profile: log_law, power_law, gryning (the log law extended through the boundary layer, Gryning et al. 2007), low_level_jet (a nocturnal jet, Shapiro and Fedorovich 2010, whose maximum is wind.speed at wind.height) or table (a file of z u v theta [k] rows). Accepts log_law, power_law, gryning, low_level_jet, table.
    * - ``wind.boundary_layer_height``
      - m
      - auto
@@ -209,7 +209,15 @@
    * - ``wind.obukhov_length``
      - m
      - none
-     - Obukhov length of a stable profile, at least 10. Default: neutral. With profile: gryning and atmosphere.theta: frozen (surface_flux sets it from the flux, stable or unstable). Accepts a number.
+     - Obukhov length of a stable profile, at least 10. Default: neutral. With profile: gryning, or low_level_jet (at least a tenth of the jet's height), and atmosphere.theta: frozen (with gryning, surface_flux sets it from the flux, stable or unstable). Accepts a number.
+   * - ``wind.jet_mixing_ratio``
+     - –
+     - 0.1
+     - Eddy viscosity of the night over that of the day before; a smaller one gives a fuller profile, and may have none for few hours. With profile: low_level_jet. Accepts a number ≥ 0.0001 and ≤ 0.1.
+   * - ``wind.jet_hours``
+     - h
+     - auto
+     - Hours since the mixing dropped at sunset. auto: 2.5 over the Coriolis parameter, near the strongest jet (needs no latitude). A number needs a latitude, and must be 0.5 to pi over the Coriolis parameter. With profile: low_level_jet. Accepts a number > 0, or auto.
    * - ``wind.middle_length``
      - m
      - auto
@@ -265,6 +273,10 @@
      - K
      - none
      - Rise of potential temperature across the inversion. Accepts a number ≥ 0.
+   * - ``atmosphere.inversion.shape``
+     - –
+     - linear
+     - linear (straight lines between the base and the top of the inversion) or smooth (the curve of Rampanelli and Zardi 2004 between the same lines). Accepts linear, smooth.
    * - ``atmosphere.lapse_rate``
      - K/m
      - none
@@ -292,7 +304,7 @@
    * - ``atmosphere.latitude``
      - degrees
      - none
-     - Latitude of the Coriolis force, and of the auto values of wind.profile: gryning. Default: that of domain.center_lat_lon. Accepts a number ≥ -90 and ≤ 90.
+     - Latitude of the Coriolis force, of the auto values of wind.profile: gryning, and of wind.jet_hours. Default: that of domain.center_lat_lon. Accepts a number ≥ -90 and ≤ 90.
    * - ``atmosphere.geostrophic_wind``
      - m/s
      - none

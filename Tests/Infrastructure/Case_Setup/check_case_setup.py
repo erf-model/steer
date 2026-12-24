@@ -3,7 +3,7 @@
 
     check_case_setup.py CASE --steer EXE [--mpi "mpiexec -n 2"] [-- key=value ...]
 
-CASE is flat_sweep, flat_nest, column_target, column_axis, hill, upstream or gryning (the YAML file
+CASE is flat_sweep, flat_nest, column_target, column_axis, hill, upstream, gryning or jet (the YAML file
 of that name beside this script). The run happens in the current directory: the YAML
 file is copied there (hill.asc or regional.xyz is written there), the case folder
 is written with --overwrite, and run.sh runs with STEER=EXE and MPI=<--mpi>
@@ -39,7 +39,10 @@ The checks pin closed forms, not the code's own output:
   the domain (the decks' bc.inflow_z0 and the column's bc.surface_z0), and the
   10 m wind more than 4 cells from the x faces varies by less than 1 % along x;
 - gryning: the neutral profile of Gryning et al. (2007, Eq. 8, with z + z0 in the log) at the first
-  column (1 %) and 9 km from the inflow face (3 %), at 10, 50, 100, 200, 300 and 600 m.
+  column (1 %) and 9 km from the inflow face (3 %), at 10, 50, 100, 200, 300 and 600 m;
+- jet: at the first column the wind's maximum is the YAML file's (1 %, at the cell nearest its height) and the wind
+  below 20 m has the shape of the stable log law (2 %); 9 km from the inflow face the maximum is within 2 % and 25 m,
+  and the 10 m wind within 15 % of the first column's.
 """
 import argparse
 import json
@@ -137,6 +140,31 @@ def check_gryning(folder):
         for z in (10.0, 50.0, 100.0, 200.0, 300.0, 600.0):
             check("column %d: speed at %g m (m/s)" % (i, z), log_interp(data["z"][i][0], data["u"][i][0], z),
                   SPEED * shape(z) / shape(HEIGHT), tol, "rel")
+
+
+def check_jet(folder):
+    """The jet of jet.yaml at the inflow face and 9 km from it."""
+    check("STEER's steady verdict", steady(folder), 1.0, 0.0, "abs")
+    speed, height, obukhov = 18.0, 200.0, 50.0
+
+    def shape(z):
+        return math.log((z + Z0) / Z0) + 5.0 * z / obukhov
+    hdr, data = erf_plotfile.read_fields(last_plotfile(folder), ["u", "z"])
+    nx = len(data["z"])
+    z, u = data["z"][0][0], data["u"][0][0]
+    top = max(range(len(z)), key=lambda k: u[k])
+    check("first column: the largest speed (m/s)", u[top], speed, 1e-2, "rel")
+    nearest = min(range(len(z)), key=lambda k: abs(z[k] - height))
+    check("first column: cells from the jet's height to the largest speed", float(abs(top - nearest)), 0.0, 1.0, "abs")
+    low = [k for k in range(len(z)) if z[k] < 0.1 * height]
+    check("first column: speed in the lowest cell over that in the last below 20 m", u[low[0]] / u[low[-1]],
+          shape(z[low[0]]) / shape(z[low[-1]]), 2e-2, "rel")
+    ten = log_interp(z, u, HEIGHT)
+    z, u = data["z"][int(0.9 * nx)][0], data["u"][int(0.9 * nx)][0]
+    top = max(range(len(z)), key=lambda k: u[k])
+    check("9 km: the largest speed (m/s)", u[top], speed, 2e-2, "rel")
+    check("9 km: its height (m)", z[top], height, 25.0, "abs")
+    check("9 km: speed at 10 m (m/s)", log_interp(z, u, HEIGHT), ten, 0.15, "rel")
 
 
 def check(name, value, target, tol, kind):
@@ -330,7 +358,7 @@ def main():
         n = argv.index("--")
         argv, extra = argv[:n], argv[n + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("case", choices=("flat_sweep", "flat_nest", "column_target", "column_axis", "hill", "upstream", "gryning"))
+    ap.add_argument("case", choices=("flat_sweep", "flat_nest", "column_target", "column_axis", "hill", "upstream", "gryning", "jet"))
     ap.add_argument("--steer", required=True, help="the STEER executable")
     ap.add_argument("--mpi", default="", help="the launcher run.sh puts before STEER (empty: none)")
     ap.add_argument("--precision", choices=("DOUBLE", "SINGLE"), default="DOUBLE", help="STEER's precision "
@@ -379,6 +407,8 @@ def main():
         check_upstream(opts.case)
     elif opts.case == "gryning":
         check_gryning(opts.case)
+    elif opts.case == "jet":
+        check_jet(opts.case)
     else:
         check_hill(opts.case, 1500.0, 4.0)
 

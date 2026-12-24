@@ -64,8 +64,11 @@ def inverse_middle_length(ustar, z0, f, inv_L):
 class Profile:
     """One profile: u* (m/s), z0, zi (m), 1/M and 1/L (1/m)."""
 
+    source = "Gryning et al. (2007) wind profile, doi:10.1007/s10546-007-9166-9"
+
     def __init__(self, ustar, z0, zi, inv_M=0.0, inv_L=0.0, kappa=wind.KAPPA):
         self.ustar, self.z0, self.zi, self.inv_M, self.inv_L, self.kappa = ustar, z0, zi, inv_M, inv_L, kappa
+        self.kinks = (zi,)
 
     def shape(self, z):
         """kappa U / u*."""
@@ -85,21 +88,25 @@ class Profile:
         local = self.ustar * max(0.0, 1.0 - z / self.zi)
         return max(floor, (local / CMU0) ** 2)
 
-    def heights(self, top, first_layer, extra=()):
-        """0, a geometric series from a twentieth of the first layer to the top, zi and the heights of ``extra`` inside.
-        The series is short because STEER searches the table row by row."""
-        z = [0.0]
-        step = TABLE_START * first_layer
-        while step < top:
-            z.append(step)
-            step *= TABLE_RATIO
-        z += [h for h in (self.zi,) + tuple(extra) if 0.0 < h < top] + [float(top)]
-        z.sort()
-        out = [z[0]]
-        for h in z[1:]:
-            if h > out[-1] * (1.0 + 1.0e-9):
-                out.append(h)
-        return out
+    def describe(self):
+        return describe(self)
+
+
+def table_heights(kinks, top, first_layer):
+    """0, a geometric series from a twentieth of the first layer to the top, and the heights of ``kinks`` inside.
+    The series is short because STEER searches the table row by row."""
+    z = [0.0]
+    step = TABLE_START * first_layer
+    while step < top:
+        z.append(step)
+        step *= TABLE_RATIO
+    z += [h for h in kinks if 0.0 < h < top] + [float(top)]
+    z.sort()
+    out = [z[0]]
+    for h in z[1:]:
+        if h > out[-1] * (1.0 + 1.0e-9):
+            out.append(h)
+    return out
 
 
 def _candidate(ustar, height, z0, zi, middle, inv_L, f, heat_flux, theta0):
@@ -178,12 +185,12 @@ def solve(speed, height, z0, zi=None, middle="auto", obukhov=None, f=None, heat_
 
 
 def write_table(path, prof, towards, top, first_layer, theta_heights, theta_values, tke_floor):
-    """z u v theta k rows for bc.inflow_file, from the ground to ``top``."""
+    """z u v theta k rows for bc.inflow_file, from the ground to ``top``; ``prof`` is a Profile of this module or of jet.py."""
     c, s = wind.unit_vector(towards)
     with open(path, "w", encoding="utf-8") as out:
-        out.write("# Gryning et al. (2007) wind profile, doi:10.1007/s10546-007-9166-9; written by make_steer_case.py\n")
-        out.write("# %s\n# z (m)  u (m/s)  v (m/s)  theta (K)  k (m2/s2)\n" % describe(prof))
-        for z in prof.heights(top, first_layer, theta_heights):
+        out.write("# %s; written by make_steer_case.py\n" % prof.source)
+        out.write("# %s\n# z (m)  u (m/s)  v (m/s)  theta (K)  k (m2/s2)\n" % prof.describe())
+        for z in table_heights(prof.kinks + tuple(theta_heights), top, first_layer):
             u = prof.speed(z)
             out.write("%.10g %.10g %.10g %.10g %.10g\n" % (z, u * c, u * s, _interpolate(z, theta_heights, theta_values),
                                                           prof.tke(z, tke_floor)))

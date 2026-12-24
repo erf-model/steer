@@ -1,0 +1,32 @@
+# A nocturnal low-level jet (wind.profile: low_level_jet; Shapiro and Fedorovich 2010), 18 m/s at 200 m, over 10 km of
+# flat ground in air held stable. check_case_setup.py: the jet is still there 9 km from the inflow face.
+case:
+  name: jet
+domain:
+  west: 5000.            # m from the centre
+  east: 5000.
+  south: 400.
+  north: 400.
+  top: 1200.             # m
+mesh:
+  cell_size: 100.        # m
+  layers: 48
+  first_layer: 4.        # m
+  hierarchy_levels: 2
+wind:
+  speed: 18.             # m/s: the jet's maximum
+  height: 200.           # m: its height
+  direction: 270.        # degrees the wind comes from, clockwise from north
+  profile: low_level_jet
+  obukhov_length: 50.    # m
+  side_faces: periodic
+atmosphere:
+  theta: frozen
+  sounding:
+    heights: [0., 200., 1200.]     # m
+    theta: [290., 296., 299.]      # K
+surface:
+  roughness: 0.03        # m
+solver:
+  grid_sequencing: true
+  max_iterations: 800

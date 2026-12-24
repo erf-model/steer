@@ -89,7 +89,7 @@ What the tool does
   the turned faces leave 2.0 % (``rt_case_setup_column_axis``). The log law gives
   :math:`u_* = \kappa U_\mathrm{ref} / \ln((z_\mathrm{ref} + z_0)/z_0)`, :math:`\kappa = 0.41`.
   ``wind.profile = gryning`` extends the log law to the top of the boundary layer (`Wind profile of the whole
-  boundary layer`_).
+  boundary layer`_). ``wind.profile = low_level_jet`` is a nocturnal jet (`Low-level jet`_).
 - **Drive** (``abl.drive``, :doc:`howto`). ``inflow_only`` and ``couette`` (a moving lid at the log law's speed at
   the top) need no rotation. ``geostrophic_column`` writes a 1-D column run first: with ``atmosphere.geostrophic_wind``
   not given, the column turns and scales the geostrophic wind until the wind at ``wind.height`` is ``wind.speed``
@@ -104,7 +104,8 @@ What the tool does
   ``forcing.ug`` and ``forcing.vg`` from the column's log and gives them to the 3-D run, which starts from the
   column (``init.first_guess = column``). ``geostrophic_inflow`` uses the same column for the inflow faces.
 - **Potential temperature** (``abl.theta``): ``neutral``, ``capped`` (an inversion and lapse rate, solved),
-  ``frozen`` (a sounding held fixed) or ``surface_flux``.
+  ``frozen`` (a sounding held fixed) or ``surface_flux``. ``atmosphere.inversion.shape = smooth`` rounds the corners
+  of the inversion (`Mixed layer with a smooth inversion`_).
 - **Roughness.** One ``surface.roughness``, or a map: ``x y z0`` points or a land-cover raster with a class table
   (ESA CCI by default, or your own mapping). The ESA CCI table is amrTerrain's with five classes moved to the
   updated Davenport classes of Wieringa (1992, *J. Wind Eng. Ind. Aerodyn.* 41, 357–368): no data (0) is refused
@@ -414,6 +415,130 @@ ground: 8 m/s at 10 m, :math:`z_0 = 0.03` m, 100 m cells, first layer 4 m, top 1
      - -0.8 %
 
 Over heated ground the log law's 10 m wind changed less than this profile's in this case.
+
+Low-level jet
+-------------
+
+``wind.profile = low_level_jet`` is a nocturnal jet whose maximum is ``wind.speed`` at ``wind.height``. The tool writes
+it as ``jet_table.dat`` in each run folder. Above a surface layer of depth :math:`z_m`, a tenth of the jet's height
+:math:`z_x`, it is the solution of Shapiro and Fedorovich (2010) for the wind after the eddy viscosity drops at sunset
+from :math:`K_0` to :math:`\varepsilon K_0`:
+
+.. math::
+
+   \frac{u + iv}{G} = 1 + (1 - W)\,\Phi(Z, T), \qquad Z = (z - z_m)\sqrt{|f|/K_0}, \quad T = |f| t,
+
+.. math::
+
+   \Phi = \sum_{n=0}^{\infty}\frac{I_n}{n!}\left[\varepsilon^n e^{-i(1-\varepsilon)T - in\pi/2} - e^{-in\pi/2}\right]
+   - e^{-(1+i)Z/\sqrt{2} - i(1-\varepsilon)T},
+
+.. math::
+
+   I_0 = \operatorname{erfc}(x), \qquad
+   I_n = \frac{1}{2n-1}\left[\frac{Z\,T^{n-1/2}}{\sqrt{\pi\varepsilon}}\,e^{-x^2}
+   - \frac{Z^2}{2\varepsilon}\,I_{n-1}\right], \qquad x = \frac{Z}{2\sqrt{\varepsilon T}} .
+
+Below :math:`z_m` it is STEER's wall law,
+
+.. math::
+
+   U(z) = \frac{u_*}{\kappa}\left[\ln\frac{z + z_0}{z_0} + \frac{5z}{L}\right].
+
+- :math:`G`: the geostrophic wind, and :math:`K_0`: found so that the maximum is ``wind.speed`` at ``wind.height``;
+  :math:`f`: the Coriolis parameter; :math:`t`: the time since sunset.
+- :math:`W`: the wind at :math:`z_m` over :math:`G`, along the shear there. The paper has :math:`W = 0` at the ground and no
+  surface layer; its equations are linear, so a constant :math:`W` gives a solution too, for a
+  day before with the same wind at :math:`z_m`. :math:`|W|` and :math:`u_*` follow from the same speed and shear on both
+  sides of :math:`z_m`. The stress is not matched there: above :math:`z_m` it is a third of the ground's for 18 m/s at
+  200 m with :math:`L = 50` m, and less in a neutral surface layer.
+- :math:`\varepsilon`: ``wind.jet_mixing_ratio``, 0.0001 to 0.1 (the paper's range). The default, 0.1, is the closest to
+  the measured shape below.
+- :math:`T`: 2.5 by default, near the strongest jet. ``wind.jet_hours`` gives :math:`t` in its place; it needs a latitude,
+  and :math:`T` must be between 0.5 and :math:`\pi`, half an inertial period (the paper's range from 0; before 0.5 there is
+  hardly a jet).
+- :math:`L`: ``wind.obukhov_length``, with ``atmosphere.theta = frozen``. It must be at least a tenth of
+  the jet's height: the wall law is not used beyond :math:`z_m/L = 1`. Without it the surface layer is neutral, which
+  the summary notes. :math:`z_0`: ``wind.upstream_roughness``.
+- **Direction.** The wind has one direction at all heights. The solution above turns by about 20 degrees between
+  :math:`z_m` and the jet, which the table leaves out: Banta et al. (2006) found little turning on their nights with
+  strong jets, and a constant eddy viscosity turns the wind more than is measured (the paper says so of unstable and
+  near-neutral layers).
+- **Turbulence.** :math:`k = (u_*/C_{\mu 0})^2 (1 - 0.6\,z/z_x)^2` up to the jet and a constant above: the closure's value at
+  the ground, with the fall that Banta et al. measured in their least stable profiles, a quarter of all
+  (:math:`\sigma_u/U_x = 0.05 - 0.03\,z/z_x`). Their value at the ground, :math:`(0.05\,U_x)^2`, is not used: the table's is
+  0.6 of it for 18 m/s at 200 m with :math:`L = 50` m, 1.5 with :math:`L = 200` m and about 2 in a neutral surface layer.
+  With theirs the wind after 9 km differed by less than 1 % in the first row below.
+- **Refused:** a jet at or above ``domain.top`` or below 100 :math:`z_0`, a jet soon after sunset with
+  very little mixing (for example :math:`\varepsilon = 0.0001` with :math:`T = 0.5`: it would be almost uniform above
+  :math:`z_m`), ``surface_flux`` air, a geostrophic or ``couette``
+  drive, ``wind.upstream_roughness = auto``, and ``steer_inputs`` that set ``turb.Cmu0`` or ``turb.kappa``.
+
+**Against measurements.** With :math:`L = 40` m and :math:`z_0 = 0.03` m, :math:`U/U_x` is 0.10 (RMS) from the mean
+profile of six nights of Banta et al. (their Fig. 7c, read by eye). It is fuller in the middle of the layer below the
+jet: 0.86 against 0.71 at 0.47 :math:`z_x`. With a neutral surface layer the difference is larger: about 0.17 (RMS).
+
+**How long the jet lasts.** A jet is not a steady state, and nothing drives it inside the domain. Change of the wind
+from the inflow profile, 9 km from the inflow face, over flat ground: :math:`z_0 = 0.03` m, 100 m cells, first layer 4 m,
+top 1200 m, a stable sounding held. Only the first row is in CTest (``rt_case_setup_jet``).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 12 12 12 24
+
+   * - Inflow
+     - 10 m
+     - 50 m
+     - 100 m
+     - Largest wind after 9 km
+   * - **18 m/s at 200 m, L = 50 m**
+     - **8 %**
+     - **-13 %**
+     - **-13 %**
+     - **18.1 m/s at 209 m**
+   * - 18 m/s at 200 m, L = 200 m
+     - 2 %
+     - -8 %
+     - -12 %
+     - 18.1 m/s at 245 m
+   * - 10 m/s at 120 m, L = 30 m
+     - -17 %
+     - -25 %
+     - -5 %
+     - 10.1 m/s at 136 m
+   * - Neutral log law, the first row's 10 m wind and sounding
+     - -45 %
+     - -25 %
+     - 0 %
+     - no jet
+
+In the first row the 10 m wind is 19 % above the inflow's after 4.5 km. The jet itself keeps its speed.
+
+Mixed layer with a smooth inversion
+-----------------------------------
+
+``atmosphere.inversion`` is made of straight lines by default. With ``shape: smooth`` it is the profile of Rampanelli and
+Zardi (2004) for a convective boundary layer, from the same keys:
+
+.. math::
+
+   \theta(z) = \theta_m + a\,\frac{\tanh\eta + 1}{2} + b\,\frac{\ln(2\cosh\eta) + \eta}{2}, \qquad
+   \eta = \frac{z - h_0 - \Delta h/2}{\Delta h/3},
+
+.. math::
+
+   a = \Delta\theta - \tfrac{1}{2}\gamma\,\Delta h, \qquad b = \tfrac{1}{3}\gamma\,\Delta h .
+
+- :math:`\theta_m`: ``atmosphere.reference_temperature``; :math:`h_0`, :math:`\Delta h` and :math:`\Delta\theta`: the inversion's
+  ``base``, ``thickness`` and ``strength``; :math:`\gamma`: ``atmosphere.lapse_rate``.
+- Away from the inversion it is on the straight profile's lines. The curve starts below the base and ends above the
+  top, by five sixths of the thickness each.
+- :math:`b` is the paper's Eq. 8, which gives :math:`d\theta/dz = \gamma` aloft; its Eq. 14 differs from it by a factor of 1.5, and with
+  Eq. 8 the rise is :math:`a + \tfrac{3}{2}b`, not the :math:`a + b` of its Eq. 17.
+- **Refused:** :math:`a < 0` (a strength below half the lapse rate times the thickness), a thickness below 1 m, and a curve that ends above
+  ``domain.top``.
+
+It has no warm layer at the ground, as the paper's has none.
 
 Upstream roughness of each direction
 ------------------------------------

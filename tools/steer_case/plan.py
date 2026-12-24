@@ -9,7 +9,7 @@ import math
 import os
 import re
 
-from . import atmosphere, fetch, geo, grid, gryning, wind
+from . import atmosphere, fetch, geo, grid, gryning, jet, wind
 from .errors import CaseError
 from .terrain import Frame
 
@@ -17,6 +17,7 @@ MARGIN_CELLS = 4          # terrain points kept outside the domain, in cells
 NEST_KEEP_CELLS = 2       # parent cells between a patch and the parent's faces (bc.nest_parent)
 NEST_BLEND_CELLS = 4      # default terrain.nest_blend_width, in parent cells
 DAMPING_START_FRACTION = 0.7
+OBUKHOV_PROFILES = ("gryning", "low_level_jet")     # the values of wind.profile that take wind.obukhov_length
 DEFAULT_LENGTH_SCALE_CAP = 100.0
 COUETTE_LENGTH_SCALE_CAP = 1.0e6
 UNIFORM_TOLERANCE = 1.0e-6  # a stretch ratio this close to 1 is written as uniform layers
@@ -256,7 +257,12 @@ def _resolve_wind(case, given, problems, plan, base_dir):
     if w["power_law_exponent"] is not None and profile != "power_law":
         problems.append("wind.power_law_exponent has no effect without wind.profile = power_law")
 
+    plan.obukhov = None
+    plan.profile_latitude = False
     _resolve_gryning(case, given, problems, plan, geostrophic, drive)
+    _resolve_jet(case, given, problems, plan, geostrophic, drive)
+    if w["obukhov_length"] is not None and profile not in OBUKHOV_PROFILES:
+        problems.append("wind.obukhov_length has no effect without wind.profile = gryning or low_level_jet")
 
     plan.geostrophic_wind = a["geostrophic_wind"]
     plan.latitude = None
@@ -287,9 +293,9 @@ def _resolve_wind(case, given, problems, plan, base_dir):
             problems.append("wind.side_faces has no effect with wind.drive = %s: the wind turns with height, so every "
                             "lateral face is an inflow or an outflow face" % drive)
     else:
-        if a["latitude"] is not None and not plan.gryning_auto:
+        if a["latitude"] is not None and not plan.profile_latitude:
             problems.append("atmosphere.latitude has no effect without a geostrophic wind.drive, or wind.profile = gryning "
-                            "with wind.boundary_layer_height or wind.middle_length = auto")
+                            "with wind.boundary_layer_height or wind.middle_length = auto, or a number for wind.jet_hours")
         if a["geostrophic_wind"] is not None:
             problems.append("atmosphere.geostrophic_wind has no effect without a geostrophic wind.drive")
         if profile != "table":
@@ -320,8 +326,10 @@ def _resolve_wind(case, given, problems, plan, base_dir):
         if a["theta"] != "neutral":
             problems.append("wind.drive = couette needs atmosphere.theta = neutral (it is %s)" % a["theta"])
     if plan.upstream_auto and profile not in ("log_law", "gryning"):
-        problems.append("wind.upstream_roughness = auto: not with wind.profile = %s (the profile's wind is the same "
-                        "for every direction; bc.inflow_z0 would set only its k)" % profile)
+        problems.append("wind.upstream_roughness = auto: not with wind.profile = %s (%s)" % (
+            profile, "give it a number"
+            if profile == "low_level_jet" else
+            "the profile's wind is the same for every direction; bc.inflow_z0 would set only its k"))
     plan.ustar = None
     if profile == "log_law" and not geostrophic and plan.speed and plan.height and z0_up:
         plan.ustar = wind.friction_velocity(plan.speed, plan.height, z0_up)
@@ -330,24 +338,20 @@ def _resolve_wind(case, given, problems, plan, base_dir):
 def _resolve_gryning(case, given, problems, plan, geostrophic, drive):
     """The keys of wind.profile = gryning (gryning.py)."""
     w, a = case["wind"], case["atmosphere"]
-    plan.gryning_auto = False
-    plan.gryning_obukhov = None
     if w["profile"] != "gryning":
-        for name in ("boundary_layer_height", "obukhov_length", "middle_length"):
+        for name in ("boundary_layer_height", "middle_length"):
             if "wind." + name in given:
                 problems.append("wind.%s has no effect without wind.profile = gryning" % name)
         return
     if geostrophic:
         problems.append("wind.profile = gryning: not with wind.drive = %s (the column run gives the profile)" % drive)
         return
-    zi, middle, obukhov = w["boundary_layer_height"], w["middle_length"], w["obukhov_length"]
+    zi, middle = w["boundary_layer_height"], w["middle_length"]
     autos = [name for name in ("boundary_layer_height", "middle_length") if w[name] == "auto"]
-    plan.gryning_auto = bool(autos)
+    plan.profile_latitude = bool(autos)
     plan.gryning_f = None
     if autos:
-        lat = a["latitude"]
-        if lat is None and case["domain"]["center_lat_lon"] is not None:
-            lat = case["domain"]["center_lat_lon"][0]
+        lat = _latitude(case)
         if lat is None or abs(lat) < gryning.LATITUDE_MIN:
             problems.append("wind.%s = auto: needs atmosphere.latitude or domain.center_lat_lon, at least %g degrees from "
                             "the equator (or give a number)" % (" and wind.".join(autos), gryning.LATITUDE_MIN))
@@ -355,26 +359,93 @@ def _resolve_gryning(case, given, problems, plan, geostrophic, drive):
             plan.gryning_f = wind.coriolis_parameter(lat)
     if zi != "auto" and w["height"] is not None and zi <= w["height"]:
         problems.append("wind.boundary_layer_height = %g: must be above wind.height (%g m)" % (zi, w["height"]))
+    _check_obukhov(case, problems, plan, "surface_flux")
+    fixed = ["turb.Cmu0", "turb.kappa"]
+    if a["theta"] == "surface_flux":
+        fixed += ["bc.surface_heat_flux", "forcing.gravity", "forcing.theta0"]
+    _check_fixed(case, problems, "gryning", fixed)
+    plan.gryning_zi = None if zi == "auto" else zi
+    plan.gryning_middle = middle
+
+
+def _resolve_jet(case, given, problems, plan, geostrophic, drive):
+    """The keys of wind.profile = low_level_jet (jet.py)."""
+    w = case["wind"]
+    if w["profile"] != "low_level_jet":
+        for name in ("jet_mixing_ratio", "jet_hours"):
+            if "wind." + name in given:
+                problems.append("wind.%s has no effect without wind.profile = low_level_jet" % name)
+        return
+    if geostrophic:
+        problems.append("wind.profile = low_level_jet: not with wind.drive = %s (the column run gives the profile)" % drive)
+        return
+    plan.jet_mixing_ratio = w["jet_mixing_ratio"]
+    plan.jet_phase = jet.PHASE
+    if w["jet_hours"] != "auto":
+        plan.profile_latitude = True
+        lat = _latitude(case)
+        if lat is None or lat == 0.0:
+            problems.append("wind.jet_hours = %g: needs atmosphere.latitude or domain.center_lat_lon, not 0 (or give auto)"
+                            % w["jet_hours"])
+        else:
+            f = abs(wind.coriolis_parameter(lat))
+            plan.jet_phase = f * 3600.0 * w["jet_hours"]
+            lo, hi = jet.PHASE_RANGE
+            if not lo * (1.0 - 1.0e-3) <= plan.jet_phase <= hi * (1.0 + 1.0e-3):       # the limits printed pass
+                problems.append("wind.jet_hours = %g: must be %.4g to %.4g h at latitude %g (0.5 to pi over the "
+                                "Coriolis parameter)" % (w["jet_hours"], lo / f / 3600.0, hi / f / 3600.0, lat))
+    if w["height"] is not None:
+        top = case["domain"]["top"]
+        if top is not None and w["height"] >= top:
+            problems.append("wind.height = %g: the jet's height must be below domain.top (%g m)" % (w["height"], top))
+        z0 = plan.upstream_roughness
+        if z0 is not None and jet.SURFACE_LAYER * w["height"] < jet.ROUGHNESS_HEIGHTS * z0 * (1.0 - 1.0e-9):
+            problems.append("wind.height = %g: with wind.profile = low_level_jet it must be at least %g times the inflow's "
+                            "roughness length (%g m)" % (w["height"], jet.ROUGHNESS_HEIGHTS / jet.SURFACE_LAYER, z0))
+        length = w["obukhov_length"]
+        if length is not None and gryning.STABLE_L_MIN <= length < jet.SURFACE_LAYER / jet.ZETA_MAX * w["height"] * (1.0 - 1.0e-9):
+            problems.append("wind.obukhov_length = %g: with wind.profile = low_level_jet it must be at least %g times "
+                            "wind.height (%g m)" % (length, jet.SURFACE_LAYER / jet.ZETA_MAX, w["height"]))
+    if case["atmosphere"]["theta"] == "surface_flux":
+        problems.append("wind.profile = low_level_jet: not with atmosphere.theta = surface_flux (use frozen, with "
+                        "wind.obukhov_length)")
+    else:
+        _check_obukhov(case, problems, plan, None)
+    _check_fixed(case, problems, "low_level_jet", ["turb.Cmu0", "turb.kappa"])
+
+
+def _latitude(case):
+    """atmosphere.latitude, or that of domain.center_lat_lon, or None."""
+    lat = case["atmosphere"]["latitude"]
+    if lat is None and case["domain"]["center_lat_lon"] is not None:
+        lat = case["domain"]["center_lat_lon"][0]
+    return lat
+
+
+def _check_fixed(case, problems, profile, keys):
+    """The steer_inputs that would change a value the inflow table is written with."""
+    for key in keys:
+        if key in (case["steer_inputs"] or {}):
+            problems.append("steer_inputs.%s: not with wind.profile = %s (the inflow table is written with %s)"
+                            % (key, profile, "atmosphere.surface_heat_flux" if key == "bc.surface_heat_flux" else "the tool's value"))
+
+
+def _check_obukhov(case, problems, plan, flux):
+    """wind.obukhov_length of a profile that takes it; ``flux``: atmosphere.theta = surface_flux sets it there."""
+    a, obukhov = case["atmosphere"], case["wind"]["obukhov_length"]
+    plan.obukhov = obukhov
     if obukhov is not None:
         if obukhov < gryning.STABLE_L_MIN:
             problems.append("wind.obukhov_length = %g: must be >= %g m (stable, the range of the profile's data); leave it "
-                            "out for neutral air, and use atmosphere.theta = surface_flux for unstable air"
-                            % (obukhov, gryning.STABLE_L_MIN))
+                            "out for neutral air%s"
+                            % (obukhov, gryning.STABLE_L_MIN,
+                               ", and use atmosphere.theta = surface_flux for unstable air" if flux else ""))
         if a["theta"] == "surface_flux":
             problems.append("wind.obukhov_length: not with atmosphere.theta = surface_flux (atmosphere.surface_heat_flux "
                             "sets the Obukhov length)")
         elif a["theta"] != "frozen":
-            problems.append("wind.obukhov_length needs atmosphere.theta = frozen (a sounding), or surface_flux with "
-                            "atmosphere.surface_heat_flux in its place: with %s the surface is neutral" % a["theta"])
-    fixed = ["turb.Cmu0", "turb.kappa"]
-    if a["theta"] == "surface_flux":
-        fixed += ["bc.surface_heat_flux", "forcing.gravity", "forcing.theta0"]
-    for key in fixed:
-        if key in (case["steer_inputs"] or {}):
-            problems.append("steer_inputs.%s: not with wind.profile = gryning (the inflow table is written with %s)"
-                            % (key, "atmosphere.surface_heat_flux" if key == "bc.surface_heat_flux" else "the tool's value"))
-    plan.gryning_zi = None if zi == "auto" else zi
-    plan.gryning_middle, plan.gryning_obukhov = middle, obukhov
+            problems.append("wind.obukhov_length needs atmosphere.theta = frozen (a sounding)%s: with %s the surface is neutral"
+                            % (", or surface_flux with atmosphere.surface_heat_flux in its place" if flux else "", a["theta"]))
 
 
 def _resolve_atmosphere(case, given, problems, plan):
@@ -402,16 +473,20 @@ def _resolve_atmosphere(case, given, problems, plan):
             if inv_given and len(inv_given) != 3:
                 raise CaseError("atmosphere.inversion: give base, thickness and strength (missing: %s)"
                                 % ", ".join(k for k in ("base", "thickness", "strength") if inv[k] is None))
-            heights, values = atmosphere.inversion_sounding(a["reference_temperature"], top, inv["base"], inv["thickness"],
-                                                            inv["strength"], a["lapse_rate"])
+            shape = atmosphere.smooth_sounding if inv_given and inv["shape"] == "smooth" else atmosphere.inversion_sounding
+            heights, values = shape(a["reference_temperature"], top, inv["base"], inv["thickness"], inv["strength"],
+                                    a["lapse_rate"])
+        if "atmosphere.inversion.shape" in given and not inv_given:
+            problems.append("atmosphere.inversion.shape has no effect without atmosphere.inversion.base, thickness and "
+                            "strength")
     except CaseError as err:
         problems.extend(err.problems)
     plan.theta_heights, plan.theta_values = heights, values
     uniform = atmosphere.is_uniform(values)
-    if plan.profile == "gryning" and plan.gryning_obukhov is not None and theta == "frozen" and not uniform \
+    if plan.profile in OBUKHOV_PROFILES and plan.obukhov is not None and theta == "frozen" and not uniform \
             and values[1] <= values[0]:
         problems.append("wind.obukhov_length = %g (stable): atmosphere.theta must rise from the ground (its lowest segment "
-                        "goes from %g to %g K)" % (plan.gryning_obukhov, values[0], values[1]))
+                        "goes from %g to %g K)" % (plan.obukhov, values[0], values[1]))
     plan.top_theta_gradient = atmosphere.gradient_at_top(heights, values)
     if theta == "neutral" and not uniform:
         problems.append("atmosphere.theta = neutral: not with an inversion, a lapse rate or a sounding that varies; "
