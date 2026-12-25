@@ -4002,6 +4002,16 @@ Current tests
        margin of before (4 dx), P8 side faces flagged, P9 misfit gate off, P10 a check always exits 0, P11 the
        face-kind cutoff of before (0.3), P12 terrain smaller than the domain accepted, P13 nest corners off the
        outer nodes accepted. All 13 are killed.
+   * - ``hrrr_case_selftest``
+     - ``tools/make_hrrr_case.py`` on an HRRR cut-out, a checkpoint and plotfiles made in the test, with no network and no
+       STEER. The cut-out lies on HRRR's Lambert grid in closed form: the wind's turning to UTM, level heights from the
+       pressures (an atmosphere at rest over hills gives no force), ``w`` from the pressure velocity, the heat flux by
+       hand, the pressure force of a known slope over level and sloping ground, the download's cut-out, each value
+       written into the parent checkpoint (two boxes, ghosts and other fields untouched), the force file's layout, the
+       three decks and their maps, that every key is in ``Tests/inputs_reference``, the comparison of a log-law patch,
+       the order of the runs, what is run again after a change, the stop of a stalled patch, a stopped tool taking the
+       solver with it, and the refused options. Registered when Python has numpy, scipy and PyYAML. Label ``unit``. Each
+       of the 59 one-line mutants of ``tools/hrrr_case_mutants.py`` fails it.
    * - ``hybrid_width_selftest``
      - ``tools/hybrid_width.py``: the envelope against a direct loop over each node's square (cut and periodic
        faces), zero width giving the terrain, the envelope never above the terrain, the closed form on a ramp

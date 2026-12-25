@@ -4918,6 +4918,19 @@ else()
     message(STATUS "STEER: numpy or scipy not found for ${Python3_EXECUTABLE}; nest_placement_selftest is not registered")
 endif()
 
+# A nested case for one HRRR hour (tools/make_hrrr_case.py) on a cut-out, a checkpoint and plotfiles made in the test:
+# no network, no STEER.
+execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy, scipy, yaml"
+                RESULT_VARIABLE _steer_hrrr_python OUTPUT_QUIET ERROR_QUIET)
+if(_steer_hrrr_python EQUAL 0)
+    add_test(NAME hrrr_case_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_hrrr_case
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(hrrr_case_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+else()
+    message(STATUS "STEER: numpy, scipy or PyYAML not found for ${Python3_EXECUTABLE}; hrrr_case_selftest is not registered")
+endif()
+
 # The plotting tool (tools/steer_plot.py) on hand-made plotfiles with closed-form fields; it needs numpy and
 # matplotlib. The marimo notebook's check is skipped inside the test when marimo is missing.
 execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy, matplotlib"

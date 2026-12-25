@@ -112,8 +112,10 @@ varies in :math:`x` and :math:`y` as well as with height, and there is no advect
   model's slope-following cold or warm air. In the model that part is balanced by its buoyancy and drag, on its
   terrain. In the runs made so far it was 0.01 to 0.1 m/s², ten to a hundred times the gradient aloft, and the patch, on finer terrain, has no force
   that balances it.
-- With buoyancy in the momentum equation (:math:`\theta` solved, ``forcing.gravity`` > 0), the hydrostatic part of
-  the same gradient is already in the patch's own pressure. The file then counts it twice.
+- With buoyancy in the momentum equation (:math:`\theta` solved, or held with ``simplec.theta = frozen_buoyant``;
+  ``forcing.gravity`` > 0), the hydrostatic part of
+  the same gradient is already in the patch's own pressure. The file then counts it twice. Use the file with
+  ``simplec.theta = frozen``.
 - The force is fixed during the run: it does not respond to the patch's flow.
 - The column first guess and the inflow column do not carry it (both are refused).
 - With ``forcing.geostrophic = 1`` the run has two large-scale gradients: the geostrophic term and the file. This is
