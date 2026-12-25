@@ -90,6 +90,8 @@ What the tool does
   :math:`u_* = \kappa U_\mathrm{ref} / \ln((z_\mathrm{ref} + z_0)/z_0)`, :math:`\kappa = 0.41`.
   ``wind.profile = gryning`` extends the log law to the top of the boundary layer (`Wind profile of the whole
   boundary layer`_). ``wind.profile = low_level_jet`` is a nocturnal jet (`Low-level jet`_).
+  ``wind.speed_grid`` and ``wind.direction_grid`` give a wind that varies over the domain (`A wind that varies over the
+  domain`_).
 - **Drive** (``abl.drive``, :doc:`howto`). ``inflow_only`` and ``couette`` (a moving lid at the log law's speed at
   the top) need no rotation. ``geostrophic_column`` writes a 1-D column run first: with ``atmosphere.geostrophic_wind``
   not given, the column turns and scales the geostrophic wind until the wind at ``wind.height`` is ``wind.speed``
@@ -145,6 +147,8 @@ The case folder
        file.
    * - ``column/inputs``
      - The column run of a geostrophic drive.
+   * - ``wind_grid/inputs``, ``wind_grid.npy``
+     - With ``wind.speed_grid``: the run that writes the profile, and the factors that scale its columns to the grids.
    * - ``nest_<name>/inputs``
      - The deck of a nested patch.
    * - ``terrain.xyz``, ``roughness.xyz``
@@ -154,7 +158,9 @@ The case folder
        launcher (``MPI=`` runs without one); ``./run.sh key=value ...`` passes more inputs to the 3-D runs (for
        example ``steady.max_iterations=1``). A key the deck already holds stops STEER (a key given twice); change it
        in the YAML file, with ``--set``, or with ``steer_inputs``. A direction that already holds its answer is
-       skipped (below); ``RESUME=0 ./run.sh`` runs every direction.
+       skipped (below); ``RESUME=0 ./run.sh`` runs every direction. A geostrophic drive and ``wind.speed_grid`` call
+       this tool from it: ``STEER_CASE_TOOL=/path/to/make_steer_case.py`` and ``PYTHON=python3`` change the path and
+       the Python.
    * - ``case_summary.txt``
      - Domain, mesh, wind, notes and the deck checker's findings. With a geostrophic drive, ``run.sh`` adds a
        section "Library" after the runs (below).
@@ -177,9 +183,9 @@ the window's **Run** skip each direction that already holds its answer (``run.re
 print a line for each. A direction holds its answer when
 
 - its record ``.steer_ran`` (in ``dir_<deg>/``, or in the case folder for one direction) equals its decks now (the
-  run's, ``column/inputs`` and each ``nest_<name>/inputs``, byte for byte), the case's data list
+  run's, ``column/inputs``, ``wind_grid/inputs`` and each ``nest_<name>/inputs``, byte for byte), the case's data list
   ``.steer_case_data`` (the SHA-256 of each data file the tool wrote: ``terrain.xyz``, ``roughness.xyz``, the patch
-  terrains and the copied files) and the ``key=value`` arguments given to ``run.sh`` now (the window gives none); and
+  terrains, ``wind_grid.npy`` and the copied files) and the ``key=value`` arguments given to ``run.sh`` now (the window gives none); and
 - the run's ``log.txt`` and each patch's end in STEER's steady verdict (``steer: steady after N iterations``) followed
   by a plotfile ``<io.plot_file><step>`` that is still there with its ``Header``.
 
@@ -200,7 +206,8 @@ The test does not see:
 - another STEER executable (``STEER=``, ``run.executable`` or a rebuild) or a data file edited by hand after the case
   was written: use ``RESUME=0`` (or ``run.resume = false``) to run again;
 - an ``io.plot_file`` given as a ``run.sh`` argument, a run that writes no plotfile (``io.write_plotfile = 0``)
-  and an unsteady run (``steer: unsteady run ended``): these always run again.
+  an unsteady run (``steer: unsteady run ended``) and a run without a solve (``steady.stage = none``): these always
+  run again.
 
 A case folder written while the solver was called GUST (until December 2026) holds ``.gust_ran`` records and logs
 with the ``gust:`` prefix, which the test does not read: its directions run again. ``--overwrite`` on such a folder
@@ -539,6 +546,117 @@ Zardi (2004) for a convective boundary layer, from the same keys:
   ``domain.top``.
 
 It has no warm layer at the ground, as the paper's has none.
+
+A wind that varies over the domain
+----------------------------------
+
+``wind.speed_grid`` and ``wind.direction_grid`` take the place of ``wind.speed`` and ``wind.direction``: two rasters with
+the wind's speed and the direction it comes from at ``wind.height``, as WindNinja's ``griddedInitialization`` reads
+them and as ``make_steer_library.py`` writes them (`A wind library from a sweep`_). The wind starts the run and holds at the faces it
+enters through.
+
+.. code-block:: yaml
+
+   wind:
+     height: 10.                 # m: the height of the two grids
+     speed_grid: speed.asc
+     direction_grid: direction.asc
+     grid_units: mph             # mps (the default), mph, kph or kts
+
+**The grids.** GeoTIFF or ESRI ASCII, in the projection of the terrain or in latitude and longitude
+(``wind.grid_coordinates``; degrees need ``domain.center_lat_lon``). The two have the same cells, and the cells cover
+the domain. A cell in the domain without data, a speed outside 0 to 150 m/s, a direction outside 0 to 360 degrees and
+a wind that is 0 everywhere are refused. ``wind.grid_north`` says which north the directions are measured from: true north for a
+grid in degrees and the projection's north for the rest, unless given. A direction from true north is turned by the
+angle between the two at each point, which needs ``domain.center_lat_lon``.
+
+**The wind at a point.** With the speed :math:`S` and the direction :math:`\varphi` of a raster cell,
+
+.. math::
+
+   u = -S \sin\varphi, \qquad v = -S \cos\varphi,
+
+and :math:`u` and :math:`v` are interpolated linearly in :math:`x` and :math:`y` between the cells' centres. Between 350 and 10 degrees
+the wind is from the north. The interpolated speed is below the mean of the two speeds when the directions differ. In
+the outer half of the raster's outer cells the value of the centre holds.
+
+**In height.** Each column has the profile of a run with one wind (``log_law`` or ``power_law``), scaled to the wind of its point:
+
+.. math::
+
+   (u, v)(x, y, h) = (u, v)(x, y)\,\frac{P(h)}{P(h_\mathrm{ref})}, \qquad
+   k(x, y, h) = k_P(h)\,\frac{(u^2 + v^2)(x, y)}{P(h_\mathrm{ref})^2},
+
+with :math:`h` the height above the ground, :math:`P` STEER's profile, :math:`k_P` its turbulent kinetic energy and
+:math:`h_\mathrm{ref}` ``wind.height``.
+
+**The runs.** ``run.sh`` runs ``wind_grid/`` first: STEER writes the profile over the terrain on cells twice as large,
+without a solve. ``make_steer_case.py --fill-wind`` then scales each column of its checkpoint, and the terrain run
+reads the wind from there (``init.first_guess = nest``, ``bc.nest_parent``; :doc:`boundary_conditions`). ``run.sh``
+needs Python with PyYAML and numpy for that step (``PYTHON=...``). The set-up window does the same.
+
+**The faces.** A face the wind leaves through at every point is an outflow face. The other faces hold the grids' wind
+(``nest``). So two uniform grids and a wind oblique to the faces give the faces of the run with one wind. Along an axis the two side
+faces hold the wind in place of a slip wall.
+
+The grids' wind need not bring in as much air as it takes out. With an outflow face, that face takes what comes in, and the
+wind there is not the grids'. The notes of ``case_summary.txt`` give the difference when it is above 10 % of the inflow. In one trial, with
+:math:`u` falling from 8 to 4 m/s across the domain, the solved wind left at 8 m/s. Without an outflow face, STEER changes
+the wind through every face by one value for all heights, which matters most near the ground, where the wind is
+lightest. The notes estimate it at ``wind.height`` over flat ground, ``log.txt`` has the value STEER used, and the case is refused when the estimate is above 25 % of the
+faces' mean speed.
+
+**Without a solve.** ``steer_inputs: {steady.stage: none}`` stops after the mass-consistent adjustment (``init.projection``),
+as WindNinja's mass-conserving solver does. All four faces are then outflow faces, through which the adjustment may
+change the flow. STEER refuses inputs that have no effect without a solve;
+``Tests/Infrastructure/Case_Setup/wind_grid_adjust.yaml`` lists the ones to remove.
+
+**Limits.**
+
+- Neutral air, ``wind.drive = inflow_only``, one ``wind.upstream_roughness`` for the profile, and
+  ``model.length_scale_cap`` 100 m. Buildings, ``solver.grid_sequencing``, ``mesh.hierarchy_levels`` and
+  ``mesh.hierarchy_ratio`` are refused: the run has one level, and starts slower than a sequenced one. A nested patch
+  (``nests``) works: it starts from the terrain run's checkpoint.
+- ``steer_inputs`` go to the terrain run and its patches, not to ``wind_grid/``. The keys ``bc.inflow_*`` are refused.
+- The grids give the faces' wind, not a force in the domain: inside, the solve finds the steady flow that goes with the faces
+  and the ground, and may move away from the grids.
+- A calm patch of the grids on a face the wind enters through may have no steady state.
+- A wind that turns around a point inside the domain may have no steady state. One such trial (4 m/s across a
+  vortex of 4.5 m/s per km, 2.4 km wide) stayed at a residual of 5e-4. ``log.txt`` says ``not steady``.
+
+Measured on 48 × 48 × 24 cells over a 137 m hill (8 m/s from 240 degrees at 10 m), two uniform grids against the run with one
+wind:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Case
+     - Largest difference (m/s)
+     - RMS (m/s)
+     - Iterations (one wind, grids)
+   * - Flat, log law
+     - 6e-7
+     - 1e-8
+     - 126, 145
+   * - Flat, power law
+     - 5e-7
+     - 1e-8
+     - 128, 126
+   * - Hill
+     - 0.005
+     - 0.0006
+     - 109, 124
+   * - Hill without a solve, :math:`u` and :math:`v`
+     - 0.008
+     - 0.001
+     - none
+
+From 270 degrees, along an axis, the largest differences are 0.03 m/s (flat) and 0.09 m/s (a 100 m hill), as the side
+faces are not slip walls.
+
+The hill's difference is that of the wind interpolated from cells twice as large. Without a solve, :math:`w` in the lowest
+layer of the plotfile also differs (up to 0.36 m/s): the two starts fill the layer below the ground in different
+ways, which enters :math:`w` on the ground, not the flow through it.
 
 Upstream roughness of each direction
 ------------------------------------

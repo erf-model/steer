@@ -1,0 +1,19 @@
+# The same wind in every cell of the two grids, 8 m/s from 240 degrees: check_case_setup.py asks for the log law of a run
+# with wind.speed and wind.direction.
+case:
+  name: wind_grid_uniform
+domain:
+  half_width: 800.       # m
+  top: 500.
+mesh:
+  cell_size: 50.         # m
+  layers: 16
+  first_layer: 4.
+wind:
+  height: 10.            # m: the height the two grids hold for
+  speed_grid: speed.asc
+  direction_grid: direction.asc
+surface:
+  roughness: 0.03        # m
+solver:
+  max_iterations: 400

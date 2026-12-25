@@ -9,7 +9,7 @@ import math
 import os
 import re
 
-from . import atmosphere, fetch, geo, grid, gryning, jet, wind
+from . import atmosphere, fetch, geo, grid, gryning, jet, wind, wind_grid
 from .errors import CaseError
 from .terrain import Frame
 
@@ -168,6 +168,7 @@ def _resolve_wind(case, given, problems, plan, base_dir):
     if w["direction"] is not None and w["directions"] is not None:
         problems.append("wind.direction and wind.directions are both given: use one")
     plan.sweep = w["directions"] is not None
+    wind_grid.check(case, given, problems, plan, base_dir)
     directions = []
     if w["directions"] is not None:
         spec = w["directions"]
@@ -192,7 +193,7 @@ def _resolve_wind(case, given, problems, plan, base_dir):
             directions = []
     elif w["direction"] is not None:
         directions = [w["direction"]]
-    else:
+    elif not plan.wind_grid:
         problems.append("wind.direction: required (or wind.directions for a sweep)")
     plan.directions = directions
 
@@ -299,7 +300,7 @@ def _resolve_wind(case, given, problems, plan, base_dir):
         if a["geostrophic_wind"] is not None:
             problems.append("atmosphere.geostrophic_wind has no effect without a geostrophic wind.drive")
         if profile != "table":
-            for name in ("speed", "height"):
+            for name in ("height",) if plan.wind_grid else ("speed", "height"):
                 if w[name] is None:
                     problems.append("wind.%s: required with wind.profile = %s" % (name, profile))
     plan.drive = drive

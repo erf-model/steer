@@ -160,6 +160,17 @@ SPEC = {
                          unit="degrees", lo=0.0, hi=360.0),
         "directions": Key("any", None, "A sweep: a list of directions, or start, stop and step. One run folder per "
                           "direction. Not with direction."),
+        "speed_grid": Key("path", None, "Wind speed at wind.height over the domain: a GeoTIFF or an ESRI ASCII grid, as "
+                          "WindNinja and make_steer_library.py write them. With direction_grid; not with speed, direction "
+                          "or directions."),
+        "direction_grid": Key("path", None, "Direction the wind comes from (degrees clockwise from north, 0 to 360), on "
+                              "the cells of speed_grid."),
+        "grid_units": Key("choice", "mps", "Units of speed_grid: m/s, miles per hour, km/h or knots.",
+                          choices=("mps", "mph", "kph", "kts")),
+        "grid_coordinates": Key("choice", AUTO, "As terrain.coordinates, for the two wind grids.",
+                                choices=(AUTO, "projected", "geographic")),
+        "grid_north": Key("choice", AUTO, "The north direction_grid is measured from: grid (the projection's) or true. "
+                          "auto: true for a grid in latitude and longitude, else grid.", choices=(AUTO, "grid", "true")),
         "drive": Key("choice", "inflow_only", "What drives the flow (abl.drive): inflow_only, couette (a moving lid "
                      "at the log law's speed), geostrophic_column or geostrophic_inflow (Coriolis and a geostrophic "
                      "wind; the inflow profile comes from a column run made first).",

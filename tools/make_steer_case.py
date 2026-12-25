@@ -9,6 +9,7 @@
     tools/make_steer_case.py --example                    a starter case file
     tools/make_steer_case.py --write-yaml-reference Tests/inputs_yaml_reference   every key as commented YAML
     tools/make_steer_case.py --collect CASE_DIR           after run.sh: G per direction in library.json
+    tools/make_steer_case.py --fill-wind CASE_DIR         inside run.sh: the wind grids into the parent's checkpoint
 
 The case file holds sections (domain, terrain, mesh, wind, atmosphere,
 surface, model, solver, output, run, nests, steer_inputs); docs/case_setup.rst
@@ -36,7 +37,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from steer_case import library  # noqa: E402
+from steer_case import library, wind_grid  # noqa: E402
 from steer_case import CaseError, apply_override, build, key_reference_yaml, key_table_rst, key_table_text, load_yaml, validate  # noqa: E402
 
 EXAMPLE = """\
@@ -108,6 +109,8 @@ def parse_args(argv):
                          "(Tests/inputs_yaml_reference) and exit")
     actions.add_argument("--collect", metavar="CASE_DIR", help="after run.sh: write library.json and the case "
                          "summary's Library section from the column runs of a geostrophic drive, and exit")
+    actions.add_argument("--fill-wind", metavar="CASE_DIR", help="called by run.sh after the parent run of "
+                         "wind.speed_grid: scale its checkpoint to the wind grids, and exit")
     return parser, parser.parse_args(argv)
 
 
@@ -146,13 +149,24 @@ def main(argv=None):
         with open(args.write_yaml_reference, "w", encoding="utf-8") as out:
             out.write(key_reference_yaml())
         return 0
-    if args.collect:
+    if args.collect or args.fill_wind:
+        action = "--collect" if args.collect else "--fill-wind"
         others = [name for name, given in (("a case file", args.case_file is not None),
                                            ("single keys", bool(overrides_from_args(args) or args.assignments)),
                                            ("--dry-run", args.dry_run), ("--overwrite", args.overwrite),
-                                           ("--no-check", args.no_check), ("--strict", args.strict)) if given]
+                                           ("--no-check", args.no_check), ("--strict", args.strict),
+                                           ("--fill-wind", bool(args.collect and args.fill_wind))) if given]
         if others:
-            parser.error("--collect reads a written case folder; not with %s" % ", ".join(others))
+            parser.error("%s works on a written case folder; not with %s" % (action, ", ".join(others)))
+    if args.fill_wind:
+        try:
+            wind_grid.fill(args.fill_wind)
+        except CaseError as err:
+            for problem in err.problems:
+                sys.stderr.write("make_steer_case.py --fill-wind: %s\n" % problem)
+            return 2
+        return 0
+    if args.collect:
         try:
             lib = library.collect(args.collect)
             path = library.write(args.collect, lib)

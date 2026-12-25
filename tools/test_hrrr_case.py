@@ -464,14 +464,27 @@ class ParentTests(Folder):
                             self.assertAlmostEqual(got, want, places=9, msg="%s %s" % (name, (i, j, k)))
                 self.assertEqual(a[0, 0, 0, 0], -777.0)                    # ghosts are not written
 
-    def test_single_precision_is_refused(self):
-        write_multifab(self.dir, "u", [((0, 0, 0), np.zeros((1, 2, 2, 2)))])
+    def test_single_precision(self):
+        """A field of 4-byte reals is read and written as such; another byte order is refused."""
+        values = np.arange(8.0).reshape(1, 2, 2, 2)
+        write_multifab(self.dir, "u", [((0, 0, 0), values)])
         path = os.path.join(self.dir, "Level_0", "u_D_00000")
-        data = open(path, "rb").read()
+        with open(path, "rb") as f:
+            head = f.readline()
+        single = head.replace(b"((8, (64 11 52 0 1 12 0 1023)),(8, (8 7 6 5 4 3 2 1)))",
+                              b"((4, (32 8 23 0 1 9 0 127)),(4, (4 3 2 1)))")
+        self.assertNotEqual(single, head)
         with open(path, "wb") as f:
-            f.write(data.replace(b"((8, (64", b"((4, (32"). replace(b"(8, (8 7", b"(4, (4 3"))
-        with self.assertRaisesRegex(CaseError, "double-precision"):
-            hrrr.fabs(self.dir, "u")
+            f.write(single + values.astype("<f4").tobytes())
+        (_, _, a), = hrrr.fabs(self.dir, "u", "r+")
+        np.testing.assert_array_equal(a, values)
+        a[0, 1, 1, 1] = 70.0
+        a.flush()
+        self.assertEqual(list(hrrr.fabs(self.dir, "u"))[0][2][0, 1, 1, 1], 70.0)
+        with open(path, "wb") as f:
+            f.write(head.replace(b"8 7 6 5 4 3 2 1", b"1 2 3 4 5 6 7 8") + values.astype(">f8").tobytes())
+        with self.assertRaisesRegex(CaseError, "little-endian"):
+            list(hrrr.fabs(self.dir, "u"))
 
 
 LOG_LAW = lambda h: 5.0 * np.log(h / 0.1) / math.log(100.0)          # 5 m/s at 10 m over z0 = 0.1 m

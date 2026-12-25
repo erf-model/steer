@@ -211,9 +211,9 @@ class Hrrr:
 
 
 def fabs(folder, name, mode="r"):
-    """(lo, hi, array [ncomp, nz, ny, nx]) of every box of a MultiFab, ghosts included; mode r+ writes through."""
+    """(lo, hi, array [ncomp, nz, ny, nx]) of every box of a MultiFab, ghosts included, one after the other (each open
+    array holds a file descriptor); mode r+ writes through."""
     level = os.path.join(folder, "Level_0")
-    out = []
     with open(os.path.join(level, name + "_H")) as f:
         boxes = re.findall(r"FabOnDisk:\s+(\S+)\s+(\d+)", f.read())
     for fname, off in boxes:
@@ -223,13 +223,13 @@ def fabs(folder, name, mode="r"):
             line = f.readline().decode()
             start = f.tell()
         m = re.search(r"\(\((-?\d+),(-?\d+),(-?\d+)\) \((-?\d+),(-?\d+),(-?\d+)\) \((\d),(\d),(\d)\)\)\s+(\d+)", line)
-        if not m or "(8, (" not in line:
-            raise CaseError(f"{path}: not a double-precision field: {line!r}")
+        real = "<f8" if "(8 7 6 5 4 3 2 1)" in line else "<f4" if "(4 3 2 1)" in line else None
+        if not m or real is None:
+            raise CaseError(f"{path}: not a little-endian field of 4 or 8 byte reals: {line!r}")
         g = [int(v) for v in m.groups()]
         lo, hi = np.array(g[0:3]), np.array(g[3:6])
         n = hi - lo + 1
-        out.append((lo, hi, np.memmap(path, dtype="<f8", mode=mode, offset=start, shape=(g[9], n[2], n[1], n[0]))))
-    return out
+        yield lo, hi, np.memmap(path, dtype=real, mode=mode, offset=start, shape=(g[9], n[2], n[1], n[0]))
 
 
 def plotfile(path):
@@ -237,7 +237,7 @@ def plotfile(path):
     with open(os.path.join(path, "Header")) as f:
         H = f.read().split("\n")
     nv = int(H[1])
-    boxes = fabs(path, "Cell")
+    boxes = list(fabs(path, "Cell"))
     nx, ny, nz = np.array([b[1] for b in boxes]).max(0) + 1
     C = np.empty((nv, nz, ny, nx))
     for lo, hi, a in boxes:

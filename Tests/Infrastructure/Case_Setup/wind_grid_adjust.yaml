@@ -1,0 +1,33 @@
+# The wind of wind_grid.yaml without a solve: STEER writes its first guess after the mass-consistent adjustment. That wind
+# has no divergence, so the adjustment leaves it as it is and every cell can be compared with the closed form
+# (check_case_setup.py). steer_inputs removes the inputs STEER refuses without a solve.
+case:
+  name: wind_grid_adjust
+domain:
+  half_width: 800.       # m
+  top: 500.
+mesh:
+  cell_size: 50.         # m
+  layers: 16
+  first_layer: 4.
+wind:
+  height: 10.            # m: the height the two grids hold for
+  speed_grid: speed.asc
+  direction_grid: direction.asc
+surface:
+  roughness: 0.03        # m
+model:
+  lee_setting: none
+steer_inputs:
+  steady.stage: none
+  steady.sweep: null
+  steady.cfl_max: null
+  steady.max_iterations: null
+  simplec.w_vnn_cap: null
+  turb.max_geom_lscale: null
+  turb.tke_floor: null
+  forcing.gravity: null
+  io.turb_plot_file: null
+  bc.rayleigh_zdamp: null
+  bc.rayleigh_dampcoef: null
+  bc.rayleigh_fields: null

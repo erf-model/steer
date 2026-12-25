@@ -67,6 +67,8 @@ def decks(run):
     files = ["inputs"]
     if run["column"]:
         files.append("column/inputs")
+    if run.get("wind_grid"):
+        files.append("wind_grid/inputs")
     files += ["nest_%s/inputs" % p for p in run["patches"]]
     return files
 
