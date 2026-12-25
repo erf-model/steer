@@ -29,8 +29,8 @@ Terrain and mesh
 Weather models
 --------------
 
-- No script in the repository converts HRRR or any other weather model's files. :doc:`walkthroughs/weather_model` lists
-  what a converter has to write.
+- ``tools/make_hrrr_case.py`` sets up HRRR hours in the contiguous United States. For another weather model you write
+  the parent checkpoint and the maps yourself (:doc:`walkthroughs/weather_model`).
 - One hour at a time, taken as steady. Aloft the patch is the parent's wind.
 
 Forests, buildings and solar arrays

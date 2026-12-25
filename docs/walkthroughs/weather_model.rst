@@ -6,14 +6,14 @@ weather aloft but not the ridge and the gully below it. STEER can take the model
 and solve the wind near the ground over finer terrain.
 
 **You will** do this twice over: first with a small run that anyone can repeat, where a coarse STEER run plays the
-part of the weather model; then with the list of what a real HRRR hour has to supply.
+part of the weather model; then with a real HRRR hour, set up by one command.
 
-**You need** 2 MPI ranks and about 10 seconds.
+**You need** 2 MPI ranks and about 10 seconds for the first half.
 
 .. important::
 
-   The repository has no script that turns HRRR files into STEER files. You make the parent checkpoint and the maps
-   described below with your own tools. The first half of this page needs no weather data.
+   The first half of this page needs no weather data. The second half uses ``tools/make_hrrr_case.py``, which
+   downloads HRRR and terrain data for you.
 
 How it works
 ------------
@@ -124,82 +124,177 @@ Both are steady in about 90 iterations, a few seconds each. The patch is a singl
      - 5.30
      - 8.10
 
-What a real HRRR hour has to supply
------------------------------------
+A real HRRR hour
+----------------
 
-.. list-table::
+``tools/make_hrrr_case.py`` does all of it for one place and one hour in the contiguous United States. It downloads the
+hour and the terrain, writes the three runs below, runs them and compares the result with HRRR.
+
+**You need** numpy, scipy and PyYAML; herbie-data and cfgrib for the download (``pip install herbie-data cfgrib``); a
+double-precision STEER with MPI; and Linux or macOS for ``--run``. The HRRR files of one hour are about 0.5 GB. They are
+deleted after the part around the site is cut out, unless ``--grib-dir`` names a folder to keep them in.
+
+.. code-block:: bash
+
+   python3 $REPO/tools/make_hrrr_case.py --lat 35.87 --lon -100.90 --valid "2024-02-27 21:00" \
+       --out plains --steer $STEER --run
+
+Without ``--run`` it only writes the case. ``STEER=... plains/run.sh`` then runs it. A run that was stopped goes on from
+the last finished step. A step whose ``inputs`` or terrain you have changed is run again, with every step after it.
+
+.. list-table:: The three runs. All have the same layers: 10 m at the ground, growing by 1.08, up to the relief plus 3000 m, or plus 1.5 times the boundary-layer height where that is more
+   :header-rows: 1
+   :widths: 14 14 16 56
+
+   * - Folder
+     - Cells
+     - Width
+     - What it is for
+   * - ``p0``
+     - 1 km
+     - 56 km
+     - A mesh. HRRR's wind, temperature and turbulence are written into its checkpoint, by height above the ground
+   * - ``p1``
+     - 500 m
+     - 50 km
+     - The parent of the patch
+   * - ``patch``
+     - 125 m
+     - 25 km
+     - The result: the wind solved over fine terrain
+
+.. list-table:: What the patch takes from HRRR
    :header-rows: 1
    :widths: 32 36 32
 
-   * - From the weather model
+   * - From HRRR
      - Goes to
-     - Needed?
+     - Use
    * - Wind, potential temperature and turbulence in 3-D
      - The parent checkpoint (``bc.nest_parent``)
-     - Yes
+     - Side faces and first guess; the temperature is held everywhere, and its buoyancy acts on the wind
    * - Boundary-layer height
-     - ``turb.convective_zi_file``, and ``bc.rayleigh_zi_file`` to hold the wind above it
-     - By day. Without the second, the wind is held above ``bc.rayleigh_zdamp`` only
-   * - Surface heat flux
-     - ``bc.surface_heat_flux_file``, or one value in ``bc.surface_heat_flux``
-     - Yes. Positive by day, negative at night; without it the ground layer is neutral
+     - ``hrrr_zi.xyq``: ``bc.rayleigh_zi_file``, ``turb.convective_zi_file``
+     - Above it, u, v and the turbulence are held and w is drawn to zero; it also sets the daytime mixing
+   * - Sensible and latent heat flux
+     - ``hrrr_flux.xyq``: ``bc.surface_heat_flux_file``
+     - Stability of the surface layer (its drag) and daytime mixing. It does not change the held temperature
    * - Roughness length
-     - ``bc.surface_z0_file``
-     - If it varies over the patch
-   * - Pressure gradient
-     - ``forcing.pressure_gradient_file``
-     - Optional; read its limits first (:ref:`pressure-gradient-file`)
+     - ``hrrr_z0.xyq``: ``bc.surface_z0_file``
+     - Drag of the ground
+   * - Pressure, only with ``--pressure-gradient``
+     - ``hrrr_force.bin``: ``forcing.pressure_gradient_file``
+     - HRRR's pressure-gradient force. Below 200 m above the ground it keeps its value at 200 m
 
-The steps below, and the settings after them, come from trial runs with HRRR whose decks are not in the repository. Take
-them as a starting point; no test covers them.
+Wind, temperature and force are placed by height above the ground. Where the patch's ground is higher than HRRR's, they
+come from that much lower in HRRR's air. The heights of HRRR's levels are computed from its pressures: its own height
+field puts the first level about 2 m higher than its 10 m wind implies.
 
-#. **Make the parent mesh.** Run STEER on the weather model's terrain with 1 km cells over about 50 km, and any simple
-   wind. ``steady.stage = none`` is enough: you only want a checkpoint with the right layout.
-   Give it the layers you want in the last patch (top, first layer, stretching: table below). Every patch must have
-   exactly its parent's layers.
-#. **Put the model's fields into that checkpoint.** Interpolate them by height above the ground, not by height above
-   sea level, since the two terrains differ. Turn the winds from the model's grid to your map's east and north.
-   The fields to replace are ``u``, ``v`` and ``w`` (on the cell faces) and ``theta`` and ``tke`` (cell centres) in the
-   checkpoint's ``Level_0`` folder, in AMReX's MultiFab format (:doc:`../output`).
-#. **Step down in size.** An intermediate patch of 500 m cells, then a patch of 125 m cells over 25 km (``bc.nest_ratio``
-   2, then 4). Each patch lies on its parent's cell faces, at least two parent cells inside its sides.
-#. **Blend the terrain** near the patch's faces to the parent's (``terrain.nest_blend_width``, about 1 km), so the
-   wind does not hit a step there. A log warning about the net flux usually means the patch's ground differs from the
-   parent's at the faces.
-#. **Use a forecast hour** (f01 or later) rather than the analysis (f00), whose vertical wind is close to zero.
-
-.. list-table:: Recommended settings for a patch of 125 m cells
+.. list-table:: Options
    :header-rows: 1
-   :widths: 46 54
+   :widths: 32 16 52
 
-   * - Setting
-     - Start from
-   * - Domain top
-     - The relief plus 3000 m
-   * - First layer and stretching
-     - 10 m, ratio 1.08
-   * - ``bc.rayleigh_zdamp``
-     - 0.7 × the top
-   * - ``turb.convective``
-     - ``zi_balance`` by day
-   * - ``turb.long_tail_length``
-     - Off. About 30 m if the turbulence dies out at night; larger values mix too much (:doc:`../turbulence_model`)
-   * - ``turb.realizability``, ``turb.nut_relax``
-     - 0.309, 0.5
-   * - ``forcing.coriolis``, ``forcing.latitude``
-     - 1, the site's latitude
+   * - Option
+     - Default
+     - Effect
+   * - ``--lat``, ``--lon``, ``--valid``, ``--out``
+     - (needed)
+     - The centre in degrees (20 to 55 north, -135 to -60 east), the hour in UTC, and a new folder
+   * - ``--lead``
+     - 1
+     - Age of the forecast in hours, 1 to 18. The analysis (0) is refused: its vertical wind is close to zero
+   * - ``--long-tail``
+     - 150
+     - ``turb.long_tail_length``, a whole number of metres, 0 or more: mixing in stable air. 0 is off
+   * - ``--pressure-gradient``
+     - (off)
+     - Drives the patch with HRRR's pressure-gradient force and sets ``simplec.theta = frozen``. The default,
+       ``frozen_buoyant``, gets the same thermal forcing from the held temperature; both together would count it twice
+       (:doc:`../governing_equations`)
+   * - ``--max-iterations``
+     - 4000
+     - ``steady.max_iterations`` of the patch, at least 1. For an existing case change it in ``patch/inputs``
+   * - ``--hrrr``
+     - (download)
+     - A cut-out from an earlier case (``hrrr.npz``), with no download. Its hour is not checked
+   * - ``--grib-dir``
+     - (deleted)
+     - Keeps HRRR's files in this folder and uses those already there
+   * - ``--ranks``, ``--steer``
+     - 4, ``$STEER``
+     - How to run STEER
+   * - ``--case``, ``--run``, ``--compare``
+     -
+     - An existing case; run what is left of it; print the comparison again
+
+Set-up options are refused with ``--case``: change ``patch/inputs`` and use ``--run`` again. ``compare.txt`` holds the comparison: the 10 m wind, and
+the wind by height above each model's ground, 2.5 km or more inside the patch's sides.
+
+After 1200 iterations, a patch whose residual has fallen by less than 30 % in 600 iterations is stopped, unless
+:math:`r \le 10^{-4}` already. The tool then says so, exits with status 2 and leaves no wind. A patch that reaches
+``steady.max_iterations`` without a steady verdict does leave a wind, with a warning.
+
+.. list-table:: Two hours run with the command above and default options (4 ranks)
+   :header-rows: 1
+   :widths: 34 33 33
+
+   * -
+     - Plains, Texas (35.87, -100.90), 2024-02-27 21 UTC
+     - Coastal mountains, California (34.07, -118.54), 2025-01-07 19 UTC
+   * - Relief in the patch
+     - 192 m
+     - 856 m
+   * - Steady after
+     - 187 iterations, 30 min
+     - 442 iterations, 41 min
+   * - Mean 10 m wind, STEER and HRRR
+     - 13.95 and 14.80 m/s
+     - 8.05 and 10.19 m/s
+   * - 10 m wind: mean difference, rms
+     - -0.86, 1.17 m/s
+     - -2.14, 3.97 m/s
+   * - rms at 100 m and 900 m
+     - 0.80, 0.25 m/s
+     - 4.73, 0.94 m/s
+   * - Wind added at the sides of ``p1``
+     - +0.39 m/s
+     - +0.10 m/s
+
+The times are from a laptop that was busy with other work. Over the mountains the two winds differ by 4 to 5 m/s (rms)
+up to 400 m, where the patch has slopes that HRRR's 3 km grid does not.
+
+These compare two models. They are not errors against measurements.
+
+The long tail is 150 m here. That value was chosen by the wind up to 300 m in one night hour over flat ground in
+Oklahoma. In a column test against large-eddy simulations it cooled the ground too fast, and 30 m or none was closer
+(:doc:`../turbulence_model`). Try smaller values if the wind near the ground is too well mixed.
+
+Another weather model
+---------------------
+
+The tool reads HRRR only. For another model, write the same files with your own tools:
+
+#. Make the parent mesh: a STEER run with ``steady.stage = none`` on coarse cells and the layers of the last patch. Every
+   patch must have exactly its parent's layers.
+#. Replace ``u``, ``v`` and ``w`` (on the cell faces) and ``theta`` and ``tke`` (cell centres) in the checkpoint's
+   ``Level_0`` folder, in AMReX's MultiFab format (:doc:`../output`). Interpolate by height above the ground, and turn
+   the winds to your map's east and north. ``fill_parent`` in ``tools/steer_case/hrrr.py`` does this for HRRR.
+#. Write the maps of the table above as ``x y value`` lines, and the force as :ref:`pressure-gradient-file` describes.
 
 What to expect: over one daytime hour at a flat site in Oklahoma, the patch's wind differed from the forecast that
 drove it by 0.39 m/s (rms) without a convective option and 0.21 m/s with ``zi_balance`` (:doc:`../turbulence_model`).
 Those runs used ``simplec.theta = frozen`` and damped only the vertical wind aloft.
-That compares two models. It is not an error against measurements.
 
 Limits
 ------
 
 - One hour at a time, taken as steady. The patch does not follow the weather as it changes.
 - Dry air. Choose hours without low cloud or rain.
-- Stable nights are harder: a run may stop without a steady verdict. Read the log before you use the wind.
+- STEER's top is a wall, but HRRR's air rises or sinks through that height. The mass this leaves over is taken out evenly
+  at the four sides: by 0.07 to 0.43 m/s at every height of ``p1`` in six cases. ``compare.txt`` gives the value.
+- Stable nights are harder: a run may stop without a steady verdict. Read the log before you use the wind. The one
+  night hour tried over mountains with these nested runs stopped in the surface layer, where no friction velocity
+  fits the heat flux in one column. The tool warns when the ground cools.
 - With a held temperature the patch does not make its own lee waves, and air is not blocked by terrain that the parent
   does not resolve. A held temperature that falls with height drives updrafts that do not die out. The temperature is
   taken layer by layer, not by altitude (:doc:`../solution_algorithm`, prescribed potential temperature).
@@ -212,7 +307,9 @@ Data and acknowledgements
 -------------------------
 
 HRRR is developed and run by NOAA, whose open archive makes its files public. Thanks to NOAA and the model's
-developers. No HRRR data is in this repository.
+developers. The tool downloads it with `Herbie <https://github.com/blaylockbk/Herbie>`__ by Brian Blaylock. The terrain is
+from AWS Terrain Tiles (:doc:`../case_setup`, terrain data); ``dem.sources.txt`` in the case names its sources. No HRRR
+or terrain data is in this repository.
 
 Where next
 ----------

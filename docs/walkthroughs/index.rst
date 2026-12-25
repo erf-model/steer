@@ -32,9 +32,9 @@ The pages are independent. :doc:`terrain` is a good first one. Times are wall ti
      - 4
      - 1 min each
    * - :doc:`weather_model`
-     - Drive a fine patch from a larger run, hold the wind aloft, and see what HRRR has to supply
-     - 2
-     - 10 s
+     - Drive a fine patch from a larger run and hold the wind aloft; then set up a real HRRR hour
+     - 2; 4 for HRRR
+     - 10 s; HRRR 30 to 40 min
    * - :doc:`forest`
      - A stand of trees on a ridge
      - 2

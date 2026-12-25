@@ -45,8 +45,8 @@ Layout
                     (Tests/Unit_Tests/) and shared check scripts (Tests/Supporting_Files/)
    docs/            this documentation (Sphinx)
    extern_erf/      files copied from ERF, listed in EXTRACTED.md
-   tools/           case set-up (make_steer_case.py, check_steer_inputs.py, fetch_terrain.py,
-                    steer_gui.py), input reference, drift check, VERSIONS check,
+   tools/           case set-up (make_steer_case.py, make_hrrr_case.py, check_steer_inputs.py,
+                    fetch_terrain.py, steer_gui.py), input reference, drift check, VERSIONS check,
                     Kestrel scripts (tools/kestrel/)
    external/        AMReX and GoogleTest submodules
 
