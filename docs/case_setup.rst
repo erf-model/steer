@@ -658,6 +658,151 @@ The hill's difference is that of the wind interpolated from cells twice as large
 layer of the plotfile also differs (up to 0.36 m/s): the two starts fill the layer below the ground in different
 ways, which enters :math:`w` on the ground, not the flow through it.
 
+.. _hourly-runs:
+
+One run for each forecast hour
+------------------------------
+
+``tools/make_forecast_runs.py`` starts one run from each hour of a weather forecast, with the model's 10 m wind as it
+varies over the domain (`A wind that varies over the domain`_), and writes one ``.atm`` file of the hours. The models are
+those of ``make_steer_library.py forecast``, your own WRF files among them
+(:ref:`Forecast hours of a weather model <library-forecast>`).
+
+.. code-block:: bash
+
+   python3 tools/make_forecast_runs.py write site.yaml --model hrrr --cycle 2026-08-14T12 --hours 6 18
+   STEER=/path/to/steer MPI="mpiexec -n 8" ./site_hrrr_20260814T12Z/run.sh
+   python3 tools/make_forecast_runs.py collect site_hrrr_20260814T12Z --utc-offset -6 \
+       --grids fire --height 6.096 --speed-units mph --report hours.csv
+
+``site.yaml`` is a case description of ``make_steer_case.py``, placed by ``domain.center_lat_lon``. Its ``wind.speed``,
+``wind.direction`` and ``wind.directions`` are not used, and a note says so. ``wind.height`` is 10 m, the height of the
+models' wind; another value is refused. The refusals of a gridded wind hold here too: neutral air,
+``wind.drive: inflow_only``, no buildings. Nested patches are refused.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 20 50
+
+   * - Option of ``write``
+     - Default
+     - Effect
+   * - ``--model``, ``--cycle``, ``--hours``, ``--wrf-files``, ``--grib-dir``
+     - as for ``forecast``
+     - The hours, as for ``make_steer_library.py forecast``.
+   * - ``--out DIR``
+     - ``<case>_<model>_<cycle>`` in ``case.output_dir``
+     - The folder of the runs.
+   * - ``--set section.key=value``
+     - none
+     - Any key of the case description, as for ``make_steer_case.py``; repeatable.
+   * - ``--overwrite``
+     - off
+     - Writes into a folder that is not empty. Folders of hours that are no longer asked for stay there unused, and a note
+       names them.
+   * - ``--skip-refused``
+     - off
+     - Leaves out the hours whose wind is refused, and names them. Without it, one such hour refuses all.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 20 50
+
+   * - Option of ``collect``
+     - Default
+     - Effect
+   * - ``--utc-offset``
+     - required
+     - Local time less UTC, in hours, -12 to 14 in quarters.
+   * - ``--grids DIR``, ``--height``, ``--speed-units``, ``--prefix``, ``--prj``, ``--cloud-cover``
+     - none
+     - The ``.atm`` file and its grids, as for ``forecast``. No library is needed: the runs are read at ``--height``.
+   * - ``--report FILE.csv``
+     - none
+     - The printed table: the times, the run's status and iterations, the number of the model's points; at 10 m, the
+       model's mean speed, the speed and direction of its mean wind vector, those of the run over the same cells, and the
+       rms misfit (m/s; degrees from grid north).
+   * - ``--skip-refused``
+     - off
+     - Leaves out the hours that are not finished or not steady, and names them. Without it, one such hour refuses all.
+
+*What is written.* The folder holds ``hour_006/`` and so on, one case folder each (``hour_002h45/`` for an output between
+two hours); ``winds/``, the two rasters of each hour and the model's points; ``run.sh``, which runs the hours one after
+the other and skips those that are steady already (an hour without a solve is run again); and ``forecast.json``, the list of the hours. The case is checked before the
+model's files are read, and every hour's wind before a folder is written.
+
+*From the model's points to the rasters.* The wind is turned to grid north and interpolated linearly between the four
+points of the model's grid around each raster cell. The raster's cells are an eighth of the model's spacing, or one cell
+of the mesh when that is larger. When the model's points are closer than that, a raster cell has the mean of several such
+values at even places in it, at most one spacing of the model apart. A domain that the model's points do not cover is refused.
+
+*Which of the two routes.* The library makes its runs once and then serves any forecast in seconds, with one regional
+wind per hour. This route makes a run for every hour and holds the model's wind at the faces the air enters through. Use
+it when that wind differs from one side of the domain to the other. It need not be closer to the model inside the domain.
+The library fits its speed to the model's wind over the whole domain. A run of this route matches it only at the faces that
+hold the wind, and the solve then finds its own wind over the ground.
+
+.. list-table:: One hour each: 9.6 by 8 km, 200 m cells, 10 m wind in m/s, rms misfit to the model
+   :header-rows: 1
+   :widths: 34 16 16 17 17
+
+   * - Hour
+     - Model, mean vector
+     - This route, mean vector
+     - This route, misfit
+     - Library, misfit
+   * - HRRR, plain, strong wind
+     - 14.7
+     - 13.4
+     - 1.35
+     - 0.65
+   * - HRRR, foothills, spring afternoon
+     - 12.7
+     - 10.6
+     - 2.63
+     - 1.84
+   * - The same, without a solve
+     - 12.7
+     - 12.3
+     - 1.39
+     - 1.84
+   * - HRRR, downslope windstorm
+     - 21.7
+     - 16.1
+     - 6.67
+     - 2.12
+   * - WRF with 111 m cells, the same storm
+     - 16.6
+     - 13.9
+     - 6.95
+     - 5.47
+
+The library leaves out the outer half cells of the domain, so the two routes compare a few points more or less. The wind of the WRF
+domain scatters by 4.9 m/s about its own mean vector: there, one constant wind is closer to the model than either route.
+
+The solved runs of this route were 9 to 26 % slower than the model inside the domain. Three things are known about it:
+
+- About 3 points are the reading at 10 m, which is linear between the cell centres at 5 and 15 m of these meshes, where the
+  wind follows a logarithm. A thinner ``mesh.first_layer`` makes this smaller. The library's fit takes it up in its speed.
+- The solve slows the wind near the ground behind the inflow face. Over the same three sites, runs with a uniform 8 m/s at the inflow
+  had 7.0 to 7.2 m/s on average at 10 m, 10 to 12 % less, those 3 points included. This is all of the plain's difference.
+- About 5 points remain in the foothills and 13 in the HRRR storm. They are not explained here. In both, the model's wind takes 7 % more air out
+  of the domain than it brings in, and an outflow face lets out only what comes in, so this is a likely part.
+
+In the WRF hour the mean speed rises from 10 m/s in the west to 19 m/s in the middle of the domain, which a neutral run that is
+held at the faces does not follow. ``steer_inputs: {steady.stage: none}`` stops after the mass-consistent adjustment and stays
+closer to the model (`A wind that varies over the domain`_ has the other keys it needs); the table then says ``no solve``.
+
+*Limits.*
+
+- Each hour is a steady run of its own, in neutral air. The limits of ``forecast`` hold here too.
+- A run may be slower than the model inside the domain. Read the misfit before you use the wind.
+- An hour may have no steady state. In the second output of the WRF storm, 45 minutes later, the residual swung between 1.4e-4 and
+  1.2e-3 until the run was stopped after 4900 iterations. Such a run goes on to ``solver.max_iterations``; a lower value saves time.
+- When no face is an outflow face, an hour with much more air in than out, or out than in, is refused
+  (`A wind that varies over the domain`_). So is a calm hour.
+- Each hour's folder holds its own copy of the terrain.
+
 Upstream roughness of each direction
 ------------------------------------
 
@@ -1388,7 +1533,12 @@ case must be placed by ``domain.center_lat_lon``, and it must be neutral, as for
      - every hour
      - 1 to 264, not hourly to the end; where the step changes depends on the cycle
 
-All but GFS cover the contiguous United States. If the archives lack an hour, or an hour does not arrive within 180 s, the
+   * - ``wrf``
+     - Your own WRF run
+     - ``--wrf-files``; the files give the start
+     - The output times of the files
+
+All but GFS and WRF cover the contiguous United States. If the archives lack an hour, or an hour does not arrive within 180 s, the
 command names it and stops before it writes any wind. A file that arrives damaged is asked for once more. The download needs
 ``pip install herbie-data eccodes`` and takes a few MB an hour at most.
 
@@ -1401,12 +1551,15 @@ command names it and stops before it writes any wind. A file that arrives damage
      - Effect
    * - ``--model``
      - required
-     - ``hrrr``, ``rap``, ``nam``, ``gfs`` or ``nbm``.
+     - ``hrrr``, ``rap``, ``nam``, ``gfs``, ``nbm`` or ``wrf``.
+   * - ``--wrf-files FILE ...``
+     - none
+     - With ``--model wrf``, and needed there: the ``wrfout`` files of one domain (*WRF files* below).
    * - ``--cycle``
      - required
-     - The start of the forecast, ``YYYY-MM-DDTHH`` in UTC; one of the model's cycles.
+     - The start of the forecast, ``YYYY-MM-DDTHH`` in UTC; one of the model's cycles. Refused with ``wrf``.
    * - ``--hours``
-     - required
+     - required; every output time with ``wrf``
      - ``FIRST``, ``FIRST LAST`` or ``FIRST LAST STEP``: whole hours after the cycle, in the model's range. ``STEP`` is
        1 when left out, and goes from ``FIRST`` to ``LAST`` in whole steps.
    * - ``--utc-offset``
@@ -1435,7 +1588,36 @@ command names it and stops before it writes any wind. A file that arrives damage
    * - ``--grib-dir DIR``
      - none
      - Keeps the model's files in this folder. An hour whose file is there is read from it, with no network. Without the
-       option they are deleted.
+       option they are deleted. Refused with ``wrf``.
+
+*WRF files.* ``--model wrf --wrf-files wrfout_d02_*`` reads ``U10`` and ``V10`` from WRF's own history files (netCDF; needs
+``pip install netCDF4``). A file may hold several times. The hours count from the start of the simulation, which a
+restart does not change. Without ``--hours`` every output time is used, also those between two hours. Times are rounded
+to the minute; of output every few seconds the time nearest each minute is used. Give the files of one domain of one run, and choose the domain whose cells suit the site. A time that two
+files hold is used once if their winds are the same, and refused if not. The first output of many runs has no 10 m wind
+yet, and is then refused as calm.
+
+WRF gives the wind along its own grid. ``COSALPHA`` and ``SINALPHA`` turn it to true north:
+
+.. math::
+
+   u = U_{10} \cos\alpha - V_{10} \sin\alpha, \qquad v = V_{10} \cos\alpha + U_{10} \sin\alpha .
+
+When a file has been cut down and lacks them, the angle comes from the map projection,
+:math:`\alpha = -n\,(\lambda - \lambda_0)`, with :math:`\lambda` the longitude, :math:`\lambda_0` ``STAND_LON`` and :math:`n` the
+constant of the map's cone: 0 on a Mercator map, :math:`\pm 1` on a polar stereographic one (the sign of ``TRUELAT1``), and
+on a Lambert map with the true latitudes :math:`\phi_1` and :math:`\phi_2`
+
+.. math::
+
+   n = \frac{\ln(\cos\phi_1 / \cos\phi_2)}{\ln\left[\tan(\pi/4 - \phi_1/2) / \tan(\pi/4 - \phi_2/2)\right]},
+   \qquad n = \sin\phi_1 \ \text{when}\ \phi_1 = \phi_2 .
+
+In one file with both, the two angles agreed to 0.1 degree. Other maps without the two fields, and idealized runs, are
+refused.
+
+A WRF domain with cells of about 100 m holds single gusts. Its 10 m wind is then one moment of a turbulent flow and not a
+mean. Prefer a coarser domain of the same run.
 
 *How an hour is fitted.* The fit is the one of ``fit``, with the model's grid points in place of the stations; every
 point counts the same. A point of the model stands for a cell of 2.5 to 28 km, so it is compared with the library's
@@ -1474,17 +1656,18 @@ it was below 0.5 in a tenth of the night boxes.
 - An error of the forecast stays in the result.
 - An hour in which the model is calm at every point is refused.
 
-Local WRF files, and a wind that varies over the domain, are not read.
+For a wind that varies over the domain, see :ref:`One run for each forecast hour <hourly-runs>`.
 
 From Python:
 
 .. code-block:: python
 
-   from steer_library import Library, forecast, nwp
+   from steer_library import Library, forecast, nwp, wrf
    site = forecast.Site(Library("CASE_DIR"))
    cycle = nwp.parse_cycle("2026-08-14T12")
    leads = nwp.check_request("hrrr", cycle, [6, 18])
    hours = nwp.load("hrrr", cycle, leads, site.site, site.reach, "grib")
+   # or: run = wrf.open_run(files); hours = wrf.load(run, wrf.select(run, None), site.site, site.reach)
    rows = forecast.fit_hours(site, hours)                  # fit_direction, fit_speed, rms, ... of each hour
 
 *Data.* HRRR, RAP, NAM, GFS and NBM are forecasts of the United States National Oceanic and Atmospheric Administration
