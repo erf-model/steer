@@ -5083,6 +5083,12 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_jet
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_jet_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # A wind from two rasters (tools/steer_case/wind_grid.py, wind.speed_grid and wind.direction_grid) against closed
+    # forms, on grids and a parent checkpoint made in the test.
+    add_test(NAME steer_wind_grid_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_wind_grid
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_wind_grid_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # The terrain download (tools/fetch_terrain.py) on tiles made in the test: no network.
     add_test(NAME steer_dem_selftest
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_dem
@@ -5110,7 +5116,8 @@ if(_steer_case_python EQUAL 0)
             string(JOIN " " _case_launch ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
                    ${STEER_MPIEXEC_PREFLAGS})
         endif()
-        foreach(case IN ITEMS flat_sweep flat_nest column_target column_axis hill upstream gryning jet)
+        foreach(case IN ITEMS flat_sweep flat_nest column_target column_axis hill upstream gryning jet
+                wind_grid wind_grid_uniform wind_grid_adjust)
             set(_case_dir ${CMAKE_CURRENT_BINARY_DIR}/run/rt_case_setup_${case})
             file(MAKE_DIRECTORY ${_case_dir})
             add_test(NAME rt_case_setup_${case}

@@ -17,10 +17,13 @@ the case description (`docs/case_setup.rst`).
 | `upstream.yaml` | `wind.upstream_roughness: auto` from 270 degrees over a half-plane regional map (0.03 m west of x = 1200 m, 1 m east), which also sets the ground; `wind.drive: geostrophic_inflow` at 45 degrees north with the recommended lee setting. |
 | `gryning.yaml` | `wind.profile: gryning` (the wind profile of the whole boundary layer, Gryning et al. 2007), neutral, over 10 km of flat ground from 270 degrees. |
 | `jet.yaml` | `wind.profile: low_level_jet` (a nocturnal jet, Shapiro and Fedorovich 2010), 18 m/s at 200 m, over 10 km of flat ground in air held stable. |
-| `check_case_setup.py` | Copies a YAML file to the run directory (writes `hill.asc` for the hill and `regional.xyz` for `upstream`), writes the case, runs `run.sh` and checks the result. |
+| `wind_grid.yaml` | `wind.speed_grid` and `wind.direction_grid`: a wind linear in x and in y at 10 m, solved. |
+| `wind_grid_uniform.yaml` | The same with 8 m/s from 240 degrees in every cell of the grids. |
+| `wind_grid_adjust.yaml` | The wind of `wind_grid.yaml` without a solve: the mass-consistent adjustment alone. |
+| `check_case_setup.py` | Copies a YAML file to the run directory (writes `hill.asc` for the hill, `regional.xyz` for `upstream` and `speed.asc` and `direction.asc` for `wind_grid*`), writes the case, runs `run.sh` and checks the result. |
 
 ## Data and acknowledgements
-No downloaded data. The hill grid and the regional roughness map are written by `check_case_setup.py` from formulas.
+No downloaded data. The hill grid, the regional roughness map and the wind grids are written by `check_case_setup.py` from formulas.
 
 ## How to run
 ```bash
@@ -32,7 +35,7 @@ python3 <repo>/Tests/Infrastructure/Case_Setup/check_case_setup.py flat_sweep --
 ```
 
 ## Expected Results
-Every YAML file here but `jet.yaml` has a wind of 8 m/s at 10 m over z0 = 0.03 m. The 10 m wind is the planar mean, linear in
+Every YAML file here but `jet.yaml`, `wind_grid.yaml` and `wind_grid_adjust.yaml` has a wind of 8 m/s at 10 m over z0 = 0.03 m. The 10 m wind is the planar mean, linear in
 ln(z + z0) between the cell centres around 10 m.
 - All cases: `make_steer_case.py --strict` exits with 0 (written, the deck checker finds no error or warning) and
   `run.sh` exits with 0.
@@ -86,12 +89,22 @@ ln(z + z0) between the cell centres around 10 m.
   next), and the wind of the lowest cell over that of the last cell below 20 m is the stable log law's
   (ln((z + z0)/z0) + 5 z/L) to 2 %; 9 km from the inflow face the largest wind is within 2 % and 25 m of the jet's, and
   the 10 m wind within 15 % of the first column's. Measured on 2 ranks: 17.99 m/s, 1.1 %; 18.11 m/s at 209 m, 7.9 %.
+- `wind_grid`: u = 8 + 0.001 x and v = 2 - 0.001 y (m/s, x and y in m) at 10 m. In the solved run's checkpoint, u on the
+  west face and v on the south face are the log law of that wind at each point to 1e-5; the east and north faces are
+  outflow faces; STEER's steady verdict. Measured on 1, 2 and 4 ranks: 4.8e-12.
+- `wind_grid_uniform`: the case is written and run again with `wind.speed` and `wind.direction`; the steady winds of the
+  two are the same in every cell to 1e-3 m/s. Measured: 4.5e-7 m/s.
+- `wind_grid_adjust`: the wind of `wind_grid.yaml` has no divergence, so the adjustment leaves it as it is: every
+  cell's wind is the closed form to 1e-5 of the speed, and k is (kappa S / (Cmu0 ln((10 + z0)/z0) (1 + kappa (z + z0)/100)))^2,
+  S the speed at 10 m, to 3e-4. Measured: 4.2e-12 and 7.0e-5 (the square of a linear speed, interpolated from cells
+  twice as large).
 - Each tolerance fails on a one-line mutant of the tool: u* from ln(z / z0) in place of ln((z + z0) / z0) gives
   8.0035 m/s (4.4e-4); a DEM read half a cell off gives an RMS of 0.66 %.
 
 ## CTest
 `rt_case_setup_flat_sweep`, `rt_case_setup_flat_nest`, `rt_case_setup_column_target`, `rt_case_setup_column_axis`,
-`rt_case_setup_hill`, `rt_case_setup_upstream`, `rt_case_setup_gryning`, `rt_case_setup_jet`
+`rt_case_setup_hill`, `rt_case_setup_upstream`, `rt_case_setup_gryning`, `rt_case_setup_jet`, `rt_case_setup_wind_grid`,
+`rt_case_setup_wind_grid_uniform`, `rt_case_setup_wind_grid_adjust`
 (labels `regression;smoke`; not on Windows, where `run.sh` cannot run). They and `steer_case_selftest` (the tool's
 unit tests, `tools/test_steer_case.py`) are registered only when the configure's Python has PyYAML and numpy.
 `steer_input_checker_selftest` runs the deck checker's unit tests (standard library only).

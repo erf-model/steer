@@ -194,6 +194,26 @@
      - –
      - none
      - A sweep: a list of directions, or start, stop and step. One run folder per direction. Not with direction. Accepts see the text.
+   * - ``wind.speed_grid``
+     - –
+     - none
+     - Wind speed at wind.height over the domain: a GeoTIFF or an ESRI ASCII grid, as WindNinja and make_steer_library.py write them. With direction_grid; not with speed, direction or directions. Accepts a file path.
+   * - ``wind.direction_grid``
+     - –
+     - none
+     - Direction the wind comes from (degrees clockwise from north, 0 to 360), on the cells of speed_grid. Accepts a file path.
+   * - ``wind.grid_units``
+     - –
+     - mps
+     - Units of speed_grid: m/s, miles per hour, km/h or knots. Accepts mps, mph, kph, kts.
+   * - ``wind.grid_coordinates``
+     - –
+     - auto
+     - As terrain.coordinates, for the two wind grids. Accepts auto, projected, geographic.
+   * - ``wind.grid_north``
+     - –
+     - auto
+     - The north direction_grid is measured from: grid (the projection's) or true. auto: true for a grid in latitude and longitude, else grid. Accepts auto, grid, true.
    * - ``wind.drive``
      - –
      - inflow_only

@@ -216,6 +216,8 @@ class InflowChecker(Checker):
         deg = c.r("bc.inflow_direction")
         if deg is None or not math.isfinite(deg):
             return
+        if c.nest_faces and "inflow" not in [c.face[f] for f in LATERAL]:
+            return                                      # the wind comes from the parent, not from bc.inflow_direction
         cx, cy = math.cos(math.radians(deg)), math.sin(math.radians(deg))
         self.info("bc.inflow_direction", "The wind blows towards %s degrees counter-clockwise from +x: a wind from %s "
                                          "degrees (meteorological, clockwise from north, with +y north)."

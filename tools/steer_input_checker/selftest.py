@@ -481,6 +481,7 @@ CASES = [
     ("nest_ratio_no_parent", "solve", "bc.nest_ratio = 4\n", ["E bc.nest_ratio nest"], []),
     ("nest_blend_too_wide", "nest", "terrain.nest_blend_width = 500\n",
      ["E terrain.nest_blend_width nest"], [], PARENT),
+    ("nest_outflow_side", "nest", "bc.yhi = outflow\n", [], ["W bc.yhi", "I bc.inflow_direction"], dict(PARENT, drop="bc.yhi")),
     ("nest_slip_side", "nest", "bc.ylo = slip_wall\n", ["E bc.ylo nest"], [], dict(PARENT, drop="bc.ylo")),
     # --- files ------------------------------------------------------------------------------------------
     ("file_missing", "inflow", "bc.inflow_profile = file\nbc.inflow_file = table.dat\n",

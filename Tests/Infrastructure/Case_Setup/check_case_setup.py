@@ -3,8 +3,8 @@
 
     check_case_setup.py CASE --steer EXE [--mpi "mpiexec -n 2"] [-- key=value ...]
 
-CASE is flat_sweep, flat_nest, column_target, column_axis, hill, upstream, gryning or jet (the YAML file
-of that name beside this script). The run happens in the current directory: the YAML
+CASE is flat_sweep, flat_nest, column_target, column_axis, hill, upstream, gryning, jet, wind_grid,
+wind_grid_uniform or wind_grid_adjust (the YAML file of that name beside this script). The run happens in the current directory: the YAML
 file is copied there (hill.asc or regional.xyz is written there), the case folder
 is written with --overwrite, and run.sh runs with STEER=EXE and MPI=<--mpi>
 (empty: no launcher). The arguments after -- go to run.sh, which passes them
@@ -42,7 +42,13 @@ The checks pin closed forms, not the code's own output:
   column (1 %) and 9 km from the inflow face (3 %), at 10, 50, 100, 200, 300 and 600 m;
 - jet: at the first column the wind's maximum is the YAML file's (1 %, at the cell nearest its height) and the wind
   below 20 m has the shape of the stable log law (2 %); 9 km from the inflow face the maximum is within 2 % and 25 m,
-  and the 10 m wind within 15 % of the first column's.
+  and the 10 m wind within 15 % of the first column's;
+- wind_grid: u on the west face and v on the south face of the solved run's checkpoint are the log law of the two
+  grids' linear wind at each point (1e-5), the east face is open, and STEER reached its steady verdict;
+- wind_grid_uniform: the steady wind of every cell is that of a second case with wind.speed and wind.direction
+  (1e-3 m/s), whose faces are the same;
+- wind_grid_adjust: without a solve, the wind of every cell after the mass-consistent adjustment is the linear
+  wind's log law (1e-5 of the speed), and k its square times the closure's (3e-4).
 """
 import argparse
 import json
@@ -56,6 +62,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "extern_erf"))
+sys.path.insert(1, os.path.join(ROOT, "tools"))
 import erf_plotfile  # noqa: E402
 
 SPEED, HEIGHT, Z0 = 8.0, 10.0, 0.03          # wind.speed, wind.height, surface.roughness of every YAML here
@@ -165,6 +172,102 @@ def check_jet(folder):
     check("9 km: the largest speed (m/s)", u[top], speed, 2e-2, "rel")
     check("9 km: its height (m)", z[top], height, 25.0, "abs")
     check("9 km: speed at 10 m (m/s)", log_interp(z, u, HEIGHT), ten, 0.15, "rel")
+
+
+def grid_wind(x, y):
+    """The wind at 10 m of wind_grid.yaml (m/s): linear in x and in y, without divergence."""
+    return 8.0 + 1.0e-3 * x, 2.0 - 1.0e-3 * y
+
+
+def write_wind_grids(uniform):
+    """speed.asc and direction.asc: 20 x 20 cells of 100 m around the domain's centre."""
+    n, cell, lo = 20, 100.0, -1000.0
+    with open("speed.asc", "w") as s, open("direction.asc", "w") as d:
+        for fh in (s, d):
+            fh.write("ncols %d\nnrows %d\nxllcorner %.1f\nyllcorner %.1f\ncellsize %.1f\nNODATA_value -9999\n"
+                     % (n, n, lo, lo, cell))
+        for j in reversed(range(n)):                                     # the first row is the northern one
+            winds = [grid_wind(lo + (i + 0.5) * cell, lo + (j + 0.5) * cell) for i in range(n)]
+            rows = [(SPEED, 240.0) if uniform else (math.hypot(u, v), math.degrees(math.atan2(-u, -v)) % 360.0)
+                    for u, v in winds]
+            s.write(" ".join("%.10f" % r[0] for r in rows) + "\n")
+            d.write(" ".join("%.10f" % r[1] for r in rows) + "\n")
+
+
+def check_wind_grid_faces(folder, single):
+    """The nest faces of the solved run: u on x = -800 m and v on y = -800 m, 50 m cells."""
+    from steer_case.hrrr import fabs
+    if not single:                                   # the verdict needs double precision (docs/limitations.rst)
+        check("STEER's steady verdict", steady(folder), 1.0, 0.0, "abs")
+    with open(os.path.join(folder, "inputs")) as fh:
+        faces = {ln.split()[0]: ln.split()[2] for ln in fh if re.match(r"bc\.[xy](lo|hi) ", ln)}
+    want = {"bc.xlo": "nest", "bc.xhi": "outflow", "bc.ylo": "nest", "bc.yhi": "outflow"}
+    check("lateral faces: the wind leaves through xhi and yhi", float(faces == want), 1.0, 0.0, "abs")
+    z = erf_plotfile.read_fields(last_plotfile(folder), ["z"])[1]["z"][0][0]
+    chk = sorted(d for d in os.listdir(folder) if re.match(r"chk\d+$", d))[-1]
+    worst, points = 0.0, 0
+    for name, normal in (("u", 0), ("v", 1)):
+        for lo, hi, a in fabs(os.path.join(folder, chk), name):
+            if not lo[normal] <= 0 <= hi[normal]:
+                continue
+            for t in range(max(lo[1 - normal], 0), min(hi[1 - normal], 31) + 1):
+                at = -800.0 + 50.0 * (t + 0.5)
+                ten = grid_wind(-800.0, at)[0] if normal == 0 else grid_wind(at, -800.0)[1]
+                for k in range(max(lo[2], 0), min(hi[2], len(z) - 1) + 1):
+                    got = a[0, k - lo[2], t - lo[1], -lo[0]] if normal == 0 else a[0, k - lo[2], -lo[1], t - lo[0]]
+                    law = ten * math.log((z[k] + Z0) / Z0) / math.log((HEIGHT + Z0) / Z0)
+                    worst = max(worst, abs(float(got) / law - 1.0))
+                    points += 1
+    check("inflow faces: points compared", float(points >= 2 * 32 * len(z)), 1.0, 0.0, "abs")
+    check("inflow faces: max |wind / closed form - 1|", worst, 0.0, 1e-5, "abs")
+
+
+def check_wind_grid_uniform(folder, tool, env, extra, single):
+    """The case again with wind.speed and wind.direction in place of the grids: the same steady wind."""
+    with open(folder + ".yaml") as fh:
+        text = fh.read()
+    for old, new in (("name: wind_grid_uniform", "name: single_wind"), ("speed_grid: speed.asc", "speed: 8."),
+                     ("direction_grid: direction.asc", "direction: 240.")):
+        check("single wind: '%s' in the YAML file" % old, float(text.count(old)), 1.0, 0.0, "abs")
+        text = text.replace(old, new)
+    with open("single_wind.yaml", "w") as fh:
+        fh.write(text)
+    if os.path.isdir("single_wind"):
+        shutil.rmtree("single_wind")
+    status = subprocess.run([sys.executable, tool, "single_wind.yaml", "--quiet", "--strict"]).returncode
+    status = status or subprocess.run(["bash", os.path.join("single_wind", "run.sh")] + extra, env=env).returncode
+    check("single wind: written and run", float(status), 0.0, 0.0, "abs")
+    if status:
+        return
+    fields = ["u", "v", "w"]
+    grids, single = (erf_plotfile.read_fields(last_plotfile(f), fields)[1] for f in (folder, "single_wind"))
+    for f in () if single else (folder, "single_wind"):
+        check("%s: STEER's steady verdict" % f, steady(f), 1.0, 0.0, "abs")
+    worst = max(abs(a - b) for n in fields for p, q in zip(grids[n], single[n]) for c, d in zip(p, q)
+                for a, b in zip(c, d))
+    check("uniform grids: max |wind - single wind| (m/s)", worst, 0.0, 1e-3, "abs")
+    u, v = grids["u"][0][0], grids["v"][0][0]
+    check("uniform grids: direction of the first column's top cell (degrees)",
+          angle_error(math.degrees(math.atan2(v[-1], u[-1])), towards(240.0)), 0.0, 0.05, "abs")
+
+
+def check_wind_grid_guess(folder):
+    """Every cell of the first guess after the mass-consistent adjustment."""
+    hdr, data = erf_plotfile.read_fields(last_plotfile(folder), ["u", "v", "z", "tke"])
+    kappa, cmu0, cap = 0.41, 0.5562, 100.0                               # STEER's turb.* defaults
+    wind_error = tke_error = 0.0
+    for i, plane in enumerate(data["z"]):
+        for j, column in enumerate(plane):
+            u10, v10 = grid_wind(-800.0 + 50.0 * (i + 0.5), -800.0 + 50.0 * (j + 0.5))
+            for k, z in enumerate(column):
+                law = math.log((z + Z0) / Z0) / math.log((HEIGHT + Z0) / Z0)
+                wind_error = max(wind_error, math.hypot(data["u"][i][j][k] - u10 * law, data["v"][i][j][k] - v10 * law)
+                                 / (law * math.hypot(u10, v10)))
+                ustar = kappa * math.hypot(u10, v10) / math.log((HEIGHT + Z0) / Z0) / (1.0 + kappa * (z + Z0) / cap)
+                tke_error = max(tke_error, abs(data["tke"][i][j][k] / (ustar / cmu0) ** 2 - 1.0))
+    check("first guess: cells along x", float(len(data["z"])), 32.0, 0.0, "abs")
+    check("first guess: max |wind - closed form| / speed", wind_error, 0.0, 1e-5, "abs")
+    check("first guess: max |k / closed form - 1|", tke_error, 0.0, 3e-4, "abs")
 
 
 def check(name, value, target, tol, kind):
@@ -358,7 +461,8 @@ def main():
         n = argv.index("--")
         argv, extra = argv[:n], argv[n + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("case", choices=("flat_sweep", "flat_nest", "column_target", "column_axis", "hill", "upstream", "gryning", "jet"))
+    ap.add_argument("case", choices=("flat_sweep", "flat_nest", "column_target", "column_axis", "hill", "upstream", "gryning", "jet",
+                                     "wind_grid", "wind_grid_uniform", "wind_grid_adjust"))
     ap.add_argument("--steer", required=True, help="the STEER executable")
     ap.add_argument("--mpi", default="", help="the launcher run.sh puts before STEER (empty: none)")
     ap.add_argument("--precision", choices=("DOUBLE", "SINGLE"), default="DOUBLE", help="STEER's precision "
@@ -371,6 +475,8 @@ def main():
         write_hill("hill.asc")
     if opts.case == "upstream":
         write_regional("regional.xyz")
+    if opts.case.startswith("wind_grid"):
+        write_wind_grids(opts.case == "wind_grid_uniform")
     if os.path.isdir(opts.case):
         shutil.rmtree(opts.case)
     tool = os.path.join(ROOT, "tools", "make_steer_case.py")
@@ -409,6 +515,12 @@ def main():
         check_gryning(opts.case)
     elif opts.case == "jet":
         check_jet(opts.case)
+    elif opts.case == "wind_grid":
+        check_wind_grid_faces(opts.case, opts.precision == "SINGLE")
+    elif opts.case == "wind_grid_uniform":
+        check_wind_grid_uniform(opts.case, tool, env, extra, opts.precision == "SINGLE")
+    elif opts.case == "wind_grid_adjust":
+        check_wind_grid_guess(opts.case)
     else:
         check_hill(opts.case, 1500.0, 4.0)
 

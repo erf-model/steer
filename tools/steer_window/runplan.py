@@ -11,8 +11,9 @@ import shlex
 import shutil
 import sys
 
-from steer_case import library, resume
+from steer_case import library, resume, wind_grid
 from steer_case.builder import COLUMN_TABLE
+from steer_case.errors import CaseError
 
 from .logparse import column_wind
 
@@ -77,6 +78,14 @@ def steps(case_dir, runs, skip_finished=True, note=None):
                 if wind is None:
                     raise RunError("no geostrophic wind in %s" % os.path.join(base, "column", "log.txt"))
                 extra = ["forcing.ug=%s" % wind[0], "forcing.vg=%s" % wind[1]]
+        if run.get("wind_grid"):
+            for name in ("chk00000", "plt00000"):     # of an earlier run; STEER would keep them under other names
+                shutil.rmtree(os.path.join(base, wind_grid.FOLDER, name), ignore_errors=True)
+            yield Step("%s: the parent run" % run["label"], os.path.join(base, wind_grid.FOLDER), ["inputs"])
+            try:
+                wind_grid.fill(base)
+            except CaseError as err:
+                raise RunError("; ".join(err.problems))
         since = None
         if run["patches"]:
             marker = os.path.join(base, PARENT_START)  # the patches take a checkpoint this run writes

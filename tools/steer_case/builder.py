@@ -8,6 +8,7 @@ Layout (one wind direction)::
         terrain.xyz           when terrain.file is given
         roughness.xyz         when surface.roughness_map is given
         column/inputs         the column run of a geostrophic drive
+        wind_grid/inputs      the parent run of a gridded wind (+ wind_grid.npy; wind_grid.py)
         nest_<name>/inputs    one folder per nested patch (+ terrain_nest_<name>.xyz)
         run.sh                runs them in order
         case_resolved.yaml    the case description with every default filled in
@@ -24,6 +25,7 @@ set-up, and STEER checks the deck against them when it starts.
 """
 import math
 import os
+import shlex
 import shutil
 
 import yaml
@@ -35,9 +37,10 @@ from . import resume
 from . import roughness as roughness_mod
 from . import terrain as terrain_mod
 from . import wind
+from . import wind_grid
 from .deck import Deck
 from .errors import CaseError
-from .plan import resolve
+from .plan import Patch, resolve
 
 BLEND_RELIEF_FACTOR = 2.5     # convection.hybrid_height = 2.5 terrain heights (docs/howto.rst)
 REALIZABILITY = 0.309
@@ -82,6 +85,7 @@ class Builder:
         self.roughness = None
         self.patch_terrain = {}
         self.profiles = {}             # direction -> gryning.Profile or jet.Profile (PROFILE_TABLES)
+        self.wind_grid = None          # wind_grid.WindGrid (wind.speed_grid)
         self.upstream = {}             # direction -> fetch.DirectionResult (wind.upstream_roughness = auto)
         self.notes = []
         self._noted = set()
@@ -122,6 +126,9 @@ class Builder:
             self.notes += self.roughness.notes
         if p.upstream_auto:
             self._upstream_roughness()
+        if p.wind_grid:
+            self.wind_grid = wind_grid.prepare(p, self.case)
+            self.notes += self.wind_grid.notes
         if p.profile == "gryning":
             self._gryning_profiles()
         elif p.profile == "low_level_jet":
@@ -490,6 +497,14 @@ class Builder:
         self._apply_steer_inputs(deck)
         return deck, chk
 
+    def wind_grid_deck(self, direction, run_dir, case_dir):
+        """The terrain deck of a gridded wind: a patch that is the whole domain, its parent the scaled checkpoint."""
+        p, f = self.plan, self.plan.frame
+        whole = Patch("", f.x_lo, f.x_hi, f.y_lo, f.y_hi, p.nx, p.ny, 0.0, self.case["solver"]["max_iterations"])
+        deck = self.patch_deck(whole, direction, run_dir, case_dir, faces=self.wind_grid.faces,
+                               checkpoint=self.case["output"]["checkpoint"] or bool(p.patches))
+        return deck, (deck.get("io.chk_file") or "chk")
+
     def _deck_faces(self, towards, z0):
         """(turning, lateral faces) of the deck for the wind asked for and the inflow's z0."""
         p = self.plan
@@ -575,10 +590,16 @@ class Builder:
     # ----------------------------------------------------------------------------------------------------------
     # a nested patch
     # ----------------------------------------------------------------------------------------------------------
-    def patch_deck(self, patch, direction, run_dir, case_dir):
+    def patch_deck(self, patch, direction, run_dir, case_dir, faces=None, checkpoint=None):
+        """``faces``: the lateral faces of the terrain deck of a gridded wind (wind_grid_deck); None: a nested patch."""
         p = self.plan
-        deck = Deck(self._title("nested patch '%s', wind from %g degrees" % (patch.name, direction)))
-        deck.section("Mesh: twice the parent's horizontal resolution, the parent's layers")
+        whole = faces is not None
+        if whole:
+            deck = Deck(self._title("gridded wind"))
+            deck.section("Mesh: %d x %d x %d cells of %.6g x %.6g m" % (p.nx, p.ny, p.layers, p.dx, p.dy))
+        else:
+            deck = Deck(self._title("nested patch '%s', wind from %g degrees" % (patch.name, direction)))
+            deck.section("Mesh: twice the parent's horizontal resolution, the parent's layers")
         deck.set("mesh.n_cell", [patch.nx, patch.ny, p.layers])
         deck.set("mesh.prob_lo", [float(patch.x_lo), float(patch.y_lo), 0.0])
         deck.set("mesh.prob_hi", [float(patch.x_hi), float(patch.y_hi), float(self.case["domain"]["top"])])
@@ -587,16 +608,18 @@ class Builder:
         deck.section("Terrain")
         if self.terrain is not None:
             deck.set("terrain.type", "xyz")
-            deck.set("terrain.file", _rel(os.path.join(case_dir, "terrain_nest_%s.xyz" % patch.name), run_dir))
+            deck.set("terrain.file", _rel(os.path.join(case_dir, "terrain.xyz" if whole else
+                                                      "terrain_nest_%s.xyz" % patch.name), run_dir))
             deck.set("terrain.smoothing", SMOOTHING[self.case["terrain"]["smoothing"]])
             if patch.blend_width > 0.0:
                 deck.set("terrain.nest_blend_width", float(patch.blend_width))
         else:
             deck.set("terrain.type", "flat")
         self._idw(deck)
-        deck.section("Boundaries: the parent's solution on the four lateral faces")
+        deck.section("Boundaries: the grids' wind on the nest faces" if whole else
+                     "Boundaries: the parent's solution on the four lateral faces")
         for face in ("xlo", "xhi", "ylo", "yhi"):
-            deck.set("bc." + face, "nest")
+            deck.set("bc." + face, faces[face] if whole else "nest")
         deck.set("bc.zlo", "surface_layer")
         if p.drive == "couette":
             towards = wind.towards_from_meteorological(direction)
@@ -622,10 +645,18 @@ class Builder:
                 deck.set("forcing.vg", float(p.geostrophic_wind[1]))
         self._surface_extras(deck, run_dir, case_dir)
         self._model(deck)
-        deck.section("First guess: the parent's field (bc.nest_parent comes from run.sh)")
+        if whole:
+            deck.section("First guess: the grids' wind with the profile (wind_grid/, made by run.sh)")
+            deck.set("bc.nest_parent", wind_grid.PARENT)
+        else:
+            deck.section("First guess: the parent's field (bc.nest_parent comes from run.sh)")
         deck.set("init.first_guess", "nest")
+        if whole and self.terrain is not None:
+            a_h, a_v = self.case["solver"]["initial_blend"]
+            deck.set("init.alpha_h", float(a_h))
+            deck.set("init.alpha_v", float(a_v))
         self._solver(deck, False, patch.max_iterations)
-        self._output(deck, "", self.case["output"]["checkpoint"])
+        self._output(deck, "", self.case["output"]["checkpoint"] if checkpoint is None else checkpoint)
         self._apply_steer_inputs(deck)
         return deck
 
@@ -651,6 +682,10 @@ def _run_script(case, plan, runs):
         lines[4:4] = ["#   STEER_CASE_TOOL=/path/to/make_steer_case.py PYTHON=python3 ./run.sh     the tool and Python that "
                       "write library.json at the end"]
         lines += ["rm -f %s      # written again after the last run" % library.LIBRARY_FILE, ""]
+    if plan.wind_grid:
+        lines[4:4] = ["#   STEER_CASE_TOOL=/path/to/make_steer_case.py PYTHON=python3 ./run.sh     the tool and Python that "
+                      "scale the wind grids' parent run"]
+        lines += ["TOOL=%s" % shlex.quote(_tool()), "TOOL=${STEER_CASE_TOOL:-$TOOL}", ""]
     for run in runs:
         lines.append("# ---- %s" % run["label"])
         lines.append("(")
@@ -670,6 +705,12 @@ def _run_script(case, plan, runs):
                      % " ".join(["log.txt"] + ["nest_%s/log.txt" % p for p in run["patches"]]))
         lines.append("  decks_and_args %s > %s" % (decks, resume.RECORD))
         extra = ""
+        if run["wind_grid"]:
+            lines.append("  # the profile over the ground, then every column scaled to the wind grids (tools/steer_case/wind_grid.py)")
+            lines.append("  [ -f \"$TOOL\" ] || { echo \"run.sh: $TOOL not found (STEER_CASE_TOOL=...)\" >&2; exit 1; }")
+            lines.append("  rm -rf %s/chk00000 %s/plt00000" % (wind_grid.FOLDER, wind_grid.FOLDER))
+            lines.append('  ( cd %s && $MPI "$STEER" inputs > log.txt )' % wind_grid.FOLDER)
+            lines.append('  ${PYTHON:-python3} "$TOOL" --fill-wind .')
         if run["column"]:
             lines.append('  ( cd column && $MPI "$STEER" inputs > log.txt )')
             lines.append("  mkdir -p column && [ -s column/column_guess.dat ] || "
@@ -695,7 +736,7 @@ def _run_script(case, plan, runs):
         lines.append(")")
         lines.append("")
     if plan.geostrophic:
-        tool = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "make_steer_case.py"))
+        tool = _tool()
         lines.append("# ---- the geostrophic wind of every direction: library.json and the summary's Library section")
         lines.append('TOOL=${STEER_CASE_TOOL:-%s}' % tool)
         lines.append('if [ -f "$TOOL" ]; then ${PYTHON:-python3} "$TOOL" --collect . --quiet || '
@@ -703,6 +744,11 @@ def _run_script(case, plan, runs):
                      "else echo \"run.sh: the runs ended; $TOOL not found, library.json not written (STEER_CASE_TOOL=...)\" >&2; fi")
         lines.append("")
     return "\n".join(lines)
+
+
+def _tool():
+    """make_steer_case.py, which run.sh calls."""
+    return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "make_steer_case.py"))
 
 
 def _resume_functions():
@@ -746,7 +792,7 @@ def _check(path, overrides, result, rel):
             sys.path.pop(0)
     # Each run starts in its deck's folder (run.sh). The column's table and the parent's checkpoint are
     # written by an earlier step of run.sh, so they are not looked for.
-    made = [COLUMN_TABLE] + [o.split("=", 1)[1] for o in overrides if o.startswith("bc.nest_parent=")]
+    made = [COLUMN_TABLE, wind_grid.PARENT] + [o.split("=", 1)[1] for o in overrides if o.startswith("bc.nest_parent=")]
     report = check_deck(path, overrides=tuple(overrides),
                         options=Options(cwd=os.path.dirname(os.path.abspath(path)), made_by_run=tuple(made)))
     result.reports.append((rel, report))
@@ -784,25 +830,33 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
         if not os.path.isdir(case_dir):
             raise CaseError("%s exists and is not a folder" % case_dir)
     builder.prepare_data()
+    if plan.wind_grid:
+        plan.directions = [builder.wind_grid.mean_direction]      # one run; names only
 
     checked = False
     runs = []
     for direction in plan.directions:
         sub = "dir_" + wind.direction_label(direction) if plan.sweep else "."
         run_dir = os.path.normpath(os.path.join(case_dir, sub))
-        deck, chk = builder.terrain_deck(direction, run_dir, case_dir)
+        write_deck = builder.wind_grid_deck if plan.wind_grid else builder.terrain_deck
+        deck, chk = write_deck(direction, run_dir, case_dir)
         prefix = "" if sub == "." else sub + "/"
         overrides = []
         if plan.geostrophic and plan.geostrophic_wind is None:
             overrides = ["forcing.ug=1.", "forcing.vg=0."]
         result.decks.append((prefix + "inputs", deck, "terrain", overrides))
+        if plan.wind_grid:
+            result.decks.append((wind_grid.FOLDER + "/inputs",
+                                 wind_grid.parent_deck(builder, os.path.join(run_dir, wind_grid.FOLDER), case_dir),
+                                 "wind grid", []))
         if plan.geostrophic:
             result.decks.append((prefix + "column/inputs", builder.column_deck(direction), "column", []))
         for patch in plan.patches:
             result.decks.append((prefix + "nest_%s/inputs" % patch.name,
                                  builder.patch_deck(patch, direction, os.path.join(run_dir, "nest_" + patch.name), case_dir),
                                  "patch", overrides + ["bc.nest_parent=../%s00000" % chk]))
-        runs.append({"dir": sub, "label": "wind from %g degrees" % direction, "column": plan.geostrophic,
+        runs.append({"dir": sub, "label": "gridded wind" if plan.wind_grid else "wind from %g degrees" % direction,
+                     "column": plan.geostrophic, "wind_grid": plan.wind_grid,
                      "wind_from_column": plan.geostrophic and plan.geostrophic_wind is None,
                      "patches": [patch.name for patch in plan.patches], "chk": chk})
     result.notes = builder.notes
@@ -829,6 +883,9 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
         if builder.roughness is not None:
             builder.roughness.write(os.path.join(case_dir, "roughness.xyz"))
             result.files.append("roughness.xyz")
+        if builder.wind_grid is not None:
+            builder.wind_grid.write(os.path.join(case_dir, wind_grid.DATA))
+            result.files.append(wind_grid.DATA)
         for target, source in plan.copied_files.items():
             shutil.copyfile(source, os.path.join(case_dir, target))
             result.files.append(target)

@@ -31,7 +31,7 @@ M = [
  ("H18", H, "the parent filled one cell to the side", "= \\\n                g[k0:k1 + 1, j0:j1 + 1, i0:i1 + 1]", "= \\\n                np.roll(g, 1, 2)[k0:k1 + 1, j0:j1 + 1, i0:i1 + 1]"),
  ("H19", H, "u at the cell centres", '("u", xn, yc,', '("u", xn + 0.5 * (xn[1] - xn[0]), yc,'),
  ("H20", H, "heights above sea level in the parent", "agl = zn - zn[:1]", "agl = zn - zn.min()"),
- ("H22", H, "single precision read as double", 'if not m or "(8, (" not in line:', "if not m:"),
+ ("H22", H, "single precision read as double", '"<f4" if "(4 3 2 1)" in line', '"<f8" if "(4 3 2 1)" in line'),
  ("H23", H, "the cut-out shifted by one point", "slice(j - n, j + n + 1), slice(i - n, i + n + 1)", "slice(j - n, j + n + 1), slice(i - n + 1, i + n + 2)"),
  ("H24", H, "the grid's edge not checked", "if min(j - n, i - n) < 0 or j + n >= lat.shape[0] or i + n >= lat.shape[1]:", "if False:"),
  ("H25", H, "the sensible flux as temperature, not theta", "* (1e5 / ps) ** KAPPA * (1 + 0.61 * q2) +", "* (1 + 0.61 * q2) +"),

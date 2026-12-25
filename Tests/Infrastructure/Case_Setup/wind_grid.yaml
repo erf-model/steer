@@ -1,0 +1,22 @@
+# A wind that varies over the domain (wind.speed_grid, wind.direction_grid): u = 8 + 0.001 x, v = 2 - 0.001 y at 10 m,
+# from two ESRI ASCII grids written by check_case_setup.py. It compares the inflow faces of the solved run's checkpoint
+# with the log law of that wind.
+case:
+  name: wind_grid
+domain:
+  half_width: 800.       # m
+  top: 500.
+mesh:
+  cell_size: 50.         # m
+  layers: 16
+  first_layer: 4.
+wind:
+  height: 10.            # m: the height the two grids hold for
+  speed_grid: speed.asc
+  direction_grid: direction.asc
+surface:
+  roughness: 0.03        # m
+output:
+  checkpoint: true
+solver:
+  max_iterations: 400
