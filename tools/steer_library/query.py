@@ -114,18 +114,22 @@ class Library:
         t = ((d - a["direction"]) % 360.0) / width
         return [(a, 1.0 - t), (b, t)]
 
+    def level(self, height):
+        """The number of a stored height; refuses a height the library did not store."""
+        matches = [n for n, h in enumerate(self.heights) if _real(height) and abs(h - height) <= HEIGHT_TOL]
+        if not matches:
+            raise LibraryError("--height: %r m is not a height of the library (%s m)"
+                               % (height, ", ".join("%g" % h for h in self.heights)))
+        return matches[0]
+
     def wind(self, direction, speed, height):
         """The wind for ``direction`` (degrees from) with ``speed`` (m/s) at the reference point and the first
         height, at ``height`` (m above the ground, one of the library's): dict u, v, w, k (nx, ny), x, y,
         ground and weights [(direction, weight)]."""
         if not (_real(speed) and math.isfinite(speed) and speed > 0.0):
             raise LibraryError("--speed: %r is not a finite speed above 0 m/s" % (speed,))
-        matches = [n for n, h in enumerate(self.heights) if _real(height) and abs(h - height) <= HEIGHT_TOL]
-        if not matches:
-            raise LibraryError("--height: %r m is not a height of the library (%s m)"
-                               % (height, ", ".join("%g" % h for h in self.heights)))
+        level = self.level(height)
         speed = float(speed)
-        level = matches[0]
         used = self.weights(direction)
         bad = [s for s, w in used if not s["converged"]]
         if bad:

@@ -631,7 +631,9 @@ class RunPanelTests(unittest.TestCase):
         os.environ.pop("FAKE_STEER_SLEEP", None)
         self._tmp.cleanup()
 
-    def run_panel(self, stop_after_ms=None):
+    def run_panel(self, stop_when=None):
+        """Runs the panel to its end; with stop_when (a file a step writes as it starts), presses Stop once the
+        file is there, however long the steps before it take."""
         from steer_window.runner import RunPanel
         panel = RunPanel()
         self.addCleanup(panel.deleteLater)
@@ -639,8 +641,16 @@ class RunPanelTests(unittest.TestCase):
         loop = QtCore.QEventLoop()
         panel.finished.connect(lambda ok, message: (outcome.append((ok, message)), loop.quit()))
         QtCore.QTimer.singleShot(60000, loop.quit)
-        if stop_after_ms is not None:
-            QtCore.QTimer.singleShot(stop_after_ms, panel.stop)
+        if stop_when is not None:
+            watch = QtCore.QTimer()
+
+            def press():
+                if os.path.exists(stop_when):
+                    watch.stop()
+                    self.stopped_at = time.time()
+                    panel.stop()
+            watch.timeout.connect(press)
+            watch.start(50)
         panel.start(self.dir, self.runs, self.steer, 1, "mpiexec -n {ranks}")
         if not outcome:
             loop.exec()
@@ -663,9 +673,8 @@ class RunPanelTests(unittest.TestCase):
 
     def test_stop_ends_the_step_and_says_so(self):
         os.environ["FAKE_STEER_SLEEP"] = os.path.basename(self.dir)
-        start = time.time()
-        panel, outcome = self.run_panel(stop_after_ms=1500)
-        self.assertLess(time.time() - start, 5.0)       # terminate, not the kill after STOP_GRACE_MS
+        panel, outcome = self.run_panel(stop_when=os.path.join(self.dir, "args.txt"))
+        self.assertLess(time.time() - self.stopped_at, 5.0)       # terminate, not the kill after STOP_GRACE_MS
         self.assertEqual(outcome, [(False, "wind from 240 degrees stopped (Stop)")])
         self.assertFalse(panel.running())
         self.assertFalse(os.path.exists(os.path.join(self.dir, "nest_a", "args.txt")))

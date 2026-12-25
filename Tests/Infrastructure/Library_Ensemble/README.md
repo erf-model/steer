@@ -11,7 +11,7 @@ terrain came from. The options and conventions are described in `docs/case_setup
 | File | Role |
 |---|---|
 | `library_ensemble.yaml` | A Gaussian hill (60 m high, 200 m wide) at the centre of a 2 km domain placed by `domain.center_lat_lon` (40 N, 105.5 W: UTM zone 13N), 50 m cells in 9 boxes of uneven size, neutral log-law inflow of 8 m/s at 10 m over z0 = 0.03 m, four directions 0, 90, 180 and 270 degrees. |
-| `check_library_ensemble.py` | Writes `hill.asc` in UTM metres, writes the case with `make_steer_case.py --strict`, runs `run.sh`, builds the library at 10 m and 50 m, runs `make_steer_library.py ensemble` and checks its output. |
+| `check_library_ensemble.py` | Writes `hill.asc` in UTM metres, writes the case with `make_steer_case.py --strict`, runs `run.sh`, builds the library at 10 m and 50 m, runs `make_steer_library.py ensemble` and `fit` and checks their output. |
 
 ## Data and acknowledgements
 No downloaded data. The hill grid is written by `check_library_ensemble.py` from a formula.
@@ -45,6 +45,11 @@ percentiles, the probability of a speed above 8 m/s and the probability of a rev
 - The `.prj` names WGS 84 / UTM zone 13N with central meridian -105.
 - The CSV at the hilltop: the mean speed equals the statistics of the members' winds there (1e-8 relative), and
   the easting is the hilltop's in UTM (1e-6 m).
+- `make_steer_library.py fit` on four weather stations sampled from the runs' plotfiles (the run from 90 degrees at
+  7 m/s; the blend by hand at 45 degrees at 9 m/s), written with latitude and longitude, true north and knots: the
+  fitted wind at 10 m equals the runs' in every column (1e-4 m/s), and the misfit at each station is below
+  1e-3 m/s, also when that station is left out of the fit. Measured: 5.9e-8 m/s
+  in the columns, 1.9e-7 m/s at the stations and 2.6e-7 m/s left out.
 - The library's ground written as a grid with the same corner: its centroid (weights: the ground above its lowest
   value) sits at the hill's top in UTM within 1 m. Measured: 1.2e-7 m in easting, 0.68 m in northing. The
   northing offset is in STEER's own mesh: `terrain.xyz` is symmetric, and the inverse-distance interpolation of
