@@ -1,7 +1,8 @@
 name: Debug nightly
 
-# GCC Debug with AMReX_TESTING (assertions and SNaN fills). It takes about five
-# hours, so it runs once a night on main or by hand, not on every pull request.
+# GCC Debug with AMReX_TESTING (assertions and SNaN fills). The tests take about
+# seven hours in all, so they run once a night on main or by hand, not on every
+# pull request, and in four jobs: a hosted job stops after six hours.
 on:
   schedule:
     - cron: '0 7 * * *'
@@ -17,8 +18,24 @@ env:
 
 jobs:
   debug:
-    name: CPU gcc Debug (AMReX_TESTING)
+    name: CPU gcc Debug (AMReX_TESTING), ${{ matrix.part }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # The jobs come in pairs, -R and -E with the same pattern, so that every
+      # test with the label is in one of the two. With -E, ctest does not add a
+      # setup test (fixture) that the pattern excludes: keep a test and its
+      # setup tests on the same side of the pattern.
+      matrix:
+        include:
+          - part: unit tests (1 rank, no tiling)
+            select: -L unit -R '^unit_(np1|notiling)$'
+          - part: unit tests (other)
+            select: -L unit -E '^unit_(np1|notiling)$'
+          - part: smoke tests (solar panels, buildings)
+            select: -L smoke -R '^(abort_)?(pv_|building)'
+          - part: smoke tests (other)
+            select: -L smoke -E '^(abort_)?(pv_|building)'
     steps:
       - name: Checkout (with submodules)
         uses: actions/checkout@v5
@@ -53,7 +70,7 @@ jobs:
         run: cmake --build build-ci --parallel
 
       - name: Unit and smoke tests
-        run: ctest --test-dir build-ci -L "unit|smoke" --output-on-failure
+        run: ctest --test-dir build-ci ${{ matrix.select }} --no-tests=error --output-on-failure
 
       - name: Print AMReX backtraces
         if: failure()

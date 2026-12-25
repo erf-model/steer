@@ -43,8 +43,10 @@ Every pull request runs ``ci.yml`` and ``docs.yml``.
 
 GCC Debug with ``AMReX_TESTING`` runs ``ctest -L "unit|smoke"``. The job does not install numpy, PyYAML, scipy or
 matplotlib,
-so the tests that need them are not registered there (:doc:`testing`). It takes about five hours, so it runs
-nightly on ``main`` or by hand (``workflow_dispatch``), not on pull requests.
+so the tests that need them are not registered there (:doc:`testing`). The tests take about seven hours in all, so
+they run nightly on ``main`` or by hand (``workflow_dispatch``), not on pull requests. A hosted job stops after six
+hours, so four jobs share them: the unit tests on one rank and without tiling, the other unit tests, the smoke tests
+of the solar panels and buildings, and the other smoke tests.
 
 ``.github/workflows/docs.yml``
 ------------------------------
