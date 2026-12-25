@@ -6,6 +6,8 @@
     plotfile.py   STEER plotfiles (cell fields and node heights) as numpy arrays
     ensemble.py   statistics over a distribution of directions and speeds (no new runs)
     stations.py   the direction and speed closest to weather stations (no new runs)
+    nwp.py        the 10 m wind of a weather model's forecast hours (HRRR, RAP, NAM nest, GFS, NBM)
+    forecast.py   the direction and speed closest to each forecast hour (no new runs)
     grids.py      WindNinja-format output: ESRI ASCII grids with a .prj, and CSV at points
     atm.py        fire-behaviour files: the FARSITE/FlamMap atmosphere file (.atm) and the cloud grid
     geotiff.py    one field as a GeoTIFF

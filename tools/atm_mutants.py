@@ -45,10 +45,10 @@ M = [
  ("F22", A, "the reader takes a missing grid", "if os.path.basename(name) != name or not os.path.isfile(grid):", "if False:"),
  ("F23", A, "the reader takes any date", "            datetime.datetime(2000, month, day, hour, minute)            # a leap year", "            pass  # a leap year"),
  ("F24", A, "seconds accepted in a time", 'TIME_FORMAT = "%Y-%m-%dT%H:%M"', 'TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"'),
- ("F25", C, "--atm units checked after the grids are written", "        if a.atm:\n            atm.units_keyword(a.speed_units, a.height)\n", ""),
+ ("F25", C, "--atm units checked after the grids are written", "        if a.atm and a.height is not None:\n            atm.units_keyword(a.speed_units, a.height)\n", ""),
  ("F26", C, "--time ignored", '        prepared["time"] = atm.parse_time(a.time, "--time")', '        atm.parse_time(a.time, "--time")'),
- ("F27", C, "--cloud-cover ignored by query", "prepared.get(\"time\"),\n                                        a.cloud_cover, a.prj, a.atm):",
-  "prepared.get(\"time\"),\n                                        None, a.prj, a.atm):"),
+ ("F27", C, "--cloud-cover ignored by query", "prepared.get(\"time\"),\n                                    a.cloud_cover, a.prj, a.atm):",
+  "prepared.get(\"time\"),\n                                    None, a.prj, a.atm):"),
  ("F28", C, "--time accepted without --atm", "        if a.time is not None and not a.atm:", "        if False:"),
  ("F30", C, "the series in the other units", "schedule, a.speed_units, a.prj,", 'schedule, "kph" if a.speed_units == "mph" else "mph", a.prj,'),
  ("F31", A, "no --prj beside a query's cloud grid", 'os.path.join(out_dir, prefix + "_cld.asc"), cloud, prj)', 'os.path.join(out_dir, prefix + "_cld.asc"), cloud)'),
@@ -62,7 +62,7 @@ M = [
  ("F39", A, "times of any width", '        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}", word):', "        if False:"),
  ("F40", A, "the reader takes signed dates", '            if not (re.fullmatch(r"\\d\\d", words[0]) and re.fullmatch(r"\\d\\d", words[1])\n                    and re.fullmatch(r"\\d{4}", words[2])):',
   "            if False:"),
- ("F29", C, "a query's prefix checked after --out and the grids", "        if a.atm or a.cloud_cover is not None:\n            atm.check_names(a.prefix or _query_prefix(a, _case_name(lib)))\n", ""),
+ ("F29", C, "a query's prefix checked after --out and the grids", "    if a.atm or a.cloud_cover is not None:\n        atm.check_names(a.prefix or _query_prefix(a, _case_name(lib)))\n", ""),
 ]
 COPIED = ("steer_library", "steer_case", "make_steer_library.py", "test_steer_atm.py", "test_steer_ensemble.py")
 TEST = "test_steer_atm"          # tools/gis_mutants.py runs its own table through this file's run()

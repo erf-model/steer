@@ -4245,6 +4245,24 @@ Current tests
        range, the library's edge), W16 to W18 the units, W19 to W24, W43, W52 and W54 the time, W25 to W29 and W31 the place, the
        convergence and the height, W32, W33, W48 and W66 to W69 the case's check, W34 to W40, W44 and W61 to
        W65 the file's checks, W45 to W47, W49, W50 and W70 to W73 the options.
+   * - ``steer_forecast_selftest``
+     - ``tools/steer_library/nwp.py`` and ``forecast.py`` and the ``forecast`` command of
+       ``tools/make_steer_library.py`` (:doc:`case_setup`), with no network (39 tests, 5 of them skipped without
+       eccodes). A wind along a Lambert grid against the direction between the grid's own points, and against the
+       angle worked by hand; NBM's speed and direction and its alternate rows; the fields passed over and refused; the
+       points around a site, across Greenwich too; the cycles and hours of each model; the download with a herbie
+       written in the test (missing and damaged files, no connection, no answer, kept files); the interpolation to a domain between the points; the mean over a model's cell against
+       plain loops; hours made from the library at known winds give them back (1e-9 degree); the command's ``.atm``,
+       schedule and report against the library's wind and against ``atm``, and its refusals. The 5 tests with eccodes
+       read ``tools/testdata/nwp``: the 10 m wind of the five models near 46.2 N, 120.1 W (NOAA, public domain; cycle
+       2025-10-14 12 UTC, hour 6; 8 to 15 points a side), against values of the full files (RAP and NAM hold both fields in one message, as in the
+       archives). Needs PyYAML and numpy.
+       Label ``unit``. ``tools/forecast_mutants.py`` runs the test without a mutant first, then 90 mutants of one
+       statement each, in a scratch copy; each fails it: V1 to V20 and V29 to V33 the wind's direction, the choice of
+       fields, the crop and the GRIB reader, V21 to V28 the request and the download, V34 to V50 the cell mean, the
+       place, the convergence and the fit, V51 to V55 the files' rows, V56 to V69 the options and notes, V70 to V78
+       the message with two fields, kept and damaged files and the time limit, V79 to V90 the few points, the refused
+       directions, the report's speeds and the checks made before the download.
    * - ``steer_gis_selftest``
      - ``tools/steer_library/geotiff.py``, ``shapefile.py`` and ``kmz.py``, the clip and resolution of
        ``grids.py``, ``utm_to_latlon`` of ``tools/steer_case/geo.py`` and the options ``--formats``,
@@ -4284,7 +4302,8 @@ Current tests
        command line. All 95 are killed. One more (the archive's system byte left to the platform) is
        equivalent on Linux and macOS and is not in the table.
    * - ``steer_input_checker_selftest``, ``steer_case_selftest``, ``steer_dem_selftest``, ``steer_window_selftest``,
-       ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
+       ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_forecast_selftest``,
+       ``steer_resume_selftest``, ``steer_fetch_selftest``,
        ``steer_gryning_selftest``, ``steer_jet_selftest``, ``steer_wind_grid_selftest``
      - The Python unit tests of the deck checker (standard library only), the case set-up tool, the terrain
        download (on tiles made in the test, no network), the case set-up window (offscreen; its window tests

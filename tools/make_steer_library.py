@@ -95,9 +95,26 @@ the station table to a CSV. --height is the height of the output (default the
 library's first). A library run with a temperature that acts on the flow is
 refused: the fit scales the wind with the speed.
 
+    tools/make_steer_library.py forecast CASE_DIR --model hrrr|rap|nam|gfs|nbm --cycle YYYY-MM-DDTHH
+        --hours FIRST [LAST [STEP]] --utc-offset H [--report FILE.csv] [--schedule FILE] [--grib-dir DIR]
+        [--grids DIR --height H --speed-units mph|kph [--cloud-cover P] [--prefix TEXT] [--prj FILE]]
+
+forecast downloads a weather model's 10 m wind for a range of forecast hours,
+finds for each hour the direction and speed of the library closest to it (no
+new runs) and prints them with the misfit. The model's wind at a point is
+compared with the library's mean over the model's grid cell. --cycle is the
+start of the forecast in UTC, --utc-offset the hours from UTC to local time
+(-7 for MST; one value for the whole forecast). --grids writes one .atm for
+the hours and its grids, as atm does; --schedule writes the winds as the file
+that atm --schedule reads; --report the printed table as a CSV. The download
+needs herbie-data and eccodes; --grib-dir keeps the files, and an hour whose
+file is there needs no download. The library must hold 10 m, be neutral and
+stand on the map (domain.center_lat_lon).
+
 Exit status: 0 done; 2 refused (the message names the option or the run).
 """
 import argparse
+import datetime
 import math
 import os
 import sys
@@ -106,7 +123,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from steer_case.wind import meteorological_from_towards  # noqa: E402
-from steer_library import Library, LibraryError, atm, build, ensemble, grids, stations  # noqa: E402
+from steer_library import Library, LibraryError, atm, build, ensemble, forecast, grids, nwp, stations  # noqa: E402
 from steer_library.index import FOLDER  # noqa: E402
 from steer_library.sample import SampleError, at_point  # noqa: E402
 
@@ -164,6 +181,27 @@ def main(argv=None):
     t.add_argument("--prefix", help="the start of the file names (default <case>_<H>m_agl)")
     t.add_argument("--prj", metavar="FILE", help="copy this projection file beside each grid")
     _cloud_option(t)
+    c = sub.add_parser("forecast", help="one .atm for a weather model's forecast hours")
+    c.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
+    c.add_argument("--model", required=True, choices=list(nwp.MODELS), help="the weather model: "
+                   + ", ".join("%s, %s" % (k, m.title) for k, m in nwp.MODELS.items()))
+    c.add_argument("--cycle", required=True, metavar="YYYY-MM-DDTHH", help="the start of the forecast, UTC")
+    c.add_argument("--hours", type=int, nargs="+", required=True, metavar="H",
+                   help="FIRST, FIRST LAST or FIRST LAST STEP: hours after the cycle")
+    c.add_argument("--utc-offset", type=float, required=True, metavar="H",
+                   help="local time less UTC, hours, -12 to 14 in quarters (-7 for MST)")
+    c.add_argument("--report", metavar="FILE.csv", help="write the table of the hours to this CSV (m/s, degrees from "
+                                                        "grid north)")
+    c.add_argument("--schedule", metavar="FILE", help="write the winds as the file that atm --schedule reads")
+    c.add_argument("--grib-dir", metavar="DIR", help="keep the model's files in this folder and use those already "
+                                                     "there (default: deleted)")
+    c.add_argument("--grids", metavar="DIR", help="the folder of the .atm and its grids")
+    c.add_argument("--height", type=float, help="of the grids, m above the ground, one of the library's heights: "
+                                                "6.096 (20 ft) with mph, 10 with kph; needed with --grids")
+    c.add_argument("--speed-units", choices=list(atm.UNITS), help="mph (ENGLISH) or kph (METRIC); needed with --grids")
+    c.add_argument("--prefix", help="the start of the file names (default <case>_<model>_<cycle>_<H>m_agl)")
+    c.add_argument("--prj", metavar="FILE", help="copy this projection file beside each grid")
+    _cloud_option(c)
     e = sub.add_parser("ensemble", help="statistics over a distribution of directions and speeds")
     e.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
     e.add_argument("--height", type=float, required=True, help="m above the ground, one of the library's heights")
@@ -196,6 +234,8 @@ def main(argv=None):
             return _atm(lib, a)
         if a.command == "fit":
             return _fit(lib, a)
+        if a.command == "forecast":
+            return _forecast(lib, a)
         return _query(lib, a)
     except (LibraryError, SampleError, OSError) as err:
         print("make_steer_library.py: %s" % err, file=sys.stderr)
@@ -352,6 +392,9 @@ def _check_output_options(a):
             raise LibraryError("--report: %s is a folder, or its folder is not there" % a.report)
         if os.path.realpath(a.report) == os.path.realpath(a.stations):
             raise LibraryError("--report: %s is the station file; give another name" % a.report)
+    if a.command == "forecast":
+        _check_forecast_options(a)
+        return
     if a.command == "atm":
         a.cloud_cover = None if a.cloud_cover is None else atm.check_cloud(a.cloud_cover, "--cloud-cover")
         if a.prj and not os.path.isfile(a.prj):
@@ -445,6 +488,99 @@ def _atm(lib, a):
              "; .prj copied from %s" % a.prj if a.prj else "", "; " + note if note else ""))
     for f in files:
         print("wrote %s" % f)
+    return 0
+
+
+def _check_forecast_options(a):
+    a.cycle = nwp.parse_cycle(a.cycle)
+    a.hours = nwp.check_request(a.model, a.cycle, a.hours)
+    if not (-12.0 <= a.utc_offset <= 14.0 and (4.0 * a.utc_offset).is_integer()):
+        raise LibraryError("--utc-offset: %g; hours from -12 to 14, in quarters" % a.utc_offset)
+    for option, given in (("--report", a.report), ("--schedule", a.schedule), ("--grids", a.grids), ("--prj", a.prj),
+                          ("--grib-dir", a.grib_dir), ("--prefix", a.prefix)):
+        if given is not None and not given.strip():
+            raise LibraryError("%s: empty" % option)
+    for option, path in (("--report", a.report), ("--schedule", a.schedule)):
+        folder = os.path.dirname(os.path.abspath(path or ""))
+        if path is not None and (os.path.isdir(path) or not os.path.isdir(folder)):
+            raise LibraryError("%s: %s is a folder, or its folder is not there" % (option, path))
+        if path is not None and not os.access(path if os.path.exists(path) else folder, os.W_OK):
+            raise LibraryError("%s: %s cannot be written" % (option, path))
+    if a.report and a.schedule and os.path.realpath(a.report) == os.path.realpath(a.schedule):
+        raise LibraryError("--report, --schedule: both name %s" % a.report)
+    for option, path in (("--grids", a.grids), ("--grib-dir", a.grib_dir)):
+        if path is not None and os.path.exists(path) and not os.path.isdir(path):
+            raise LibraryError("%s: %s is a file, not a folder" % (option, path))
+        if path is not None and os.path.isdir(path) and not os.access(path, os.W_OK):
+            raise LibraryError("%s: %s cannot be written" % (option, path))
+    if a.grids is None:
+        for option, given in (("--height", a.height), ("--speed-units", a.speed_units), ("--prefix", a.prefix),
+                              ("--prj", a.prj), ("--cloud-cover", a.cloud_cover)):
+            if given is not None:
+                raise LibraryError("%s: only used with --grids" % option)
+        return
+    if a.height is None or a.speed_units is None:
+        raise LibraryError("--grids: needs --height and --speed-units (6.096 and mph, or 10 and kph)")
+    atm.units_keyword(a.speed_units, a.height)
+    if a.cloud_cover is not None:
+        a.cloud_cover = atm.check_cloud(a.cloud_cover, "--cloud-cover")
+    grids.read_prj(a.prj)
+
+
+def _forecast(lib, a):
+    """The fit to each forecast hour of a weather model, then the files. Nothing is written before every hour has
+    its wind."""
+    model = nwp.MODELS[a.model]
+    site = forecast.Site(lib)
+    if a.grids:
+        lib.level(a.height)
+        prefix = a.prefix or "%s_%s_%s_%sm_agl" % (_case_name(lib), a.model, a.cycle.strftime("%Y%m%dT%HZ"),
+                                                   _g(a.height))
+        atm.check_names(prefix)
+    if site.note:
+        print("forecast: note: %s" % site.note)
+    print("forecast: %s, cycle %s UTC: reading %d hour%s" % (model.title, a.cycle.strftime(forecast.TIME),
+                                                                 len(a.hours), "s" * (len(a.hours) > 1)), flush=True)
+    rows = forecast.fit_hours(site, nwp.load(a.model, a.cycle, a.hours, site.site, site.reach, a.grib_dir))
+    shift = datetime.timedelta(hours=a.utc_offset)
+    skipped = ["%g" % s["direction"] for s in lib.sectors if not s["converged"]]
+    if skipped:
+        print("forecast: sectors not used, as they did not reach STEER's steady verdict: %s degrees"
+              % ", ".join(skipped))
+    print("forecast: 10 m winds in m/s, degrees from grid north. 'model' is the model's mean speed over its points, 'vector' "
+          "the speed of its mean wind,\n'library' that of the library over the same cells. The last two columns are the "
+          "library's direction and its speed at the\nreference point (%g, %g) m, %g m above the ground"
+          % (tuple(lib.index["reference_point"]) + (lib.heights[0],)))
+    print("%-16s %4s %6s | %6s %6s %5s | %7s %6s | %5s %6s" % ("local time", "hour", "points", "model", "vector", "from",
+                                                               "library", "misfit", "from", "speed"))
+    for r in rows:
+        print("%-16s %4d %6d | %6.2f %6.2f %5.1f | %7.2f %6.2f | %5.1f %6.2f"
+              % ((r.valid + shift).strftime(forecast.TIME), r.lead, r.points, r.mean_speed, r.speed, r.direction,
+                 r.library_speed, r.rms, r.fit_direction, r.fit_speed))
+    if min(r.points for r in rows) == 1:
+        print("forecast: note: fewer than %d of the model's points are in the domain: its wind at the centre is used, and "
+              "one point does not test the fit" % forecast.FEW)
+    edge = [str(r.lead) for r in rows if r.edge]
+    if edge:
+        print("forecast: note: hour %s: the direction is at the edge of those the library can give; the wind may come "
+              "from one it does not hold, and the speed is then too low" % ", ".join(edge))
+    speeds = [s["reference_speed"] for s in lib.sectors if s["converged"]]
+    print("forecast: the library's runs had %.4g to %.4g m/s at the reference point" % (min(speeds), max(speeds)))
+    if a.grids:
+        files, geo, note = atm.export_series(lib, a.grids, prefix, a.height, forecast.schedule_of(rows, shift),
+                                             a.speed_units, a.prj, a.cloud_cover)
+        print("atm: %d lines; corner and .prj from %s%s%s" % (len(rows), geo.source,
+                                                             "; .prj copied from %s" % a.prj if a.prj else "",
+                                                             "; " + note if note else ""))
+        for f in files:
+            print("wrote %s" % f)
+    if a.schedule:
+        title = "%s, cycle %s UTC, local time UTC%+g h" % (model.title, a.cycle.strftime(forecast.TIME), a.utc_offset)
+        for f in forecast.write_schedule(a.schedule, rows, shift, title, lib.heights[0]):
+            print("wrote %s" % f)
+    if a.report:
+        for f in grids.write_csv(a.report, forecast.COLUMNS, forecast.table(rows, shift)):
+            print("wrote %s" % f)
     return 0
 
 

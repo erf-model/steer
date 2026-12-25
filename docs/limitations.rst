@@ -31,7 +31,9 @@ Weather models
 
 - ``tools/make_hrrr_case.py`` sets up HRRR hours in the contiguous United States. For another weather model you write
   the parent checkpoint and the maps yourself (:doc:`walkthroughs/weather_model`).
-- One hour at a time, taken as steady. Aloft the patch is the parent's wind.
+- ``make_steer_library.py forecast`` reads the 10 m wind of HRRR, RAP, the NAM nest, GFS and NBM, and fits one neutral
+  library wind to each hour (:ref:`Forecast hours of a weather model <library-forecast>`). It does not read WRF files.
+- One hour at a time, taken as steady. In the patches of ``make_hrrr_case.py`` the wind aloft is the parent's.
 
 Forests, buildings and solar arrays
 -----------------------------------

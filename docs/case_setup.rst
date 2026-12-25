@@ -1346,6 +1346,154 @@ From Python:
    best = stations.fit(lib, placed)                        # best.direction, best.speed, best.rms
    w = lib.wind(best.direction, best.speed, 10.0)
 
+.. _library-forecast:
+
+**Forecast hours of a weather model.** ``forecast`` downloads the 10 m wind of a weather model for a range of forecast
+hours, finds for each hour the direction and speed of the library closest to it, and writes one ``.atm`` file with the
+hours in local time. It makes no new runs. The library must hold the wind at 10 m, whatever height the grids are for, its
+case must be placed by ``domain.center_lat_lon``, and it must be neutral, as for ``fit``.
+
+.. code-block:: bash
+
+   python3 tools/make_steer_library.py build CASE_DIR --heights 6.096 10
+   python3 tools/make_steer_library.py forecast CASE_DIR --model hrrr --cycle 2026-08-14T12 --hours 6 18 \
+       --utc-offset -6 --grids fire --height 6.096 --speed-units mph --report hours.csv
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 26 26 36
+
+   * - ``--model``
+     - Model and grid
+     - Cycles (UTC)
+     - Forecast hours
+   * - ``hrrr``
+     - HRRR, 3 km
+     - every hour
+     - 0 to 18; to 48 from 00, 06, 12 and 18
+   * - ``rap``
+     - RAP, 13 km
+     - every hour
+     - 0 to 21; to 51 from 03, 09, 15 and 21
+   * - ``nam``
+     - NAM CONUS nest, 3 km
+     - 00, 06, 12, 18
+     - 0 to 60. The open archive ends with 2 November 2026
+   * - ``gfs``
+     - GFS, 0.25 degree, the whole globe
+     - 00, 06, 12, 18
+     - 0 to 384: every hour to 120, every third after
+   * - ``nbm``
+     - NBM (a blend of models), 2.5 km
+     - every hour
+     - 1 to 264, not hourly to the end; where the step changes depends on the cycle
+
+All but GFS cover the contiguous United States. If the archives lack an hour, or an hour does not arrive within 180 s, the
+command names it and stops before it writes any wind. A file that arrives damaged is asked for once more. The download needs
+``pip install herbie-data eccodes`` and takes a few MB an hour at most.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 14 56
+
+   * - Option of ``forecast``
+     - Default
+     - Effect
+   * - ``--model``
+     - required
+     - ``hrrr``, ``rap``, ``nam``, ``gfs`` or ``nbm``.
+   * - ``--cycle``
+     - required
+     - The start of the forecast, ``YYYY-MM-DDTHH`` in UTC; one of the model's cycles.
+   * - ``--hours``
+     - required
+     - ``FIRST``, ``FIRST LAST`` or ``FIRST LAST STEP``: whole hours after the cycle, in the model's range. ``STEP`` is
+       1 when left out, and goes from ``FIRST`` to ``LAST`` in whole steps.
+   * - ``--utc-offset``
+     - required
+     - Local time less UTC, in hours: -12 to 14, in quarters (-7 for mountain standard time, -6 for daylight time). One
+       value for the whole forecast.
+   * - ``--grids DIR``
+     - none
+     - The folder of the ``.atm`` file and its grids. Needs ``--height`` and ``--speed-units``.
+   * - ``--height``, ``--speed-units``
+     - none
+     - 6.096 with ``mph`` or 10 with ``kph``, as for ``atm``. The library must hold this height too.
+   * - ``--prefix``, ``--prj``, ``--cloud-cover``
+     - ``<case>_<model>_<cycle>_<H>m_agl``; none; none
+     - As for ``atm``. The cloud cover is yours; it is not read from the model.
+   * - ``--schedule FILE``
+     - none
+     - The hours' winds as the text file that ``atm --schedule`` reads.
+   * - ``--report FILE.csv``
+     - none
+     - The printed table (m/s; directions from grid north): the times, the forecast hour and the number of points; at 10 m,
+       the model's mean speed (``model_speed``), the speed and direction of its mean wind vector, the speed of the
+       library's mean vector over the same cells, and the rms misfit; then ``direction`` and ``speed``, as ``query``
+       takes them. That ``speed`` is at the reference point and the library's first height, so do not compare it with the
+       model's.
+   * - ``--grib-dir DIR``
+     - none
+     - Keeps the model's files in this folder. An hour whose file is there is read from it, with no network. Without the
+       option they are deleted.
+
+*How an hour is fitted.* The fit is the one of ``fit``, with the model's grid points in place of the stations; every
+point counts the same. A point of the model stands for a cell of 2.5 to 28 km, so it is compared with the library's
+**mean** wind over that cell (the part inside the domain), and not with one column, which may be a ridge the model does
+not have. The cell is taken along the case's axes; the model's grid is turned from them by up to 18 degrees, which changes
+the mean by about 1 % of the speed. With fewer than four points in the domain, the model's wind is interpolated to the
+domain's centre and counts as one point. The result then does not depend on where the few points happen to lie.
+
+*North.* HRRR, RAP and the NAM nest give the wind along their own Lambert grid. It is turned to true north by
+:math:`\sin(\phi_1)\,(\lambda - \lambda_v)`, with :math:`\phi_1` the grid's standard parallel and :math:`\lambda_v` its
+central meridian: 15 degrees near the west coast for HRRR. All five are then turned to grid north, as the stations are.
+
+*What to look at.* The misfit is the rms difference between the model's points and the library's cell means. It is large
+when the model's wind changes over the domain in a way that one regional wind cannot follow, such as a front or a sea
+breeze. With one point the two fitted numbers meet the two measured ones, so the misfit says nothing, unless the direction
+is outside those the library holds. A note names the hours at that edge; their speed is too low as well. An hour more than
+about 30 degrees outside (a misfit above half the model's wind) is refused.
+
+The fit follows the mean wind *vector*. Where the model's directions scatter over the domain, that is slower than its mean
+speed, and the ``.atm`` wind is slower too. Compare ``model_speed`` with ``model_vector_speed``. In four HRRR hours
+of one October day, over 21 km boxes in the western United States, the median ratio was 0.97 by day and 0.83 at night, and
+it was below 0.5 in a tenth of the night boxes.
+
+*Limits.*
+
+- Each hour is a steady wind of its own. The air does not remember the hour before.
+- The library is neutral. A stable night, a slope wind or a cold pool gets the neutral wind closest to the model's. So does
+  a sunny afternoon, when the air mixes more and follows the terrain and the height differently.
+- The 3 km models have some of the terrain in their 10 m wind already. Over a large hill the library adds its own
+  speed-up to a wind that holds part of it. The cell mean reduces this and does not remove it, as a model resolves only
+  features several cells wide.
+- NBM is a calibrated blend of models with speed and direction made separately. It is not the mean wind of a cell.
+- RAP and GFS often have fewer than four points over a fire-size domain. Their wind then says little about the site.
+- The wind is the model's at the hour, not an hourly mean and not a gust.
+- The model's roughness is not the library's. The fit matches the 10 m wind, so the winds aloft may differ.
+- An error of the forecast stays in the result.
+- An hour in which the model is calm at every point is refused.
+
+Local WRF files, and a wind that varies over the domain, are not read.
+
+From Python:
+
+.. code-block:: python
+
+   from steer_library import Library, forecast, nwp
+   site = forecast.Site(Library("CASE_DIR"))
+   cycle = nwp.parse_cycle("2026-08-14T12")
+   leads = nwp.check_request("hrrr", cycle, [6, 18])
+   hours = nwp.load("hrrr", cycle, leads, site.site, site.reach, "grib")
+   rows = forecast.fit_hours(site, hours)                  # fit_direction, fit_speed, rms, ... of each hour
+
+*Data.* HRRR, RAP, NAM, GFS and NBM are forecasts of the United States National Oceanic and Atmospheric Administration
+(NOAA), National Centers for Environmental Prediction and National Weather Service, in the public domain. We thank NOAA
+and the providers of its open-data archives (`NOAA Open Data Dissemination
+<https://www.noaa.gov/information-technology/open-data-dissemination>`__). The files are found and downloaded with
+`Herbie <https://github.com/blaylockbk/Herbie>`__ by Brian Blaylock and read with `ecCodes
+<https://github.com/ecmwf/eccodes>`__ by ECMWF.
+
 **Accuracy and limits.** ``Tests/Infrastructure/Library_Hill`` (CTest ``rt_library_hill``, 2 ranks) blends a
 library at 270 degrees and compares it with the 270 degree run, over a 60 m Gaussian hill with 50 m cells. The
 horizontal-wind differences, as a percentage of :math:`S`, 4 cells or more from the lateral faces:
