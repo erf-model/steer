@@ -9,7 +9,7 @@
     python3 tools/steer_plot.py line    PLOTFILE [PLOTFILE ...] --var speed --along x --y 0 --height 80
 
 Every plot takes --title and -o FILE (a picture; without it a window opens); the slices also take --cmap, --vmin
-and --vmax.
+and --vmax. With --blank-solid the cells inside an immersed ground or a building are left out.
 The same functions are used from Python, from the Jupyter notebook and from the marimo notebook in
 tools/notebooks/ (docs: Plotting with Python):
 
@@ -35,6 +35,9 @@ Variables: every cell variable of the plotfile, and the derived
     terrain     the ground height (m); xy slices and lines only
 
 The mesh comes from the plotfile's ``z`` (cell-centre height) and ``detJ`` (cell thickness over the uniform one).
+Runs with an immersed ground (or buildings) also hold ``building_beta``, the cells' solid fraction, which
+--blank-solid (Run(..., blank_solid=True)) reads: a value is blank where it uses a fully solid cell
+(building_beta = 1). The cut cells hold wind and stay. A plotfile without building_beta is drawn as it is.
 A turbulence plotfile has ``z_phys`` and no ``detJ``: give the solution plotfile with --mesh (Run(..., mesh=...)).
 
 Limits: one level (a nest is its own plotfile); cell-centred data, the value of the cell that holds a point (no
@@ -61,6 +64,8 @@ UNITS = {"u": "m/s", "v": "m/s", "w": "m/s", "speed": "m/s", "direction": "deg",
          "Khv": "m2/s", "Lturb": "m", "x_velocity": "m/s", "y_velocity": "m/s", "z_velocity": "m/s",
          "walldist": "m", "diss": "m2/s3", "ustar": "m/s", "z_phys": "m"}
 GROUND_COLOUR = "#8a8f8c"
+SOLID = "building_beta"      # the cells' solid fraction: an immersed ground, buildings
+SOLID_WEIGHT = 1.0e-3        # --blank-solid: a solid cell's weight up to this is round-off of the height, not blanked
 
 
 class PlotError(Exception):
@@ -151,9 +156,12 @@ class Run:
     plotfile   a plotfile, or a run folder (its last solution plotfile is taken)
     mesh       the plotfile that holds ``z`` and ``detJ`` when `plotfile` has no ``detJ`` (a turbulence plotfile)
     label      the name in legends and titles (default: the run folder and the plotfile name)
+    blank_solid  at_height, column and section give NaN where they use a fully solid cell (``building_beta`` = 1,
+               from `plotfile` or else `mesh`); no effect when neither has it (``solid`` is then None).
+               field() is never blanked
     """
 
-    def __init__(self, plotfile, mesh=None, label=None):
+    def __init__(self, plotfile, mesh=None, label=None, blank_solid=False):
         self.path = find_plotfile(plotfile)
         self._hdr = _header(self.path)
         self.names = list(self._hdr["names"])
@@ -186,6 +194,11 @@ class Run:
         self.x = self.prob_lo[0] + (np.arange(self.shape[0]) + 0.5) * self.dx[0]
         self.y = self.prob_lo[1] + (np.arange(self.shape[1]) + 0.5) * self.dx[1]
         self._cache["z"], self._cache["detJ"] = self.z, m["detJ"]
+        self.solid = None                                       # the fully solid cells to blank [nx, ny, nz]
+        if blank_solid:
+            source = self.path if SOLID in self.names else mesh_path
+            if SOLID in self.names or SOLID in mesh_names:
+                self.solid = _read_arrays(source, [SOLID])[1][SOLID] >= 1.0
         self._edges = [self.prob_lo[d] + np.arange(self.shape[d] + 1) * self.dx[d] for d in (0, 1)]
 
     # ---- variables -------------------------------------------------------------------------------------
@@ -241,7 +254,19 @@ class Run:
     def at_height(self, var, height=None, absolute=False, level=None):
         """The variable on the surface array[nx, ny]: `height` above the ground, or above the datum with
         `absolute`, or on model level `level`. NaN where the surface is outside the column's cell centres.
-        `direction` is interpolated through u and v, never through the angle. `terrain` needs neither."""
+        `direction` is interpolated through u and v, never through the angle. `terrain` needs neither.
+        With blank_solid also NaN where a fully solid cell has a weight above SOLID_WEIGHT in the value (a
+        smaller one is round-off at a cell centre); `terrain` is never blanked."""
+        out = self._sample(var, height, absolute, level)
+        if self.solid is None or var == "terrain":
+            return out
+        if level is not None:
+            return self._blank(out, (slice(None), slice(None), level))
+        weight = _interp_columns(self.z if absolute else self.agl, self.solid.astype(float), height)
+        return np.where(weight > SOLID_WEIGHT, np.nan, out)
+
+    def _sample(self, var, height, absolute, level):
+        """at_height before any blanking of solid cells."""
         if height is not None and level is not None:
             raise PlotError("give one of --height and --level, not both")
         if height is not None and (isinstance(height, bool) or not np.isfinite(height)
@@ -269,6 +294,10 @@ class Run:
                                   _interp_columns(zz, self.field(pair[1]), height))
         return _interp_columns(zz, self.field(var), height)
 
+    def _blank(self, values, pick):
+        """A copy of `values`, the cells `pick` of a variable, with NaN in the solid ones."""
+        return values.copy() if self.solid is None else np.where(self.solid[pick], np.nan, values)
+
     def height_range(self, absolute=False):
         """(lowest, highest) height at which a slice has a value somewhere."""
         zz = self.z if absolute else self.agl
@@ -277,7 +306,7 @@ class Run:
     def column(self, var, x, y):
         """(height above the ground, absolute height, values) of the column that holds (x, y)."""
         i, j = self.index_x(x), self.index_y(y)
-        return self.agl[i, j].copy(), self.z[i, j].copy(), self.field(var)[i, j].copy()
+        return self.agl[i, j].copy(), self.z[i, j].copy(), self._blank(self.field(var)[i, j], (i, j))
 
     def section(self, var, plane, at):
         """A vertical section: (s, corner positions [n+1, nz+1], corner heights [n+1, nz+1], values [n, nz],
@@ -299,7 +328,7 @@ class Run:
         corners[1:-1] = 0.5 * (faces[:-1] + faces[1:])           # between two columns: their mean
         corners[0], corners[-1] = faces[0], faces[-1]
         s2d = np.broadcast_to(edges[:, None], corners.shape)
-        return plane[0], s2d, corners, self.field(var)[pick].copy(), corners[:, 0].copy()
+        return plane[0], s2d, corners, self._blank(self.field(var)[pick], pick), corners[:, 0].copy()
 
 
 def wind_direction(u, v):
@@ -414,10 +443,16 @@ def _where(run, var, height, absolute, level):
     return "z = %g m" % height if absolute else "%g m above the ground" % height
 
 
-def _surface(run, var, height, absolute, level):
-    """Run.at_height, refusing a height at which no column has a value."""
+def _surface(run, var, height, absolute, level, may_be_solid=False):
+    """Run.at_height, refusing a height at which no column has a value. A surface that has values, all of them
+    in solid cells, is refused too unless `may_be_solid`."""
     values = run.at_height(var, height=height, absolute=absolute, level=level)
     if not np.isfinite(values).any():
+        if run.solid is not None and np.isfinite(run._sample(var, height, absolute, level)).any():
+            if may_be_solid:
+                return values
+            raise PlotError("nothing to draw: %s is inside solid cells everywhere in %s (--blank-solid)"
+                            % (_where(run, var, height, absolute, level), run.label))
         if height is not None:
             raise PlotError("--height %g is outside the cell centres everywhere in %s (%g to %g m%s)"
                             % ((height, run.label) + run.height_range(absolute)
@@ -435,7 +470,7 @@ def plot_xy(run, var, height=None, absolute=False, level=None, cmap=None, vmin=N
     fig, ax = _axes(ax, (7.5, 6.0))
     mesh = ax.pcolormesh(run._edges[0], run._edges[1], np.ma.masked_invalid(values).T, cmap=cmap, vmin=lo,
                          vmax=hi, shading="flat", rasterized=True)
-    ax.set_facecolor(GROUND_COLOUR)      # blank cells: below the ground or outside the cell centres
+    ax.set_facecolor(GROUND_COLOUR)      # blank cells: below the ground, solid or outside the cell centres
     if terrain_contours and var != "terrain" and np.ptp(run.ground) > 1e-6 * max(1.0, run.dx[2]):
         ax.contour(run.x, run.y, run.ground.T, levels=8, colors="k", linewidths=0.5, alpha=0.5)
     ax.set_aspect("equal")
@@ -460,11 +495,19 @@ def plot_section(run, var, plane, at, cmap=None, vmin=None, vmax=None, ax=None, 
         raise PlotError("--zmax %g must be above the lowest ground of the section (%g m)" % (zmax, bottom))
     top = float(z2d.max()) if zmax is None else float(zmax)
     seen = 0.5 * (z2d[:-1, :-1] + z2d[1:, :-1]) < top           # cells whose bottom is below the top
+    if run.solid is not None and not np.isfinite(values[seen]).any():
+        raise PlotError("nothing to draw: the cells of this section%s are solid (--blank-solid) or without a value"
+                        % ("" if zmax is None else " below --zmax %g" % zmax))
     lo, hi = colour_limits(var, np.where(seen, values, np.nan), vmin, vmax)
     cmap = _cmap(var, cmap, np.where(seen, values, np.nan))
     fig, ax = _axes(ax, (9.0, 4.0))
     mesh = ax.pcolormesh(s2d, z2d, np.ma.masked_invalid(values), cmap=cmap, vmin=lo, vmax=hi, shading="flat",
                          rasterized=True)
+    if run.solid is not None:                    # the blanked cells, in the ground's colour
+        from matplotlib.colors import ListedColormap
+        solid = run.solid[(slice(None), run.index_y(at)) if plane == "xz" else (run.index_x(at), slice(None))]
+        ax.pcolormesh(s2d, z2d, np.ma.masked_where(~solid, np.ones(solid.shape)),
+                      cmap=ListedColormap([GROUND_COLOUR]), shading="flat", rasterized=True)
     floor = bottom - 0.04 * (top - bottom)
     ax.fill_between(s2d[:, 0], ground, floor, color=GROUND_COLOUR, linewidth=0)
     ax.plot(s2d[:, 0], ground, color="k", linewidth=1.0)
@@ -500,6 +543,11 @@ def plot_profile(runs, var, x, y, absolute=False, ax=None, title=None, zmax=None
     lowest = min(float(h[0]) for h, _ in out)
     if zmax is not None and not zmax > lowest:      # a NaN stops here too
         raise PlotError("--zmax %g must be above the lowest cell centre (%g m)" % (zmax, lowest))
+    if not any(np.isfinite(a if zmax is None else a[h <= zmax]).any() for h, a in out):
+        raise PlotError("nothing to draw: no value of %s in this column%s%s"
+                        % (var, "" if zmax is None else " below --zmax %g" % zmax,
+                           "; its cells are solid (--blank-solid)" if any(r.solid is not None for r in runs)
+                           else " is a number"))
     fig, ax = _axes(ax, (4.8, 6.0))
     for run, (h, a) in zip(runs, out):
         ax.plot(a, h, linewidth=2.0, marker="o", markersize=3.0, label=run.label)
@@ -529,17 +577,24 @@ def plot_line(runs, var, along, at, height=None, absolute=False, level=None, ax=
     runs = _runs(runs)
     out = []
     for run in runs:
-        surface = _surface(run, var, height, absolute, level)
+        surface = _surface(run, var, height, absolute, level, may_be_solid=len(runs) > 1)
         if along == "x":
             s, a = run.x, surface[:, run.index_y(at)]
         else:
             s, a = run.y, surface[run.index_x(at), :]
         out.append((s.copy(), a.copy()))
     if not any(np.isfinite(a).any() for _, a in out):
-        raise PlotError("--height %s is outside the cell centres along this line" % height)
+        raise PlotError("nothing to draw along this line: %s has no value here%s"
+                        % (_where(runs[0], var, height, absolute, level),
+                           " outside solid cells (--blank-solid)" if any(r.solid is not None for r in runs)
+                           else " (outside the cell centres?)"))
     fig, ax = _axes(ax, (8.0, 4.0))
     for run, (s, a) in zip(runs, out):
-        ax.plot(s, a, linewidth=2.0, label=run.label)
+        line, = ax.plot(s, a, linewidth=2.0, label=run.label)
+        have = np.concatenate([[False], np.isfinite(a), [False]])
+        alone = np.flatnonzero(have[1:-1] & ~have[:-2] & ~have[2:])
+        if alone.size:                           # a value between two blanks: a line alone would not show it
+            line.set(marker="o", markersize=4.0, markevery=alone.tolist())
     ax.set_xlabel("%s (m)" % along)
     ax.set_ylabel(_label(var))
     ax.grid(True, linewidth=0.4, alpha=0.5)
@@ -563,6 +618,8 @@ def _parser():
         q.add_argument("plotfile", nargs="+" if many else None, help="a plotfile or a run folder")
         q.add_argument("--mesh", help="the plotfile with z and detJ, for a plotfile that has no detJ")
         q.add_argument("--var", required=True, help="a plotfile variable, or speed, direction, agl, terrain")
+        q.add_argument("--blank-solid", action="store_true",
+                       help="leave out the cells inside an immersed ground or a building (building_beta = 1)")
         q.add_argument("--title", help="the title, in place of the one written from the request")
         q.add_argument("-o", "--output", help="the picture to write (png, pdf, svg); a window opens without it")
         q.add_argument("--dpi", type=float, default=150.0, help="the picture's resolution (default 150)")
@@ -631,9 +688,15 @@ def main(argv=None):
             labels = a.label or []
             if labels and len(labels) != len(a.plotfile):
                 raise PlotError("--label is given %d times for %d plotfiles" % (len(labels), len(a.plotfile)))
-            runs = [Run(p, mesh=a.mesh, label=labels[n] if labels else None) for n, p in enumerate(a.plotfile)]
+            runs = [Run(p, mesh=a.mesh, label=labels[n] if labels else None, blank_solid=a.blank_solid)
+                    for n, p in enumerate(a.plotfile)]
         else:
-            run = Run(a.plotfile, mesh=a.mesh)
+            run = Run(a.plotfile, mesh=a.mesh, blank_solid=a.blank_solid)
+            runs = [run]
+        for r in runs:
+            if a.blank_solid and r.solid is None:
+                print("steer_plot: note: %s has no %s%s; --blank-solid blanks nothing in it"
+                      % (r.path, SOLID, "" if a.mesh is None else ", nor has --mesh %s" % a.mesh), file=sys.stderr)
         if a.cmd == "xy":
             fig = plot_xy(run, a.var, height=a.height, absolute=a.absolute, level=a.level, cmap=a.cmap,
                           vmin=a.vmin, vmax=a.vmax, title=a.title,

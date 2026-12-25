@@ -100,7 +100,7 @@ At 50 m and above they agree within 2 %.
    With an immersed ground, ``tools/steer_plot.py`` and the wind library measure heights from the bottom of the
    *mesh*, not from the terrain. The terrain also sits higher in the mesh by ``terrain.flat_height`` (with
    ``hybrid``, the first layer's thickness unless you set it: 5 m here). For a height above the ground, sample at the terrain's height plus
-   that offset plus the height you want, with ``--absolute``. The table above was made this way.
+   that offset plus the height you want, with ``--absolute``. The table above was made this way. ``--blank-solid`` leaves the solid cells out of a plot.
 
 Settings
 --------
