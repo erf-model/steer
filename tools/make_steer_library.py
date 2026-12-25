@@ -80,6 +80,21 @@ vector mean) and one grid per other statistic (<prefix>_<name>.asc: std_speed,
 p<P>, pexceed_<T>, preversal; the vector mean's components are in --out and
 the CSV only).
 
+    tools/make_steer_library.py fit CASE_DIR --stations FILE.csv [--station-time YYYY-MM-DDTHH:MM] [--max-gap MIN]
+        [--station-units mps|mph|kph|kts] [--report FILE.csv] [--height H] [query's output options]
+
+fit finds the one direction and speed whose wind is closest to weather
+stations (least squares on u and v; no new runs), prints the misfit at each
+station and the wind there from a fit to the other sites, then gives that
+wind as query does, with query's options. FILE.csv has the columns station,
+height (m above the ground, one the library holds), speed, direction (degrees
+from true north), lat and lon (or x and y, m, case frame) and optionally time.
+--station-time interpolates the reports to a time on the file's own clock,
+between reports at most --max-gap minutes apart (default 120). --report writes
+the station table to a CSV. --height is the height of the output (default the
+library's first). A library run with a temperature that acts on the flow is
+refused: the fit scales the wind with the speed.
+
 Exit status: 0 done; 2 refused (the message names the option or the run).
 """
 import argparse
@@ -91,7 +106,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from steer_case.wind import meteorological_from_towards  # noqa: E402
-from steer_library import Library, LibraryError, atm, build, ensemble, grids  # noqa: E402
+from steer_library import Library, LibraryError, atm, build, ensemble, grids, stations  # noqa: E402
 from steer_library.index import FOLDER  # noqa: E402
 from steer_library.sample import SampleError, at_point  # noqa: E402
 
@@ -117,13 +132,27 @@ def main(argv=None):
     q.add_argument("--point", type=float, nargs=2, metavar=("X", "Y"),
                    help="m, case frame: from domain.center (default the reference point)")
     q.add_argument("--out", help="write the fields at the height to this .npz file")
-    _output_options(q)
-    q.add_argument("--atm", action="store_true",
-                   help="write <prefix>.atm, the FARSITE/FlamMap atmosphere file, beside the grids (with --grids; "
-                        "--speed-units mph at --height 6.096, or kph at --height 10)")
-    q.add_argument("--time", metavar="YYYY-MM-DDTHH:MM",
-                   help="the local time of the .atm line (default the line 01 01 1200)")
-    _cloud_option(q)
+    _query_output_options(q)
+    f = sub.add_parser("fit", help="the direction and speed closest to weather stations, and its wind")
+    f.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
+    f.add_argument("--stations", required=True, metavar="FILE.csv",
+                   help="station reports: columns station, height, speed, direction, lat and lon (or x and y) and "
+                        "optionally time")
+    f.add_argument("--station-time", metavar="YYYY-MM-DDTHH:MM",
+                   help="the time to fit, on the clock of the file's time column (needed when it has one)")
+    f.add_argument("--max-gap", type=float, metavar="MIN",
+                   help="the longest time between the two reports interpolated, minutes, above 0 to %g (default %g); "
+                        "only with --station-time" % (stations.MAX_GAP_LIMIT, stations.MAX_GAP))
+    f.add_argument("--station-units", choices=list(stations.UNITS), default="mps",
+                   help="units of the file's speeds (default mps)")
+    f.add_argument("--report", metavar="FILE.csv", help="write the station table to this CSV (m/s, degrees from "
+                                                        "grid north)")
+    f.add_argument("--height", type=float,
+                   help="height of the output, m above the ground, one of the library's (default its first)")
+    f.add_argument("--point", type=float, nargs=2, metavar=("X", "Y"),
+                   help="m, case frame: from domain.center (default the reference point)")
+    f.add_argument("--out", help="write the fields at the height to this .npz file")
+    _query_output_options(f)
     t = sub.add_parser("atm", help="one FARSITE/FlamMap atmosphere file for a schedule of winds")
     t.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
     t.add_argument("--height", type=float, required=True,
@@ -165,35 +194,110 @@ def main(argv=None):
             return _ensemble(lib, a)
         if a.command == "atm":
             return _atm(lib, a)
-        if a.atm or a.cloud_cover is not None:
-            atm.check_names(a.prefix or _query_prefix(a, _case_name(lib)))
-        w = lib.wind(a.direction, a.speed, a.height)
-        fields = dict(speed=np.hypot(w["u"], w["v"]), u=w["u"], v=w["v"])
-        prepared = _prepare_outputs(lib, a, lambda pts: ensemble.wind_at_points(lib, a.direction, a.speed,
-                                                                                 a.height, pts),
-                                    fields, ("speed", "u", "v"))
-        x, y = a.point if a.point else lib.index["reference_point"]
-        vals = {f: float(at_point(lib.x, lib.y, w[f], x, y, "--point")) for f in ("u", "v", "w", "k")}
-        sp = math.hypot(vals["u"], vals["v"])
-        frm = meteorological_from_towards(math.degrees(math.atan2(vals["v"], vals["u"])))
-        print("blend: " + ", ".join("%g degrees x %.6g" % dw for dw in w["weights"]))
-        print("at (%g, %g) m, %g m above the ground: u %.6g  v %.6g  w %.6g m/s; speed %.6g m/s from %.4f degrees; "
-              "k %.6g m^2/s^2" % (x, y, a.height, vals["u"], vals["v"], vals["w"], sp, frm, vals["k"]))
-        if a.out:
-            out = a.out if a.out.endswith(".npz") else a.out + ".npz"   # numpy adds the suffix
-            np.savez(out, **{f: w[f] for f in ("u", "v", "w", "k", "x", "y", "ground")})
-            print("wrote %s" % out)
-        if a.grids or a.points:
-            prefix = a.prefix or _query_prefix(a, _case_name(lib))
-            files = _write_outputs(lib, a, prefix, fields, ("speed", "u", "v"), (), (), prepared)
-            if a.atm or a.cloud_cover is not None:
-                for f in atm.export_one(lib, a.grids, prefix, files, a.speed_units, a.height, prepared.get("time"),
-                                        a.cloud_cover, a.prj, a.atm):
-                    print("wrote %s" % f)
-        return 0
+        if a.command == "fit":
+            return _fit(lib, a)
+        return _query(lib, a)
     except (LibraryError, SampleError, OSError) as err:
         print("make_steer_library.py: %s" % err, file=sys.stderr)
         return 2
+
+
+def _query(lib, a):
+    """The wind for a.direction and a.speed at a.height: printed, and written as the options say."""
+    if a.atm or a.cloud_cover is not None:
+        atm.check_names(a.prefix or _query_prefix(a, _case_name(lib)))
+    w = lib.wind(a.direction, a.speed, a.height)
+    fields = dict(speed=np.hypot(w["u"], w["v"]), u=w["u"], v=w["v"])
+    prepared = _prepare_outputs(lib, a, lambda pts: ensemble.wind_at_points(lib, a.direction, a.speed,
+                                                                             a.height, pts),
+                                fields, ("speed", "u", "v"))
+    x, y = a.point if a.point else lib.index["reference_point"]
+    vals = {f: float(at_point(lib.x, lib.y, w[f], x, y, "--point")) for f in ("u", "v", "w", "k")}
+    sp = math.hypot(vals["u"], vals["v"])
+    frm = meteorological_from_towards(math.degrees(math.atan2(vals["v"], vals["u"])))
+    print("blend: " + ", ".join("%g degrees x %.6g" % dw for dw in w["weights"]))
+    print("at (%g, %g) m, %g m above the ground: u %.6g  v %.6g  w %.6g m/s; speed %.6g m/s from %.4f degrees; "
+          "k %.6g m^2/s^2" % (x, y, a.height, vals["u"], vals["v"], vals["w"], sp, frm, vals["k"]))
+    if a.out:
+        out = a.out if a.out.endswith(".npz") else a.out + ".npz"   # numpy adds the suffix
+        np.savez(out, **{f: w[f] for f in ("u", "v", "w", "k", "x", "y", "ground")})
+        print("wrote %s" % out)
+    if a.grids or a.points:
+        prefix = a.prefix or _query_prefix(a, _case_name(lib))
+        files = _write_outputs(lib, a, prefix, fields, ("speed", "u", "v"), (), (), prepared)
+        if a.atm or a.cloud_cover is not None:
+            for f in atm.export_one(lib, a.grids, prefix, files, a.speed_units, a.height, prepared.get("time"),
+                                    a.cloud_cover, a.prj, a.atm):
+                print("wrote %s" % f)
+    return 0
+
+
+def _fit(lib, a):
+    """The fit to the stations, then its wind through _query."""
+    if a.max_gap is not None and a.station_time is None:
+        raise LibraryError("--max-gap: only used with --station-time")
+    if a.height is None:
+        a.height = lib.heights[0]
+    if a.atm:
+        atm.units_keyword(a.speed_units, a.height)
+    lib.level(a.height)
+    note = stations.check_case(lib)
+    when = None if a.station_time is None else atm.parse_time(a.station_time, "--station-time")
+    reports = stations.read_stations(a.stations, a.station_units)
+    winds, left_out = stations.at_time(reports, when, stations.MAX_GAP if a.max_gap is None else a.max_gap)
+    placed, outside, turned = stations.place(lib, winds)
+    for name, why in left_out + outside:
+        print("fit: station %s left out: %s" % (name, why))
+    unit = stations.Winds(lib, placed)
+    best = stations.fit(lib, placed, unit)
+    held = stations.leave_one_out(lib, placed, unit)
+    rows = stations.table(placed, best, held)
+    if note:
+        print("fit: note: %s" % note)
+    skipped = ["%g" % s["direction"] for s in lib.sectors if not s["converged"]]
+    if skipped:
+        print("fit: sectors not used, as they did not reach STEER's steady verdict: %s degrees" % ", ".join(skipped))
+    print("fit: %s" % turned)
+    print("fit: speeds in m/s, directions in degrees from grid north; 'left out' is a fit to the other sites")
+    print("%-16s %8s %7s %6s | %7s %6s %7s | %8s %6s %7s"
+          % ("station", "height", "speed", "from", "fit", "from", "misfit", "left out", "from", "misfit"))
+    for r in rows:
+        print("%-16s %8g %7.2f %6.1f | %7.2f %6.1f %7.2f | %8.2f %6.1f %7.2f" % tuple([r[0]] + r[3:]))
+    print("fit: %d stations; wind from %.4f degrees, %.6g m/s at the reference point (%g, %g) m and %g m above the "
+          "ground; rms misfit %.4g m/s"
+          % ((len(placed), best.direction, best.speed) + tuple(lib.index["reference_point"])
+             + (lib.heights[0], best.rms)))
+    speeds = [s["reference_speed"] for s in lib.sectors if s["converged"]]
+    print("fit: the library's runs had %.4g to %.4g m/s there" % (min(speeds), max(speeds)))
+    print("fit: directions whose rms misfit is within %g m/s of it: %s degrees"
+          % (stations.CLOSE, ", ".join("%.4g to %.4g" % r
+                                       for r in stations.direction_ranges(lib, placed, best, unit))))
+    if stations.at_edge(unit, best):
+        print("fit: note: %g degrees is at the edge of the directions the library can give; the wind may come from "
+              "one it does not hold" % best.direction)
+    if held is None:
+        print("fit: the stations stand on one site: the misfit does not test the fit")
+    else:
+        apart = [r[-1] for r in rows if math.isfinite(r[-1])]
+        if apart:
+            print("fit: rms misfit at sites left out of the fit: %.4g m/s (%d of %d)"
+                  % (math.sqrt(sum(m * m for m in apart) / len(apart)), len(apart), len(rows)))
+    a.direction, a.speed = best.direction, best.speed
+    status = _query(lib, a)
+    if a.report:
+        for f in stations.write_report(a.report, rows):
+            print("wrote %s" % f)
+    return status
+
+
+def _query_output_options(p):
+    _output_options(p)
+    p.add_argument("--atm", action="store_true",
+                   help="write <prefix>.atm, the FARSITE/FlamMap atmosphere file, beside the grids (with --grids; "
+                        "--speed-units mph at --height 6.096, or kph at --height 10)")
+    p.add_argument("--time", metavar="YYYY-MM-DDTHH:MM",
+                   help="the local time of the .atm line (default the line 01 01 1200)")
+    _cloud_option(p)
 
 
 def _output_options(p):
@@ -243,6 +347,11 @@ def _case_name(lib):
 
 def _check_output_options(a):
     """Refuses output options that would be ignored, before anything is read or written."""
+    if a.command == "fit" and a.report is not None:
+        if os.path.isdir(a.report) or not os.path.isdir(os.path.dirname(os.path.abspath(a.report))):
+            raise LibraryError("--report: %s is a folder, or its folder is not there" % a.report)
+        if os.path.realpath(a.report) == os.path.realpath(a.stations):
+            raise LibraryError("--report: %s is the station file; give another name" % a.report)
     if a.command == "atm":
         a.cloud_cover = None if a.cloud_cover is None else atm.check_cloud(a.cloud_cover, "--cloud-cover")
         if a.prj and not os.path.isfile(a.prj):
@@ -253,14 +362,14 @@ def _check_output_options(a):
         if a.prefix:
             atm.check_names(a.prefix)
         return
-    if a.command == "query":
+    if a.command in ("query", "fit"):
         if a.time is not None and not a.atm:
             raise LibraryError("--time: only used with --atm")
         if (a.atm or a.cloud_cover is not None) and not a.grids:
             raise LibraryError("%s: only used with --grids" % ("--atm" if a.atm else "--cloud-cover"))
         if a.cloud_cover is not None:
             a.cloud_cover = atm.check_cloud(a.cloud_cover, "--cloud-cover")
-        if a.atm:
+        if a.atm and a.height is not None:
             atm.units_keyword(a.speed_units, a.height)
         if (a.atm or a.cloud_cover is not None) and "asc" not in a.formats:
             raise LibraryError("%s: names the ESRI ASCII grids; add asc to --formats"

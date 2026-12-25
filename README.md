@@ -66,7 +66,7 @@ Python scripts in [`tools/`](tools/) set up and check a case without editing dec
 |---|---|
 | `make_steer_case.py case.yaml` | writes a case folder (decks, terrain, `run.sh`) from one short YAML description |
 | `make_hrrr_case.py --lat .. --lon .. --valid .. --out DIR --run` | sets up, runs and compares a 125 m patch inside one HRRR forecast hour ([walkthrough](https://erf-model.github.io/steer/walkthroughs/weather_model.html)) |
-| `make_steer_library.py build CASE_DIR` | turns a sweep's finished runs into a wind library; `query` blends it for any direction and speed and writes ASCII grids, GeoTIFF, a shapefile or a KMZ; `atm` writes a FARSITE/FlamMap atmosphere file |
+| `make_steer_library.py build CASE_DIR` | turns a sweep's finished runs into a wind library; `query` blends it for any direction and speed and writes ASCII grids, GeoTIFF, a shapefile or a KMZ; `atm` writes a FARSITE/FlamMap atmosphere file; `fit` finds the direction and speed closest to weather stations |
 | `check_steer_inputs.py inputs` | checks a deck: unknown keys, ranges, settings that do not go together |
 | `fetch_terrain.py case.yaml` | downloads SRTM-based elevation tiles (AWS Terrain Tiles) for the case's domain |
 | `steer_gui.py [case.yaml]` | a window over the three: a form that starts with the basic settings (every key on request), a map of the domain and nests, the checker's findings, and a Run button that plots the residuals |

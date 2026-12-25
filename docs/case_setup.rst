@@ -1089,6 +1089,145 @@ The grids are also available from Python (and the atmosphere file through ``stee
 ``Tests/Infrastructure/Library_Ensemble`` (CTest ``rt_library_ensemble``, 4 ranks) checks the statistics against
 the runs and the grids' corner against the map.
 
+**The wind from weather stations.** ``fit`` finds the one direction and speed whose wind is closest to the reports
+of weather stations, with no new runs, and then gives that wind as ``query`` does:
+
+.. code-block:: bash
+
+   tools/make_steer_library.py fit CASE_DIR --stations stations.csv --station-time 2026-08-14T21:00
+       [--max-gap 120] [--station-units mph] [--report report.csv] [--height 10] [--grids DIR ...]
+
+The station file is a CSV with a header line:
+
+.. code-block:: text
+
+   station,time,lat,lon,height,speed,direction
+   RIDGE,2026-08-14T20:52,39.912,-105.241,6.096,14,265
+   RIDGE,2026-08-14T21:52,39.912,-105.241,6.096,17,270
+   VALLEY,2026-08-14T21:00,39.905,-105.201,10,6,240
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - Column
+     - Meaning
+   * - ``station``
+     - The name; one position and one height per name (give each sensor of a mast its own).
+   * - ``height``
+     - The sensor's height above the ground (m, above 0). The library must hold it, within 0.01 m (``build --heights
+       6.096 10`` for 20 ft and 10 m stations): the wind is not moved between heights.
+   * - ``speed``
+     - 0 to 150 m/s, given in ``--station-units``. Blank: a missing report. Use the mean wind, not the gust.
+   * - ``direction``
+     - Degrees the wind comes from, 0 to 360, clockwise from true north. It can be blank when the speed is 0.
+   * - ``lat``, ``lon`` or ``x``, ``y``
+     - Degrees (WGS 84), for a case placed by ``domain.center_lat_lon``; or m in the case frame.
+   * - ``time``
+     - Optional: ``YYYY-MM-DDTHH:MM``, all rows on one clock.
+
+The columns can be in any order; another column, a second report of a station at one time, or a value out of range
+is refused with its line. Lines that start with ``#`` are comments; a spreadsheet's empty rows and empty last
+columns are skipped. The file is UTF-8, with or without a byte-order mark.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 14 56
+
+   * - Option of ``fit``
+     - Default
+     - Effect
+   * - ``--stations FILE.csv``
+     - required
+     - The station reports.
+   * - ``--station-time``
+     - none
+     - The time to fit, ``YYYY-MM-DDTHH:MM`` on the file's clock. Needed when the file has a ``time`` column and
+       refused when it has none. The wind of each station is linear in time, component by component, between the
+       reports either side, so the speed drops midway through a turn (10 m/s reports 90 degrees apart give 7.1
+       halfway). ``--time`` is a different option: the local time written in the ``.atm`` file.
+   * - ``--max-gap MIN``
+     - 120
+     - The longest time between those two reports (minutes, above 0 and at most 1440). A station with a longer gap,
+       or with no report on one side, is left out and named. A report at the time itself is taken alone. Refused
+       without ``--station-time``.
+   * - ``--station-units``
+     - ``mps``
+     - ``mps``, ``mph``, ``kph`` or ``kts``: the units of the file's speeds. The printed table and the report are in m/s.
+   * - ``--report FILE.csv``
+     - none
+     - The station table: position, height, measured wind, the fit's wind, and the wind from a fit to the other
+       sites, each with its misfit (m/s; directions from grid north). Its folder must be there; the station file
+       itself is refused.
+   * - ``--height``
+     - the library's first
+     - The height of the output, one of the library's.
+
+``fit`` takes the output options of ``query`` (``--point``, ``--out``, ``--grids``, ``--points``, ``--atm`` and
+the options that go with them).
+
+*The fit.* Let :math:`\mathbf{o}` hold the measured :math:`u` and :math:`v` of every station, and :math:`\mathbf{A}`
+and :math:`\mathbf{B}` the winds there of two neighbouring sectors for a reference speed of 1 m/s. In the blend
+above, the wind at the stations is :math:`c\,[(1-t)\mathbf{A} + t\mathbf{B}]` with :math:`c = S / L`. With
+:math:`\mathbf{D} = \mathbf{B} - \mathbf{A}` and
+
+.. math::
+
+   p = \mathbf{A}\cdot\mathbf{o}, \quad q = \mathbf{D}\cdot\mathbf{o}, \quad r = \mathbf{A}\cdot\mathbf{A}, \quad
+   s = \mathbf{A}\cdot\mathbf{D}, \quad m = \mathbf{D}\cdot\mathbf{D},
+
+the sum of squared differences is least over :math:`c` at :math:`c = (p + q t) / (r + 2 s t + m t^2)`, where it is
+:math:`|\mathbf{o}|^2 - (p + q t)^2 / (r + 2 s t + m t^2)`. Its one stationary point in :math:`t` with
+:math:`c \neq 0` is
+
+.. math::
+
+   t = \frac{p s - q r}{q s - p m}.
+
+``fit`` compares every sector and every such point between two neighbours and takes the least, so the answer is the
+least-squares one for this library, with no search step. A wind that would need :math:`c \le 0` is not a solution.
+Every station counts the same. Two numbers are fitted and not a weight per sector, because a few stations cannot fix
+many weights. A sector without STEER's steady verdict is not used, nor a blend with it.
+
+*What it prints.* For each station the measured wind, the fit's wind and the length of the vector difference
+(misfit), and the same for a fit to the other sites. The stations used in a fit are not a test of it; the
+left-out misfit is the number to look at. Sensors within 1 m of each other in plan (a mast) are one site and are left
+out together, though each counts in the fit. With one site there is no such check, and one station meets the two
+unknowns with two numbers. It also prints the speed of the library's own runs at the reference point, and the range
+of directions (looked at every degree) that fit almost as well, with an rms misfit within 0.25 m/s of the best. A
+wide range means that the stations do not fix the direction, as for one station in a valley that turns every wind
+along its axis. The margin is a fixed speed and not a confidence interval: the range narrows as the wind rises, and
+a narrow one does not show that the direction is right. A note is printed when the fit is at the edge of the
+directions the library can give (a sweep that does not go round, or an unconverged neighbour).
+
+*North.* Reports are from true north and the library's directions from grid north. For a case with a UTM zone the
+measured directions are turned by the meridian convergence at the station, :math:`\gamma = \arctan(\tan(\lambda -
+\lambda_0)\sin\phi)`; the printed line gives the angle. Without a zone they are taken as from grid north, and the
+line says so.
+
+*Limits.* The library must be neutral: ``fit`` refuses one run with ``atmosphere.theta`` other than ``neutral``,
+because it scales the wind with the speed. With a geostrophic drive, or ``profile: gryning`` with
+``boundary_layer_height`` or ``middle_length`` left at ``auto``, it goes on and prints a note, as the wind then
+scales only near the speed it was run at (compare the fitted speed with the runs'). Slope winds, cold pools and stable nights are not in a neutral library, so
+a fit to them is a neutral wind that happens to be near the reports. One regional wind is fitted: stations that
+differ because of the weather keep their misfit, and scattered directions lower the fitted speed (by 5 % for a
+scatter of 20 degrees in a uniform wind). A calm counts as a wind of 0 with full weight and lowers the speed too;
+where a station reports a calm below its starting speed, leave the speed blank to leave it out. The wind at a station is bilinear between column centres; a station
+in a narrow lee or valley the mesh does not resolve can pull the fit. The reports are not checked for quality. A
+station outside the domain is left out and named. The tool downloads nothing.
+
+From Python:
+
+.. code-block:: python
+
+   from steer_library import Library, stations
+   lib = Library("CASE_DIR")
+   winds, left_out = stations.at_time(stations.read_stations("stations.csv", "mph"), when)
+   placed, outside, note = stations.place(lib, winds)
+   stations.check_case(lib)                                # refuses a library that is not neutral
+   best = stations.fit(lib, placed)                        # best.direction, best.speed, best.rms
+   w = lib.wind(best.direction, best.speed, 10.0)
+
 **Accuracy and limits.** ``Tests/Infrastructure/Library_Hill`` (CTest ``rt_library_hill``, 2 ranks) blends a
 library at 270 degrees and compares it with the 270 degree run, over a 60 m Gaussian hill with 50 m cells. The
 horizontal-wind differences, as a percentage of :math:`S`, 4 cells or more from the lateral faces:

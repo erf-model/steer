@@ -4199,7 +4199,8 @@ Current tests
        placed by ``domain.center_lat_lon``; the statistics over 8 members in every column at 10 m and 50 m equal
        those computed from the runs' plotfiles (1e-12), the grids' header, UTM corner (1e-6 m), north row first
        and values, the ``.prj`` (UTM zone 13N), the CSV at the hilltop, and the ground grid's centroid at the
-       hill's top (1 m). Label ``regression``, about 16 s. Not on Windows; registered only when the configure's
+       hill's top (1 m); ``fit`` on four stations sampled from the runs, at 90 degrees and between two runs at 45,
+       gives the runs' wind in every column (1e-4 m/s). Label ``regression``, about 16 s. Not on Windows; registered only when the configure's
        Python has PyYAML and numpy.
    * - ``steer_atm_selftest``
      - ``tools/steer_library/atm.py`` and the ``--atm``, ``--time`` and ``--cloud-cover`` options and the ``atm``
@@ -4225,6 +4226,21 @@ Current tests
        ``--time`` ignored, F27 ``--cloud-cover`` ignored, F28 ``--time`` without ``--atm``, F30 the schedule's
        grids in the other units, F31 to F33 ``--prj`` dropped for a cloud or wind grid, F35 a name outside
        ASCII, F38 a schedule from Python not checked. All 40 are killed.
+   * - ``steer_stations_selftest``
+     - ``tools/steer_library/stations.py`` and the ``fit`` command of ``tools/make_steer_library.py``
+       (:doc:`case_setup`), on hand-written libraries (21 tests). Stations sampled from a library of 11 unevenly
+       spaced sectors at a known wind give it back, on and between sectors and across north (1e-6 degree); the
+       speed and rms of a one-sector library against numbers worked by hand; with scattered reports the fit
+       against a search over every 0.05 degree; a station left out of the fit; the range of directions against
+       :math:`5 \sin\delta`; unconverged and widely spaced sectors; the CSV's units, its refusals, the
+       interpolation in time; true north against a projected step north in both hemispheres; the command's files
+       against those of ``query`` for the same wind, and its refusals. Needs PyYAML and numpy. Label ``unit``.
+       ``tools/stations_mutants.py`` runs the test without a mutant first, then 73 mutants of one statement each,
+       in a scratch copy; each fails it: W1 to W15, W30, W41, W42, W51, W53 and W55 to W60 the fit (the closed form, the pairs
+       across north, wide or unconverged, the blend's length, backward winds, the rms, the site left out, the
+       range, the library's edge), W16 to W18 the units, W19 to W24, W43, W52 and W54 the time, W25 to W29 and W31 the place, the
+       convergence and the height, W32, W33, W48 and W66 to W69 the case's check, W34 to W40, W44 and W61 to
+       W65 the file's checks, W45 to W47, W49, W50 and W70 to W73 the options.
    * - ``steer_gis_selftest``
      - ``tools/steer_library/geotiff.py``, ``shapefile.py`` and ``kmz.py``, the clip and resolution of
        ``grids.py``, ``utm_to_latlon`` of ``tools/steer_case/geo.py`` and the options ``--formats``,
@@ -4264,7 +4280,7 @@ Current tests
        command line. All 95 are killed. One more (the archive's system byte left to the platform) is
        equivalent on Linux and macOS and is not in the table.
    * - ``steer_input_checker_selftest``, ``steer_case_selftest``, ``steer_dem_selftest``, ``steer_window_selftest``,
-       ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
+       ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
        ``steer_gryning_selftest``, ``steer_jet_selftest``
      - The Python unit tests of the deck checker (standard library only), the case set-up tool, the terrain
        download (on tiles made in the test, no network), the case set-up window (offscreen; its window tests

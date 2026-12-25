@@ -25,6 +25,10 @@ Checks:
 - the library's ground written as a grid with the same corner has its centroid (weights: the ground above its
   lowest value) at the hill's top in UTM within 1 m: the corner puts the fields on the map where the terrain
   came from;
+- make_steer_library.py fit gives a wind back from four weather stations: their reports are sampled here from the
+  runs' own plotfiles (the run from 90 degrees at 7 m/s, and the hand blend at 45 degrees at 9 m/s), written with
+  latitude, longitude, directions from true north and speeds in knots; the fitted wind in every column at 10 m is
+  the runs' (1e-4 m/s) and the misfit at each station, also when it is left out of the fit, is below 1e-3 m/s;
 - the CSV at points: at the hilltop the values equal the statistics of the members' winds there.
 Measured in double precision; single precision is not measured here.
 """
@@ -55,6 +59,7 @@ SPEEDS = (6.0, 10.0)                        # m/s at the reference point and 10 
 PERCENTILES = (10.0, 50.0, 90.0)
 THRESHOLD = 8.0                             # m/s
 TOL = 1.0e-12
+STATIONS = ((-430.0, 260.0, 0), (310.0, -140.0, 1), (120.0, 95.0, 0), (-60.0, -520.0, 1))   # x, y (m), height number
 
 # The hill: a Gaussian 60 m high, 200 m wide, at the domain centre; the grid in UTM metres around it.
 HILL_H, HILL_SIGMA = 60.0, 200.0
@@ -159,6 +164,36 @@ def reference_statistics(u, v):
     return out
 
 
+def check_fit(tool, stored, xc, yc, ref, east, north, zone, south):
+    """The fit command on stations sampled from the runs: the direction and speed come back."""
+    for direction, speed in ((90.0, 7.0), (45.0, 9.0)):
+        with open("stations.csv", "w") as fh:
+            fh.write("station,lat,lon,height,speed,direction\n")
+            for n, (x, y, level) in enumerate(STATIONS):
+                u, v = (speed * float(at_point(xc, yc, f, x, y))
+                        for f in unit_wind(stored, direction, level, xc, yc, ref))
+                lat, lon = (float(a) for a in geo.utm_to_latlon(east + x, north + y, zone, south))
+                e, no, _, _ = geo.latlon_to_utm(np.array([lat - 1e-3, lat + 1e-3]), np.array([lon, lon]), zone, south)
+                true_north = math.degrees(math.atan2(e[1] - e[0], no[1] - no[0]))      # its bearing on the grid
+                fh.write("s%d,%.10f,%.10f,%g,%.12g,%.12g\n"
+                         % (n, lat, lon, HEIGHTS[level], math.hypot(u, v) * 3600.0 / 1852.0,
+                            (math.degrees(math.atan2(-u, -v)) - true_north) % 360.0))
+        rc = subprocess.run([sys.executable, tool, "fit", CASE, "--stations", "stations.csv", "--station-units", "kts",
+                             "--out", "fit.npz", "--report", "fit.csv"]).returncode
+        check("fit from %g degrees: exit status" % direction, float(rc), 0.0, 0.0)
+        if rc != 0:
+            continue
+        got = dict(np.load("fit.npz"))
+        want = [speed * f for f in unit_wind(stored, direction, 0, xc, yc, ref)]
+        check("fit from %g degrees: wind in every column at 10 m, max |fit - runs| (m/s)" % direction,
+              max(float(np.abs(got[k] - w).max()) for k, w in zip(("u", "v"), want)), 0.0, 1e-4)
+        with open("fit.csv") as fh:
+            rows = [line.rstrip("\n").split(",") for line in fh]
+        for column in ("misfit", "left_out_misfit"):
+            check("fit from %g degrees: largest %s at a station (m/s)" % (direction, column),
+                  max(float(r[rows[0].index(column)]) for r in rows[1:]), 0.0, 1e-3)
+
+
 def main():
     argv = sys.argv[1:]
     extra = []
@@ -259,6 +294,8 @@ def main():
         check("CSV at %g m: mean speed at the hilltop (m/s)" % h, float(lines[1][col]), at_top, 1e-8, "rel")
         check("CSV at %g m: easting of the hilltop (m)" % h, float(lines[1][lines[0].index("easting")]),
               east + ref[0], 1e-6)
+
+    check_fit(tool, stored, xc, yc, ref, east, north, zone, south)
 
     geo_ = grids.georeference(lib)
     grids.write_grid("ground.asc", lib.x, lib.y, lib.ground, geo_)
