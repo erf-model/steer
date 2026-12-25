@@ -76,6 +76,8 @@ def self_test(here, name=None, text=None):
         os.makedirs(tools)
         shutil.copytree(os.path.join(here, "..", "extern_erf"), os.path.join(d, "extern_erf"),
                         ignore=shutil.ignore_patterns("__pycache__"))
+        os.makedirs(os.path.join(d, "Tests"))                    # the deck checker's list of STEER's inputs
+        shutil.copy(os.path.join(here, "..", "Tests", "inputs_reference"), os.path.join(d, "Tests"))
         for c in COPIED:
             path = os.path.join(here, c)
             if os.path.isdir(path):

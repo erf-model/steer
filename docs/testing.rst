@@ -4263,6 +4263,21 @@ Current tests
        place, the convergence and the fit, V51 to V55 the files' rows, V56 to V69 the options and notes, V70 to V78
        the message with two fields, kept and damaged files and the time limit, V79 to V90 the few points, the refused
        directions, the report's speeds and the checks made before the download.
+   * - ``steer_hourly_selftest``
+     - ``tools/steer_library/wrf.py``, ``hours.py`` and ``hourly.py``, ``wind_on`` of ``forecast.py`` and
+       ``tools/make_forecast_runs.py`` (:doc:`case_setup`), with no network and no solver run (28 tests, 10 of them
+       skipped without netCDF4). WRF's wind against the direction between the grid's own points, on Lambert maps with
+       one and two true latitudes, north and south, on polar and Mercator maps, with the file's angle and without; its
+       times, restarts, moving nests, missing values and refused files, on files written in the test; the places of
+       points in a curved grid, the interpolation of a linear wind (2e-3 m/s) and the mean over squares against
+       a wave of their own length; the rasters of an hour against the closed form, the case's checks before the hours are read, the hours
+       that are refused or left out, writing again and a write that stops part-way, and ``run.sh`` after an error; the table, the grids and the ``.atm`` of runs
+       written in the test, and the runs that are not finished, not steady, written again, on another mesh or without a
+       solve. Needs PyYAML and numpy.
+       Label ``unit``. ``tools/hourly_mutants.py`` runs the test without a mutant first, then 69 mutants of one
+       statement each, in a scratch copy; each fails it: R1 to R20, R68 and R69 the WRF reader, R21 to R23 the request, R24 to R30
+       the wind between the model's points, R31 to R44, R59 and R62 to R67 the folders, R45 to R58, R60 and R61 the finished
+       runs.
    * - ``steer_gis_selftest``
      - ``tools/steer_library/geotiff.py``, ``shapefile.py`` and ``kmz.py``, the clip and resolution of
        ``grids.py``, ``utm_to_latlon`` of ``tools/steer_case/geo.py`` and the options ``--formats``,
@@ -4303,7 +4318,7 @@ Current tests
        equivalent on Linux and macOS and is not in the table.
    * - ``steer_input_checker_selftest``, ``steer_case_selftest``, ``steer_dem_selftest``, ``steer_window_selftest``,
        ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_forecast_selftest``,
-       ``steer_resume_selftest``, ``steer_fetch_selftest``,
+       ``steer_hourly_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
        ``steer_gryning_selftest``, ``steer_jet_selftest``, ``steer_wind_grid_selftest``
      - The Python unit tests of the deck checker (standard library only), the case set-up tool, the terrain
        download (on tiles made in the test, no network), the case set-up window (offscreen; its window tests
