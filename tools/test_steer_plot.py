@@ -407,6 +407,62 @@ class SteerPlotTest(unittest.TestCase):
         self.assertEqual(plt.get_fignums(), [])       # written or refused, the command line keeps no figure
         self.assertIn("%d x %d x %d" % (NX, NY, NZ), steer_plot.info(self.plt7))
 
+    # ---- solid cells -----------------------------------------------------------------------------------
+    def test_blank_solid(self):
+        """Columns with 0 to 3 solid cells (building_beta = 1) and a cut cell (0.6) above them."""
+        depth = np.add.outer(np.arange(NX), np.arange(NY)) % 4
+        k = np.arange(NZ)[None, None, :]
+        beta = np.where(k < depth[:, :, None], 1.0, np.where(k == depth[:, :, None], 0.6, 0.0))
+        solid = beta == 1.0
+        path = os.path.join(self.dir, "immersed", "plt00001")
+        write_plotfile(path, dict(self.data, building_beta=beta))
+        raw, run = steer_plot.Run(path), steer_plot.Run(path, blank_solid=True)
+        self.assertIsNone(raw.solid)
+        np.testing.assert_array_equal(run.field("u"), self.data["u"])          # field() is not blanked
+
+        for level in (0, 2, 3):
+            got = run.at_height("u", level=level)
+            np.testing.assert_array_equal(np.isnan(got), solid[:, :, level])
+            np.testing.assert_array_equal(got[~solid[:, :, level]], self.data["u"][:, :, level][~solid[:, :, level]])
+        h = 60.0                                   # blank exactly where the cell centre below it is solid
+        below = (run.agl <= h).sum(axis=2) - 1
+        blank = np.take_along_axis(solid, below[:, :, None], axis=2)[:, :, 0]
+        self.assertTrue(blank.any() and not blank.all())
+        for var in ("u", "speed", "direction"):
+            got, plain = run.at_height(var, height=h), raw.at_height(var, height=h)
+            np.testing.assert_array_equal(np.isnan(got), blank)
+            np.testing.assert_array_equal(got[~blank], plain[~blank])
+        i, j = np.argwhere(depth == 3)[0]
+        np.testing.assert_array_equal(np.isnan(run.column("u", self.x[i, 0, 0], self.y[0, j, 0])[2]), np.arange(NZ) < 3)
+        for plane, at, cut in (("xz", self.y[0, 1, 0], solid[:, 1]), ("yz", self.x[4, 0, 0], solid[4])):
+            _, ax, values = steer_plot.plot_section(run, "u", plane, at)
+            np.testing.assert_array_equal(np.isnan(values), cut)
+            shade = ax.collections[1].get_array()                  # the solid cells, in the ground's colour
+            np.testing.assert_array_equal(~np.ma.getmaskarray(shade).reshape(cut.shape), cut)
+
+        # A plotfile without the variable: --mesh's is used; with none anywhere the picture is the plain one.
+        turb = steer_plot.Run(os.path.join(self.dir, "run", "turb00009"), mesh=path, blank_solid=True)
+        np.testing.assert_array_equal(np.isnan(turb.at_height("Kmv", level=1)), solid[:, :, 1])
+        none = steer_plot.Run(os.path.join(self.dir, "run"), blank_solid=True)
+        self.assertIsNone(none.solid)
+        np.testing.assert_array_equal(none.at_height("u", height=h), self.plt7.at_height("u", height=h))
+
+        import contextlib
+        import io
+        out = os.path.join(self.dir, "solid.png")
+        for folder, noted in (("immersed", False), ("run", True)):
+            for args in (["xz", "--y", "0"], ["yz", "--x", "0"], ["xy", "--height", "60"],
+                         ["profile", "--x", "0", "--y", "0"], ["line", "--along", "x", "--y", "0", "--level", "3"]):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    quiet(steer_plot.main, [args[0], os.path.join(self.dir, folder), "--var", "u", "--blank-solid",
+                                            "-o", out] + args[1:])
+                self.assertEqual("no building_beta" in err.getvalue(), noted)
+        full = os.path.join(self.dir, "all_solid", "plt00001")
+        write_plotfile(full, dict(self.data, building_beta=np.ones_like(beta)))
+        with self.assertRaisesRegex(steer_plot.PlotError, "--blank-solid"):
+            steer_plot.plot_xy(steer_plot.Run(full, blank_solid=True), "u", height=h)
+
     # ---- notebooks -------------------------------------------------------------------------------------
     def test_jupyter_notebook_cells_run(self):
         """The code cells of notebooks/steer_plot.ipynb, run in order in one namespace on the hand-made run."""

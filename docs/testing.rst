@@ -3983,9 +3983,11 @@ Current tests
        across north; the colormap and limits that reach the picture; the last solution plotfile of a run folder;
        a run folder with nests; plotfiles that are refused (a checkpoint, boxes that do not cover the domain, a
        short file, refined levels, a ``--mesh`` of another domain); one colour limit beyond the data; the messages
-       that name the refused option, with no figure left open; the command line; the cells of the Jupyter
+       that name the refused option, with no figure left open; the command line; ``--blank-solid`` (the blank
+       cells of a slice, a section and a column with 0 to 3 solid cells below a cut cell, the fraction read from
+       ``--mesh``, a plotfile without it); the cells of the Jupyter
        notebook; the marimo notebook when marimo is installed (no CI job installs it; run with marimo 0.26.1
-       before the PR). 35 one-line mutants of the tool fail it. Needs numpy and matplotlib. Label ``unit``.
+       before the PR). 43 one-line mutants of the tool fail it. Needs numpy and matplotlib. Label ``unit``.
    * - ``nest_placement_selftest``
      - ``tools/nest_placement.py`` on analytic terrains (dx 200 m): a channel through the inflow and outflow faces
        along the wind (clear, covering the nest's share of it) and at 35° (flagged), a 2 km wide one at 35° that

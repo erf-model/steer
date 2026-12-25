@@ -138,6 +138,13 @@ Without ``-o`` a window opens.
    * - ``--zmax Z``
      - the domain top
      - ``xz``, ``yz``, ``profile``: the top of the picture (m), above the lowest ground or cell centre.
+   * - ``--blank-solid``
+     - off
+     - Every plot: leave out the cells inside an immersed ground (:doc:`immersed_terrain`) or a building, those
+       whose ``building_beta`` is 1. A value interpolated from such a cell is blank too. The cut cells
+       (``building_beta`` below 1) stay. In a vertical slice the solid cells take the ground's colour. The
+       variable is read from the plotfile, or else from ``--mesh``; without it the plot is drawn as it is, with a
+       note.
    * - ``--no-terrain-contours``
      - off
      - ``xy``: no ground contours.
@@ -176,7 +183,7 @@ From Python
    fig.savefig("line.png", dpi=200)
 
 Each function returns the figure, the axes and the values it drew, and takes ``ax=`` to draw into a panel of an
-existing figure. ``Run.at_height``, ``Run.column`` and ``Run.section`` return the values without a picture;
+existing figure. ``steer_plot.Run("path/to/run", blank_solid=True)`` is ``--blank-solid``. ``Run.at_height``, ``Run.column`` and ``Run.section`` return the values without a picture;
 ``Run.field(name)`` is the whole variable as an array ``[nx, ny, nz]``.
 
 Notebooks
@@ -207,7 +214,9 @@ Limits
   give more.
 - ``speed`` is the horizontal speed. On steep slopes the speed with :math:`w` is larger (on the same run at 80 m:
   0.3 m/s at most, 0.02 m/s rms).
-- Cells inside an immersed ground or a building are drawn as the solver wrote them; they are not blanked.
+- Cells inside an immersed ground or a building are drawn as the solver wrote them unless ``--blank-solid`` is
+  given. It blanks whole cells, so the edge is a staircase. Heights above the ground are still measured from the
+  mesh's ground, not from the immersed one.
 - The cell faces come from ``z`` and ``detJ``, which give the means of each face's four nodes exactly. In a
   vertical slice the corner between two columns is the mean of their faces, not the node heights of
   ``Level_0/z_phys_nd``: the same where the ground is planar across the cells, and up to 26 m apart (rms 2 m) on
