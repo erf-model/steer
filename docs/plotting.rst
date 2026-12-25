@@ -141,8 +141,10 @@ Without ``-o`` a window opens.
    * - ``--blank-solid``
      - off
      - Every plot: leave out the cells inside an immersed ground (:doc:`immersed_terrain`) or a building, those
-       whose ``building_beta`` is 1. A value interpolated from such a cell is blank too. The cut cells
-       (``building_beta`` below 1) stay. In a vertical slice the solid cells take the ground's colour. The
+       whose ``building_beta`` is 1. A value interpolated from such a cell is blank too (a weight up to 0.001 is
+       taken as round-off of the height). The cut cells (``building_beta`` below 1) stay, and ``terrain`` is never
+       blanked. The ground-only variables of the turbulence plotfile (``ustar``, ``z0``, ``surface_heat_flux``) lie
+       on level 0, which an immersed ground can fill with solid cells: draw them without the option. In a vertical slice the solid cells take the ground's colour. The
        variable is read from the plotfile, or else from ``--mesh``; without it the plot is drawn as it is, with a
        note.
    * - ``--no-terrain-contours``
@@ -215,8 +217,13 @@ Limits
 - ``speed`` is the horizontal speed. On steep slopes the speed with :math:`w` is larger (on the same run at 80 m:
   0.3 m/s at most, 0.02 m/s rms).
 - Cells inside an immersed ground or a building are drawn as the solver wrote them unless ``--blank-solid`` is
-  given. It blanks whole cells, so the edge is a staircase. Heights above the ground are still measured from the
-  mesh's ground, not from the immersed one.
+  given. It blanks whole cells, so the edge is a staircase, and:
+
+  - A cut cell that is more than half solid is drawn although its centre is below the ground.
+  - In an open cell beside a solid one the velocity is the mean of an open face and a face at rest, so it reads low.
+  - A slice at a height is also blank within half a cell of a roof or of a raised building's underside.
+  - Heights above the ground are still measured from the mesh's ground, which the black line of a vertical slice
+    shows, not from the immersed one. :doc:`walkthroughs/immersed` gives the ``--absolute`` height to use.
 - The cell faces come from ``z`` and ``detJ``, which give the means of each face's four nodes exactly. In a
   vertical slice the corner between two columns is the mean of their faces, not the node heights of
   ``Level_0/z_phys_nd``: the same where the ground is planar across the cells, and up to 26 m apart (rms 2 m) on

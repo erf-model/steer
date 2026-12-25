@@ -65,6 +65,7 @@ UNITS = {"u": "m/s", "v": "m/s", "w": "m/s", "speed": "m/s", "direction": "deg",
          "walldist": "m", "diss": "m2/s3", "ustar": "m/s", "z_phys": "m"}
 GROUND_COLOUR = "#8a8f8c"
 SOLID = "building_beta"      # the cells' solid fraction: an immersed ground, buildings
+SOLID_WEIGHT = 1.0e-3        # --blank-solid: a solid cell's weight up to this is round-off of the height, not blanked
 
 
 class PlotError(Exception):
@@ -254,7 +255,18 @@ class Run:
         """The variable on the surface array[nx, ny]: `height` above the ground, or above the datum with
         `absolute`, or on model level `level`. NaN where the surface is outside the column's cell centres.
         `direction` is interpolated through u and v, never through the angle. `terrain` needs neither.
-        With blank_solid also NaN where a fully solid cell has a weight in the value."""
+        With blank_solid also NaN where a fully solid cell has a weight above SOLID_WEIGHT in the value (a
+        smaller one is round-off at a cell centre); `terrain` is never blanked."""
+        out = self._sample(var, height, absolute, level)
+        if self.solid is None or var == "terrain":
+            return out
+        if level is not None:
+            return self._blank(out, (slice(None), slice(None), level))
+        weight = _interp_columns(self.z if absolute else self.agl, self.solid.astype(float), height)
+        return np.where(weight > SOLID_WEIGHT, np.nan, out)
+
+    def _sample(self, var, height, absolute, level):
+        """at_height before any blanking of solid cells."""
         if height is not None and level is not None:
             raise PlotError("give one of --height and --level, not both")
         if height is not None and (isinstance(height, bool) or not np.isfinite(height)
@@ -270,7 +282,7 @@ class Run:
         if var == "terrain":
             return self.ground.copy()
         if level is not None:
-            return self._blank(self.field(var)[:, :, level], (slice(None), slice(None), level))
+            return self.field(var)[:, :, level].copy()
         if height is None:
             raise PlotError("give one of --height and --level")
         zz = self.z if absolute else self.agl
@@ -278,13 +290,9 @@ class Run:
             pair = self._wind(set(self.names))
             if pair is None:
                 raise PlotError("--var direction needs u and v in %s" % self.path)
-            out = wind_direction(_interp_columns(zz, self.field(pair[0]), height),
-                                 _interp_columns(zz, self.field(pair[1]), height))
-        else:
-            out = _interp_columns(zz, self.field(var), height)
-        if self.solid is not None:                 # the weight of the solid cells in each value
-            out = np.where(_interp_columns(zz, self.solid.astype(float), height) > 0.0, np.nan, out)
-        return out
+            return wind_direction(_interp_columns(zz, self.field(pair[0]), height),
+                                  _interp_columns(zz, self.field(pair[1]), height))
+        return _interp_columns(zz, self.field(var), height)
 
     def _blank(self, values, pick):
         """A copy of `values`, the cells `pick` of a variable, with NaN in the solid ones."""
@@ -435,13 +443,16 @@ def _where(run, var, height, absolute, level):
     return "z = %g m" % height if absolute else "%g m above the ground" % height
 
 
-def _surface(run, var, height, absolute, level):
-    """Run.at_height, refusing a height at which no column has a value."""
+def _surface(run, var, height, absolute, level, may_be_solid=False):
+    """Run.at_height, refusing a height at which no column has a value. A surface that has values, all of them
+    in solid cells, is refused too unless `may_be_solid`."""
     values = run.at_height(var, height=height, absolute=absolute, level=level)
     if not np.isfinite(values).any():
-        if run.solid is not None:
-            raise PlotError("nothing to draw: every cell of this surface in %s is solid (--blank-solid) or without "
-                            "a value" % run.label)
+        if run.solid is not None and np.isfinite(run._sample(var, height, absolute, level)).any():
+            if may_be_solid:
+                return values
+            raise PlotError("nothing to draw: %s is inside solid cells everywhere in %s (--blank-solid)"
+                            % (_where(run, var, height, absolute, level), run.label))
         if height is not None:
             raise PlotError("--height %g is outside the cell centres everywhere in %s (%g to %g m%s)"
                             % ((height, run.label) + run.height_range(absolute)
@@ -484,6 +495,9 @@ def plot_section(run, var, plane, at, cmap=None, vmin=None, vmax=None, ax=None, 
         raise PlotError("--zmax %g must be above the lowest ground of the section (%g m)" % (zmax, bottom))
     top = float(z2d.max()) if zmax is None else float(zmax)
     seen = 0.5 * (z2d[:-1, :-1] + z2d[1:, :-1]) < top           # cells whose bottom is below the top
+    if run.solid is not None and not np.isfinite(values[seen]).any():
+        raise PlotError("nothing to draw: the cells of this section%s are solid (--blank-solid) or without a value"
+                        % ("" if zmax is None else " below --zmax %g" % zmax))
     lo, hi = colour_limits(var, np.where(seen, values, np.nan), vmin, vmax)
     cmap = _cmap(var, cmap, np.where(seen, values, np.nan))
     fig, ax = _axes(ax, (9.0, 4.0))
@@ -529,6 +543,11 @@ def plot_profile(runs, var, x, y, absolute=False, ax=None, title=None, zmax=None
     lowest = min(float(h[0]) for h, _ in out)
     if zmax is not None and not zmax > lowest:      # a NaN stops here too
         raise PlotError("--zmax %g must be above the lowest cell centre (%g m)" % (zmax, lowest))
+    if not any(np.isfinite(a if zmax is None else a[h <= zmax]).any() for h, a in out):
+        raise PlotError("nothing to draw: no value of %s in this column%s%s"
+                        % (var, "" if zmax is None else " below --zmax %g" % zmax,
+                           "; its cells are solid (--blank-solid)" if any(r.solid is not None for r in runs)
+                           else " is a number"))
     fig, ax = _axes(ax, (4.8, 6.0))
     for run, (h, a) in zip(runs, out):
         ax.plot(a, h, linewidth=2.0, marker="o", markersize=3.0, label=run.label)
@@ -558,19 +577,24 @@ def plot_line(runs, var, along, at, height=None, absolute=False, level=None, ax=
     runs = _runs(runs)
     out = []
     for run in runs:
-        surface = _surface(run, var, height, absolute, level)
+        surface = _surface(run, var, height, absolute, level, may_be_solid=len(runs) > 1)
         if along == "x":
             s, a = run.x, surface[:, run.index_y(at)]
         else:
             s, a = run.y, surface[run.index_x(at), :]
         out.append((s.copy(), a.copy()))
     if not any(np.isfinite(a).any() for _, a in out):
-        raise PlotError("nothing to draw along this line: --height %s is outside the cell centres%s"
-                        % (height, " or the cells are solid (--blank-solid)"
-                           if any(r.solid is not None for r in runs) else ""))
+        raise PlotError("nothing to draw along this line: %s has no value here%s"
+                        % (_where(runs[0], var, height, absolute, level),
+                           " outside solid cells (--blank-solid)" if any(r.solid is not None for r in runs)
+                           else " (outside the cell centres?)"))
     fig, ax = _axes(ax, (8.0, 4.0))
     for run, (s, a) in zip(runs, out):
-        ax.plot(s, a, linewidth=2.0, label=run.label)
+        line, = ax.plot(s, a, linewidth=2.0, label=run.label)
+        have = np.concatenate([[False], np.isfinite(a), [False]])
+        alone = np.flatnonzero(have[1:-1] & ~have[:-2] & ~have[2:])
+        if alone.size:                           # a value between two blanks: a line alone would not show it
+            line.set(marker="o", markersize=4.0, markevery=alone.tolist())
     ax.set_xlabel("%s (m)" % along)
     ax.set_ylabel(_label(var))
     ax.grid(True, linewidth=0.4, alpha=0.5)
@@ -671,8 +695,8 @@ def main(argv=None):
             runs = [run]
         for r in runs:
             if a.blank_solid and r.solid is None:
-                print("steer_plot: note: %s has no %s; --blank-solid blanks nothing in it" % (r.path, SOLID),
-                      file=sys.stderr)
+                print("steer_plot: note: %s has no %s%s; --blank-solid blanks nothing in it"
+                      % (r.path, SOLID, "" if a.mesh is None else ", nor has --mesh %s" % a.mesh), file=sys.stderr)
         if a.cmd == "xy":
             fig = plot_xy(run, a.var, height=a.height, absolute=a.absolute, level=a.level, cmap=a.cmap,
                           vmin=a.vmin, vmax=a.vmax, title=a.title,

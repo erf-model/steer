@@ -68,9 +68,11 @@ and line plots of it (:doc:`plotting`).
      - With ``vapour.type = passive``: the specific humidity :math:`q_v` (kg/kg), solved on the final flow
        (:doc:`vapour`).
    * - ``building_beta``
-     - With ``buildings.type`` other than ``none``: the cell's solid fraction (:doc:`buildings`).
+     - With ``buildings.type`` other than ``none``, or an immersed or hybrid ground: the cell's solid fraction
+       (:doc:`buildings`, :doc:`immersed_terrain`).
    * - ``building_wall``
-     - With ``buildings.type`` other than ``none``: the sum of the bits of the cell's walls (:doc:`buildings`).
+     - With ``buildings.type`` other than ``none``, or an immersed or hybrid ground: the sum of the bits of the
+       cell's walls (:doc:`buildings`, :doc:`immersed_terrain`).
    * - ``u_mean``, ``v_mean``, ``w_mean``, ``theta_mean``, ``tke_mean``
      - With ``steady.stage = unsteady``: the running time mean after ``unsteady.average_start``
        (:ref:`unsteady-outputs`); 0 before any time is averaged.

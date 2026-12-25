@@ -409,10 +409,10 @@ class SteerPlotTest(unittest.TestCase):
 
     # ---- solid cells -----------------------------------------------------------------------------------
     def test_blank_solid(self):
-        """Columns with 0 to 3 solid cells (building_beta = 1) and a cut cell (0.6) above them."""
+        """Columns with 0 to 3 solid cells (building_beta = 1) and a cut cell (0.99) above them."""
         depth = np.add.outer(np.arange(NX), np.arange(NY)) % 4
         k = np.arange(NZ)[None, None, :]
-        beta = np.where(k < depth[:, :, None], 1.0, np.where(k == depth[:, :, None], 0.6, 0.0))
+        beta = np.where(k < depth[:, :, None], 1.0, np.where(k == depth[:, :, None], 0.99, 0.0))
         solid = beta == 1.0
         path = os.path.join(self.dir, "immersed", "plt00001")
         write_plotfile(path, dict(self.data, building_beta=beta))
@@ -432,17 +432,33 @@ class SteerPlotTest(unittest.TestCase):
             got, plain = run.at_height(var, height=h), raw.at_height(var, height=h)
             np.testing.assert_array_equal(np.isnan(got), blank)
             np.testing.assert_array_equal(got[~blank], plain[~blank])
+        differ = 0                                 # the same for heights above the datum
+        for hz in np.linspace(40.0, 120.0, 17):
+            below = (run.z <= hz).sum(axis=2) - 1
+            blank = (below < 0) | np.take_along_axis(solid, np.maximum(below, 0)[:, :, None], axis=2)[:, :, 0]
+            np.testing.assert_array_equal(np.isnan(run.at_height("u", height=hz, absolute=True)), blank)
+            differ += np.any(np.isnan(run.at_height("u", height=hz)) != blank)
+        self.assertGreater(differ, 0)              # else the two kinds of height are not told apart
+        np.testing.assert_array_equal(run.at_height("terrain"), raw.at_height("terrain"))
         i, j = np.argwhere(depth == 3)[0]
+        centre = run.agl[i, j, 3]                  # the open cell on the solid ones, at its centre
+        for off, open_ in ((0.0, True), (-1e-6, True), (-0.5, False)):       # m; round-off, then a real weight
+            self.assertEqual(np.isfinite(run.at_height("u", height=centre + off)[i, j]), open_)
         np.testing.assert_array_equal(np.isnan(run.column("u", self.x[i, 0, 0], self.y[0, j, 0])[2]), np.arange(NZ) < 3)
         for plane, at, cut in (("xz", self.y[0, 1, 0], solid[:, 1]), ("yz", self.x[4, 0, 0], solid[4])):
             _, ax, values = steer_plot.plot_section(run, "u", plane, at)
             np.testing.assert_array_equal(np.isnan(values), cut)
             shade = ax.collections[1].get_array()                  # the solid cells, in the ground's colour
+            self.assertEqual(matplotlib.colors.to_hex(ax.collections[1].get_cmap()(0)), steer_plot.GROUND_COLOUR)
+            self.assertEqual(ax.collections[0].get_clim(), (np.nanmin(values), np.nanmax(values)))
             np.testing.assert_array_equal(~np.ma.getmaskarray(shade).reshape(cut.shape), cut)
 
         # A plotfile without the variable: --mesh's is used; with none anywhere the picture is the plain one.
         turb = steer_plot.Run(os.path.join(self.dir, "run", "turb00009"), mesh=path, blank_solid=True)
         np.testing.assert_array_equal(np.isnan(turb.at_height("Kmv", level=1)), solid[:, :, 1])
+        own = os.path.join(self.dir, "own_fraction", "plt00001")       # the plotfile's own comes first
+        write_plotfile(own, dict(self.data, building_beta=0.0 * beta))
+        self.assertFalse(steer_plot.Run(own, mesh=path, blank_solid=True).solid.any())
         none = steer_plot.Run(os.path.join(self.dir, "run"), blank_solid=True)
         self.assertIsNone(none.solid)
         np.testing.assert_array_equal(none.at_height("u", height=h), self.plt7.at_height("u", height=h))
@@ -460,8 +476,40 @@ class SteerPlotTest(unittest.TestCase):
                 self.assertEqual("no building_beta" in err.getvalue(), noted)
         full = os.path.join(self.dir, "all_solid", "plt00001")
         write_plotfile(full, dict(self.data, building_beta=np.ones_like(beta)))
-        with self.assertRaisesRegex(steer_plot.PlotError, "--blank-solid"):
-            steer_plot.plot_xy(steer_plot.Run(full, blank_solid=True), "u", height=h)
+        full = steer_plot.Run(full, blank_solid=True)
+        plt.close("all")
+        for pattern, call in (
+                ("60 m above the ground is inside solid.*--blank-solid",
+                 lambda: steer_plot.plot_xy(full, "u", height=h)),
+                ("--height 9999 is outside.* to ", lambda: steer_plot.plot_xy(full, "u", height=9999.0)),
+                ("section are solid.*--blank-solid", lambda: steer_plot.plot_section(full, "u", "xz", 0.0)),
+                ("below --zmax 20 .*--blank-solid", lambda: steer_plot.plot_section(full, "u", "yz", 0.0, zmax=20.0)),
+                ("column; .*--blank-solid", lambda: steer_plot.plot_profile(full, "u", 0.0, 0.0)),
+                ("column below --zmax 50; ", lambda: steer_plot.plot_profile(full, "u", 0.0, 0.0, zmax=50.0)),
+                ("level 1 is inside solid", lambda: steer_plot.plot_line(full, "u", "x", 0.0, level=1)),
+                ("line: level 1 has no value.*--blank-solid",
+                 lambda: steer_plot.plot_line([full, full], "u", "x", 0.0, level=1))):
+            with self.assertRaisesRegex(steer_plot.PlotError, pattern):
+                call()
+        self.assertEqual(plt.get_fignums(), [])
+
+        # Beside a run with values a solid run is an empty line; a value between two blanks gets a marker.
+        _, ax, out2 = steer_plot.plot_line([none, full], "u", "x", 0.0, level=1)
+        self.assertEqual([int(np.isfinite(a).sum()) for _, a in out2], [NX, 0])
+        self.assertEqual(ax.lines[0].get_marker(), "None")
+        street = np.ones_like(beta)
+        street[2] = 0.0
+        write_plotfile(os.path.join(self.dir, "street", "plt00001"), dict(self.data, building_beta=street))
+        _, ax, _ = steer_plot.plot_line(steer_plot.Run(os.path.join(self.dir, "street"), blank_solid=True), "u", "x",
+                                        0.0, level=1)
+        self.assertEqual((ax.lines[0].get_marker(), ax.lines[0].get_markevery()), ("o", [2]))
+
+        err = io.StringIO()                         # the note names every plotfile without the variable
+        with contextlib.redirect_stderr(err):
+            quiet(steer_plot.main, ["line", path, os.path.join(self.dir, "run"), "--var", "u", "--along", "x", "--y",
+                                    "0", "--level", "3", "--blank-solid", "-o", out])
+        self.assertEqual(err.getvalue().count("no building_beta"), 1)
+        self.assertIn("plt00007", err.getvalue())
 
     # ---- notebooks -------------------------------------------------------------------------------------
     def test_jupyter_notebook_cells_run(self):
