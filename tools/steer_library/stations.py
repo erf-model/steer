@@ -209,10 +209,10 @@ def at_time(reports, when=None, max_gap=MAX_GAP):
 
 
 def grid_convergence(lat, lon, zone):
-    """The bearing of grid north from true north (degrees, clockwise) at a point of a UTM zone (on the sphere:
-    within 0.001 degree of the ellipsoid's inside a zone)."""
-    dlam = math.radians(lon - (6.0 * zone - 183.0))
-    return math.degrees(math.atan(math.tan(dlam) * math.sin(math.radians(lat))))
+    """The bearing of grid north from true north (degrees, clockwise) at a point of a UTM zone, or at
+    arrays of points (on the sphere: within 0.001 degree of the ellipsoid's inside a zone)."""
+    dlam = np.radians(lon - (6.0 * zone - 183.0))
+    return np.degrees(np.arctan(np.tan(dlam) * np.sin(np.radians(lat))))
 
 
 def place(lib, winds):
@@ -277,8 +277,8 @@ def check_case(lib):
     except (OSError, ValueError, yaml.YAMLError, AttributeError) as err:
         raise LibraryError("%s: cannot read the case (%s: %s)" % (path, type(err).__name__, err))
     if theta != "neutral":
-        raise LibraryError("fit: the library was run with atmosphere.theta: %s; the fit scales the wind with the "
-                           "speed, which holds for a neutral library only" % theta)
+        raise LibraryError("the library was run with atmosphere.theta: %s; the fit scales the wind with the speed, "
+                           "which holds for a neutral library only" % theta)
     if str(drive).startswith("geostrophic"):
         return ("the library was run with drive: %s; its wind scales with the speed only near the speed it was "
                 "run at" % drive)
@@ -294,7 +294,7 @@ class Winds:
     def __init__(self, lib, stations):
         self.sectors = [s for s in lib.sectors if s["converged"]]
         if not self.sectors:
-            raise LibraryError("fit: no sector of the library reached STEER's steady verdict")
+            raise LibraryError("no sector of the library reached STEER's steady verdict")
         self.at = []
         for s in self.sectors:
             at = np.empty((len(stations), 2))
@@ -302,7 +302,7 @@ class Winds:
                 field = lib.wind(s["direction"], 1.0, h)
                 for n, st in enumerate(stations):
                     if st.height == h:
-                        at[n] = [at_point(lib.x, lib.y, field[f], st.x, st.y, "--stations") for f in ("u", "v")]
+                        at[n] = self.sample(lib, field, st)
             self.at.append(at)
         self.unit = [np.array(_components(1.0, s["reference_direction"])) for s in self.sectors]
         self.pairs = []                    # neighbours in the library, both converged, less than 180 degrees apart
@@ -313,6 +313,10 @@ class Winds:
             width = (b - a) % 360.0
             if a in place_of and b in place_of and width < 180.0:
                 self.pairs.append((place_of[a], place_of[b], width))
+
+    def sample(self, lib, field, st):
+        """(u, v) of a sector's field at a station; forecast.py takes the mean over a model's cell instead."""
+        return [at_point(lib.x, lib.y, field[f], st.x, st.y, "--stations") for f in ("u", "v")]
 
     def blend(self, i, j, t):
         """(unit-speed winds at the stations) for the direction a share t of the way from sector i to j."""
@@ -341,7 +345,8 @@ def _best_speed(a, o):
     return speed, ((speed * a - o) ** 2).sum()
 
 
-def _solve(winds, o, use):
+def solve(winds, o, use):
+    """The Fit to the measured winds o (stations, 2) over the stations ``use``, or None when no wind is one."""
     best = None
     for direction, a in winds.candidates(o, use):
         speed, sq = _best_speed(a[use], o[use])
@@ -366,7 +371,7 @@ def fit(lib, stations, winds=None):
     winds, o = winds or Winds(lib, stations), _measured(stations)
     if not o.any():
         raise LibraryError("--stations: every station is calm")
-    best = _solve(winds, o, np.arange(len(stations)))
+    best = solve(winds, o, np.arange(len(stations)))
     if best is None:
         raise LibraryError("--stations: no direction of the library blows along the measured winds (sectors used: "
                            "%s degrees)" % ", ".join("%g" % s["direction"] for s in winds.sectors))
@@ -394,7 +399,7 @@ def leave_one_out(lib, stations, winds=None):
         return None
     out = np.full((len(stations), 2), np.nan)
     for n, use in enumerate(others):
-        got = _solve(winds, o, use) if len(use) else None
+        got = solve(winds, o, use) if len(use) else None
         if got is not None:
             out[n] = got.u[n], got.v[n]
     return out[:, 0], out[:, 1]
