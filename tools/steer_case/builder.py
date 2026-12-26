@@ -832,11 +832,16 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
     builder.prepare_data()
     if plan.wind_grid:
         plan.directions = [builder.wind_grid.mean_direction]      # one run; names only
+        plan.given_directions, plan.folders = plan.directions, ["."]
+    if plan.north_turn:
+        builder.notes.append("wind directions turned from true to grid north, less %.4g degrees (the convergence at "
+                             "domain.center_lat_lon): %s"
+                             % (plan.north_turn, ", ".join("%g is %.6g" % pair
+                                                           for pair in zip(plan.given_directions, plan.directions))))
 
     checked = False
     runs = []
-    for direction in plan.directions:
-        sub = "dir_" + wind.direction_label(direction) if plan.sweep else "."
+    for direction, sub in zip(plan.directions, plan.folders):
         run_dir = os.path.normpath(os.path.join(case_dir, sub))
         write_deck = builder.wind_grid_deck if plan.wind_grid else builder.terrain_deck
         deck, chk = write_deck(direction, run_dir, case_dir)

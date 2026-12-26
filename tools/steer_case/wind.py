@@ -10,6 +10,11 @@ Two direction conventions meet here.
 
 With x east and y north, towards = 270 - from (mod 360).
 
+North is the y axis of the case, the projection's (grid north), unless
+``wind.direction_north = true``: the directions of the case description are then
+turned to grid north by the meridian convergence at ``domain.center_lat_lon``
+(:func:`run_directions`).
+
 The log law is STEER's inflow profile (docs/boundary_conditions.rst),
 
     U(z) = u* / kappa  ln((z + z0) / z0),
@@ -17,6 +22,8 @@ The log law is STEER's inflow profile (docs/boundary_conditions.rst),
 z the height above the ground, so u* = kappa U_ref / ln((z_ref + z0) / z0).
 """
 import math
+
+from . import geo
 
 KAPPA = 0.41          # turb.kappa's default
 EARTH_ROTATION = 2.0 * math.pi / 86400.0   # rad/s: STEER's f uses forcing.rotation_period (default 86400 s)
@@ -151,6 +158,34 @@ def sweep_directions(spec):
         count = int(math.floor((stop - start) / step + 1.0e-9)) + 1
         return [start + i * step for i in range(count)]
     return [float(d) for d in spec]
+
+
+def north_turn(case):
+    """The angle (degrees) taken off the case's directions to have them from grid north: the bearing of grid north
+    from true north at domain.center_lat_lon with wind.direction_north = true, else 0. ``case`` is a validated case
+    description or a case_resolved.yaml (one written before the key existed has directions from grid north)."""
+    if case["wind"].get("direction_north", "grid") not in ("true", True):     # True: quotes lost in a hand edit
+        return 0.0
+    d = case["domain"]
+    lat, lon = d["center_lat_lon"]
+    return float(geo.grid_convergence(lat, lon, d.get("utm_zone") or geo.utm_zone(lon)))
+
+
+def from_grid_north(direction, turn):
+    """A direction less ``turn`` in [0, 360); as it is when turn is 0."""
+    if turn == 0.0:
+        return float(direction)
+    out = (float(direction) - turn) % 360.0
+    return 0.0 if out >= 360.0 else out                     # -1e-20 % 360 is 360.0
+
+
+def run_directions(case):
+    """[(direction from grid north, run folder, direction as given)] of a case with wind.direction or
+    wind.directions. The folder of a sweep's run is named after the direction as given."""
+    w, turn = case["wind"], north_turn(case)
+    if w.get("directions") is not None:
+        return [(from_grid_north(d, turn), "dir_" + direction_label(d), d) for d in sweep_directions(w["directions"])]
+    return [(from_grid_north(w["direction"], turn), ".", float(w["direction"]))]
 
 
 def direction_label(direction_from):

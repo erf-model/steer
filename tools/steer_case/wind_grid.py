@@ -164,7 +164,7 @@ def prepare(plan, case):
     if geographic or true_north:
         lat, lon = geo.utm_to_latlon(px, py, frame.zone, frame.south_hemisphere)
         if true_north:                                  # the bearing of grid north from true north, clockwise
-            turn = np.degrees(np.arctan(np.tan(np.radians(lon - (6.0 * frame.zone - 183.0))) * np.sin(np.radians(lat))))
+            turn = geo.grid_convergence(lat, lon, frame.zone)
         if geographic:
             px, py = lon, lat
     i, s = _index(px, speed.x, key, speed.source, "longitude" if geographic else "x")

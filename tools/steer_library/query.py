@@ -103,14 +103,14 @@ class Library:
             if gap <= SAME_DIRECTION:
                 return [(s, 1.0)]
         if len(self.sectors) == 1:
-            raise LibraryError("--direction: %g; the library has one sector, %g degrees" % (d, self.sectors[0]["direction"]))
+            raise LibraryError("--direction: %g; the library has one sector, %g degrees (from grid north)" % (d, self.sectors[0]["direction"]))
         dirs = [s["direction"] for s in self.sectors]
         n = int(np.searchsorted(dirs, d)) % len(dirs)       # the first sector clockwise of d (wraps past 360)
         a, b = self.sectors[n - 1], self.sectors[n]
         width = (b["direction"] - a["direction"]) % 360.0
         if width >= 180.0:
-            raise LibraryError("--direction: %g is between the sectors %g and %g degrees, %g degrees apart; the library "
-                               "blends neighbours less than 180 degrees apart" % (d, a["direction"], b["direction"], width))
+            raise LibraryError("--direction: %g is between the sectors %g and %g degrees (from grid north), %g degrees apart; the "
+                               "library blends neighbours less than 180 degrees apart" % (d, a["direction"], b["direction"], width))
         t = ((d - a["direction"]) % 360.0) / width
         return [(a, 1.0 - t), (b, t)]
 

@@ -149,7 +149,9 @@ class PlanView(QtWidgets.QWidget):
         text = ("%d x %d x %d cells of %.4g x %.4g m; first layer %.4g m, top %.6g m"
                 % (plan.nx, plan.ny, plan.layers, plan.dx, plan.dy, faces[1] - faces[0], plan.top))
         if plan.directions:
-            text += "; wind from %s degrees" % ", ".join("%g" % d for d in plan.directions)
+            text += "; wind from %s degrees" % ", ".join("%g" % d for d in plan.given_directions)
+            if plan.north_turn:
+                text += " from true north"
         if terrain is not None:
             text += "; ground %.5g to %.5g m" % (terrain.lowest, terrain.highest)
         self.caption.setText(text)

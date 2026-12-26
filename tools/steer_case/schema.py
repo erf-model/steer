@@ -160,6 +160,10 @@ SPEC = {
                          unit="degrees", lo=0.0, hi=360.0),
         "directions": Key("any", None, "A sweep: a list of directions, or start, stop and step. One run folder per "
                           "direction. Not with direction."),
+        "direction_north": Key("choice", "grid", "The north direction and directions are measured from: grid (the "
+                               "projection's, the case's y axis) or true (needs domain.center_lat_lon; turned by the angle "
+                               "between the two there; not with geostrophic_wind or a profile table, whose components "
+                               "are along the case's axes).", choices=("grid", "true")),
         "speed_grid": Key("path", None, "Wind speed at wind.height over the domain: a GeoTIFF or an ESRI ASCII grid, as "
                           "WindNinja and make_steer_library.py write them. With direction_grid; not with speed, direction "
                           "or directions."),
@@ -486,6 +490,8 @@ def _check_value(name, key, value, problems):
             return refuse()
         return value
     if kind == "choice":
+        if value is True and "true" in key.choices:          # YAML reads an unquoted true as a flag
+            return "true"
         if value not in key.choices:
             near = difflib.get_close_matches(str(value), key.choices, n=1)
             problems.append("%s = %s: must be %s%s" % (name, _show(value), key.range_text(),

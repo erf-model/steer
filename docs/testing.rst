@@ -4279,6 +4279,20 @@ Current tests
        statement each, in a scratch copy; each fails it: R1 to R20, R68 and R69 the WRF reader, R21 to R23 the request, R24 to R30
        the wind between the model's points, R31 to R44, R59 and R62 to R67 the folders, R45 to R58, R60 and R61 the finished
        runs, R70 to R91 the factor.
+   * - ``steer_north_selftest``
+     - Latitude and longitude points, EPSG:4326 grids and directions from true north: ``wind.direction_north`` of the
+       case tool, and ``tools/steer_library/geographic.py`` with the options ``--point-coordinates``,
+       ``--direction-north``, ``--output-north`` and ``--grid-coordinates`` of ``tools/make_steer_library.py``
+       (:doc:`case_setup`), on the hand-written two-sector library (27 tests). The angle between grid and true north
+       against 8 values stored from pyproj 3.6.1 at several longitudes and both hemispheres, against a short step along
+       the meridian on the grid (0.001 degree) and by hand. A case's direction in the deck, a given zone, a sweep's
+       folders and the index built from runs. Points in degrees there and back (1 mm), ``build``'s reference point, the
+       wind at them against the closed form. Directions given and written from true north in every format, with the
+       shapefile's arrows unchanged. The geographic grids: each cell's value against the closed form at its place, no
+       data outside the domain and only there, the header, ``.prj``, GeoTIFF keys, units, clip and resolution.
+       The refused options, with no file written. Needs PyYAML and numpy. Label ``unit``.
+       ``tools/north_mutants.py`` runs the test without a mutant first, then 63 mutants of one statement each, in a
+       scratch copy; each fails it.
    * - ``steer_gis_selftest``
      - ``tools/steer_library/geotiff.py``, ``shapefile.py`` and ``kmz.py``, the clip and resolution of
        ``grids.py``, ``utm_to_latlon`` of ``tools/steer_case/geo.py`` and the options ``--formats``,

@@ -36,7 +36,8 @@ Where the numbers come from:
   centre the log law along the first centre's wind (neutral columns only).
 
 Directions: meteorological, the direction the wind comes FROM in degrees
-clockwise from north (wind.py). The turning angle is counter-clockwise
+clockwise from grid north (wind.py; a case with ``wind.direction_north = true``
+is turned). The turning angle is counter-clockwise
 positive: G is turned clockwise from the wind near the ground in the northern
 hemisphere, so it is negative there.
 """
@@ -220,12 +221,8 @@ def _settings(case_dir):
     if w.get("drive") not in GEOSTROPHIC_DRIVES:
         raise CaseError("wind.drive = %s has no column run; --collect needs geostrophic_column or geostrophic_inflow"
                         % w.get("drive"))
-    if w.get("directions") is not None:
-        directions = wind.sweep_directions(w["directions"])
-        folders = ["dir_" + wind.direction_label(d) for d in directions]
-    else:
-        directions = [float(w["direction"])]      # the case tool requires wind.direction without a sweep
-        folders = ["."]
+    runs = wind.run_directions(case)              # the case tool requires wind.direction without a sweep
+    directions, folders = [r[0] for r in runs], [r[1] for r in runs]
     target = w.get("height") is not None
     return {"name": name, "drive": w["drive"], "target": target,
             "speed": float(w["speed"]) if target else None, "height": float(w["height"]) if target else None,
@@ -293,7 +290,7 @@ def collect(case_dir):
         entries.append(e)
     return {"format_version": FORMAT_VERSION, "case": st["name"], "drive": st["drive"],
             "reference_wind": {"speed": st["speed"], "height": st["height"]},
-            "conventions": "direction: meteorological, degrees clockwise from north the wind comes from; turning_deg: "
+            "conventions": "direction: meteorological, degrees clockwise from grid north the wind comes from; turning_deg: "
                            "from the column's wind at the reference height to G, turning_from_stress_deg: from the "
                            "wind at the first cell centre (the surface stress) to G, both counter-clockwise positive",
             "directions": entries}

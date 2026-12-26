@@ -42,7 +42,7 @@ FINER = 8                                # raster cells per spacing of the model
 NO_SOLVE = "no solve"                    # steady.stage = none: the mass-consistent adjustment alone
 FAR = 1.5                                # a factor above this, or below its inverse, is noted
 ALONG = 0.5                              # least cosine between the run's winds and the model's, over all points
-REPLACED = ("speed", "direction", "directions")
+REPLACED = ("speed", "direction", "directions", "direction_north")
 REFUSED = ("speed_grid", "direction_grid", "grid_units", "grid_coordinates", "grid_north")
 COLUMNS = ["valid_utc", "local_time", "forecast_hour", "status", "iterations", "points", "model_speed",
            "model_vector_speed", "model_direction", "run_vector_speed", "run_direction", "rms_misfit", "factor", "rms_scaled"]

@@ -7,8 +7,8 @@
 
 write reads the model's 10 m wind (HRRR, RAP, the NAM nest, GFS, NBM: downloaded; wrf: your own wrfout files) and writes one
 case folder per hour, whose run starts from that wind as it varies over the domain (wind.speed_grid of make_steer_case.py).
-CASE.yaml is a case description of make_steer_case.py, placed by domain.center_lat_lon; its wind.speed, wind.direction and
-wind.directions are not used.
+CASE.yaml is a case description of make_steer_case.py, placed by domain.center_lat_lon; its wind.speed, wind.direction,
+wind.directions and wind.direction_north are not used.
 
 collect reads the finished runs, prints how far each is from the model's wind at 10 m, multiplies each hour's wind by the one
 factor that brings it closest to the model's (--no-scale: as the run gave it), and writes the grids and the .atm.
