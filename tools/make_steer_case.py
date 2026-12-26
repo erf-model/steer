@@ -38,7 +38,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from steer_case import library, presets, wind_grid  # noqa: E402
+from steer_case import library, presets, quantity, wind_grid  # noqa: E402
 from steer_case import CaseError, apply_override, build, key_reference_yaml, key_table_rst, key_table_text, load_yaml, validate  # noqa: E402
 
 EXAMPLE = """\
@@ -68,14 +68,14 @@ surface:
 # option -> (case key, help, type); the value is given to the reader as text
 SHORTCUTS = [
     ("--name", "case.name", "name of the case folder", str),
-    ("--speed", "wind.speed", "wind speed at wind.height (m/s)", float),
-    ("--height", "wind.height", "reference height of the wind speed (m)", float),
+    ("--speed", "wind.speed", "wind speed at wind.height (m/s, or 15mph, 12kts)", quantity.speed),
+    ("--height", "wind.height", "reference height of the wind speed (m, or 20ft)", quantity.length),
     ("--direction", "wind.direction", "direction the wind comes from (degrees clockwise from north)", float),
     ("--drive", "wind.drive", "inflow_only, couette, geostrophic_column or geostrophic_inflow", str),
-    ("--cell-size", "mesh.cell_size", "horizontal cell size (m); removes mesh.preset and its layers", float),
+    ("--cell-size", "mesh.cell_size", "horizontal cell size (m); removes mesh.preset and its layers", quantity.length),
     ("--layers", "mesh.layers", "number of layers", int),
-    ("--top", "domain.top", "height of the domain (m)", float),
-    ("--roughness", "surface.roughness", "uniform roughness length (m)", float),
+    ("--top", "domain.top", "height of the domain (m, or 6000ft)", quantity.length),
+    ("--roughness", "surface.roughness", "uniform roughness length (m)", quantity.length),
     ("--max-iterations", "solver.max_iterations", "steady.max_iterations", int),
     ("--ranks", "run.ranks", "MPI ranks of the run script", int),
     ("--executable", "run.executable", "the STEER executable of the run script", str),

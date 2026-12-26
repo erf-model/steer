@@ -24,6 +24,7 @@ built-in font (WindNinja draws a bitmap; the date and time overlay of WindNinja 
 carry a fixed date and system, so the same fields give the same bytes.
 """
 import math
+import re
 import struct
 import zipfile
 import zlib
@@ -41,7 +42,7 @@ HALF_LENGTH = 0.5           # of the cell, times the class factor
 HEAD = 0.4                  # of the half-length
 CALM = 16.0                 # the calm square's half-side is the cell over this
 MIN_TOP = 0.05              # the least top of the colour scale: five classes of 0.01 in the legend's two decimals
-UNIT_TEXT = {"mps": "m/s", "mph": "mph", "kph": "km/h"}
+UNIT_TEXT = {"mps": "m/s", "mph": "mph", "kph": "km/h", "kts": "kts"}
 KML_DATE = (1980, 1, 1, 0, 0, 0)
 FONT = {                    # 5 x 7 dots, one row of bits per number
     "0": (14, 17, 19, 21, 25, 17, 14), "1": (4, 12, 4, 4, 4, 4, 14), "2": (14, 17, 1, 2, 4, 8, 31),
@@ -50,7 +51,8 @@ FONT = {                    # 5 x 7 dots, one row of bits per number
     "9": (14, 17, 17, 15, 1, 2, 12), ".": (0, 0, 0, 0, 0, 12, 12), "-": (0, 0, 0, 31, 0, 0, 0),
     " ": (0, 0, 0, 0, 0, 0, 0), "/": (1, 1, 2, 4, 8, 16, 16), "m": (0, 0, 26, 21, 21, 21, 21),
     "p": (0, 30, 17, 17, 30, 16, 16), "h": (16, 16, 22, 25, 17, 17, 17), "s": (0, 0, 15, 16, 14, 1, 30),
-    "k": (16, 16, 18, 20, 24, 20, 18), ">": (16, 8, 4, 2, 4, 8, 16)}
+    "k": (16, 16, 18, 20, 24, 20, 18), ">": (16, 8, 4, 2, 4, 8, 16),
+    "t": (8, 8, 28, 8, 8, 9, 6)}
 
 
 def speed_splits(top):
@@ -125,6 +127,7 @@ def legend_png(splits, units, above=False):
 
 
 def _esc(text):
+    text = re.sub("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", text)       # not allowed in XML 1.0
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 

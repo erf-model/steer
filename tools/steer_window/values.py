@@ -8,6 +8,7 @@ import re
 
 import yaml
 
+from steer_case.quantity import joined
 from steer_case.schema import NestList, SPEC
 
 # a key named in a refusal: section.key, nests[2].key, steer_inputs.namespace.key
@@ -53,6 +54,8 @@ def from_text(name, key, text):
         return False, None
     if key.kind in ("string", "path", "choice"):
         return True, text
+    if key.kind == "numbers":
+        text = joined(text)                       # 800 ft is one entry
     if key.kind in ("numbers", "strings") and text[0] not in "[{" and _LIST_SEP.search(text):
         text = "[" + ", ".join(t for t in _LIST_SEP.split(text) if t) + "]"
     try:

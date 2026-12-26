@@ -93,6 +93,13 @@ What the tool does
   boundary layer`_). ``wind.profile = low_level_jet`` is a nocturnal jet (`Low-level jet`_).
   ``wind.speed_grid`` and ``wind.direction_grid`` give a wind that varies over the domain (`A wind that varies over the
   domain`_).
+- **Units.** Every length is in m and every speed in m/s. A key whose unit is m or m/s also takes a number with a unit:
+  ``height: 20 ft``, ``speed: 15 mph``. The units are ``m`` and ``ft`` (0.3048 m); ``m/s`` or ``mps``, ``mph``, ``km/h`` or
+  ``kph``, and ``kts`` (1852 m per hour). ``case_resolved.yaml`` and the decks hold the value in m or m/s. On the command line
+  ``--height``, ``--speed``, ``--top``, ``--cell-size`` and ``--roughness`` take the same (``--height 20ft``).
+- **Points without data.** A domain that holds a point of the elevation raster without data is refused.
+  ``terrain.fill_voids`` fills those at most that far from a point with data (`Points without data and runs that fail`_).
+- **Runs that fail.** ``terrain.smooth_retries`` runs a failed run again on smoother ground (the same section).
 - **Drive** (``abl.drive``, :doc:`howto`). ``inflow_only`` and ``couette`` (a moving lid at the log law's speed at
   the top) need no rotation. ``geostrophic_column`` writes a 1-D column run first: with ``atmosphere.geostrophic_wind``
   not given, the column turns and scales the geostrophic wind until the wind at ``wind.height`` is ``wind.speed``
@@ -164,6 +171,9 @@ The case folder
      - The deck of a nested patch.
    * - ``terrain.xyz``, ``roughness.xyz``
      - The ground and the roughness map, in the case frame.
+   * - ``inputs_smooth<N>``, ``terrain_smooth<N>.xyz``
+     - With ``terrain.smooth_retries``: the deck and the ground of each retry. ``failed_try<N>/`` holds the log of a failed try
+       and the plotfiles and checkpoints that it wrote.
    * - ``vegetation.xyz``, ``canopy_height.xyz``, ``canopy_lai.xyz``
      - With ``surface.landscape``: the vegetation's height and displacement height (``x y h d``) behind
        ``roughness.xyz``, and with ``trees: canopy`` the forest's height and leaf area index.
@@ -561,6 +571,46 @@ Zardi (2004) for a convective boundary layer, from the same keys:
 
 It has no warm layer at the ground, as the paper's has none.
 
+Points without data and runs that fail
+--------------------------------------
+
+Both keys are off by default. They change the ground the wind is computed over, and the case summary says so.
+
+**Points without data** (``terrain.fill_voids``, m). An elevation raster can have holes: voids of a radar survey, lakes, a
+mosaic's seams. By default a domain that holds one is refused. With ``terrain.fill_voids: 300`` each point at most 300 m from
+a point with data gets an elevation, and one farther away is still refused, with the number of such points. The filled
+elevation :math:`z` solves Laplace's equation over the void,
+
+.. math::
+
+   \frac{\partial^2 z}{\partial x^2} + \frac{\partial^2 z}{\partial y^2} = 0,
+
+with the data's elevation on its rim, on the raster's own points before they are thinned. A slope of constant steepness is
+filled exactly, and no filled value is above or below the elevations on the rim: a summit or a gully inside the void is
+not recovered. The distance limit is there for that reason. A void that crosses the edge of the domain is filled with the
+data around the whole of it, as far as the file has them. A void of a million points takes about 20 s. A nested patch gets its parent's values. For rasters only
+(``geotiff``, ``esri_ascii``, ``lcp``); the roughness and landscape files have their own rules.
+
+**Runs that fail** (``terrain.smooth_retries``, 0 to 3). With ``terrain.smooth_retries: 2`` the case folder holds two more decks,
+the same but for smoother ground. When the run fails, ``run.sh`` and the set-up window move its log and the output it names to
+``failed_try1/`` and run the next deck, and so on; the last failure ends the run as before. A run fails when STEER ends with an error, such as a mesh
+with inverted cells, or when its verdict is ``diverged``. ``not steady`` is not a failure, and a run that is stopped (Ctrl-C, Stop) or killed is not
+tried again. Any other error (a key STEER refuses, a full disk) is tried again too, and fails again.
+
+The smoothing is that of WindNinja's momentum solver (``ninjafoam.cpp``, the master branch of firelab/windninja as read on 26
+December 2026): each retry takes the mean of the ground before it over a square of 3, 3 and 5 mesh cells for the first, second
+and third retry. The mean is over the raster's own points, before they are thinned; a square is rounded to whole points and is
+never less than 3 of them across, so a raster coarser than the mesh is smoothed more. WindNinja does three retries by
+default; here none are done unless asked for, since summits are lower and valleys shallower in the answer. The case summary
+gives the height of the highest point for each retry. For a Gaussian hill of standard deviation 400 m on 250 m cells and a
+raster of 10 to 30 m the three retries leave about 75, 61 and 39 % of its height. The border and the zero level stay at the first
+ground's. Beside a sharp border the smoothed ground can be higher than the first; every ground is checked against
+``domain.top`` and ``atmosphere.damping.start``.
+
+The key is for a raster, one wind direction and no nests: the directions of a sweep would stand on different ground, and a library
+needs one mesh. ``wind.speed_grid`` is refused too. Other ways to cure a mesh that folds are a higher ``domain.top`` and
+``terrain.smoothing: btf`` or ``stf`` (:doc:`terrain_coordinates`).
+
 A wind that varies over the domain
 ----------------------------------
 
@@ -725,9 +775,9 @@ models' wind; another value is refused. The refusals of a gridded wind hold here
    * - Option of ``collect``
      - Default
      - Effect
-   * - ``--utc-offset``
-     - required
-     - Local time less UTC, in hours, -12 to 14 in quarters.
+   * - ``--utc-offset`` or ``--time-zone``
+     - one is required
+     - The local clock, as for ``forecast``.
    * - ``--grids DIR``, ``--height``, ``--speed-units``, ``--prefix``, ``--prj``, ``--cloud-cover``
      - none
      - The ``.atm`` file and its grids, as for ``forecast``. No library is needed: the runs are read at ``--height``.
@@ -1477,34 +1527,38 @@ output grids, for fire models and GIS:
    * - ``--speed-units``
      - ``mps``
      - The units of every speed grid: ``_vel``, and for ``ensemble`` also ``std_speed`` and ``p<P>``: ``mps``,
-       ``mph`` or ``kph``. Probabilities and directions have no units; the CSV stays in m/s. WindNinja writes m/s
+       ``mph``, ``kph`` or ``kts``. Probabilities and directions have no units; the CSV stays in m/s. WindNinja writes m/s
        by default; some fire models read mph or km/h.
    * - ``--prj FILE``
      - none
      - A projection file copied beside each grid, in place of the one written from ``domain.center_lat_lon``. It
        is read once before any grid is written, so it may be one of the outputs. An empty file is refused, and
-       so is ``--prj`` with ``--formats kmz`` alone: the KMZ takes its place from ``domain.center_lat_lon``.
+       so is ``--prj`` with only ``kmz`` or ``pdf`` in ``--formats``: the KMZ takes its place from
+       ``domain.center_lat_lon`` and the PDF holds no projection.
    * - ``--formats F [F ...]``
      - ``asc``
      - The files of ``--grids``, one or more of ``asc`` (the ESRI ASCII grids), ``tif`` (the same grids as
-       GeoTIFF), ``shp`` (a point shapefile of the wind) and ``kmz`` (arrows for Google Earth), each once.
+       GeoTIFF), ``shp`` (a point shapefile of the wind), ``kmz`` (arrows for Google Earth) and ``pdf`` (a map on one
+       page), each once.
        ``kmz`` needs a case whose centre is given as ``domain.center_lat_lon``.
    * - ``--resolution M``
      - the columns
      - The cell size of the files of ``--grids`` in m, above 0. At least 2 cells must fit each way and at most
-       100 million in all. Refused with ``--vector-resolution`` when neither ``asc`` nor ``tif`` is written.
+       100 million in all. Refused with ``--vector-resolution`` when neither ``asc`` nor ``tif`` is written, and with
+       ``pdf`` alone.
    * - ``--vector-resolution M``
-     - ``--resolution``
-     - The cell size of the shapefile and the KMZ in m, above 0, for fewer arrows than grid cells. Only with
-       ``shp`` or ``kmz``. The two hold at most 500 000 points; a finer set is refused.
+     - ``--resolution``; ``pdf``: about 45 arrows
+     - The cell size of the arrows of the shapefile, the KMZ and the PDF in m, above 0, for fewer arrows than grid
+       cells. Only with ``shp``, ``kmz`` or ``pdf``. The first two hold at most 500 000 points and the PDF 40 000; a finer
+       set is refused.
    * - ``--clip P``
      - 0
      - Percent of the extent left out on each side of every file of ``--grids``, 0 or more and below 50; at
        least 2 cells must be left each way.
    * - ``--kmz-max-speed S``
      - the field's largest speed
-     - The top of the KMZ's colour scale in the speed units, 0.05 or more (the legend has two decimals). Give
-       the same value to several runs to compare them. Only with ``kmz``.
+     - The top of the KMZ's and the PDF's colour scale, a number in ``--speed-units``, 0.05 or more (the legend has two
+       decimals). Give the same value to several runs to compare them. Only with ``kmz`` or ``pdf``.
 
 ``--prj``, ``--formats``, ``--resolution``, ``--vector-resolution``, ``--clip``, ``--kmz-max-speed`` and
 ``--speed-units`` other than ``mps`` without ``--grids``, ``--prefix`` without ``--grids`` or
@@ -1601,7 +1655,7 @@ The fields of ``--out`` stay in the case frame, and so do ``u`` and ``v`` of the
 ``fit`` and ``forecast`` and their ``--report`` stay from grid north. The KMZ is in latitude and longitude, with
 ``Angle`` from true north, whatever these options are.
 
-**GeoTIFF, shapefile and KMZ.** ``--formats`` adds the formats WindNinja writes for GIS and Google Earth. They
+**GeoTIFF, shapefile, KMZ and PDF.** ``--formats`` adds the formats WindNinja writes for GIS and Google Earth, and a map. They
 are written by the tool itself (the standard library and numpy; GDAL is not needed). What is said here of
 WindNinja is from its source (``ninja.cpp``, ``ascii_grid.cpp``, ``ShapeVector.cpp``, ``KmlVector.cpp``; the
 master branch of firelab/windninja as read on 9 December 2026); no WindNinja output file was compared.
@@ -1609,7 +1663,7 @@ master branch of firelab/windninja as read on 9 December 2026); no WindNinja out
 .. code-block:: bash
 
    tools/make_steer_library.py query CASE_DIR --direction 240 --speed 8 --height 10 --grids DIR
-       --formats asc tif shp kmz [--speed-units mph] [--clip 10] [--resolution 100] [--vector-resolution 300]
+       --formats asc tif shp kmz pdf [--speed-units mph] [--clip 10] [--resolution 100] [--vector-resolution 300]
        [--kmz-max-speed 40]
 
 .. list-table::
@@ -1641,6 +1695,14 @@ master branch of firelab/windninja as read on 9 December 2026); no WindNinja out
        of equal width from 0 to the top speed, and a legend image of the classes' bounds. An arrow is longer in
        a faster class (0.4, 0.6, 0.8, 1 and 1 of the cell); a calm cell is a small square. Each arrow carries
        its ``Speed`` and its ``Angle``.
+   * - ``pdf``
+     - ``<prefix>.pdf``
+     - A map on one page (US Letter, upright or on its side): the arrows of the KMZ over the shaded relief of the
+       library's own ground, lit from the north-west, with the legend, a scale bar, grid north and the coordinates of two
+       corners. About 45 arrows along the longer side, never closer than the columns; ``--vector-resolution`` sets their cells
+       (at most 40 000) and ``--resolution`` does not. ``--kmz-max-speed`` and ``--clip`` apply. It needs no
+       ``domain.center_lat_lon`` and it is a picture: it holds no map projection and no roads or place names. For those,
+       open the ``tif`` in a GIS.
 
 The arrows of the KMZ are drawn in the UTM frame and their corners are taken to longitude and latitude
 (WGS 84), so they point along the wind on the globe. ``Angle`` is the direction the wind comes from clockwise
@@ -1851,6 +1913,11 @@ columns are skipped. The file is UTF-8, with or without a byte-order mark.
      - The station table: position, height, measured wind, the fit's wind, and the wind from a fit to the other
        sites, each with its misfit (m/s; directions from grid north). Its folder must be there; the station file
        itself is refused.
+   * - ``--station-kml FILE.kml``
+     - none
+     - The stations for Google Earth: a placemark at each, with its height, the measured speed and direction and the fit's.
+       Speeds are in ``--station-units``, directions from true north. Stations left out of the fit are not in it. Needs
+       ``domain.center_lat_lon``.
    * - ``--height``
      - the library's first
      - The height of the output, one of the library's.
@@ -1992,9 +2059,15 @@ command names it and stops before it writes any wind. A file that arrives damage
      - ``FIRST``, ``FIRST LAST`` or ``FIRST LAST STEP``: whole hours after the cycle, in the model's range. ``STEP`` is
        1 when left out, and goes from ``FIRST`` to ``LAST`` in whole steps.
    * - ``--utc-offset``
-     - required
+     - this or ``--time-zone`` is required
      - Local time less UTC, in hours: -12 to 14, in quarters (-7 for mountain standard time, -6 for daylight time). One
        value for the whole forecast.
+   * - ``--time-zone``
+     - none
+     - The region's clock by its name in the IANA database, such as ``America/Denver``: summer and winter time follow the
+       date of each hour. Not with ``--utc-offset``. When the clock changes during the hours, a local time comes twice or is left
+       out. An ``.atm`` file and a ``--schedule`` hold local times only and would not show it, so they are refused, and
+       ``--utc-offset`` gives one clock for all (``--report`` alone is written: it also has the UTC time). Needs Python 3.9; Windows needs the ``tzdata`` package.
    * - ``--grids DIR``
      - none
      - The folder of the ``.atm`` file and its grids. Needs ``--height`` and ``--speed-units``.
@@ -2431,4 +2504,4 @@ Limits
 - A nested patch takes the roughness and canopy points of its parent, at the parent's spacing.
 - With ``surface.landscape`` and ``trees: roughness`` the displacement height is written to ``vegetation.xyz`` and does
   not enter the run (`Fuels and canopy from a landscape file`_).
-- A terrain file must cover the domain and its margin; the tool refuses one with gaps rather than filling them.
+- A terrain file must cover the domain and its margin; gaps are refused unless ``terrain.fill_voids`` is given.

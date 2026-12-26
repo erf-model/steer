@@ -777,6 +777,13 @@ def resolve(case, given, base_dir):
     plan.border_flat, plan.border_slope, plan.border_level = b["flat_width"], b["slope_width"], b["level"]
     if "terrain.border.level" in given and b["flat_width"] == 0.0 and b["slope_width"] == 0.0:
         problems.append("terrain.border.level has no effect without terrain.border.flat_width or slope_width")
+    plan.smooth_retries = t["smooth_retries"]
+    if plan.smooth_retries and plan.terrain_file is not None:
+        for given_too, why in ((len(plan.directions) > 1, "a sweep of directions (each would stand on its own ground)"),
+                               (bool(plan.patches), "nests (the patches stand on the parent's ground)"),
+                               (plan.wind_grid, "wind.speed_grid (its wind is fitted to the first ground)")):
+            if given_too:
+                problems.append("terrain.smooth_retries: not with %s" % why)
     widest = b["flat_width"] + b["slope_width"]
     if widest >= 0.5 * min(frame.x_hi - frame.x_lo, frame.y_hi - frame.y_lo) and widest > 0.0:
         problems.append("terrain.border: flat_width + slope_width = %g m reaches the middle of the domain" % widest)

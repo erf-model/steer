@@ -24,6 +24,7 @@ Each deck writes the keys the case needs and leaves STEER's defaults out, so a
 deck stays short enough to read. ``abl.drive`` and ``abl.theta`` name the
 set-up, and STEER checks the deck against them when it starts.
 """
+import copy
 import math
 import os
 import shlex
@@ -38,6 +39,7 @@ from . import library
 from . import presets
 from . import resume
 from . import roughness as roughness_mod
+from . import smooth_retry
 from . import terrain as terrain_mod
 from . import wind
 from . import wind_grid
@@ -88,6 +90,7 @@ class Builder:
         self.roughness = None
         self.vegetation = None         # landscape.Vegetation (surface.landscape)
         self.patch_terrain = {}
+        self.smooth_terrain = []       # the grounds of terrain.smooth_retries, in the retries' order
         self.profiles = {}             # direction -> gryning.Profile or jet.Profile (PROFILE_TABLES)
         self.wind_grid = None          # wind_grid.WindGrid (wind.speed_grid)
         self.upstream = {}             # direction -> fetch.DirectionResult (wind.upstream_roughness = auto)
@@ -97,34 +100,51 @@ class Builder:
     # ----------------------------------------------------------------------------------------------------------
     # data files
     # ----------------------------------------------------------------------------------------------------------
+    def _below_top(self, highest, what):
+        p = self.plan
+        limit = p.damping_start if p.damping_start is not None else p.top
+        if highest >= limit:
+            raise CaseError("%s reaches %.6g m, which is not below %s = %.6g m; raise domain.top%s"
+                            % (what, highest,
+                               "the Rayleigh layer (atmosphere.damping.start)" if p.damping_start is not None
+                               else "the top of the domain (domain.top)", limit,
+                               " or atmosphere.damping.start" if p.damping_start is not None else ""))
+
     def prepare_data(self):
         p, t = self.plan, self.case["terrain"]
         self.notes += presets.notes(p)
         if p.terrain_file is not None:
+            kept = {}                  # the raster, read and filled once
             self.terrain = terrain_mod.prepare(p.terrain_file, t["format"], t["coordinates"], p.frame, p.margin,
                                                p.point_spacing, t["zero_level"], p.border_flat, p.border_slope,
-                                               p.border_level)
+                                               p.border_level, fill=t["fill_voids"], kept=kept)
             self.notes += self.terrain.notes
             self.notes.append("terrain: z from %.6g to %.6g m (relief %.6g m) after subtracting %.6g m"
                               % (self.terrain.lowest, self.terrain.highest, self.terrain.relief, self.terrain.zero_shift))
             if self.terrain.lowest < 0.0:
                 self.notes.append("terrain: the ground goes below z = 0 (to %.6g m); terrain.zero_level sets the datum"
                                   % self.terrain.lowest)
-            limit = p.damping_start if p.damping_start is not None else p.top
-            if self.terrain.highest >= limit:
-                raise CaseError("the terrain reaches %.6g m, which is not below %s = %.6g m; raise domain.top%s"
-                                % (self.terrain.highest,
-                                   "the Rayleigh layer (atmosphere.damping.start)" if p.damping_start is not None
-                                   else "the top of the domain (domain.top)", limit,
-                                   " or atmosphere.damping.start" if p.damping_start is not None else ""))
+            self._below_top(self.terrain.highest, "the terrain")
             self.notes += presets.terrain_notes(p, self.terrain.highest)
+            flat = self.terrain.flat_level
+            datum = self.terrain.zero_shift
+            for level in range(1, p.smooth_retries + 1):
+                self.smooth_terrain.append(terrain_mod.prepare(
+                    p.terrain_file, t["format"], t["coordinates"], p.frame, p.margin, p.point_spacing, datum,
+                    p.border_flat, p.border_slope, 0.0 if flat is None else flat + datum, fill=t["fill_voids"],
+                    smooth=(level, (p.dx, p.dy)), kept=kept))
+                self._below_top(self.smooth_terrain[-1].highest, "the smoothed ground of terrain.smooth_retries (retry %d)"
+                                % level)
+            if self.smooth_terrain:
+                self.notes.append("terrain.smooth_retries: a run that fails is run again on smoother ground, with its "
+                                  "highest point at %s m instead of %.6g m"
+                                  % (", then ".join("%.6g" % s.highest for s in self.smooth_terrain), self.terrain.highest))
             for patch in p.patches:
-                flat = self.terrain.flat_level
                 self.patch_terrain[patch.name] = terrain_mod.prepare(
                     p.terrain_file, t["format"], t["coordinates"], self._patch_frame(patch),
                     p.margin, 0.25 * min(p.dx, p.dy) if t["point_spacing"] == "auto" else p.point_spacing,
                     self.terrain.zero_shift, p.border_flat, p.border_slope,
-                    0.0 if flat is None else flat + self.terrain.zero_shift, border_frame=p.frame)
+                    0.0 if flat is None else flat + datum, border_frame=p.frame, fill=t["fill_voids"], kept=kept)
         if p.roughness_map:
             r = self.case["surface"]["roughness_map"]
             self.roughness = roughness_mod.prepare(p.rmap_file, r["format"], r["coordinates"], r["classes"], r["default"],
@@ -710,6 +730,8 @@ def _run_script(case, plan, runs):
         lines[4:4] = ["#   STEER_CASE_TOOL=/path/to/make_steer_case.py PYTHON=python3 ./run.sh     the tool and Python that "
                       "scale the wind grids' parent run"]
         lines += ["TOOL=%s" % shlex.quote(_tool()), "TOOL=${STEER_CASE_TOOL:-$TOOL}", ""]
+    if plan.smooth_retries:
+        lines += smooth_retry.shell_function()
     for run in runs:
         lines.append("# ---- %s" % run["label"])
         lines.append("(")
@@ -751,7 +773,10 @@ def _run_script(case, plan, runs):
                          % " ".join(run["own_output"]))
         if run["patches"]:
             lines.append("  touch .parent_start      # the patches take a checkpoint this run writes, not an older one")
-        lines.append('  $MPI "$STEER" inputs%s "$@" > log.txt' % extra)
+        if run["smooth_retries"]:
+            lines += smooth_retry.shell_loop(run["label"], run["smooth_retries"], extra)
+        else:
+            lines.append('  $MPI "$STEER" inputs%s "$@" > log.txt' % extra)
         if run["patches"]:
             # the highest step by number (chk100000 sorts before chk99999 as text)
             lines.append("  parent=$(find . -maxdepth 1 -type d -name '%s[0-9]*' -newer .parent_start | sed 's|^\\./||' | "
@@ -877,6 +902,10 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
         if plan.geostrophic and plan.geostrophic_wind is None:
             overrides = ["forcing.ug=1.", "forcing.vg=0."]
         result.decks.append((prefix + "inputs", deck, "terrain", overrides))
+        for level in range(1, len(builder.smooth_terrain) + 1):
+            smoother = copy.deepcopy(deck)
+            smoother.replace("terrain.file", _rel(os.path.join(case_dir, smooth_retry.terrain_name(level)), run_dir))
+            result.decks.append((prefix + smooth_retry.deck_name(level), smoother, "terrain", overrides))
         if plan.wind_grid:
             result.decks.append((wind_grid.FOLDER + "/inputs",
                                  wind_grid.parent_deck(builder, os.path.join(run_dir, wind_grid.FOLDER), case_dir),
@@ -891,6 +920,7 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
                      "column": plan.geostrophic, "wind_grid": plan.wind_grid,
                      "wind_from_column": plan.geostrophic and plan.geostrophic_wind is None,
                      "patches": [patch.name for patch in plan.patches], "chk": chk,
+                     "smooth_retries": len(builder.smooth_terrain),
                      "own_output": presets.own_output(deck) if plan.mass_consistent else []})
     result.notes = builder.notes
     result.runs = runs
@@ -910,6 +940,9 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
         if builder.terrain is not None:
             builder.terrain.write(os.path.join(case_dir, "terrain.xyz"))
             result.files.append("terrain.xyz")
+            for level, smoother in enumerate(builder.smooth_terrain, 1):
+                smoother.write(os.path.join(case_dir, smooth_retry.terrain_name(level)))
+                result.files.append(smooth_retry.terrain_name(level))
             for name, patch_terrain in builder.patch_terrain.items():
                 patch_terrain.write(os.path.join(case_dir, "terrain_nest_%s.xyz" % name))
                 result.files.append("terrain_nest_%s.xyz" % name)

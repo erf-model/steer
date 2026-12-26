@@ -3,14 +3,17 @@ wind of the library per hour) and make_forecast_runs.py (one run per hour).
 
     add_request(parser), request = check_request(args)      --model, --cycle, --hours, --grib-dir, --wrf-files
     hours = request.load(site, reach)                       [nwp.Hour]
-    add_outputs(parser), check_outputs(args)                --utc-offset, --report, --grids and what goes with it
+    add_outputs(parser), check_outputs(args)                --utc-offset or --time-zone, --report, --grids and
+                                                            what goes with it; a.zone is the local clock
 
 A Request has the model's name and title, the cycle (UTC; for WRF the start of the run) and the forecast hours.
 """
 import collections
 import os
 
-from . import atm, grids, nwp, wrf
+from steer_case import quantity
+
+from . import atm, grids, localtime, nwp, wrf
 from .index import LibraryError
 
 WRF = "wrf"
@@ -66,12 +69,14 @@ def check_request(a):
 
 def add_outputs(p, heights):
     """heights: what holds the heights --height may name."""
-    p.add_argument("--utc-offset", type=float, required=True, metavar="H",
-                   help="local time less UTC, hours, -12 to 14 in quarters (-7 for MST)")
+    p.add_argument("--utc-offset", type=float, metavar="H",
+                   help="local time less UTC, hours, -12 to 14 in quarters (-7 for MST); this or --time-zone is needed")
+    p.add_argument("--time-zone", metavar="NAME",
+                   help="the local clock by its name, as America/Denver: summer and winter time follow the date")
     p.add_argument("--report", metavar="FILE.csv", help="write the table of the hours to this CSV (m/s, degrees from "
                                                         "grid north)")
     p.add_argument("--grids", metavar="DIR", help="the folder of the .atm and its grids")
-    p.add_argument("--height", type=float, help="of the grids, m above the ground, %s: 6.096 (20 ft) with mph, 10 with "
+    p.add_argument("--height", type=quantity.length, help="of the grids, m above the ground, %s: 6.096 (or 20ft) with mph, 10 with "
                                                 "kph; needed with --grids" % heights)
     p.add_argument("--speed-units", choices=list(atm.UNITS), help="mph (ENGLISH) or kph (METRIC); needed with --grids")
     p.add_argument("--prefix", help="the start of the file names (default <case>_<model>_<cycle>_<H>m_agl)")
@@ -106,8 +111,7 @@ def check_file(option, path):
 
 def check_outputs(a):
     """The rules of add_outputs's options, before anything is read or written."""
-    if not (-12.0 <= a.utc_offset <= 14.0 and (4.0 * a.utc_offset).is_integer()):
-        raise LibraryError("--utc-offset: %g; hours from -12 to 14, in quarters" % a.utc_offset)
+    a.zone = localtime.zone_of(a.utc_offset, a.time_zone)
     for option, given in (("--grids", a.grids), ("--prj", a.prj), ("--prefix", a.prefix)):
         _filled(option, given)
     check_file("--report", a.report)

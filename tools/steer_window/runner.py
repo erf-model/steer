@@ -2,9 +2,12 @@
 step's log.txt, and the residual columns of the iteration table plotted as they come."""
 import codecs
 import math
+import os
 
 import pyqtgraph as pg
 from PySide6 import QtCore, QtGui, QtWidgets
+
+from steer_case import smooth_retry
 
 from . import mapview  # noqa: F401  (pyqtgraph's white background)
 from .logparse import RESIDUALS, LogReader
@@ -144,7 +147,12 @@ class RunPanel(QtWidgets.QWidget):
         if self._stopping:
             self._done(False, "%s stopped (Stop)" % self._step.label)
             return
-        if status != QtCore.QProcess.NormalExit or code != 0:
+        crashed = status != QtCore.QProcess.NormalExit
+        if crashed:                               # Qt gives the signal's number; a shell adds 128
+            code = 128 + code if os.name != "nt" else code or 1
+        self._step.status = code
+        retry = self._step.may_fail and smooth_retry.failed(self._step.cwd, code)
+        if code != 0 and not retry:
             self._done(False, "%s ended with status %d (see %s)" % (self._step.label, code, self._step.log))
             return
         self._next(self._step)

@@ -67,7 +67,7 @@ M = [
  ("R49", H, "a field that is not finite", "        if not (np.isfinite(u).all() and np.isfinite(v).all()):", "        if False:"),
  ("R50", H, "the misfit at the output's height", "dict(u=u[-1], v=v[-1]), scale)", "dict(u=u[0], v=v[0]), scale)"),
  ("R51", H, "the misfit squared", "math.sqrt(((f * got - o) ** 2).sum() / len(o))", "((f * got - o) ** 2).sum() / len(o)"),
- ("R52", H, "UTC in the .atm", "        rows.append((h.valid + shift, made[0]", "        rows.append((h.valid, made[0]"),
+ ("R52", H, "UTC in the .atm", "        rows.append((local(h.valid, zone), made[0]", "        rows.append((h.valid, made[0]"),
  ("R53", H, "the grids' names without the hour", "\"%s_%s\" % (prefix, h.label)", "\"%s_%s\" % (prefix, got.hours[0].label)"),
  ("R54", H, "--cloud-cover ignored", "    if cloud is not None:", "    if False:"),
  ("R55", H, "unsteady hours left out unasked", "    if skipped and (not skip or not hours):", "    if not hours:"),
