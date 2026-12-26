@@ -17,6 +17,7 @@ import io
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -560,13 +561,15 @@ class CollectTests(RunDir):
         self.finish(os.path.join(root, "hour_007"), lambda x, y: (linear(x, y)[0] + 3.0, linear(x, y)[1] - 4.0))
         out, report = self.path("fire"), self.path("r.csv")
         status, text, err, _ = self.tool("collect", root, "--utc-offset", -7, "--grids", out, "--height", 6.096,
-                                         "--speed-units", "mph", "--report", report, "--cloud-cover", 20)
+                                         "--speed-units", "mph", "--report", report, "--cloud-cover", 20, "--no-scale")
         self.assertEqual((status, err), (0, ""))
+        self.assertIn("not scaled (--no-scale)", text)
         with open(report) as fh:
             rows = list(csv.DictReader(fh))
         self.assertEqual([(r["valid_utc"], r["local_time"], r["forecast_hour"], r["status"], r["iterations"]) for r in rows],
                          [("2026-01-01T00:00", "2025-12-31T17:00", "6", "steady", "10"),
                           ("2026-01-01T01:00", "2025-12-31T18:00", "7", "steady", "10")])
+        self.assertEqual([(r["factor"], r["rms_scaled"]) for r in rows], [("1", r["rms_misfit"]) for r in rows])
         # the first run is the model's wind; the second 5 m/s from it everywhere, at 10 m
         self.assertLess(float(rows[0]["rms_misfit"]), 0.15)     # columns of 250 m in cells of 500 m: up to 125 m apart
         self.assertAlmostEqual(float(rows[1]["rms_misfit"]), 5.0, delta=0.15)
@@ -575,7 +578,8 @@ class CollectTests(RunDir):
         self.assertAlmostEqual(float(rows[0]["model_direction"]), 270.0 - math.degrees(math.atan2(2.0, 6.0)), delta=0.6)
         self.assertAlmostEqual(float(rows[1]["run_direction"]), 270.0 - math.degrees(math.atan2(-2.0, 9.0)), delta=0.6)
         self.assertGreater(float(rows[0]["model_speed"]), float(rows[0]["model_vector_speed"]))
-        name = "t_hrrr_20251231T18Z_6p096m_agl"
+        self.assertIn("atm: 2 lines, the runs' wind as it is;", text)
+        name = "t_hrrr_20251231T18Z_6p096m_agl_unscaled"
         got = read_atm(os.path.join(out, name + ".atm"))
         self.assertEqual((got["keyword"], got["units"]), ("WINDS_AND_CLOUDS", "ENGLISH"))
         self.assertEqual([r[:4] for r in got["rows"]], [(12, 31, 17, 0), (12, 31, 18, 0)])
@@ -592,12 +596,109 @@ class CollectTests(RunDir):
             corner = [float(fh.readline().split()[1]) for _ in range(4)][2:]
         np.testing.assert_allclose(corner, np.array(geo.latlon_to_utm(*CENTER)[:2]) - (2000.0, 1500.0), atol=1.0e-3)
 
+    def test_the_factor(self):
+        """A run 0.8 of the model's wind gets 1.25. One of twice the speed, turned by 45 degrees, gets cos(45)/2, which leaves
+        sin(45) of the model's wind. The grids at another height take the same factor."""
+        def turned(x, y):
+            (u, v), c, s = linear(x, y), math.sqrt(2.0), math.sqrt(2.0)
+            return c * u - s * v, s * u + c * v
+        root = self.forecast()
+        self.finish(os.path.join(root, "hour_006"), lambda x, y: tuple(0.8 * f for f in linear(x, y)))
+        self.finish(os.path.join(root, "hour_007"), turned)
+        out, report = self.path("fire"), self.path("r.csv")
+        status, text, err, _ = self.tool("collect", root, "--utc-offset", 0, "--grids", out, "--height", 6.096,
+                                         "--speed-units", "mph", "--report", report)
+        self.assertEqual((status, err), (0, ""))
+        with open(report) as fh:
+            rows = [{k: float(r[k]) for k in hourly.COLUMNS[5:]} for r in csv.DictReader(fh)]
+        with np.load(os.path.join(root, "winds", "hour_006_points.npz")) as data:
+            size = math.sqrt((data["points"][:, 2:4] ** 2).sum(axis=1).mean())
+        for r, factor, before, after in zip(rows, (1.25, math.sqrt(0.125)), (0.2, math.sqrt(5.0 - 2.0 * math.sqrt(2.0))),
+                                            (0.0, math.sqrt(0.5))):
+            self.assertAlmostEqual(r["factor"], factor, delta=0.002 * factor)
+            self.assertAlmostEqual(r["rms_misfit"], before * size, delta=0.15)
+            self.assertAlmostEqual(r["rms_scaled"], after * size, delta=0.15)
+        self.assertAlmostEqual(rows[0]["run_vector_speed"], 0.8 * math.hypot(6.0, 2.0), delta=0.1)      # as it was run
+        gx, gy = np.meshgrid(-1875.0 + DX * np.arange(NX), -1375.0 + DX * np.arange(NY))
+        for n, r, wind in ((6, rows[0], (0.8 * linear(gx, gy)[0], 0.8 * linear(gx, gy)[1])), (7, rows[1], turned(gx, gy))):
+            stem = os.path.join(out, "t_hrrr_20251231T18Z_6p096m_agl_hour_%03d_" % n)
+            speed, angle = (np.loadtxt(stem + end + ".asc", skiprows=6)[::-1] for end in ("vel", "ang"))
+            np.testing.assert_allclose(speed, r["factor"] * 0.6096 * np.hypot(*wind) / 0.44704, rtol=1.0e-5)
+            np.testing.assert_allclose(angle, np.degrees(np.arctan2(-wind[0], -wind[1])) % 360.0, atol=1.0e-4)
+        self.assertIn("atm: 2 lines, each hour's wind times its factor;", text)
+        lines = [line.split(" | ")[-1].split() for line in text.split("\n") if line.startswith("2026-01-01")]
+        self.assertEqual(lines, [["%.3f" % r["factor"], "%.2f" % r["rms_scaled"]] for r in rows])
+
+    def test_the_note_of_a_large_factor(self):
+        root = self.forecast(leads=range(6, 10))
+        for n, f in zip(range(6, 10), (1.47, 1.0 / 1.47, 1.53, 1.0 / 1.53)):
+            self.finish(os.path.join(root, "hour_%03d" % n), lambda x, y: tuple(w / f for w in linear(x, y)))
+        status, text, _, _ = self.tool("collect", root, "--utc-offset", 0)
+        self.assertEqual((status, [line.split(":")[2:4] for line in text.split("\n") if "note:" in line]),
+                         (0, [[" hour_008", " a factor of 1.53"], [" hour_009", " a factor of 0.654"]]))
+
+    def test_runs_without_a_factor(self):
+        """A wind against the model's or 65 degrees from it, a run at rest, and one 55 degrees off, which has a factor."""
+        root = self.forecast(leads=range(6, 10))
+
+        def turned(degrees, size=1.0):
+            c, s = size * math.cos(math.radians(degrees)), size * math.sin(math.radians(degrees))
+            return lambda x, y: (c * linear(x, y)[0] - s * linear(x, y)[1], s * linear(x, y)[0] + c * linear(x, y)[1])
+        for n, wind in zip(range(6, 10), (turned(180.0), turned(65.0), turned(0.0, 0.0), turned(55.0))):
+            self.finish(os.path.join(root, "hour_%03d" % n), wind)
+        status, _, err, _ = self.tool("collect", root, "--utc-offset", 0)
+        self.assertEqual(status, 2)
+        for n in (6, 7, 8):
+            self.assertIn("hour_%03d: the run's wind is calm or more than about 60 degrees from the model's" % n, err)
+        self.assertIn("--no-scale", err)
+        self.assertNotIn("hour_009", err)
+        got = hourly.collect(root, None, skip=True)
+        self.assertEqual(([h.label for h in got.hours], len(got.skipped)), (["hour_009"], 3))
+        self.assertAlmostEqual(got.hours[0].row[7], math.cos(math.radians(55.0)), delta=0.01)
+        self.assertEqual([h.row[7] for h in hourly.collect(root, None, scale=False).hours], [1.0] * 4)
+
+    def test_runs_that_do_not_scale(self):
+        """A force that does not grow with the wind, from steer_inputs or from an argument of run.sh."""
+        theta = {"bc.theta_profile_z": [0.0, 1000.0], "bc.theta_profile": [300.0, 303.0]}
+        for text, inputs in (("forcing.gravity = 9.81", dict(theta, **{"forcing.gravity": 9.81})),
+                             ("forcing.gravity = 9.81", {"forcing.gravity": None}),
+                             ("forcing.coriolis = 1", {"forcing.coriolis": 1, "forcing.latitude": 40.0}),
+                             ("forcing.geostrophic = 1", {"forcing.geostrophic": 1}),
+                             ("forcing.pressure_gradient = 0. 1e-4 0.", {"forcing.pressure_gradient": "0. 1e-4 0."}),
+                             (None, {"forcing.coriolis": 0, "forcing.pressure_gradient": "0. 0. 0."})):
+            with self.subTest(text=text, inputs=inputs):
+                shutil.rmtree(self.path("o"), ignore_errors=True)
+                hours = [model_hour(place(), linear, 500.0, 6, (61, 71))]
+                # what STEER or its deck checker would say is not the matter here: the line goes into the written deck
+                self.assertEqual(self.write("--out", self.path("o"), hours=hours, leads=(6,))[0], 0)
+                folder = os.path.join(self.path("o"), "hour_006")
+                with open(os.path.join(folder, "inputs")) as fh:
+                    lines = [line for line in fh if line.split()[:1] and line.split()[0] not in inputs]
+                with open(os.path.join(folder, "inputs"), "w") as fh:
+                    fh.write("".join(lines) + "".join("%s = %s\n" % (k, v) for k, v in inputs.items() if v is not None))
+                self.finish(folder, linear)
+                if text is None:
+                    self.assertEqual(len(hourly.collect(self.path("o"), None).hours), 1)
+                    continue
+                self.refused("hour_006: run with %s; its wind does not scale" % text, hourly.collect, self.path("o"), None)
+                self.assertEqual(len(hourly.collect(self.path("o"), None, scale=False).hours), 1)
+        folder = os.path.join(self.path("o"), "hour_006")
+        for text, arguments in (("abl.theta = frozen", ("abl.theta=frozen",)), ("abl.drive = pressure_driven",
+                                                                               ("abl.drive=pressure_driven",)),
+                                ("forcing.coriolis = 1", ("forcing.latitude=40", "forcing.coriolis=1")),
+                                ("forcing.pressure_gradient = 0 1e-4 0", ("forcing.pressure_gradient=0 1e-4 0", "steady.tol=1")),
+                                ("forcing.pressure_gradient_file = f.bin", ("forcing.pressure_gradient_file=f.bin",))):
+            self.finish(folder, linear, arguments=arguments)
+            self.refused("hour_006: run with %s; its" % text, hourly.collect, self.path("o"), None)
+        self.finish(folder, linear, arguments=("steady.tol=1e-4",))
+        self.assertEqual(len(hourly.collect(self.path("o"), None).hours), 1)
+
     def test_the_table_only(self):
         root = self.forecast(spacing=9000.0, size=(31, 35), leads=(6,))
         self.finish(os.path.join(root, "hour_006"), linear)
         status, text, _, _ = self.tool("collect", root, "--utc-offset", 0)
         self.assertEqual(status, 0)
-        self.assertIn("the model's wind at the centre is compared", text)
+        self.assertIn("the model's wind at the centre is compared, and the factor is fitted to that one wind", text)
         self.assertNotIn("wrote", text)
 
     def test_runs_that_are_refused(self):
@@ -645,14 +746,16 @@ class CollectTests(RunDir):
             deck = fh.read()
         self.assertEqual(deck.count("= simplec"), 1)
         with open(os.path.join(folder, "inputs"), "w") as fh:
-            fh.write(deck.replace("= simplec", "= none"))
+            fh.write("".join(line for line in deck.replace("= simplec", "= none").splitlines(True)
+                             if not line.startswith("forcing.gravity")))        # STEER refuses it without a solve
         self.finish(folder, linear, status=None)
         self.refused("the run did not finish", hourly.collect, root, None)
         with open(os.path.join(folder, "log.txt"), "a") as fh:
             fh.write("AMReX (26.12) finalized\n")
         hour, = hourly.collect(root, None).hours
         self.assertEqual((hour.status, hour.iterations), ("no solve", 0))
-        self.assertLess(hour.row[-1], 0.15)
+        self.assertLess(hour.row[6], 0.15)
+        self.assertAlmostEqual(hour.row[7], 1.0, delta=0.01)
         os.remove(os.path.join(folder, "plt00010", "Header"))
         self.refused("wrote no plotfile", hourly.collect, root, None)
 

@@ -33,8 +33,8 @@ Weather models
   the parent checkpoint and the maps yourself (:doc:`walkthroughs/weather_model`).
 - ``make_steer_library.py forecast`` reads the 10 m wind of HRRR, RAP, the NAM nest, GFS, NBM and your own WRF files, and
   fits one neutral library wind to each hour (:ref:`Forecast hours of a weather model <library-forecast>`).
-- ``make_forecast_runs.py`` starts one neutral run from each hour's 10 m wind. The run holds that wind at the faces, and may
-  be slower than the model inside the domain (:ref:`One run for each forecast hour <hourly-runs>`).
+- ``make_forecast_runs.py`` starts one neutral run from each hour's 10 m wind. The run holds that wind at the faces, and
+  ``collect`` corrects its speed with one factor, not its pattern (:ref:`One run for each forecast hour <hourly-runs>`).
 - One hour at a time, taken as steady. In the patches of ``make_hrrr_case.py`` the wind aloft is the parent's.
 
 Forests, buildings and solar arrays

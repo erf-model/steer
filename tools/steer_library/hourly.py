@@ -2,7 +2,7 @@
 steer_case/wind_grid.py), and one .atm file of the runs.
 
     done = write(case_file, request, out_dir=None, assignments=(), overwrite=False, skip=False)
-    got = collect(folder, height, skip=False)
+    got = collect(folder, height, skip=False, scale=True)
 
 write makes, from a case description (its wind is replaced) and the model's hours,
 
@@ -16,7 +16,9 @@ Everything that can be refused is, before the first of them is written: the case
 read, then each hour's wind.
 
 collect reads the runs and gives, for each hour, the fields at a height and what the run made of the model's wind: the rms
-difference between the model's points and the run's mean over their cells, at 10 m.
+difference between the model's points and the run's mean over their cells, at 10 m. With ``scale`` it then multiplies the
+hour's wind by the one factor that brings those means closest to the points. The run is neutral and driven by its inflow, so
+the scaled wind is that of a run whose inflow was multiplied by the factor.
 """
 import collections
 import copy
@@ -38,10 +40,12 @@ INDEX, WINDS = "forecast.json", "winds"
 HEIGHT = 10.0                            # m: the models' wind
 FINER = 8                                # raster cells per spacing of the model (never finer than the case's cells)
 NO_SOLVE = "no solve"                    # steady.stage = none: the mass-consistent adjustment alone
+FAR = 1.5                                # a factor above this, or below its inverse, is noted
+ALONG = 0.5                              # least cosine between the run's winds and the model's, over all points
 REPLACED = ("speed", "direction", "directions")
 REFUSED = ("speed_grid", "direction_grid", "grid_units", "grid_coordinates", "grid_north")
 COLUMNS = ["valid_utc", "local_time", "forecast_hour", "status", "iterations", "points", "model_speed",
-           "model_vector_speed", "model_direction", "run_vector_speed", "run_direction", "rms_misfit"]
+           "model_vector_speed", "model_direction", "run_vector_speed", "run_direction", "rms_misfit", "factor", "rms_scaled"]
 
 Written = collections.namedtuple("Written", "folder hours skipped notes")
 Hour = collections.namedtuple("Hour", "label lead valid status iterations fields row")
@@ -315,20 +319,66 @@ class _Columns:
         self.x, self.y, self.folder = x, y, os.path.join(case_dir, "run")
 
 
-def _misfit(points, columns, field):
-    """(points, model's mean speed, vector speed, direction, the run's vector speed and direction, rms) at 10 m; the run's
-    wind is its mean over each point's cell."""
+def _check_scales(folder):
+    """Refuses an hour whose wind does not scale with its inflow: steer_inputs, or an argument of run.sh, can add a force
+    that does not. STEER's gravity is not 0 when a deck leaves it out; only a run without a solve may do so."""
+    from steer_case import resume
+    with open(os.path.join(folder, resume.RECORD), encoding="utf-8", errors="replace") as fh:
+        words = fh.read().rstrip("\n").rsplit("\n", 1)[-1].split()[2:]
+    given, key = {}, None
+    for word in words:                                        # key=value ..., where a value may have spaces
+        if "=" in word:
+            key, word = word.split("=", 1)
+            given[key] = []
+        if key is not None:
+            given[key].append(word)
+
+    def value(key, default):
+        return " ".join(given[key]) if key in given else index.deck_value(os.path.join(folder, "inputs"), key, default)
+
+    solve = value("steady.stage", "simplec") != "none"
+    for key, default, neutral in (("abl.theta", "neutral", "neutral"), ("abl.drive", "inflow_only", "inflow_only"),
+                                  ("forcing.gravity", "9.81" if solve else "0", "0"), ("forcing.coriolis", "0", "0"),
+                                  ("forcing.geostrophic", "0", "0"), ("forcing.pressure_gradient", "0", "0"),
+                                  ("forcing.pressure_gradient_file", "none", "none")):
+        got = value(key, default)
+        if got != neutral and not (neutral == "0" and _zero(got)):
+            raise LibraryError("run with %s = %s; its wind does not scale with the inflow, so it has no factor (--no-scale "
+                               "takes the run as it is)" % (key, got))
+
+
+def _zero(text):
+    try:
+        return all(float(word) == 0.0 for word in text.split())
+    except ValueError:
+        return False
+
+
+def _factor(o, got):
+    """The factor on the run's winds ``got`` (points, 2) with the least rms difference from the model's ``o``."""
+    along, size = float((o * got).sum()), math.sqrt(float((o * o).sum()) * float((got * got).sum()))
+    if not along > ALONG * size:
+        raise LibraryError("the run's wind is calm or more than about 60 degrees from the model's, so it has no factor "
+                           "(--no-scale takes the run as it is)")
+    return along / float((got * got).sum())
+
+
+def _misfit(points, columns, field, scale):
+    """(points, model's mean speed, vector speed, direction, the run's vector speed and direction, rms, the factor, the rms
+    with it) at 10 m; the run's wind is its mean over each point's cell. Without ``scale`` the factor is 1."""
     o = points[:, 2:4]
     got = np.array([forecast.cell_mean(columns, field, forecast.Point("", p[0], p[1], HEIGHT, p[2], p[3], (p[4], p[5])))
                     for p in points])
     (mu, mv), (ru, rv) = o.mean(axis=0), got.mean(axis=0)
+    factor = _factor(o, got) if scale else 1.0
+    rms = [math.sqrt(((f * got - o) ** 2).sum() / len(o)) for f in (1.0, factor)]
     return [len(o), float(np.hypot(o[:, 0], o[:, 1]).mean()), math.hypot(mu, mv), float(grids.direction_from(mu, mv)),
-            math.hypot(ru, rv), float(grids.direction_from(ru, rv)), math.sqrt(((got - o) ** 2).sum() / len(o))]
+            math.hypot(ru, rv), float(grids.direction_from(ru, rv)), rms[0], factor, rms[1]]
 
 
-def collect(folder, height, skip=False):
-    """The runs of ``folder`` at ``height`` (m above the ground): Collected. An hour that is not finished or not steady is
-    refused, or with ``skip`` left out."""
+def collect(folder, height, skip=False, scale=True):
+    """The runs of ``folder`` at ``height`` (m above the ground), each times its factor with ``scale``: Collected. An hour
+    that is not finished, not steady or has no factor is refused, or with ``skip`` left out."""
     record = _read_index(folder)
     hours, skipped, first = [], [], None
     for e in record["hours"]:
@@ -337,6 +387,8 @@ def collect(folder, height, skip=False):
             status, iterations, plt = _run_of(case_dir)
             if status not in ("steady", NO_SOLVE):
                 raise LibraryError("%s after %d iterations" % (status, iterations))
+            if scale:
+                _check_scales(case_dir)
             cells, hdr = plotfile.read_cells(plt, ["u", "v", "z"])
             agl = sample.heights_above_ground(cells["z"], plotfile.read_nodes(plt))
         except (ValueError, OSError) as err:                      # LibraryError and the plotfile reader's
@@ -357,9 +409,14 @@ def collect(folder, height, skip=False):
             raise LibraryError("%s: its mesh is not that of %s; write the hours again" % (e["folder"], first[1]))
         with np.load(os.path.join(folder, WINDS, e["folder"] + "_points.npz")) as data:
             points = data["points"]
-        at10 = dict(u=u[-1], v=v[-1])
+        try:
+            row = _misfit(points, first[0], dict(u=u[-1], v=v[-1]), scale)
+        except LibraryError as err:
+            skipped.append((e, str(err)))
+            continue
+        u, v = row[-2] * u[0], row[-2] * v[0]
         hours.append(Hour(e["folder"], e["forecast_hour"], e["valid"], status, iterations,
-                          dict(speed=np.hypot(u[0], v[0]), u=u[0], v=v[0]), _misfit(points, first[0], at10)))
+                          dict(speed=np.hypot(u, v), u=u, v=v), row))
     if skipped and (not skip or not hours):
         raise LibraryError("%s%s" % ("\n".join("%s: %s" % (e["folder"], why) for e, why in skipped),
                                      "\nno hour is left" if not hours else "\n--skip-refused leaves out such hours"))

@@ -87,6 +87,7 @@ M = [
  ("W71", C, "the report written over the station file", "        if os.path.realpath(a.report) == os.path.realpath(a.stations):", "        if False:"),
  ("W72", C, "the report's folder checked last", "        if os.path.isdir(a.report) or not", "        if False and not"),
  ("W73", C, "no note at the edge", "    if stations.at_edge(unit, best):", "    if False:"),
+ ("W74", S, "a NUL character left to the csv module", "    if \"\\0\" in text:", "    if False:"),
 ]
 COPIED = atm_mutants.COPIED + ("test_steer_stations.py",)
 

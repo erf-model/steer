@@ -299,11 +299,12 @@ class ReportTests(Folder):
             fh.write(b"\xef\xbb\xbfstation,x,y,height,speed,direction,,\r\na,0,0,10,5,360,,\r\n,,,,,,,\r\nb,1,2,10,0,0,,\r\n")
         self.assertEqual([(r.station, r.speed, r.direction) for r in stations.read_stations(path)],
                          [("a", 5.0, 360.0), ("b", 0.0, 0.0)])
-        for raw, message in ((b"station,x\0,y\n", "cannot read"), ("station,\u00e9".encode("latin-1"), "UTF-8"),
-                             (b"station,x,y,height,speed,direction\na\0,0,0,10,5,0\n", "station")):
+        for raw, message in ((b"station,x\0,y\n", "excel.csv holds a NUL"), ("station,\u00e9".encode("latin-1"), "excel.csv ("),
+                             (b"station,x,y,height,speed,direction\na\0,0,0,10,5,0\n", "excel.csv holds a NUL"),
+                             (b"station,x," + b"y" * (csv.field_size_limit() + 1), "excel.csv (field larger")):
             with open(path, "wb") as fh:
                 fh.write(raw)
-            self.refused("excel.csv", stations.read_stations, path)
+            self.refused(message, stations.read_stations, path)
 
     def test_time_interpolation(self):
         """10 m/s from 270 (u = 10) at 12:00 and 10 m/s from 180 (v = 10) at 13:00: at 12:15 (7.5, 2.5)."""

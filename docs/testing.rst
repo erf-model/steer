@@ -4239,12 +4239,12 @@ Current tests
        :math:`5 \sin\delta`; unconverged and widely spaced sectors; the CSV's units, its refusals, the
        interpolation in time; true north against a projected step north in both hemispheres; the command's files
        against those of ``query`` for the same wind, and its refusals. Needs PyYAML and numpy. Label ``unit``.
-       ``tools/stations_mutants.py`` runs the test without a mutant first, then 73 mutants of one statement each,
+       ``tools/stations_mutants.py`` runs the test without a mutant first, then 74 mutants of one statement each,
        in a scratch copy; each fails it: W1 to W15, W30, W41, W42, W51, W53 and W55 to W60 the fit (the closed form, the pairs
        across north, wide or unconverged, the blend's length, backward winds, the rms, the site left out, the
        range, the library's edge), W16 to W18 the units, W19 to W24, W43, W52 and W54 the time, W25 to W29 and W31 the place, the
        convergence and the height, W32, W33, W48 and W66 to W69 the case's check, W34 to W40, W44 and W61 to
-       W65 the file's checks, W45 to W47, W49, W50 and W70 to W73 the options.
+       W65 and W74 the file's checks, W45 to W47, W49, W50 and W70 to W73 the options.
    * - ``steer_forecast_selftest``
      - ``tools/steer_library/nwp.py`` and ``forecast.py`` and the ``forecast`` command of
        ``tools/make_steer_library.py`` (:doc:`case_setup`), with no network (39 tests, 5 of them skipped without
@@ -4265,7 +4265,7 @@ Current tests
        directions, the report's speeds and the checks made before the download.
    * - ``steer_hourly_selftest``
      - ``tools/steer_library/wrf.py``, ``hours.py`` and ``hourly.py``, ``wind_on`` of ``forecast.py`` and
-       ``tools/make_forecast_runs.py`` (:doc:`case_setup`), with no network and no solver run (28 tests, 10 of them
+       ``tools/make_forecast_runs.py`` (:doc:`case_setup`), with no network and no solver run (32 tests, 10 of them
        skipped without netCDF4). WRF's wind against the direction between the grid's own points, on Lambert maps with
        one and two true latitudes, north and south, on polar and Mercator maps, with the file's angle and without; its
        times, restarts, moving nests, missing values and refused files, on files written in the test; the places of
@@ -4273,11 +4273,12 @@ Current tests
        a wave of their own length; the rasters of an hour against the closed form, the case's checks before the hours are read, the hours
        that are refused or left out, writing again and a write that stops part-way, and ``run.sh`` after an error; the table, the grids and the ``.atm`` of runs
        written in the test, and the runs that are not finished, not steady, written again, on another mesh or without a
-       solve. Needs PyYAML and numpy.
-       Label ``unit``. ``tools/hourly_mutants.py`` runs the test without a mutant first, then 69 mutants of one
+       solve; the factor of a slower and of a turned run against its closed form, in the table and in the grids at another height,
+       and the runs that have none: calm, too far from the model's direction, or with a force that does not grow with the wind. Needs PyYAML and numpy.
+       Label ``unit``. ``tools/hourly_mutants.py`` runs the test without a mutant first, then 91 mutants of one
        statement each, in a scratch copy; each fails it: R1 to R20, R68 and R69 the WRF reader, R21 to R23 the request, R24 to R30
        the wind between the model's points, R31 to R44, R59 and R62 to R67 the folders, R45 to R58, R60 and R61 the finished
-       runs.
+       runs, R70 to R91 the factor.
    * - ``steer_gis_selftest``
      - ``tools/steer_library/geotiff.py``, ``shapefile.py`` and ``kmz.py``, the clip and resolution of
        ``grids.py``, ``utm_to_latlon`` of ``tools/steer_case/geo.py`` and the options ``--formats``,
