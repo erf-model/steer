@@ -4239,12 +4239,12 @@ Current tests
        :math:`5 \sin\delta`; unconverged and widely spaced sectors; the CSV's units, its refusals, the
        interpolation in time; true north against a projected step north in both hemispheres; the command's files
        against those of ``query`` for the same wind, and its refusals. Needs PyYAML and numpy. Label ``unit``.
-       ``tools/stations_mutants.py`` runs the test without a mutant first, then 73 mutants of one statement each,
+       ``tools/stations_mutants.py`` runs the test without a mutant first, then 74 mutants of one statement each,
        in a scratch copy; each fails it: W1 to W15, W30, W41, W42, W51, W53 and W55 to W60 the fit (the closed form, the pairs
        across north, wide or unconverged, the blend's length, backward winds, the rms, the site left out, the
        range, the library's edge), W16 to W18 the units, W19 to W24, W43, W52 and W54 the time, W25 to W29 and W31 the place, the
        convergence and the height, W32, W33, W48 and W66 to W69 the case's check, W34 to W40, W44 and W61 to
-       W65 the file's checks, W45 to W47, W49, W50 and W70 to W73 the options.
+       W65 and W74 the file's checks, W45 to W47, W49, W50 and W70 to W73 the options.
    * - ``steer_forecast_selftest``
      - ``tools/steer_library/nwp.py`` and ``forecast.py`` and the ``forecast`` command of
        ``tools/make_steer_library.py`` (:doc:`case_setup`), with no network (39 tests, 5 of them skipped without

@@ -70,11 +70,14 @@ def read_stations(path, units="mps"):
         raise LibraryError("--station-units: %r is not one of %s" % (units, ", ".join(UNITS)))
     try:
         with open(path, encoding="utf-8-sig", newline="") as fh:
-            lines = [(n, line) for n, line in enumerate(fh.read().splitlines(), 1)
-                     if line.strip() and not line.lstrip().startswith("#")]
+            text = fh.read()
     except (OSError, UnicodeDecodeError) as err:
         raise LibraryError("--stations: cannot read %s (%s); it is a text file in UTF-8, columns separated by commas"
                            % (path, err))
+    if "\0" in text:                                  # the csv module takes it from Python 3.11 on
+        raise LibraryError("--stations: %s holds a NUL character; it is a text file in UTF-8" % path)
+    lines = [(n, line) for n, line in enumerate(text.splitlines(), 1)
+             if line.strip() and not line.lstrip().startswith("#")]
     if not lines:
         raise LibraryError("--stations: %s is empty" % path)
     try:
