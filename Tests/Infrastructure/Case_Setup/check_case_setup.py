@@ -4,7 +4,7 @@
     check_case_setup.py CASE --steer EXE [--mpi "mpiexec -n 2"] [-- key=value ...]
 
 CASE is flat_sweep, flat_nest, column_target, column_axis, hill, upstream, gryning, jet, wind_grid,
-wind_grid_uniform or wind_grid_adjust (the YAML file of that name beside this script). The run happens in the current directory: the YAML
+wind_grid_uniform, wind_grid_adjust or fast (the YAML file of that name beside this script). The run happens in the current directory: the YAML
 file is copied there (hill.asc or regional.xyz is written there), the case folder
 is written with --overwrite, and run.sh runs with STEER=EXE and MPI=<--mpi>
 (empty: no launcher). The arguments after -- go to run.sh, which passes them
@@ -48,7 +48,10 @@ The checks pin closed forms, not the code's own output:
 - wind_grid_uniform: the steady wind of every cell is that of a second case with wind.speed and wind.direction
   (1e-3 m/s), whose faces are the same;
 - wind_grid_adjust: without a solve, the wind of every cell after the mass-consistent adjustment is the linear
-  wind's log law (1e-5 of the speed), and k its square times the closure's (3e-4).
+  wind's log law (1e-5 of the speed), and k its square times the closure's (3e-4);
+- fast: solver.mode = mass_consistent on the coarse mesh preset writes the same plotfile, byte for byte, as the
+  hand-written deck fast_by_hand.inputs; the hill turns the wind (so the two are not the bare profile), and the
+  adjustment printed in log.txt lowers the divergence by 1e6 or more (1e3 in single precision).
 """
 import argparse
 import json
@@ -270,6 +273,47 @@ def check_wind_grid_guess(folder):
     check("first guess: max |k / closed form - 1|", tke_error, 0.0, 3e-4, "abs")
 
 
+DIVERGENCE = r"divergence ([-+.e\d]+) before, ([-+.e\d]+) after"
+
+
+def tree(folder):
+    """{relative path: bytes} of a plotfile."""
+    out = {}
+    for base, _, names in os.walk(folder):
+        for name in names:
+            path = os.path.join(base, name)
+            with open(path, "rb") as handle:
+                out[os.path.relpath(path, folder)] = handle.read()
+    return out
+
+
+def check_fast(folder, env, extra, single):
+    """The tool's run and the hand-written deck's: the same files with the same bytes."""
+    deck = "fast_by_hand.inputs"
+    shutil.copyfile(os.path.join(HERE, deck), deck)
+    shutil.rmtree("by_hand_plt00000", ignore_errors=True)
+    ran = subprocess.run(env["MPI"].split() + [env["STEER"], deck] + extra, env=env)
+    check("the hand-written deck's exit status", float(ran.returncode), 0.0, 0.0, "abs")
+    if ran.returncode != 0:
+        return
+    tool, hand = tree(os.path.join(folder, "fast_plt00000")), tree("by_hand_plt00000")
+    data = [name for name in tool if "_D_" in name]
+    check("plotfile of the tool's run: files of cell data (1: some)", float(len(data) > 0), 1.0, 0.0, "abs")
+    differ = sorted(name for name in set(tool) | set(hand) if tool.get(name) != hand.get(name))
+    check("files that differ from the hand-written deck's plotfile (%d files)%s"
+          % (len(hand), ": " + " ".join(differ) if differ else ""), float(len(differ)), 0.0, 0.0, "abs")
+    _, wind = erf_plotfile.read_fields(os.path.join(folder, "fast_plt00000"), ["u", "v"])
+    turn = max(abs(angle_error(math.degrees(math.atan2(v, u)), towards(240.0)))
+               for us, vs in zip(wind["u"], wind["v"]) for uc, vc in zip(us, vs) for u, v in zip(uc, vc))
+    check("largest turn of the wind over the hill (5 to 90 degrees)", turn, 47.5, 42.5, "abs")
+    with open(os.path.join(folder, "log.txt"), encoding="utf-8") as handle:
+        found = re.search(DIVERGENCE, handle.read())
+    check("log.txt has the adjustment's divergence", float(found is not None), 1.0, 0.0, "abs")
+    if found:
+        check("divergence after / before the adjustment", float(found.group(2)) / float(found.group(1)), 0.0,
+              1e-3 if single else 1e-6, "abs")
+
+
 def check(name, value, target, tol, kind):
     err = abs(value - target) / abs(target) if kind == "rel" else abs(value - target)
     ok = math.isfinite(value) and err <= tol
@@ -462,7 +506,7 @@ def main():
         argv, extra = argv[:n], argv[n + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("case", choices=("flat_sweep", "flat_nest", "column_target", "column_axis", "hill", "upstream", "gryning", "jet",
-                                     "wind_grid", "wind_grid_uniform", "wind_grid_adjust"))
+                                     "wind_grid", "wind_grid_uniform", "wind_grid_adjust", "fast"))
     ap.add_argument("--steer", required=True, help="the STEER executable")
     ap.add_argument("--mpi", default="", help="the launcher run.sh puts before STEER (empty: none)")
     ap.add_argument("--precision", choices=("DOUBLE", "SINGLE"), default="DOUBLE", help="STEER's precision "
@@ -471,7 +515,7 @@ def main():
 
     yaml_file = opts.case + ".yaml"
     shutil.copyfile(os.path.join(HERE, yaml_file), yaml_file)
-    if opts.case == "hill":
+    if opts.case in ("hill", "fast"):
         write_hill("hill.asc")
     if opts.case == "upstream":
         write_regional("regional.xyz")
@@ -521,6 +565,8 @@ def main():
         check_wind_grid_uniform(opts.case, tool, env, extra, opts.precision == "SINGLE")
     elif opts.case == "wind_grid_adjust":
         check_wind_grid_guess(opts.case)
+    elif opts.case == "fast":
+        check_fast(opts.case, env, extra, opts.precision == "SINGLE")
     else:
         check_hill(opts.case, 1500.0, 4.0)
 

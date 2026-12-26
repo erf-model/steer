@@ -20,7 +20,9 @@ the case description (`docs/case_setup.rst`).
 | `wind_grid.yaml` | `wind.speed_grid` and `wind.direction_grid`: a wind linear in x and in y at 10 m, solved. |
 | `wind_grid_uniform.yaml` | The same with 8 m/s from 240 degrees in every cell of the grids. |
 | `wind_grid_adjust.yaml` | The wind of `wind_grid.yaml` without a solve: the mass-consistent adjustment alone. |
-| `check_case_setup.py` | Copies a YAML file to the run directory (writes `hill.asc` for the hill, `regional.xyz` for `upstream` and `speed.asc` and `direction.asc` for `wind_grid*`), writes the case, runs `run.sh` and checks the result. |
+| `fast.yaml` | `solver.mode: mass_consistent` (no solve) on `mesh.preset: coarse`: the hill of `hill.yaml` from 240 degrees, over a domain twice as long as wide. |
+| `fast_by_hand.inputs` | The same case as a hand-written deck, which reads the terrain of the `fast` folder. |
+| `check_case_setup.py` | Copies a YAML file to the run directory (writes `hill.asc` for `hill` and `fast`, `regional.xyz` for `upstream` and `speed.asc` and `direction.asc` for `wind_grid*`), writes the case, runs `run.sh` and checks the result. |
 
 ## Data and acknowledgements
 No downloaded data. The hill grid, the regional roughness map and the wind grids are written by `check_case_setup.py` from formulas.
@@ -98,13 +100,18 @@ ln(z + z0) between the cell centres around 10 m.
   cell's wind is the closed form to 1e-5 of the speed, and k is (kappa S / (Cmu0 ln((10 + z0)/z0) (1 + kappa (z + z0)/100)))^2,
   S the speed at 10 m, to 3e-4. Measured: 4.2e-12 and 7.0e-5 (the square of a linear speed, interpolated from cells
   twice as large).
+- `fast`: the plotfile of the tool's run and that of `fast_by_hand.inputs` have the same files with the same bytes. The wind
+  turns by 5 to 90 degrees somewhere over the hill, so the plotfile is not the bare profile, and the divergence that
+  `log.txt` prints falls by 1e6 or more (1e3 in single precision). Measured on 1 and 2 ranks: 0 files differ (2 ranks:
+  7 files, 54 degrees, 2.9e-11). Mutant: `init.alpha_v = 1` in the tool's deck changes 3 of the 7 files.
+  `bc.surface_z0` does not enter a run without a solve, so the comparison does not cover it.
 - Each tolerance fails on a one-line mutant of the tool: u* from ln(z / z0) in place of ln((z + z0) / z0) gives
   8.0035 m/s (4.4e-4); a DEM read half a cell off gives an RMS of 0.66 %.
 
 ## CTest
 `rt_case_setup_flat_sweep`, `rt_case_setup_flat_nest`, `rt_case_setup_column_target`, `rt_case_setup_column_axis`,
 `rt_case_setup_hill`, `rt_case_setup_upstream`, `rt_case_setup_gryning`, `rt_case_setup_jet`, `rt_case_setup_wind_grid`,
-`rt_case_setup_wind_grid_uniform`, `rt_case_setup_wind_grid_adjust`
+`rt_case_setup_wind_grid_uniform`, `rt_case_setup_wind_grid_adjust`, `rt_case_setup_fast`
 (labels `regression;smoke`; not on Windows, where `run.sh` cannot run). They and `steer_case_selftest` (the tool's
 unit tests, `tools/test_steer_case.py`) are registered only when the configure's Python has PyYAML and numpy.
 `steer_input_checker_selftest` runs the deck checker's unit tests (standard library only).

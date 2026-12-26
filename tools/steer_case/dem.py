@@ -124,7 +124,7 @@ def box_for_frame(frame, margin):
 def box_for_case(case, given):
     """The download box of a validated case description: its domain plus the builder's margin
     (terrain.margin, or 4 cells of the cell counts the builder will use)."""
-    from . import grid
+    from . import grid, presets
     from .plan import MARGIN_CELLS, _resolve_domain
     problems = []
     frame = _resolve_domain(case, given, problems)
@@ -132,9 +132,9 @@ def box_for_case(case, given):
         raise CaseError(problems)
     margin = case["terrain"]["margin"]
     if margin == "auto":
-        cell = case["mesh"]["cell_size"]
-        if cell is None:
-            raise CaseError("terrain download: mesh.cell_size is needed for the margin (terrain.margin = auto)")
+        cell = presets.mesh_keys(case, frame, problems)["cell_size"]
+        if problems:
+            raise CaseError(["terrain download (terrain.margin = auto needs the cell size): " + p for p in problems])
         dx = (frame.x_hi - frame.x_lo) / grid.horizontal_cells(frame.x_hi - frame.x_lo, cell)
         dy = (frame.y_hi - frame.y_lo) / grid.horizontal_cells(frame.y_hi - frame.y_lo, cell)
         margin = MARGIN_CELLS * max(dx, dy)

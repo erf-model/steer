@@ -7,7 +7,7 @@ import yaml
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from steer_case import CaseError, build, load_yaml, validate
-from steer_case import dem
+from steer_case import dem, presets
 
 from . import values
 from .form import CaseForm
@@ -164,6 +164,24 @@ class MainWindow(QtWidgets.QMainWindow):
                        add("Run", self.run_case, "Ctrl+R", "Write the case and run steer, step by step as run.sh"))
         for action in self.case_actions:
             case.addAction(action)
+        quick = self.menuBar().addMenu("&Presets")
+        self.preset_actions = {}
+
+        def preset(name, text, chosen, tip, menus):
+            action = QtGui.QAction(text, self)
+            action.setToolTip(tip)
+            action.triggered.connect(lambda: self.set_fields(chosen, text))
+            for menu_ in menus:
+                menu_.addAction(action)
+            self.preset_actions[name] = action
+
+        preset("fast", "Fast wind", {"solver.mode": "mass_consistent"},
+               "No solve: the wind adjusted to the terrain so that it conserves mass (solver.mode)", (bar, quick))
+        preset("steady", "Steady solve", {"solver.mode": None}, "The steady RANS solve, the default (solver.mode)", (quick,))
+        quick.addSeparator()
+        for name, (cells, _) in presets.MESH.items():
+            preset(name, "%s mesh" % name.capitalize(), presets.mesh_choice(name),
+                   "About %d horizontal cells for a square domain; replaces the cell size and the layers (mesh.preset)" % cells, (quick,))
         bar.addSeparator()
         self.advanced_action = QtGui.QAction("Show all settings", self)
         self.advanced_action.setCheckable(True)
@@ -173,6 +191,15 @@ class MainWindow(QtWidgets.QMainWindow):
         bar.addAction(self.advanced_action)
         view = self.menuBar().addMenu("&View")
         view.addAction(self.advanced_action)
+
+    def set_fields(self, chosen, what):
+        """One click of the Presets menu: set the fields of ``chosen`` (None empties one)."""
+        for name, value in chosen.items():
+            self.form.fields[name].set_text(value or "")
+            self.form.fields[name].unmark()
+        self.form.refresh_visible()
+        self.statusBar().showMessage("%s: %s" % (what, ", ".join(
+            "%s = %s" % (n, v) if v else "%s emptied" % n for n, v in chosen.items())))
 
     def _busy(self, busy):
         """Check, Download, Write and Run wait while a run or a download goes on (they write the case folder)."""

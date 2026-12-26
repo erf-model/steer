@@ -1,0 +1,23 @@
+# The hill of hill.yaml without a solve (solver.mode = mass_consistent) on the
+# coarse mesh preset, over a domain twice as long as wide.
+# check_case_setup.py: the plotfile equals that of the hand-written deck
+# fast_by_hand.inputs byte for byte.
+case:
+  name: fast
+domain:
+  center: [601600., 4101600.]
+  half_width: [1200., 600.]
+  top: 1500.
+terrain:
+  file: hill.asc
+mesh:
+  preset: coarse
+  max_grid_size: 32
+wind:
+  speed: 8.
+  height: 10.
+  direction: 240.
+surface:
+  roughness: 0.03
+solver:
+  mode: mass_consistent

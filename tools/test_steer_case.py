@@ -535,7 +535,10 @@ class SchemaTests(CaseDir):
             validate({"wind": {"speed": 8.0}})
         text = "\n".join(caught.exception.problems)
         self.assertIn("domain.top", text)
-        self.assertIn("mesh.cell_size", text)
+        case, given = validate({"domain": {"top": 1000.0, "half_width": 2000.0}})
+        with self.assertRaises(CaseError) as caught:              # or mesh.preset: a rule of two keys (plan.py)
+            resolve(case, given, ".")
+        self.assertIn("mesh.cell_size: required", "\n".join(caught.exception.problems))
 
     def test_defaults_are_filled_in_and_given_keys_remembered(self):
         case, given = validate(base_case())
