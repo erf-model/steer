@@ -80,14 +80,14 @@ def write_tiff(path, values, x_west, y_north, pixel, dtype="<f4", nodata=None, p
     dtype is any of the reader's integer or float types; nodata writes GDAL_NODATA; point marks the raster
     PixelIsPoint (the tie point is the first pixel's centre)."""
     values = np.asarray(values, dtype=dtype)
-    ny, nx = values.shape
+    ny, nx = values.shape[:2]                # a third axis: several bands, each pixel's samples side by side
     data = values.tobytes()
     sample = {"u": 1, "i": 2, "f": 3}[values.dtype.kind]
     doubles = struct.pack("<3d", pixel, pixel, 0.0) + struct.pack("<6d", 0.0, 0.0, 0.0, x_west, y_north, 0.0)
     keys = struct.pack("<12H", 1, 1, 0, 2, 1024, 0, 1, 1, 1025, 0, 1, 2 if point else 1)
     text = b"" if nodata is None else (repr(nodata).encode() + b"\0")
     entries = [(256, 4, 1, nx), (257, 4, 1, ny), (258, 3, 1, 8 * values.dtype.itemsize), (259, 3, 1, 1),
-               (262, 3, 1, 1), (273, 4, 1, "data"), (277, 3, 1, 1), (278, 4, 1, ny), (279, 4, 1, len(data)),
+               (262, 3, 1, 1), (273, 4, 1, "data"), (277, 3, 1, values.shape[2] if values.ndim == 3 else 1), (278, 4, 1, ny), (279, 4, 1, len(data)),
                (339, 3, 1, sample), (33550, 12, 3, "scale"), (33922, 12, 6, "tie"), (34735, 3, 12, "keys")]
     if text:
         entries.append((42113, 2, len(text), "text"))

@@ -6,7 +6,8 @@ Layout (one wind direction)::
     <output_dir>/<name>/
         inputs                the terrain deck
         terrain.xyz           when terrain.file is given
-        roughness.xyz         when surface.roughness_map is given
+        roughness.xyz         when surface.roughness_map or surface.landscape is given
+        vegetation.xyz        when surface.landscape is given (+ canopy_height.xyz and canopy_lai.xyz; landscape.py)
         column/inputs         the column run of a geostrophic drive
         wind_grid/inputs      the parent run of a gridded wind (+ wind_grid.npy; wind_grid.py)
         nest_<name>/inputs    one folder per nested patch (+ terrain_nest_<name>.xyz)
@@ -32,6 +33,7 @@ import yaml
 
 from . import fetch
 from . import gryning, jet
+from . import landscape
 from . import library
 from . import presets
 from . import resume
@@ -84,6 +86,7 @@ class Builder:
         self.case = plan.case
         self.terrain = None
         self.roughness = None
+        self.vegetation = None         # landscape.Vegetation (surface.landscape)
         self.patch_terrain = {}
         self.profiles = {}             # direction -> gryning.Profile or jet.Profile (PROFILE_TABLES)
         self.wind_grid = None          # wind_grid.WindGrid (wind.speed_grid)
@@ -127,6 +130,13 @@ class Builder:
             self.roughness = roughness_mod.prepare(p.rmap_file, r["format"], r["coordinates"], r["classes"], r["default"],
                                                    p.frame, p.margin, p.point_spacing)
             self.notes += self.roughness.notes
+        elif p.landscape:
+            highest = self.terrain.highest if self.terrain is not None else 0.0      # the layers are thinnest there
+            centre = None if p.mass_consistent else 0.5 * (p.dz0 or p.top / p.layers) * (1.0 - highest / p.top)
+            v = landscape.prepare(p.landscape_file, self.case["surface"]["landscape"], p.frame, p.margin, p.point_spacing,
+                                  centre)
+            self.vegetation, self.roughness = v, roughness_mod.RoughnessMap(v.x, v.y, v.z0, v.notes)
+            self.notes += v.notes
         if p.upstream_auto:
             self._upstream_roughness()
         if p.wind_grid:
@@ -188,7 +198,7 @@ class Builder:
         binned = fetch.BinnedMap(regional.x, regional.y, regional.z0, key)
         if self.roughness is not None:
             ground = fetch.BinnedMap(self.roughness.x, self.roughness.y, self.roughness.z0,
-                                     "surface.roughness_map").sample_nearest_edge
+                                     "surface.landscape" if p.landscape else "surface.roughness_map").sample_nearest_edge
         else:
             ground = fetch.uniform_ground(p.surface_roughness)
         for direction in p.directions:
@@ -200,8 +210,8 @@ class Builder:
                                   "degrees)" % (key, 100.0 * fetch.MIN_COVER, ", ".join(low), direction))
             unknown = [f.face for f in result.faces if f.z0_ground is None]
             if unknown:
-                self.notes.append("surface.roughness_map has empty bins along face %s: the ln mismatch from %g degrees "
-                                  "is not reported there" % (", ".join(unknown), direction))
+                self.notes.append("surface.%s has empty bins along face %s: the ln mismatch from %g degrees is not "
+                                  "reported there" % ("landscape" if p.landscape else "roughness_map", ", ".join(unknown), direction))
             if result.cover < fetch.NOTE_COVER:
                 self.notes.append("%s covers %.1f %% of the fetch weight upwind of the wind from %g degrees: the "
                                   "uncovered part is left out of the mean" % (key, 100.0 * result.cover, direction))
@@ -906,6 +916,8 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
         if builder.roughness is not None:
             builder.roughness.write(os.path.join(case_dir, "roughness.xyz"))
             result.files.append("roughness.xyz")
+        if builder.vegetation is not None:
+            result.files += builder.vegetation.write(case_dir)
         if builder.wind_grid is not None:
             builder.wind_grid.write(os.path.join(case_dir, wind_grid.DATA))
             result.files.append(wind_grid.DATA)

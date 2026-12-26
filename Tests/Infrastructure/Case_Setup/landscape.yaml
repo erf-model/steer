@@ -1,0 +1,35 @@
+# A landscape file (written by check_case_setup.py as land.lcp, with LANDFIRE's
+# bands and units, 25 m cells): grass west of the domain centre and a forest
+# with a clearing in every fourth point east of it, on a plane that rises to the
+# east. The one file gives the terrain, the ground's
+# roughness and the canopy. check_case_setup.py: STEER's roughness, canopy drag
+# and ground against the values worked by hand from the fuel models.
+case:
+  name: landscape
+domain:
+  center: [601600., 4101600.]
+  half_width: 800.       # m from the centre to each face
+  top: 400.              # m
+terrain:
+  file: land.lcp
+  idw_neighbors: 4       # the file is averaged to 50 m points: each 100 m cell takes the four inside it
+mesh:
+  cell_size: 100.        # m
+  layers: 32
+  first_layer: 4.        # m
+wind:
+  speed: 8.              # m/s at wind.height
+  height: 10.            # m
+  direction: 270.        # degrees the wind comes from, clockwise from north
+  upstream_roughness: 0.06096   # m: the grass at the inflow face
+surface:
+  landscape:
+    file: land.lcp
+    trees: canopy        # canopy drag; "roughness" gives the forest z0 = 0.1 of its height
+    canopy_lai: 4.       # leaf area index of a closed canopy, times the cover of each cell
+  canopy:
+    cd: 0.2
+output:
+  turbulence_plotfile: true
+solver:
+  max_iterations: 400

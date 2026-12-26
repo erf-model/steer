@@ -21,7 +21,7 @@ import os
 
 import numpy as np
 
-from . import geo
+from . import geo, lcp
 from .errors import CaseError
 
 NODATA_BELOW = -1.0e30
@@ -55,12 +55,14 @@ class Raster:
 
 
 def guess_format(path, key):
-    """geotiff, esri_ascii or xyz from the file's extension."""
+    """geotiff, esri_ascii, lcp or xyz from the file's extension."""
     ext = os.path.splitext(path)[1].lower()
     if ext in (".tif", ".tiff"):
         return "geotiff"
     if ext in (".asc", ".grd"):
         return "esri_ascii"
+    if ext == ".lcp":
+        return "lcp"
     if ext in (".xyz", ".txt", ".dat", ".csv"):
         return "xyz"
     raise CaseError("%s = %s: cannot tell the format from the extension '%s'; give the format key beside it"
@@ -111,7 +113,7 @@ def read_esri_ascii(path, key):
 
 
 def read_geotiff(path, key):
-    """A single-band GeoTIFF: with rasterio when it is installed, else the reader
+    """The first band of a GeoTIFF: with rasterio when it is installed, else the reader
     of tools/tiff_to_xyz.py (little-endian integer or float strips, none or LZW; GDAL_NODATA)."""
     try:
         import rasterio   # optional
@@ -175,6 +177,9 @@ def read_raster(path, fmt, key):
         return read_geotiff(path, key)
     if fmt == "esri_ascii":
         return read_esri_ascii(path, key)
+    if fmt == "lcp":
+        land = lcp.read(path, key, elevation_only=True)
+        return Raster(land.x, land.y, land.values("elevation"), path)
     raise AssertionError(fmt)
 
 
@@ -220,12 +225,9 @@ def geographic_reach(frame, margin):
     return reach / METERS_PER_DEGREE, reach / (METERS_PER_DEGREE * max(np.cos(np.radians(lat0)), 0.01))
 
 
-def raster_points(raster, frame, geographic, margin, key, stride_spacing=None):
-    """The raster's points inside the domain plus ``margin``, in the case frame.
-
-    ``stride_spacing``: thin the raster to about this spacing (m), never finer
-    than the data. Returns x, y, values (1-D) and the spacing kept (m).
-    """
+def raster_window(raster, frame, geographic, margin, key, stride_spacing=None):
+    """The columns and rows of the raster (index arrays) that hold the domain plus ``margin``, the raster's own spacing
+    (m) and the stride that thins it to about ``stride_spacing`` (m), never finer than the data."""
     x_lo, x_hi = frame.x_lo - margin, frame.x_hi + margin
     y_lo, y_hi = frame.y_lo - margin, frame.y_hi + margin
     dx, dy = raster.spacing()
@@ -248,6 +250,18 @@ def raster_points(raster, frame, geographic, margin, key, stride_spacing=None):
     stride = 1
     if stride_spacing is not None and native > 0.0:
         stride = max(1, int(np.floor(stride_spacing / native + 1.0e-9)))
+    return ii, jj, native, stride
+
+
+def raster_points(raster, frame, geographic, margin, key, stride_spacing=None):
+    """The raster's points inside the domain plus ``margin``, in the case frame.
+
+    ``stride_spacing``: thin the raster to about this spacing (m), never finer
+    than the data. Returns x, y, values (1-D) and the spacing kept (m).
+    """
+    x_lo, x_hi = frame.x_lo - margin, frame.x_hi + margin
+    y_lo, y_hi = frame.y_lo - margin, frame.y_hi + margin
+    ii, jj, native, stride = raster_window(raster, frame, geographic, margin, key, stride_spacing)
     ii, jj = ii[::stride], jj[::stride]
     gx, gy = np.meshgrid(raster.x[ii], raster.y[jj])
     values = raster.values[np.ix_(jj, ii)]

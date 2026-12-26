@@ -404,7 +404,7 @@ class FormTests(unittest.TestCase):
         self.assertEqual(hint("solver.initial_blend"), "2 numbers > 0; default 1.0, 0.5")
         self.assertEqual(hint("surface.roughness_map.classes"), "YAML (see the tooltip); default esa_cci")
         self.assertEqual(fields["terrain.format"].widget.lineEdit().placeholderText(),
-                         "one of: auto, geotiff, esri_ascii, xyz; default auto")
+                         "one of: auto, geotiff, esri_ascii, lcp, xyz; default auto")
         for name, field in fields.items():
             if field.edits is not None:
                 continue

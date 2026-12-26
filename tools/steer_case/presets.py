@@ -94,7 +94,7 @@ def check(case, given, problems, plan):
         problems.append("%s: not with atmosphere.theta = %s (the adjustment has no buoyancy, so no "
                         "stable wind.profile either)" % (tag, plan.theta))
     if plan.canopy is not None:
-        problems.append("%s: not with surface.canopy (its drag acts in a solve)" % tag)
+        problems.append("%s: not with surface.canopy or surface.landscape.trees = canopy (the drag acts in a solve)" % tag)
     if plan.buildings:
         problems.append("%s: not with surface.buildings (their walls act in a solve)" % tag)
     if case["nests"]:
@@ -106,7 +106,8 @@ def check(case, given, problems, plan):
     plan.unused = sorted(k for k in given if k.startswith(SOLVE_ONLY) and k not in USED
                          and not (k == "model.tke_floor" and plan.profile in TABLES))
     if case["wind"]["upstream_roughness"] is not None:      # the profile's roughness; the ground's acts in the solve
-        plan.unused += [k for k in ("surface.roughness", "surface.roughness_map.file") if k in given]
+        plan.unused += [k for k in ("surface.roughness", "surface.roughness_map.file", "surface.landscape.file")
+                        if k in given]
 
 
 def notes(plan):
