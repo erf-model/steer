@@ -43,6 +43,7 @@
 #include "TimeDriver.H"
 #include "TimeTerm.H"
 #include "Simplec.H"
+#include "SlopeWind.H"
 #include "State.H"
 #include "SurfaceLayer.H"
 #include "TurbulenceOutput.H"
@@ -108,6 +109,9 @@ std::string run_domain (const DomainRole& role)
     }
     const bool initialize = (iopt.first_guess != InitOptions::FirstGuess::none);
     const bool solve = (sopt.stage != StageKind::none);
+    // init.slope_wind_file on a restart with no stage: the checkpoint's wind takes the layer and one adjustment
+    // (SlopeWind.H), which needs the faces (bc.*) and the Poisson solver (solver.*).
+    const bool slope_restart = !iopt.slope_wind_file.empty() && !in.io.restart.empty() && !solve;
     const bool newton = (sopt.stage == StageKind::simplec_newton);
     const bool unsteady = (sopt.stage == StageKind::unsteady);
     // steady.stage = unsteady (TimeDriver.H): the unsteady.* keys; without it every one has no effect.
@@ -123,7 +127,7 @@ std::string run_domain (const DomainRole& role)
     std::string frozen_name = "simplec.theta = frozen";   // the value the user gave, for the messages
     NewtonStageOptions newton_opt;
     bool surface_layer = false;
-    if (initialize || solve) {
+    if (initialize || solve || slope_restart) {
         bin = read_boundary_inputs();
         // Absolute heights from the terrain's zero, as on a mesh that follows the terrain.
         if (in.terrain.ground_immersed()) { bin.height_origin = in.terrain.flat_height; }
@@ -466,6 +470,23 @@ std::string run_domain (const DomainRole& role)
     const bool nest_guess = iopt.first_guess == InitOptions::FirstGuess::nest;
     const bool nest_face = has_nest_face(bin);
     for (auto& e : check_nest_run(bin, in, nest_guess, solve && seq.enabled)) { err.push_back(std::move(e)); }
+    {
+        SlopeWindFacts sw;
+        sw.given = std::find(iopt.given.begin(), iopt.given.end(), "slope_wind_file") != iopt.given.end();
+        sw.file = iopt.slope_wind_file;
+        sw.first_guess = initialize && !nest_guess;
+        sw.nest_guess = nest_guess;
+        sw.restart = !in.io.restart.empty();
+        sw.solve = solve;
+        sw.projection = iopt.projection;
+        sw.nest_faces = nest_face;
+        sw.column_inflow = bin.inflow.kind == InflowProfileOptions::Kind::column;
+        sw.immersed_ground = in.terrain.ground_immersed();
+        sw.buildings = buildings_opt.active();
+        sw.canopy = canopy_opt.active();
+        sw.pv = pv_opt.active();
+        for (const auto& e : check_slope_wind(sw)) { err.push_back(e); }
+    }
     // A patch's frozen theta is the parent run's, which may already carry the leaves' heat; the patch's stage would
     // then blend it again (the same reason as for nest.names, below).
     if (solve && nest == nullptr && nest_guess && simplec.theta_frozen && canopy_opt.active() && canopy_opt.heat.on()
@@ -863,6 +884,10 @@ std::string run_domain (const DomainRole& role)
     std::string nest_hash;
     if (nest_guess || nest_face) {
         const amrex::Real blend = in.terrain.nest_blend_width;
+        if (has_slope_wind(bin.nest_parent)) {
+            amrex::Abort("steer: bc.nest_parent = " + bin.nest_parent + " holds a slope wind (init.slope_wind_file), which the "
+                         "patch would carry on its faces alone: give the checkpoint of the run it was added to");
+        }
         parent = std::make_unique<NestParent>(bin.nest_parent, in.mesh, make_zlevels(in.mesh, geom), ba, dm,
                                               blend > 0 || joint_nest, bin.nest_ratio);
         amrex::Print() << parent->summary();
@@ -880,6 +905,7 @@ std::string run_domain (const DomainRole& role)
         nest_faces = std::make_unique<NestFaces>(*parent, bin, geom, mesh);
         amrex::Print() << nest_faces->summary();
     };
+    bool slope_added = false;   // the wind holds a slope wind (SlopeWind.H): this run's, or the checkpoint's
     if (!restart) {
         mesh.build(in, geom, state.z_phys_nd, ground_edit, levels_edit);
         build_canopy();
@@ -1067,12 +1093,27 @@ std::string run_domain (const DomainRole& role)
                                       "held theta\n";
                 }
             }
+        } else if (initialize && !iopt.slope_wind_file.empty()) {
+            // The slope wind joins the first guess before the adjustment (SlopeWind.H; no stage, so no sequencing).
+            const amrex::Real obrien = first_guess_state(iopt, bin, mesh, geom, state, fopt.coriolis, column.get(),
+                                                         column_sets_theta(iopt, surf));
+            InitResult r = apply_slope_wind(iopt, bin, popt, mesh, geom, false, state);
+            r.obrien_top_residual = obrien;
+            slope_added = true;
+            print_initializer(r, iopt, popt, "");
         } else if (initialize && !sequencing) {
             const InitResult r = initialize_state(iopt, bin, popt, mesh, geom, state, nullptr, fopt.coriolis, column.get(),
                                                   column_sets_theta(iopt, surf));
             print_initializer(r, iopt, popt, "");
         }
     } else {
+        // The record of a slope wind (SlopeWind.H): a copy with no stage keeps it. Its run made no solve, so it holds no
+        // solver history a stage could go on from.
+        slope_added = has_slope_wind(in.io.restart);
+        if (slope_added && solve) {
+            amrex::Abort("steer: io.restart = " + in.io.restart + " holds a slope wind (init.slope_wind_file), which a solve "
+                         "would remove: restart the checkpoint of the solve it was added to");
+        }
         read_checkpoint(in.io.restart, state, in.mesh);
         NestFaces::check_restart(in.io.restart, nest_hash);
         // bc.inflow_profile = column: the column and its forcing from the checkpoint (InflowColumn.H). A restart with
@@ -1103,6 +1144,21 @@ std::string run_domain (const DomainRole& role)
                        << " at step " << state.step << "\n";
         build_canopy();
         build_nest_faces();
+        if (slope_restart) {
+            if (slope_added) {
+                amrex::Abort("steer: init.slope_wind_file: the wind of io.restart = " + in.io.restart + " already holds a "
+                             "slope wind; restart the run it was added to");
+            }
+            const auto berr = check_boundary_inputs(bin, geom, fopt.coriolis, make_zlevels(in.mesh, geom).back());
+            if (!berr.empty()) {
+                std::string all = "steer: invalid inputs:";
+                for (const auto& e : berr) { all += "\n  " + e; }
+                amrex::Abort(all);
+            }
+            const InitResult r = apply_slope_wind(iopt, bin, popt, mesh, geom, true, state);
+            slope_added = true;
+            print_initializer(r, iopt, popt, "");
+        }
     }
     // The parent's images are not needed again: NestFaces holds its own copy on the patch.
     ground_edit = nullptr;
@@ -1798,6 +1854,7 @@ std::string run_domain (const DomainRole& role)
         pv.write_checkpoint(name, pv_hash);
         write_immersed_terrain_checkpoint(name, immersed_hash);
         NestFaces::write_checkpoint(name, nest_hash);
+        write_slope_wind_checkpoint(name, slope_added);
         // The column's record: of this run, or carried from the checkpoint of a restart with no stage.
         if (!inflow_column_rec.table.z.empty()) { write_inflow_column_checkpoint(name, inflow_column_rec); }
         amrex::Print() << "steer: wrote " << name << "\n";

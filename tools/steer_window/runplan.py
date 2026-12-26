@@ -1,7 +1,7 @@
 """The steps of a case's run, in run.sh's order, and where steer is (no Qt).
 
 For each wind direction: the column run (column/, when the wind is geostrophic), then the terrain run, then each
-nested patch from the newest checkpoint the terrain run wrote. :func:`steps` is a generator: the window starts
+nested patch from the newest checkpoint the terrain run wrote, or the run that adds the slope wind to it. :func:`steps` is a generator: the window starts
 each step it yields and asks for the next when the step has ended with status 0, so a step can use what the
 step before it wrote (the column's geostrophic wind, the parent's checkpoint), as run.sh does.
 """
@@ -11,7 +11,7 @@ import shlex
 import shutil
 import sys
 
-from steer_case import library, resume, smooth_retry, wind_grid
+from steer_case import library, resume, slope_wind, smooth_retry, wind_grid
 from steer_case.builder import COLUMN_TABLE
 from steer_case.errors import CaseError
 
@@ -91,7 +91,7 @@ def steps(case_dir, runs, skip_finished=True, note=None):
         for name in run.get("own_output", ()):        # of an earlier run without a solve, as run.sh
             shutil.rmtree(os.path.join(base, name), ignore_errors=True)
         since = None
-        if run["patches"]:
+        if run["patches"] or run.get("slope_wind"):
             marker = os.path.join(base, PARENT_START)  # the patches take a checkpoint this run writes
             with open(marker, "w", encoding="utf-8"):
                 pass
@@ -110,10 +110,14 @@ def steps(case_dir, runs, skip_finished=True, note=None):
             if note is not None:
                 note("%s: the run failed (%s/log.txt); again on smoother ground (terrain.smooth_retries)"
                      % (run["label"], smooth_retry.folder_name(level + 1)))
-        if run["patches"]:
+        if run["patches"] or run.get("slope_wind"):
             parent = newest_checkpoint(base, run["chk"], since)
             if parent is None:
                 raise RunError("the run in %s wrote no checkpoint %s* (see its log.txt)" % (base, run["chk"]))
+            if run.get("slope_wind"):              # added to the solved wind, as run.sh
+                step = Step("%s: the slope wind" % run["label"], base, [slope_wind.DECK, "io.restart=%s" % parent])
+                step.log = os.path.join(base, slope_wind.LOG)
+                yield step
             for patch in run["patches"]:
                 yield Step("%s: patch %s" % (run["label"], patch), os.path.join(base, "nest_" + patch),
                            ["inputs", "bc.nest_parent=../%s" % parent] + extra)

@@ -1,0 +1,19 @@
+# A patch of the domain of inputs_slope_wind_file at half the cell size: its parent a_chk00000 holds a slope wind, so STEER
+# stops (CTest abort_slope_wind_file_nest_parent).
+mesh.n_cell           = 16 8 8
+mesh.prob_lo          = 400. 200. 0.
+mesh.prob_hi          = 1200. 600. 400.
+terrain.type          = agnesi
+terrain.hill_shape    = round
+terrain.hill_height   = 40.
+terrain.hill_half_width = 200.
+bc.xlo                = nest
+bc.xhi                = nest
+bc.ylo                = nest
+bc.yhi                = nest
+bc.zlo                = surface_layer
+bc.zhi                = slip_wall
+bc.surface_z0         = 0.05
+bc.nest_parent        = a_chk00000
+init.first_guess      = nest
+steady.stage          = none

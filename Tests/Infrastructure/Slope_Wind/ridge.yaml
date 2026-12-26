@@ -1,0 +1,30 @@
+# Slope winds on a long ridge with straight sides (slope_wind in the case description): by night in the solved case here,
+# by day in the fast one (--set in check_slope_wind.py). The solve stops after 20 iterations: the check needs a
+# checkpoint, not a steady wind.
+case:
+  name: ridge
+domain:
+  center_lat_lon: [40., -105.]
+  half_width: [1600., 800.]
+  top: 1200.
+terrain:
+  file: ridge.asc
+mesh:
+  cell_size: 50.
+  layers: 24
+  first_layer: 5.
+  max_grid_size: 32
+wind:
+  speed: 2.
+  height: 10.
+  direction: 270.
+surface:
+  roughness: 0.05
+slope_wind:
+  time: 2026-07-15 23:00
+  utc_offset: -6
+  air_temperature: 20.
+solver:
+  max_iterations: 20
+output:
+  checkpoint: true
