@@ -14,7 +14,7 @@ from .form import CaseForm
 from .librarytab import LibraryTab
 from .mapview import PlanView
 from .runner import RunPanel
-from .runplan import find_steer
+from .runplan import find_steer, refuse_ranks
 
 HEADER = "# A STEER case description (tools/steer_gui.py; tools/make_steer_case.py writes the case from it).\n"
 FINDING_COLUMNS = ("Severity", "Where", "Key", "Message", "Advice")
@@ -97,6 +97,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def __init__(self, path=None, frozen_dir=None):
         super().__init__()
         self.frozen_dir = frozen_dir
+        self.unattended = False                  # True: no question or message box (steer_gui.py --run-and-close)
         self.path = None
         self.dirty = False
         self.last = None                           # the Result of the last check or write
@@ -363,6 +364,9 @@ class MainWindow(QtWidgets.QMainWindow):
             return None
         overwrite = False
         if os.path.exists(probe.case_dir):
+            if self.unattended:
+                self.statusBar().showMessage("%s exists" % probe.case_dir)
+                return None
             answer = QtWidgets.QMessageBox.question(
                 self, "Overwrite", "%s exists. Replace the files make_steer_case.py wrote there? Run outputs "
                 "(plotfiles, checkpoints, logs) stay." % probe.case_dir)
@@ -457,11 +461,17 @@ class MainWindow(QtWidgets.QMainWindow):
         given = values.get_path(self.form.raw(), "run.executable") is not None
         steer = find_steer(r["executable"], result.case_dir, self.frozen_dir, given=given)
         if steer is None:
-            QtWidgets.QMessageBox.warning(self, "steer not found", "No steer executable: run.executable = %s is not a "
-                                          "file or on PATH%s." % (r["executable"], " (nor beside this program)"
-                                                                  if self.frozen_dir else ""))
+            self._cannot_run("steer not found", "No steer executable: run.executable = %s is not a file or on PATH%s."
+                             % (r["executable"], " (nor beside this program)" if self.frozen_dir else ""))
+            return
+        refused = refuse_ranks(steer, self.frozen_dir, r["ranks"])
+        if refused:
+            self._cannot_run("run.ranks", refused)
             return
         if result.errors:
+            if self.unattended:
+                self.statusBar().showMessage("The deck checker found an error")
+                return
             answer = QtWidgets.QMessageBox.question(self, "Deck checker", "The deck checker found %d error%s. Run "
                                                     "anyway?" % (result.errors, "" if result.errors == 1 else "s"))
             if answer != QtWidgets.QMessageBox.Yes:
@@ -469,6 +479,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabs.setCurrentWidget(self.runner)
         self._busy(True)
         self.runner.start(result.case_dir, result.runs, steer, r["ranks"], r["mpi_launcher"], r["resume"])
+
+    def _cannot_run(self, title, text):
+        self.statusBar().showMessage(text)
+        if not self.unattended:
+            QtWidgets.QMessageBox.warning(self, title, text)
 
     def _run_finished(self, ok, message):
         self._busy(self._thread is not None)

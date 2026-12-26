@@ -1,0 +1,12 @@
+This is a test build of STEER for Windows.
+
+- It is not signed, so Windows may warn before it starts.
+- It installs for the current user only and does not ask for administrator rights.
+- It runs on the CPU, on one core per run.
+- An automatic test installs and runs it on a new GitHub Windows machine. It has not been tried on a managed laptop.
+- steer.exe holds FFTW and is passed on under the GNU GPL. THIRD_PARTY.txt, in the program folder, lists every part.
+- DISCLAIMER.txt, in the program folder, applies.
+
+Please report what does not work at https://github.com/erf-model/steer/issues.
+
+A small first case is copied to Documents\STEER\example. Open hill.yaml in "STEER case set-up" and press Run.

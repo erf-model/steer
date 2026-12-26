@@ -1,0 +1,201 @@
+name: Windows installer
+
+# Builds the unsigned, per-user installer of the CPU solver, the Python tools and the set-up window, then installs
+# and runs it on a second, new machine (docs/packaging.rst). It runs when what it packs from Python or the packaging
+# changes, and by hand. A change of the solver alone is built and tested on Windows by ci.yml.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/windows-installer.yml'
+      - 'Tests/inputs_reference'
+      - 'extern_erf/erf_plotfile.py'
+      - 'tools/check_steer_inputs.py'
+      - 'tools/fetch_terrain.py'
+      - 'tools/make_steer_case.py'
+      - 'tools/make_steer_library.py'
+      - 'tools/steer_case/**'
+      - 'tools/steer_gui.*'
+      - 'tools/steer_input_checker/**'
+      - 'tools/steer_library/**'
+      - 'tools/steer_window/**'
+      - 'tools/test_steer_package.py'
+      - 'tools/test_steer_window.py'
+      - 'tools/tiff_to_xyz.py'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/windows-installer.yml'
+      - 'Tests/inputs_reference'
+      - 'extern_erf/erf_plotfile.py'
+      - 'tools/check_steer_inputs.py'
+      - 'tools/fetch_terrain.py'
+      - 'tools/make_steer_case.py'
+      - 'tools/make_steer_library.py'
+      - 'tools/steer_case/**'
+      - 'tools/steer_gui.*'
+      - 'tools/steer_input_checker/**'
+      - 'tools/steer_library/**'
+      - 'tools/steer_window/**'
+      - 'tools/test_steer_package.py'
+      - 'tools/test_steer_window.py'
+      - 'tools/tiff_to_xyz.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    name: Build the installer
+    runs-on: windows-latest
+    env:
+      PYTHONIOENCODING: utf-8
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.COMMIT }}               # the commit VERSION.txt names, not GitHub's trial merge
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install the Python packages
+        run: python -m pip install -r packaging/windows/requirements.txt
+
+      # Static FFTW and C runtime: steer.exe needs no library beside it.
+      - name: Install FFTW (vcpkg)
+        run: vcpkg install fftw3:x64-windows-static
+
+      - name: Set up MSVC
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64 && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$' -and [Environment]::GetEnvironmentVariable($Matches[1]) -ne $Matches[2]) {
+              "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+
+      - name: Build steer.exe
+        run: |
+          cmake -S . -B build-pkg -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `
+            -DSTEER_MPI=OFF -DSTEER_ENABLE_TESTS=OFF
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build-pkg --target steer --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check that steer.exe needs only Windows' own libraries
+        run: |
+          $needs = dumpbin /nologo /dependents build-pkg\steer.exe | Select-String '^\s+(\S+\.dll)\s*$' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value }
+          "steer.exe needs: $($needs -join ', ')"
+          if (-not $needs) { throw 'dumpbin listed no library' }
+          $others = $needs | Where-Object { $_ -match '^(fftw|vcruntime|msvcp|ucrtbase|api-ms-win-crt|concrt|vcomp)' -or
+            -not (Test-Path "$env:SystemRoot\System32\$_") }
+          if ($others) { throw "not part of Windows: $($others -join ', ')" }
+
+      - name: Test the set-up window and --run (PySide6)
+        working-directory: tools
+        run: |
+          python -m unittest -v test_steer_window test_steer_package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Pack the window and the tools (PyInstaller)
+        working-directory: tools
+        run: |
+          pyinstaller --noconfirm --distpath ..\build-pkg\dist --workpath ..\build-pkg\pyinstaller steer_gui.spec
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Add steer.exe and the licence texts
+        run: |
+          $package = 'build-pkg\dist\steer_gui'
+          Copy-Item build-pkg\steer.exe $package
+          # by its path: the MSVC set-up can put Visual Studio's own vcpkg first
+          $found = & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" list fftw3:x64-windows-static |
+            Select-String '^fftw3:x64-windows-static\s+(\S+)'
+          if (-not $found) { throw 'vcpkg list does not show fftw3' }
+          $fftw = $found.Matches[0].Groups[1].Value
+          $version = (Select-String -Path CMakeLists.txt -Pattern '^\s+VERSION (\d+\.\d+\.\d+)$').Matches[0].Groups[1].Value
+          python packaging\windows\collect_licenses.py $package --fftw-version $fftw --version $version --commit $env:COMMIT `
+            --fftw "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static\share\fftw3\copyright"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content "$package\VERSION.txt"
+          # GitHub's machines have the Visual C++ runtime, a user's may not: it has to be in the package.
+          foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140*.dll') {
+            if (-not (Get-ChildItem $package -Recurse -Filter $dll)) { throw "$dll is not in the package" }
+          }
+          Get-ChildItem $package -Recurse -Include *.dll, *.pyd | ForEach-Object Name | Sort-Object -Unique
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Make the installer (Inno Setup)
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --version=6.7.1 --yes --no-progress }
+          & $iscc /Qp "/DAppVersion=$env:VERSION" "/DBuildLabel=test-$($env:COMMIT.Substring(0, 7))" `
+            "/DPackage=$PWD\build-pkg\dist\steer_gui" "/O$PWD\build-pkg\installer" packaging\windows\steer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem build-pkg\installer | Format-Table Name, Length
+
+      - name: Upload the installer for the test
+        uses: actions/upload-artifact@v6
+        with:
+          name: steer-windows-installer-untested
+          path: build-pkg/installer/*.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  test:
+    name: Install and run on a new machine
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout (the test script)
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          sparse-checkout: packaging/windows
+
+      - name: Download the installer
+        uses: actions/download-artifact@v7
+        with:
+          name: steer-windows-installer-untested
+          path: installer
+
+      - name: Install, run the example, remove
+        run: packaging\windows\test_installer.ps1 -Installer (Get-Item installer\*.exe).FullName -Shots shots
+
+      - name: Upload the install log and the window's picture
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: steer-windows-installer-test
+          path: shots
+
+      - name: Upload the tested installer
+        uses: actions/upload-artifact@v6
+        with:
+          name: steer-windows-installer
+          path: installer/*.exe
+          retention-days: 30

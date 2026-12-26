@@ -3,6 +3,7 @@
 
     tools/make_steer_case.py case.yaml                    write the case
     tools/make_steer_case.py case.yaml --dry-run          check it and print the deck, write nothing
+    tools/make_steer_case.py case.yaml --run              write the case and run it, without bash (Windows)
     tools/make_steer_case.py case.yaml --direction 240 --speed 8 --name from_240
     tools/make_steer_case.py case.yaml --fast --mesh-preset coarse      no solve, about 4000 columns
     tools/make_steer_case.py case.yaml --set mesh.layers=48 --set solver.cfl_max=8
@@ -27,8 +28,15 @@ With a geostrophic drive, run.sh ends with ``--collect``: the geostrophic
 wind each direction's column run found goes to library.json and to a section
 of case_summary.txt (steer_case/library.py).
 
+--run runs the steps of run.sh one after the other, with run.executable,
+run.ranks, run.mpi_launcher and run.resume; each step's output is in its
+log.txt. It does not start when the deck checker found an error. In the
+Windows package, the steer.exe beside this program runs when the case does
+not give run.executable.
+
 Exit status: 0 written; 1 written, but the deck checker found an error (or a
-warning with --strict); 2 the case description was refused, nothing written.
+warning with --strict); 2 the case description was refused, nothing written;
+3 written, but with --run a step did not end with status 0, or steer was not found.
 With --collect: 0 library.json written; 2 refused (not a geostrophic case
 folder, a column run missing or unfinished), nothing written.
 """
@@ -104,6 +112,7 @@ def parse_args(argv):
     actions = parser.add_argument_group("what to do")
     actions.add_argument("--dry-run", action="store_true", help="check the case and print the summary and the decks; write nothing")
     actions.add_argument("--overwrite", action="store_true", help="write into a case folder that exists")
+    actions.add_argument("--run", action="store_true", help="write the case, then run it (the steps of run.sh, without bash)")
     actions.add_argument("--no-check", action="store_true", help="do not run the deck checker on the decks written")
     actions.add_argument("--strict", action="store_true", help="exit 1 on a warning of the deck checker, not only on an error")
     actions.add_argument("--quiet", action="store_true", help="print only problems")
@@ -149,6 +158,8 @@ def main(argv=None):
         parser.error("--direction and --directions: give one (--direction is one run, --directions a sweep)")
     if args.mesh_preset is not None and args.cell_size is not None:
         parser.error("--mesh-preset and --cell-size: give one")
+    if args.run and args.dry_run:
+        parser.error("--run and --dry-run: give one")
     if args.list_keys:
         sys.stdout.write(key_table_text())
         return 0
@@ -168,7 +179,7 @@ def main(argv=None):
         others = [name for name, given in (("a case file", args.case_file is not None),
                                            ("single keys", bool(overrides_from_args(args) or args.assignments)),
                                            ("--dry-run", args.dry_run), ("--overwrite", args.overwrite),
-                                           ("--no-check", args.no_check), ("--strict", args.strict),
+                                           ("--no-check", args.no_check), ("--strict", args.strict), ("--run", args.run),
                                            ("--fill-wind", bool(args.collect and args.fill_wind))) if given]
         if others:
             parser.error("%s works on a written case folder; not with %s" % (action, ", ".join(others)))
@@ -235,7 +246,29 @@ def main(argv=None):
                          % (result.errors, "" if result.errors == 1 else "s", result.warnings,
                             "" if result.warnings == 1 else "s", os.path.join(result.case_dir, "case_summary.txt")))
         return 1
+    if args.run:
+        return 0 if run_written(result, raw) else 3
     return 0
+
+
+def run_written(result, raw):
+    """--run: the steps of the case just written; True when all ended with status 0."""
+    from steer_window import console, runplan, values
+    options = result.plan.case["run"]
+    frozen_dir = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else None
+    steer = runplan.find_steer(options["executable"], result.case_dir, frozen_dir,
+                               given=values.get_path(raw, "run.executable") is not None)
+    if steer is None:
+        sys.stderr.write("make_steer_case.py --run: run.executable = %s is not a file (a relative path starts at %s) or "
+                         "on PATH%s; the case is written, not run\n"
+                         % (options["executable"], result.case_dir, " (nor beside this program)" if frozen_dir else ""))
+        return False
+    refused = runplan.refuse_ranks(steer, frozen_dir, options["ranks"])
+    if refused:
+        sys.stderr.write("make_steer_case.py --run: %s; the case is written, not run\n" % refused)
+        return False
+    return console.run(result.case_dir, result.runs, os.path.abspath(steer), options["ranks"], options["mpi_launcher"],
+                       options["resume"], lambda text: print(text, flush=True))
 
 
 if __name__ == "__main__":

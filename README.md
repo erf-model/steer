@@ -92,7 +92,7 @@ python3 tools/steer_plot.py xy RUN --var speed --height 80 -o speed_80m.png
 | Platform | Status in CI |
 |---|---|
 | Linux CPU (GCC and Clang Release, GCC Debug nightly; MPI) | built, unit and smoke tests run |
-| Windows CPU (MSVC, serial) | built, unit and smoke tests run |
+| Windows CPU (MSVC, serial) | built, unit and smoke tests run; an unsigned test installer (`docs/packaging.rst`) |
 | Single precision (Linux) | compiled |
 | NVIDIA CUDA sm_90 (Linux, Windows) | compiled |
 | AMD HIP gfx90a (Linux) | compiled |

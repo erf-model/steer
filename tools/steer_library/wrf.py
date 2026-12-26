@@ -36,7 +36,7 @@ def _open(path):
     try:
         import netCDF4
     except ImportError as err:
-        raise LibraryError("--wrf-files: reading them needs netCDF4 (pip install netCDF4): %s" % err)
+        raise LibraryError("--wrf-files: reading them needs netCDF4 (pip install netCDF4; not in the Windows package): %s" % err)
     try:
         return netCDF4.Dataset(path)
     except OSError as err:

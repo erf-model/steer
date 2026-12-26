@@ -101,7 +101,7 @@ def read_log(folder):
     on the command line is not seen); r is None when the table has no r before the verdict."""
     log = os.path.join(folder, "log.txt")
     if not os.path.isfile(log):
-        raise LibraryError("%s: not found; run run.sh first" % log)
+        raise LibraryError("%s: not found; run the case first (run.sh, or make_steer_case --run)" % log)
     deck = os.path.join(folder, "inputs")
     if not os.path.isfile(deck):
         raise LibraryError("%s: not found; the run folder holds the deck STEER ran" % deck)

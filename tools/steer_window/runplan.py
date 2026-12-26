@@ -140,6 +140,14 @@ def find_steer(executable, case_dir, frozen_dir=None, given=True):
     return found
 
 
+def refuse_ranks(steer, frozen_dir, ranks):
+    """Why a packed program does not run its own steer on several ranks ('' when it may): that steer has no MPI, so a
+    launcher would start copies that write the same files."""
+    if ranks > 1 and frozen_dir is not None and os.path.realpath(os.path.dirname(steer)) == os.path.realpath(frozen_dir):
+        return "run.ranks = %d: the steer of this package has no MPI; use 1, or give run.executable" % ranks
+    return ""
+
+
 def command(steer, args, ranks, launcher):
     """(program, arguments) of one step: steer alone with one rank, else under the MPI launcher of run.mpi_launcher
     ({ranks} replaced), as run.sh."""

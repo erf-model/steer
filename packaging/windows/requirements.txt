@@ -1,0 +1,8 @@
+# The Python packages of the Windows package (Python 3.12), pinned so that a rebuild gives the same tools.
+pyinstaller==6.16.0
+pyinstaller-hooks-contrib==2025.9
+PySide6_Essentials==6.10.1
+shiboken6==6.10.1
+pyqtgraph==0.13.7
+numpy==2.3.4
+PyYAML==6.0.3

@@ -1,0 +1,25 @@
+Third-party software in the STEER package for Windows
+=====================================================
+
+STEER itself is under the BSD 3-Clause licence (LICENSE.txt, DISCLAIMER.txt). The package also holds the software
+below. We thank its authors. The licence texts are in the licenses folder; VERSION.txt gives the versions.
+
+FFTW                  linked into steer.exe    GNU GPL, version 2 or later   https://www.fftw.org
+AMReX                 linked into steer.exe    BSD 3-Clause                  https://github.com/AMReX-Codes/amrex
+ERF                   linked into steer.exe,   BSD 3-Clause with a clause on enhancements
+                      reads plotfiles          https://github.com/erf-model/ERF
+Python                runs the tools           PSF licence                   https://www.python.org
+Qt and PySide6        the set-up window        GNU LGPL, version 3           https://www.qt.io, https://pyside.org
+pyqtgraph             the set-up window        MIT                           https://www.pyqtgraph.org
+NumPy                 the tools                BSD 3-Clause                  https://numpy.org
+PyYAML                the tools                MIT                           https://pyyaml.org
+PyInstaller           starts the tools         GNU GPL with an exception for the programs it packs
+                                                                             https://pyinstaller.org
+Microsoft C runtime   used by the tools        Microsoft's redistribution terms
+
+steer.exe holds FFTW, so this binary is passed on under the GNU GPL. The STEER source, with the scripts that build
+this package, is at https://github.com/erf-model/steer at the commit VERSION.txt names. The FFTW source is at
+https://www.fftw.org/download.html.
+
+Qt and PySide6 are unmodified, in separate library files under _internal\PySide6. They can be replaced by other builds
+of the same version. Their source is at https://download.qt.io.

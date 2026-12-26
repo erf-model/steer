@@ -46,7 +46,7 @@ def fetch(cycle, lead, lat0, lon0, out, grib_dir):
         from herbie import Herbie
         import cfgrib  # noqa: F401 (herbie reads the files with it)
     except ImportError:
-        raise CaseError("the HRRR download needs herbie-data and cfgrib (pip install herbie-data cfgrib); or give a "
+        raise CaseError("the HRRR download needs herbie-data and cfgrib (pip install herbie-data cfgrib; not in the Windows package); or give a "
                         "cut-out made earlier with --hrrr") from None
     half_km = 50.0
     res, cut = {}, None

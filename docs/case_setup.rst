@@ -2192,10 +2192,11 @@ A few keys can be changed on the command line without editing the YAML file; eac
    * - ``--set section.key=value``
      - Any key (the value read as YAML); ``--set steer_inputs.steady.cfl_max=8`` sets one STEER input.
 
+``--run`` writes the case and runs it, the steps of ``run.sh`` without bash (:doc:`packaging`).
 ``--dry-run`` checks the case and prints the summary and the decks without writing; ``--overwrite`` writes into a
 folder that exists; ``--no-check`` skips the deck checker; ``--strict`` makes a checker warning count as a failure;
 ``--list-keys`` prints the key table below. Exit status: 0 written, 1 written but the deck checker found an error (or
-a warning with ``--strict``), 2 refused.
+a warning with ``--strict``), 2 refused, 3 written but a step of ``--run`` failed or did not start.
 
 .. code-block:: bash
 
@@ -2363,13 +2364,14 @@ The case set-up window
   centre given as ``domain.center`` it writes no ``.prj`` (use ``make_steer_library.py --prj``). The tab reads a
   library; ``make_steer_library.py build`` writes it.
 
-On Windows, the window can be frozen into a folder with PyInstaller (``tools/steer_gui.spec``: one folder, no console
-window, rasterio left out):
+On Windows, the installer of :doc:`packaging` gives the window, these tools and ``steer.exe`` with no Python to install.
+By hand, PyInstaller freezes the window and the command-line tools into one folder (``tools/steer_gui.spec``, rasterio left
+out):
 
 .. code-block:: bash
 
    cd tools
-   pyinstaller --noconfirm steer_gui.spec              # dist/steer_gui/steer_gui.exe
+   pyinstaller --noconfirm steer_gui.spec              # dist/steer_gui/steer_gui.exe, make_steer_case.exe, ...
 
 Put the CPU ``steer.exe`` in ``dist/steer_gui/`` beside ``steer_gui.exe``. When the case does not give
 ``run.executable``, the frozen window runs that steer; when it does, it runs the one named and falls back to the one

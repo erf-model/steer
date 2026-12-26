@@ -1,0 +1,20 @@
+# A 100 m hill in a wind from the west and the west-north-west. A small, coarse first case that runs in seconds: the
+# wind behind the hill changes with the cell size. The top is at (-50, 50) m, the long axis (standard deviation 220 m,
+# 130 m across) points 30 degrees north of east: 100 exp(-(a/220)^2/2 - (b/130)^2/2) m.
+case:
+  name: hill_run
+domain:
+  half_width: 800.       # m from the centre to each face
+  top: 800.              # m
+terrain:
+  file: hill.asc         # elevation, m, on a 50 m grid
+mesh:
+  cell_size: 50.         # m
+  layers: 20
+  first_layer: 4.        # m
+wind:
+  speed: 8.              # m/s at the height below
+  height: 10.            # m above the ground
+  directions: [270., 285.]
+surface:
+  roughness: 0.03        # m

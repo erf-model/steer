@@ -26,6 +26,7 @@ set-up, and STEER checks the deck against them when it starts.
 """
 import math
 import os
+import sys
 import shlex
 import shutil
 
@@ -1064,5 +1065,9 @@ def _summary(case, plan, builder, result, runs, checked):
         else:
             lines.append("Deck checker (tools/check_steer_inputs.py): no errors or warnings")
         lines.append("")
+    if getattr(sys, "frozen", False):              # the Windows package: no bash and no Python there
+        lines.append("Run it with make_steer_case CASE.yaml --overwrite --run, or Run in the set-up window.")
+        return "\n".join(lines) + "\n"
     lines.append("Run it with ./run.sh in the case folder (STEER=/path/to/steer and MPI=... change the command).")
+    lines.append("Without bash (Windows): make_steer_case.py CASE.yaml --overwrite --run, or Run in the set-up window.")
     return "\n".join(lines) + "\n"

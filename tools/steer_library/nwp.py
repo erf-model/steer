@@ -194,7 +194,7 @@ def download(model, cycle, leads, folder):
             import eccodes  # noqa: F401 (messages reads the files with it)
         except (ImportError, RuntimeError) as err:           # eccodes raises RuntimeError without its C library
             raise LibraryError("forecast: the download needs herbie-data and eccodes (pip install herbie-data "
-                               "eccodes): %s" % err)
+                               "eccodes; not in the Windows package): %s" % err)
         for _ in range(min(JOBS, len(leads))):               # daemons: herbie has no time limit of its own
             threading.Thread(target=work, daemon=True).start()
         while len(out) < len(leads):
