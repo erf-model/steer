@@ -279,7 +279,8 @@ def download(box, out_path, cache_dir, sea_floor="zero", opener=None, date="(not
         result.notes.append("%d points are below 0 m (sea floor = keep: over the sea these are the sea floor)"
                             % int(np.sum(np.isfinite(z) & (z < 0.0))))
     if result.voids:
-        result.notes.append("%d of %d points are voids (written as %d); the builder refuses a domain that holds one"
+        result.notes.append("%d of %d points are voids (written as %d); the builder refuses a domain that holds one, or fills it "
+                            "with terrain.fill_voids"
                             % (result.voids, z.size, VOID))
     result.path = out_path
     result.sources = os.path.splitext(out_path)[0] + ".sources.txt"

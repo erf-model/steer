@@ -662,10 +662,11 @@ class CommandTests(Case):
         self.assertFalse(os.path.exists(out) or os.path.exists(same))
         for option in good:
             args = [w for k, a in good.items() if k != option for w in (k, a)]
-            if option in ("--cycle", "--hours"):                                # wrf needs neither
+            if option != "--model":                                             # wrf needs no cycle and no hours
                 status, _, err, asked = self.run_tool("forecast", case_dir, *args)
                 self.assertEqual((status, asked), (2, []))
-                self.assertIn("make_steer_library.py: %s: needed with --model hrrr" % option, err)
+                self.assertIn("--utc-offset, --time-zone: give one of the two" if option == "--utc-offset" else
+                              "make_steer_library.py: %s: needed with --model hrrr" % option, err)
                 continue
             with self.assertRaises(SystemExit):
                 self.run_tool("forecast", case_dir, *args)

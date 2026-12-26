@@ -11,7 +11,7 @@ import shlex
 import shutil
 import sys
 
-from steer_case import library, resume, wind_grid
+from steer_case import library, resume, smooth_retry, wind_grid
 from steer_case.builder import COLUMN_TABLE
 from steer_case.errors import CaseError
 
@@ -30,6 +30,8 @@ class Step:
         self.cwd = cwd
         self.args = args              # steer's arguments: the deck and key=value
         self.log = os.path.join(cwd, "log.txt")
+        self.status = 0               # what steer returned: set by the runner before it asks for the next step
+        self.may_fail = False         # a retry follows when steer returns an error (terrain.smooth_retries)
 
 
 def newest_checkpoint(folder, prefix, since=None):
@@ -94,7 +96,20 @@ def steps(case_dir, runs, skip_finished=True, note=None):
             with open(marker, "w", encoding="utf-8"):
                 pass
             since = os.path.getmtime(marker)
-        yield Step(run["label"], base, ["inputs"] + extra)
+        retries = run.get("smooth_retries", 0)
+        if retries:
+            smooth_retry.clear(base)
+        for level in range(retries + 1):
+            step = Step(run["label"] + (": smoother ground, retry %d" % level if level else ""), base,
+                        [smooth_retry.deck_name(level) if level else "inputs"] + extra)
+            step.may_fail = level < retries
+            yield step
+            if level == retries or not smooth_retry.failed(base, step.status):
+                break
+            smooth_retry.set_aside(base, level + 1)
+            if note is not None:
+                note("%s: the run failed (%s/log.txt); again on smoother ground (terrain.smooth_retries)"
+                     % (run["label"], smooth_retry.folder_name(level + 1)))
         if run["patches"]:
             parent = newest_checkpoint(base, run["chk"], since)
             if parent is None:

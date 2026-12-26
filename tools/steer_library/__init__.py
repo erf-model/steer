@@ -13,6 +13,9 @@
     geotiff.py    one field as a GeoTIFF
     shapefile.py  the wind as a point shapefile
     kmz.py        the wind as arrows in a KMZ, with a legend
+    pdfmap.py     a one-page PDF map: the arrows over shaded relief
+    station_kml.py   the stations of a fit as a KML
+    localtime.py  UTC to local time, by an offset or a named time zone
 
 tools/make_steer_library.py is the command line; docs/case_setup.rst describes
 the files and the conventions.

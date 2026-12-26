@@ -3,7 +3,7 @@
     ready = Site(lib)                    the library's domain on the map; refuses a library this cannot use
     points = ready.points(hour)          the model's 10 m winds (nwp.Hour) as Points in the case frame
     rows = fit_hours(ready, hours)       [Row]: the wind of the library closest to the model's, hour by hour
-    schedule = schedule_of(rows, shift)  [(local time, direction, speed, None)] for atm.export_series
+    schedule = schedule_of(rows, zone)   [(local time, direction, speed, None)] for atm.export_series
 
 The model's wind at a point stands for its grid cell, 2.5 to 28 km wide. So it is compared with the mean of the
 library's wind over that cell (the part inside the domain), not with the wind of one column, which may be a ridge or a
@@ -21,6 +21,7 @@ import numpy as np
 from . import stations
 from .grids import direction_from, georeference
 from .index import LibraryError
+from .localtime import local
 
 HEIGHT = 10.0                    # m: the model's wind
 Point = collections.namedtuple("Point", "name x y height u v half")       # half: (x, y) half-widths of its cell, m
@@ -213,22 +214,22 @@ def _direction(winds, direction):
     return rounded % 360.0
 
 
-def schedule_of(rows, shift):
-    """[(local time, direction, speed, None)]: atm.py's schedule; shift is the timedelta from UTC to local time."""
-    return [(r.valid + shift, r.fit_direction, r.fit_speed, None) for r in rows]
+def schedule_of(rows, zone):
+    """[(local time, direction, speed, None)]: atm.py's schedule, on the clock of zone (localtime.py)."""
+    return [(local(r.valid, zone), r.fit_direction, r.fit_speed, None) for r in rows]
 
 
-def table(rows, shift):
+def table(rows, zone):
     """Lines of COLUMNS."""
-    return [[r.valid.strftime(TIME), (r.valid + shift).strftime(TIME), r.lead, r.points, r.mean_speed, r.speed,
+    return [[r.valid.strftime(TIME), local(r.valid, zone).strftime(TIME), r.lead, r.points, r.mean_speed, r.speed,
              r.direction, r.library_speed, r.rms, r.fit_direction, r.fit_speed] for r in rows]
 
 
-def write_schedule(path, rows, shift, title, height):
+def write_schedule(path, rows, zone, title, height):
     """The schedule as the text file that atm --schedule reads; height: the library's first, where its speed holds."""
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("# %s\n# local time, degrees from grid north, m/s at the library's reference point, %g m "
                  "above the ground\n" % (title, height))
-        for when, direction, speed, _ in schedule_of(rows, shift):
+        for when, direction, speed, _ in schedule_of(rows, zone):
             fh.write("%s %.10g %.3f\n" % (when.strftime(TIME), direction, speed))
     return [path]

@@ -21,7 +21,7 @@ import os
 
 import numpy as np
 
-from . import geo, lcp
+from . import geo, lcp, smooth_retry, voids
 from .errors import CaseError
 
 NODATA_BELOW = -1.0e30
@@ -253,18 +253,46 @@ def raster_window(raster, frame, geographic, margin, key, stride_spacing=None):
     return ii, jj, native, stride
 
 
-def raster_points(raster, frame, geographic, margin, key, stride_spacing=None):
+def point_steps(raster, frame, geographic):
+    """The distance (m) between the raster's neighbours along x and along y."""
+    dx, dy = raster.spacing()
+    if geographic:
+        return dx * METERS_PER_DEGREE * np.cos(np.radians(frame.lat_lon[0])), dy * METERS_PER_DEGREE
+    return dx, dy
+
+
+def fill_voids(raster, frame, geographic, margin, reach, key):
+    """The raster with the voids that reach into the domain's window filled (voids.py), how many of the window's points,
+    and the farthest from data."""
+    ii, jj, _, _ = raster_window(raster, frame, geographic, margin, key)
+    dx, dy = point_steps(raster, frame, geographic)
+    values, count, farthest = voids.fill(raster.values, dx, dy, reach, (jj[0], jj[-1] + 1, ii[0], ii[-1] + 1))
+    return Raster(raster.x, raster.y, values, raster.source), count, farthest
+
+
+def raster_points(raster, frame, geographic, margin, key, stride_spacing=None, smooth=None):
     """The raster's points inside the domain plus ``margin``, in the case frame.
 
     ``stride_spacing``: thin the raster to about this spacing (m), never finer
-    than the data. Returns x, y, values (1-D) and the spacing kept (m).
+    than the data. ``smooth``: (level, mesh cell) of a retry on smoother ground
+    (smooth_retry.py). Returns x, y, values (1-D) and the spacing kept (m).
     """
     x_lo, x_hi = frame.x_lo - margin, frame.x_hi + margin
     y_lo, y_hi = frame.y_lo - margin, frame.y_hi + margin
     ii, jj, native, stride = raster_window(raster, frame, geographic, margin, key, stride_spacing)
+    values = raster.values
+    if smooth is not None:
+        steps = point_steps(raster, frame, geographic)
+        halves = [smooth_retry.half_widths(smooth[0], cell, d) for cell, d in zip(smooth[1], steps)]
+        west, south = max(ii[0] - sum(halves[0]), 0), max(jj[0] - sum(halves[1]), 0)        # the squares' own points
+        values = values[south:jj[-1] + sum(halves[1]) + 1, west:ii[-1] + sum(halves[0]) + 1]
+        for half_x, half_y in zip(*halves):
+            values = smooth_retry.mean(values, half_x, half_y)
+        values = values[jj[0] - south:jj[-1] - south + 1, ii[0] - west:ii[-1] - west + 1][::stride, ::stride]
     ii, jj = ii[::stride], jj[::stride]
     gx, gy = np.meshgrid(raster.x[ii], raster.y[jj])
-    values = raster.values[np.ix_(jj, ii)]
+    if smooth is None:
+        values = values[np.ix_(jj, ii)]
     if geographic:
         cx, cy = frame.from_lat_lon(gy, gx)
     else:
@@ -329,18 +357,26 @@ class Terrain:
 
 
 def prepare(path, fmt, coordinates, frame, margin, point_spacing, zero_level, flat_width, slope_width, border_level,
-            key="terrain.file", border_frame=None):
+            key="terrain.file", border_frame=None, fill=0.0, smooth=None, kept=None):
     """Read ``path`` and return the Terrain of the domain.
 
     zero_level: 'lowest', 'none' or a number. border_level: 'lowest', 'mean' or
     a number in the file's datum; used when flat_width or slope_width is > 0.
     border_frame: the frame whose faces the border is measured from (a nested
-    patch takes its parent's, with the parent's levels as numbers).
+    patch takes its parent's, with the parent's levels as numbers). fill:
+    terrain.fill_voids (m); the voids are filled in the window of border_frame,
+    so that a patch gets its parent's values. smooth: (retry, (dx, dy) of the
+    mesh) for the ground of terrain.smooth_retries. kept: a dict that holds the
+    raster, filled, between calls for the same file, border_frame and fill.
     """
     notes = []
     if fmt == "auto":
         fmt = guess_format(path, key)
     if fmt == "xyz":
+        for name, given in (("fill_voids", fill > 0.0), ("smooth_retries", smooth is not None)):
+            if given:
+                raise CaseError("terrain.%s: only for a raster (geotiff, esri_ascii, lcp); %s is a list of points"
+                                % (name, path))
         if not os.path.isfile(path):
             raise CaseError("%s = %s: no such file" % (key, path))
         px, py, pz = read_points(path, key)
@@ -360,13 +396,30 @@ def prepare(path, fmt, coordinates, frame, margin, point_spacing, zero_level, fl
         if point_spacing is not None:
             notes.append("terrain.point_spacing does not thin a point file; all %d points are kept" % cx.size)
     else:
-        raster = read_raster(path, fmt, key)
-        geographic = coordinates == "geographic" or (coordinates == "auto" and raster.is_geographic())
-        cx, cy, cz, spacing = raster_points(raster, frame, geographic, margin, key, stride_spacing=point_spacing)
+        if kept:
+            raster, geographic, count, farthest = kept["raster"]
+        else:
+            raster, count, farthest = read_raster(path, fmt, key), 0, 0.0
+            geographic = coordinates == "geographic" or (coordinates == "auto" and raster.is_geographic())
+            if fill > 0.0:
+                raster, count, farthest = fill_voids(raster, border_frame or frame, geographic, margin, fill, key)
+            if kept is not None:
+                kept["raster"] = raster, geographic, count, farthest
+        if fill > 0.0:
+            if count:
+                notes.append("terrain.fill_voids: %d points without data were filled from the ground around them, the "
+                             "farthest %.4g m from data" % (count, farthest))
+        cx, cy, cz, spacing = raster_points(raster, frame, geographic, margin, key, point_spacing, smooth)
     check_cover(cx, cy, frame, spacing, key, path)
     if not np.all(np.isfinite(cz)):
-        raise CaseError("%s = %s: %d of the %d points in the domain have no data; fill the gaps or move the domain"
-                        % (key, path, int(np.sum(~np.isfinite(cz))), cz.size))
+        what = "have no data; give terrain.fill_voids to fill them, or move the domain"
+        if fill > 0.0:
+            what = ("have no data and are farther than terrain.fill_voids = %g m from the nearest; raise it or move the "
+                    "domain" % fill)
+        elif fmt == "xyz":
+            what = "have no data; fill the gaps or move the domain"
+        raise CaseError("%s = %s: %d of the %d points in the domain %s"
+                        % (key, path, int(np.sum(~np.isfinite(cz))), cz.size, what))
     notes.append("%s: %s coordinates, %d points kept at about %.4g m" % (os.path.basename(path),
                                                                           "geographic" if geographic else "projected",
                                                                           cx.size, spacing))

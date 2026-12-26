@@ -83,7 +83,7 @@ M = [
  ("W67", S, "a note for a Gryning profile of fixed lengths", '    if profile == "gryning" and "auto" in lengths:', '    if profile == "gryning":'),
  ("W68", S, "abl.theta of steer_inputs ignored", 'deck.get("abl.theta", (case', 'dict().get("abl.theta", (case'),
  ("W69", S, "abl.drive of steer_inputs ignored", 'deck.get("abl.drive", wind', 'dict().get("abl.drive", wind'),
- ("W70", C, "the output height checked after the fit", "    lib.level(a.height)\n    note = stations", "    note = stations"),
+ ("W70", C, "the output height checked after the fit", "    lib.level(a.height)\n    if a.station_kml", "    if a.station_kml"),
  ("W71", C, "the report written over the station file", "        if os.path.realpath(a.report) == os.path.realpath(a.stations):", "        if False:"),
  ("W72", C, "the report's folder checked last", "        if os.path.isdir(a.report) or not", "        if False and not"),
  ("W73", C, "no note at the edge", "    if stations.at_edge(unit, best):", "    if False:"),

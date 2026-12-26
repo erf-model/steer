@@ -31,8 +31,9 @@ turns between two columns it is above the magnitude of the resampled components 
 The CSV at points is not resampled.
 
 Formats (formats= of export_grids, --formats of the command line): asc (the default), tif (geotiff.py: the same
-grids as GeoTIFF), shp (shapefile.py: one point per cell with speed and direction) and kmz (kmz.py: arrows for
-Google Earth; needs the UTM zone of a centre given in latitude and longitude). A clip (percent of the extent
+grids as GeoTIFF), shp (shapefile.py: one point per cell with speed and direction), kmz (kmz.py: arrows for
+Google Earth; needs the UTM zone of a centre given in latitude and longitude) and pdf (pdfmap.py: a one-page map, the
+same arrows over the shaded relief, about 45 along the longer side unless vector_resolution is given). A clip (percent of the extent
 taken off each side, a whole number of cells, as WindNinja's output buffer clipping) and a resolution (the cell
 size of the grids; vector_resolution for the shapefile and the KMZ, default the grids') apply to every format:
 the square cells are clipped first, then cells of the resolution are laid from the clipped extent's south-west
@@ -55,19 +56,20 @@ import os
 import numpy as np
 import yaml
 
-from . import geographic, geotiff, kmz, shapefile
+from . import geographic, geotiff, kmz, pdfmap, shapefile
 from .index import LibraryError
 
 NODATA = -9999.0
 SQUARE_TOL = 1.0e-6         # relative difference of the cell's two sides
 UNIFORM_TOL = 1.0e-6        # relative spread of the column spacing
-SPEED_UNITS = {"mps": 1.0, "mph": 3600.0 / 1609.344, "kph": 3.6}
+SPEED_UNITS = {"mps": 1.0, "mph": 3600.0 / 1609.344, "kph": 3.6, "kts": 3600.0 / 1852.0}
 CALM_FRACTION = 1.0e-12     # no direction where the wind is at most this fraction of the speed field
-FORMATS = ("asc", "tif", "shp", "kmz")
+FORMATS = ("asc", "tif", "shp", "kmz", "pdf")
 VECTOR_FORMATS = ("shp", "kmz")
 NORTHS = ("grid", "true")
 COORDINATES = ("projected", "geographic")
 DIRECTION_COLUMNS = ("direction", "mean_direction")     # of the CSV at points
+PICTURES = ("kmz", "pdf")       # with a colour scale, and with no use for --prj
 MAX_CLIP = 50.0             # percent of the extent off each side: below this
 MAX_CELLS = 100000000       # of a grid (800 MB as 64-bit floats; a classic TIFF holds 4 GB)
 MAX_VECTORS = 500000        # points of the shapefile and arrows of the KMZ (250 000 arrows: 11 s, 105 MB of KML)
@@ -151,17 +153,19 @@ def check_export(lib, formats=("asc",), resolution=None, clip=0.0, vector_resolu
         raise LibraryError("--formats: %s; one or more of %s, each once" % (" ".join(formats) or "none",
                                                                           ", ".join(FORMATS)))
     vectors = [f for f in formats if f in VECTOR_FORMATS]
-    rasters = [f for f in formats if f not in VECTOR_FORMATS]
-    if vector_resolution is not None and not vectors:
-        raise LibraryError("--vector-resolution: only used with --formats shp or kmz")
+    rasters = [f for f in formats if f not in VECTOR_FORMATS + ("pdf",)]
+    if vector_resolution is not None and not (vectors or "pdf" in formats):
+        raise LibraryError("--vector-resolution: only used with --formats shp, kmz or pdf")
+    if resolution is not None and formats == ("pdf",):
+        raise LibraryError("--resolution: not used by --formats pdf; --vector-resolution is the size of its arrows' cells")
     if vector_resolution is not None and resolution is not None and not rasters:
         raise LibraryError("--resolution: not used with --vector-resolution and no asc or tif among --formats")
-    if prj and formats == ("kmz",):
-        raise LibraryError("--prj: not used by --formats kmz (a KMZ is in longitude and latitude, from "
-                           "domain.center_lat_lon)")
+    if prj and set(formats) <= set(PICTURES):
+        raise LibraryError("--prj: not used by --formats %s (a KMZ is in longitude and latitude, from "
+                           "domain.center_lat_lon; a PDF is a picture)" % " ".join(formats))
     if kmz_max_speed is not None:
-        if "kmz" not in formats:
-            raise LibraryError("--kmz-max-speed: only used with --formats kmz")
+        if not set(formats) & set(PICTURES):
+            raise LibraryError("--kmz-max-speed: only used with --formats kmz or pdf")
         if not (math.isfinite(kmz_max_speed) and kmz_max_speed >= kmz.MIN_TOP):
             raise LibraryError("--kmz-max-speed: %g; the top of the colour scale, %g or more"
                                % (kmz_max_speed, kmz.MIN_TOP))
@@ -197,6 +201,16 @@ def check_export(lib, formats=("asc",), resolution=None, clip=0.0, vector_resolu
             named = "--formats %s: the library's columns; --vector-resolution" % " ".join(vectors)
         plan["vector_cells"] = output_cells(lib.x, lib.y, resolution if vector_resolution is None
                                             else vector_resolution, clip, named, MAX_VECTORS)
+    if "pdf" in formats:
+        xs, ys, _ = output_cells(lib.x, lib.y, None, clip)
+        h = float(xs[1] - xs[0])
+        plan["map_extent"] = tuple(float(a) for a in (xs[0] - 0.5 * h, xs[-1] + 0.5 * h, ys[0] - 0.5 * h, ys[-1] + 0.5 * h))
+        width, height = len(xs) * h, len(ys) * h
+        plan["map_cells"] = output_cells(lib.x, lib.y, vector_resolution if vector_resolution is not None
+                                         else pdfmap.cell_for(width, height, h), clip, "--vector-resolution",
+                                         pdfmap.MAX_ARROWS)
+        fine = max(width, height) / pdfmap.MOST_PIXELS
+        plan["map_base"] = (xs, ys) if fine <= h else output_cells(lib.x, lib.y, fine, clip)[:2]
     return plan
 
 
@@ -214,15 +228,17 @@ def check_fields(lib, plan, fields, wind, units):
     scale when it is the field's own largest speed. Returns the vectors' (speed, direction), or None."""
     if units not in SPEED_UNITS:
         raise LibraryError("--speed-units: %r; one of %s" % (units, ", ".join(SPEED_UNITS)))
-    if "vector_cells" not in plan:
-        return None
-    speed, direction = wind_on(lib, fields, wind, units, plan["vector_cells"])
-    if "kmz" in plan["formats"] and plan["kmz_max_speed"] is None:
-        top = float(np.nanmax(speed)) if np.isfinite(speed).any() else float("nan")
-        if not (math.isfinite(top) and top >= kmz.MIN_TOP):
-            raise LibraryError("--formats kmz: the largest speed of the field is %g %s; a colour scale needs %g or "
-                               "more: give --kmz-max-speed" % (top, kmz.UNIT_TEXT[units], kmz.MIN_TOP))
-    return speed, direction
+    vectors = wind_on(lib, fields, wind, units, plan["vector_cells"]) if "vector_cells" in plan else None
+    if plan["kmz_max_speed"] is None:
+        for name, cells in (("kmz", "vector_cells"), ("pdf", "map_cells")):
+            if name not in plan["formats"]:
+                continue
+            speed = vectors[0] if name == "kmz" else wind_on(lib, fields, wind, units, plan[cells])[0]
+            top = float(np.nanmax(speed)) if np.isfinite(speed).any() else float("nan")
+            if not (math.isfinite(top) and top >= kmz.MIN_TOP):
+                raise LibraryError("--formats %s: the largest speed of the field is %g %s; a colour scale needs %g or "
+                                   "more: give --kmz-max-speed" % (name, top, kmz.UNIT_TEXT[units], kmz.MIN_TOP))
+    return vectors
 
 
 def georeference(lib):
@@ -443,6 +459,17 @@ def export_grids(lib, out_dir, prefix, fields, wind, extra=(), speed_names=(), u
                                    speed.T, direction.T, geo.zone, geo.south, units, plan["kmz_max_speed"], prefix)
         if vnote != note:
             note = "; ".join(a for a in (note, "vectors: " + (vnote or "the columns")) if a)
+    if "pdf" in plan["formats"]:
+        ax, ay, anote = plan["map_cells"]
+        speed, direction = wind_on(lib, fields, wind, units, plan["map_cells"])
+        gx, gy = np.meshgrid(ax, ay, indexing="ij")
+        shade = resample(lib.x, lib.y, pdfmap.hillshade(lib.x, lib.y, lib.ground), *plan["map_base"])
+        west, east, south, north = plan["map_extent"]
+        files += pdfmap.write_pdf(os.path.join(out_dir, prefix + ".pdf"), shade,
+                                  (geo.origin[0] + west, geo.origin[0] + east, geo.origin[1] + south, geo.origin[1] + north),
+                                  geo.origin[0] + gx, geo.origin[1] + gy, float(ax[1] - ax[0]), speed, direction, units,
+                                  plan["kmz_max_speed"], prefix, geo.source.split(" (")[0])      # no folder names
+        note = "; ".join(a for a in (note, "map: " + (anote or "the columns")) if a)
     return files, geo, note
 
 
