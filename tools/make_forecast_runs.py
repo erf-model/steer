@@ -10,7 +10,8 @@ case folder per hour, whose run starts from that wind as it varies over the doma
 CASE.yaml is a case description of make_steer_case.py, placed by domain.center_lat_lon; its wind.speed, wind.direction and
 wind.directions are not used.
 
-collect reads the finished runs, prints how far each is from the model's wind at 10 m, and writes the grids and the .atm.
+collect reads the finished runs, prints how far each is from the model's wind at 10 m, multiplies each hour's wind by the one
+factor that brings it closest to the model's (--no-scale: as the run gave it), and writes the grids and the .atm.
 
 make_steer_library.py forecast gives the same files from a wind library with no new runs, one regional wind per hour.
 docs/case_setup.rst compares the two.
@@ -45,8 +46,10 @@ def _parser():
     c = sub.add_parser("collect", help="the grids and one .atm of the runs")
     c.add_argument("folder", help="the folder write made")
     hours.add_outputs(c, "in the runs' layers")
-    c.add_argument("--skip-refused", action="store_true", help="leave out the hours that are not finished or not steady "
-                                                               "(default: refuse all)")
+    c.add_argument("--no-scale", action="store_true", help="the wind as the runs gave it (default: each hour times the one "
+                                                           "factor that brings it closest to the model's 10 m wind)")
+    c.add_argument("--skip-refused", action="store_true", help="leave out the hours that are not finished, not steady or "
+                                                               "without a factor (default: refuse all)")
     return ap
 
 
@@ -76,28 +79,39 @@ def _g(x):
 
 def _collect(a):
     hours.check_outputs(a)
-    got = hourly.collect(a.folder, a.height, a.skip_refused)
+    got = hourly.collect(a.folder, a.height, a.skip_refused, not a.no_scale)
     shift = datetime.timedelta(hours=a.utc_offset)
     record = got.index
     print("collect: %s, start %s UTC. 10 m winds in m/s, degrees from grid north: the model's mean speed over its points, "
-          "the speed\nand direction of its mean wind, the same of the run over the points' cells, and the rms misfit"
-          % (record["title"], record["cycle_utc"]))
+          "the speed\nand direction of its mean wind, the same of the run over the points' cells, and the rms misfit; %s"
+          % (record["title"], record["cycle_utc"],
+             "not scaled (--no-scale)" if a.no_scale else
+             "then the factor\non the hour's wind that makes the misfit least, and that misfit"))
     print("%-16s %6s %-8s %5s %6s | %6s %6s %5s | %6s %5s %6s"
-          % ("local time", "hour", "run", "iter", "points", "model", "vector", "from", "run", "from", "misfit"))
+          % ("local time", "hour", "run", "iter", "points", "model", "vector", "from", "run", "from", "misfit")
+          + ("" if a.no_scale else " | %6s %6s" % ("factor", "scaled")))
     for h in got.hours:
         print("%-16s %6.4g %-8s %5d %6d | %6.2f %6.2f %5.1f | %6.2f %5.1f %6.2f"
-              % tuple([(h.valid + shift).strftime(forecast.TIME), h.lead, h.status, h.iterations] + h.row))
+              % tuple([(h.valid + shift).strftime(forecast.TIME), h.lead, h.status, h.iterations] + h.row[:7])
+              + ("" if a.no_scale else " | %6.3f %6.2f" % tuple(h.row[7:])))
     if min(h.row[0] for h in got.hours) == 1:
         print("collect: note: fewer than %d of the model's points are in the domain: the model's wind at the centre is "
-              "compared" % forecast.FEW)
+              "compared%s" % (forecast.FEW, "" if a.no_scale else
+                              ", and the factor is fitted to that one wind: the scaled misfit shows the direction only"))
+    for h in got.hours:
+        if not 1.0 / hourly.FAR <= h.row[-2] <= hourly.FAR:
+            print("collect: note: %s: a factor of %.3g: the run is far from the model's wind; look at it before you use the hour"
+                  % (h.label, h.row[-2]))
     for e, why in got.skipped:
         print("collect: %s left out: %s" % (e["folder"], why))
     for e in record["left_out"]:
         print("collect: hour %g (%s UTC) was left out when the runs were written" % (e["forecast_hour"], e["valid_utc"]))
     if a.grids:
-        prefix = a.prefix or "%s_%s_%sm_agl" % (record["case"], record["tag"], _g(a.height))
+        prefix = a.prefix or "%s_%s_%sm_agl%s" % (record["case"], record["tag"], _g(a.height),
+                                                    "_unscaled" * a.no_scale)
         files, geo, note = hourly.export(got, a.grids, prefix, a.speed_units, a.height, shift, a.prj, a.cloud_cover)
-        print("atm: %d lines; corner and .prj from %s%s%s" % (len(got.hours), geo.source,
+        print("atm: %d lines, %s; corner and .prj from %s%s%s" % (len(got.hours), "the runs' wind as it is" if a.no_scale else
+                                                                 "each hour's wind times its factor", geo.source,
                                                              "; .prj copied from %s" % a.prj if a.prj else "",
                                                              "; " + note if note else ""))
         for f in files:

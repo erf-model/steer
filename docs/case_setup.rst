@@ -720,11 +720,15 @@ models' wind; another value is refused. The refusals of a gridded wind hold here
    * - ``--report FILE.csv``
      - none
      - The printed table: the times, the run's status and iterations, the number of the model's points; at 10 m, the
-       model's mean speed, the speed and direction of its mean wind vector, those of the run over the same cells, and the
-       rms misfit (m/s; degrees from grid north).
+       model's mean speed, the speed and direction of its mean wind vector, those of the run over the same cells before the factor, and the
+       rms misfit; then the factor and the misfit with it (m/s; degrees from grid north).
+   * - ``--no-scale``
+     - off
+     - Takes the wind as the runs gave it, and adds ``_unscaled`` to the default file names. Without it, each hour's wind is multiplied by the one factor that brings it closest
+       to the model's 10 m wind.
    * - ``--skip-refused``
      - off
-     - Leaves out the hours that are not finished or not steady, and names them. Without it, one such hour refuses all.
+     - Leaves out the hours that are not finished, not steady or without a factor, and names them. Without it, one such hour refuses all.
 
 *What is written.* The folder holds ``hour_006/`` and so on, one case folder each (``hour_002h45/`` for an output between
 two hours); ``winds/``, the two rasters of each hour and the model's points; ``run.sh``, which runs the hours one after
@@ -739,55 +743,127 @@ values at even places in it, at most one spacing of the model apart. A domain th
 *Which of the two routes.* The library makes its runs once and then serves any forecast in seconds, with one regional
 wind per hour. This route makes a run for every hour and holds the model's wind at the faces the air enters through. Use
 it when that wind differs from one side of the domain to the other. It need not be closer to the model inside the domain.
-The library fits its speed to the model's wind over the whole domain. A run of this route matches it only at the faces that
-hold the wind, and the solve then finds its own wind over the ground.
+The library fits its speed and direction to the model's wind over the whole domain. A run of this route is held to it only at the
+faces the air enters through, and the solve then finds its own wind over the ground. One factor on the speed is fitted afterwards.
+
+*One factor per hour.* ``collect`` multiplies the wind of each hour by one factor, at every point and height:
+
+.. math::
+
+   f = \frac{\sum_i \mathbf{m}_i \cdot \mathbf{r}_i}{\sum_i \mathbf{r}_i \cdot \mathbf{r}_i}
+
+- :math:`\mathbf{m}_i`: the model's 10 m wind at its point :math:`i`; :math:`\mathbf{r}_i`: the run's mean 10 m wind over that
+  point's cell. This :math:`f` gives the least rms misfit. It changes the speed and not the direction.
+- The run is neutral and driven by its inflow alone, so its wind is proportional to the inflow's. No new run is needed: for the
+  HRRR foothills and storm hours below, runs with the inflow times :math:`f` differ from the scaled runs by at most 0.008 m/s at 10 m.
+- The table and the report give the factor and the misfit with it, next to the run's own wind and misfit. A note names an hour
+  whose factor is above 1.5 or below 1/1.5.
+- The factor is fitted to the points the misfit is taken at. A lower misfit is closer to the model, not to a measurement.
+- ``--no-scale`` writes the wind as the run gave it, in files whose default names end in ``_unscaled``. Without it, two kinds
+  of hour are refused: a run that is calm or more than about 60 degrees from the model's wind, and a run with a force that
+  does not grow with the wind. ``steer_inputs`` or an argument of ``run.sh`` can add one: ``forcing.gravity``,
+  ``forcing.coriolis``, ``forcing.geostrophic``, ``forcing.pressure_gradient`` or its file, ``abl.theta`` other than
+  ``neutral``, ``abl.drive`` other than ``inflow_only``.
 
 .. list-table:: One hour each: 9.6 by 8 km, 200 m cells, 10 m wind in m/s, rms misfit to the model
    :header-rows: 1
-   :widths: 34 16 16 17 17
+   :widths: 30 13 13 11 9 12 12
 
    * - Hour
      - Model, mean vector
      - This route, mean vector
-     - This route, misfit
+     - Misfit
+     - Factor
+     - Misfit, scaled
      - Library, misfit
    * - HRRR, plain, strong wind
      - 14.7
      - 13.4
      - 1.35
+     - 1.093
+     - 0.52
      - 0.65
    * - HRRR, foothills, spring afternoon
      - 12.7
      - 10.6
      - 2.63
+     - 1.184
+     - 1.75
      - 1.84
    * - The same, without a solve
      - 12.7
      - 12.3
      - 1.39
+     - 1.028
+     - 1.34
      - 1.84
    * - HRRR, downslope windstorm
      - 21.7
      - 16.1
      - 6.67
+     - 1.322
+     - 4.14
      - 2.12
    * - WRF with 111 m cells, the same storm
      - 16.6
      - 13.9
      - 6.95
+     - 1.066
+     - 6.88
      - 5.47
 
 The library leaves out the outer half cells of the domain, so the two routes compare a few points more or less. The wind of the WRF
-domain scatters by 4.9 m/s about its own mean vector: there, one constant wind is closer to the model than either route.
+domain scatters by 4.9 m/s about its own mean vector: there, one constant wind is closer to the model than either route. A
+factor does not help where the pattern differs and not the speed, as in that hour.
 
-The solved runs of this route were 9 to 26 % slower than the model inside the domain. Three things are known about it:
+*Why the solved runs are slower.* Before the factor they were 9 to 26 % slower than the model inside the domain. The three
+HRRR hours were run again with three changes, each on top of the one before. The foothills and storm hours were also run on flat
+ground, where they lost only 2 to 3 points less, so the terrain is not the main cause.
 
-- About 3 points are the reading at 10 m, which is linear between the cell centres at 5 and 15 m of these meshes, where the
-  wind follows a logarithm. A thinner ``mesh.first_layer`` makes this smaller. The library's fit takes it up in its speed.
-- The solve slows the wind near the ground behind the inflow face. Over the same three sites, runs with a uniform 8 m/s at the inflow
-  had 7.0 to 7.2 m/s on average at 10 m, 10 to 12 % less, those 3 points included. This is all of the plain's difference.
-- About 5 points remain in the foothills and 13 in the HRRR storm. They are not explained here. In both, the model's wind takes 7 % more air out
-  of the domain than it brings in, and an outflow face lets out only what comes in, so this is a likely part.
+.. list-table:: The run's mean wind below the model's, in % of the model's, and what each change gave back
+   :header-rows: 1
+   :widths: 52 16 16 16
+
+   * - Change
+     - Plain
+     - Foothills
+     - Storm
+   * - 1. The model's wind held at the outflow faces too, its net outflow removed
+     - -0.5
+     - 8.2
+     - 8.8
+   * - 2. ``turb.max_geom_lscale`` 3000 m, not 100 m, in the run and in the inflow's k
+     - 6.5
+     - 5.6
+     - 6.7
+   * - 3. The 10 m wind read along a logarithm
+     - 3.7
+     - 3.6
+     - 3.5
+   * - Left
+     - -1.1
+     - -1.0
+     - 6.8
+   * - Total, before the changes
+     - 8.6
+     - 16.3
+     - 25.8
+
+- *The outflow faces.* In the foothills and the storm the model's 10 m wind takes 7 % more air out of the domain than it brings
+  in; on the plain, 1 % less. The run applies that wind's pattern at every height and keeps its mass, so an outflow face lets
+  out only what comes in, and the wind slows. In the storm it is about 5 to 10 % below the pattern at 1000 to 2000 m too. Holding all four faces makes STEER
+  take the net outflow out evenly, which brings 3 to 4 % more air in: that alone gives 5.3 of the 8.2 points and 3.7 of the 8.8.
+- *Behind the inflow face.* The inflow is a logarithmic profile, and nothing drives the flow inside the domain. The profile
+  keeps its shape only if the mixing length grows with height all the way up. ``turb.max_geom_lscale`` holds it at 100 m, so the
+  air above gives the ground less momentum than friction takes. Over flat ground a uniform wind falls from 0.95 of the
+  inflow's in the first sixth of the domain to 0.87 in the last, over 9.6 km. With 3000 m it stays at 0.97, which is the
+  reading alone. Such a value is a test and not a recommendation: it changes the mixing of the whole boundary layer. The runs of
+  a wind library lose the same share; its fit takes it up in the speed.
+- *The reading.* The cell centres are at 5 and 15 m in these meshes, and the wind follows a logarithm between them. A thinner
+  ``mesh.first_layer`` makes this smaller: about 1 point with 5 m. It grows with the roughness, which is 0.05 m here.
+- What is left in the storm was not separated.
+
+These three changes are not options of the tool. The first one makes the storm's scaled misfit larger, 5.5 m/s in place of 4.1.
 
 In the WRF hour the mean speed rises from 10 m/s in the west to 19 m/s in the middle of the domain, which a neutral run that is
 held at the faces does not follow. ``steer_inputs: {steady.stage: none}`` stops after the mass-consistent adjustment and stays
@@ -796,7 +872,12 @@ closer to the model (`A wind that varies over the domain`_ has the other keys it
 *Limits.*
 
 - Each hour is a steady run of its own, in neutral air. The limits of ``forecast`` hold here too.
-- A run may be slower than the model inside the domain. Read the misfit before you use the wind.
+- The factor corrects the speed, not the pattern. Read the misfit with it before you use the wind.
+- Where the two patterns differ, the factor of least misfit leaves the mean wind below the model's: 14.8 of 16.6 m/s in the WRF
+  hour, 21.3 of 21.7 m/s in the HRRR storm.
+- One factor holds for all heights. It is fitted at 10 m.
+- The scaled misfit says little with few points: the HRRR hours above have 6 to 9. With one point (fewer than four in the
+  domain) it is 0 whatever the run's speed was, and shows the direction only.
 - An hour may have no steady state. In the second output of the WRF storm, 45 minutes later, the residual swung between 1.4e-4 and
   1.2e-3 until the run was stopped after 4900 iterations. Such a run goes on to ``solver.max_iterations``; a lower value saves time.
 - When no face is an outflow face, an hour with much more air in than out, or out than in, is refused

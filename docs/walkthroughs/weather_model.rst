@@ -275,7 +275,7 @@ Another weather model
 If you have a wind library of the site, ``make_steer_library.py forecast`` fits it to the 10 m wind of HRRR, RAP, the NAM
 nest, GFS, NBM or your own WRF files, hour by hour, and writes a fire-behaviour file of the whole forecast (:ref:`Forecast hours of a weather model <library-forecast>`). It is
 neutral and makes no new runs. ``make_forecast_runs.py`` makes one neutral run for each hour instead, from the model's
-10 m wind as it varies over the domain (:ref:`One run for each forecast hour <hourly-runs>`).
+10 m wind as it varies over the domain, and scales each run with one factor (:ref:`One run for each forecast hour <hourly-runs>`).
 
 ``make_hrrr_case.py`` reads HRRR only. For a patch inside another model, write the same files with your own tools:
 

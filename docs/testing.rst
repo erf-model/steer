@@ -4265,7 +4265,7 @@ Current tests
        directions, the report's speeds and the checks made before the download.
    * - ``steer_hourly_selftest``
      - ``tools/steer_library/wrf.py``, ``hours.py`` and ``hourly.py``, ``wind_on`` of ``forecast.py`` and
-       ``tools/make_forecast_runs.py`` (:doc:`case_setup`), with no network and no solver run (28 tests, 10 of them
+       ``tools/make_forecast_runs.py`` (:doc:`case_setup`), with no network and no solver run (32 tests, 10 of them
        skipped without netCDF4). WRF's wind against the direction between the grid's own points, on Lambert maps with
        one and two true latitudes, north and south, on polar and Mercator maps, with the file's angle and without; its
        times, restarts, moving nests, missing values and refused files, on files written in the test; the places of
@@ -4273,11 +4273,12 @@ Current tests
        a wave of their own length; the rasters of an hour against the closed form, the case's checks before the hours are read, the hours
        that are refused or left out, writing again and a write that stops part-way, and ``run.sh`` after an error; the table, the grids and the ``.atm`` of runs
        written in the test, and the runs that are not finished, not steady, written again, on another mesh or without a
-       solve. Needs PyYAML and numpy.
-       Label ``unit``. ``tools/hourly_mutants.py`` runs the test without a mutant first, then 69 mutants of one
+       solve; the factor of a slower and of a turned run against its closed form, in the table and in the grids at another height,
+       and the runs that have none: calm, too far from the model's direction, or with a force that does not grow with the wind. Needs PyYAML and numpy.
+       Label ``unit``. ``tools/hourly_mutants.py`` runs the test without a mutant first, then 91 mutants of one
        statement each, in a scratch copy; each fails it: R1 to R20, R68 and R69 the WRF reader, R21 to R23 the request, R24 to R30
        the wind between the model's points, R31 to R44, R59 and R62 to R67 the folders, R45 to R58, R60 and R61 the finished
-       runs.
+       runs, R70 to R91 the factor.
    * - ``steer_gis_selftest``
      - ``tools/steer_library/geotiff.py``, ``shapefile.py`` and ``kmz.py``, the clip and resolution of
        ``grids.py``, ``utm_to_latlon`` of ``tools/steer_case/geo.py`` and the options ``--formats``,
