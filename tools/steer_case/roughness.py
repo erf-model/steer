@@ -89,6 +89,10 @@ def prepare(path, fmt, coordinates, classes, default, frame, margin, point_spaci
     file_key = key + ".file"
     if not os.path.isfile(path):
         raise CaseError("%s = %s: no such file" % (file_key, path))
+    if os.path.splitext(path)[1].lower() == ".lcp":
+        raise CaseError("%s = %s: a landscape file holds fuel models, not land cover; give %s"
+                        % (file_key, path, "it as surface.landscape.file" if key == "surface.roughness_map"
+                           else "x y z0 points or a land-cover raster"))
     if fmt == "auto":
         fmt = "xyz" if terrain_mod.guess_format(path, file_key) == "xyz" else "land_cover"
     if fmt == "xyz":

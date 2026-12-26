@@ -16,8 +16,9 @@ Requirements
 ------------
 
 Python 3.8 or later with PyYAML and numpy. rasterio is optional: without it, GeoTIFF files go through a built-in
-reader (little-endian, one band, strips with no compression or LZW, integer or float samples, ``GDAL_NODATA`` and
-pixel-is-point); with it, any GeoTIFF that rasterio reads. Latitude and longitude go to UTM through a built-in
+reader (little-endian, the first band, strips with no compression or LZW, integer or float samples, ``GDAL_NODATA`` and
+pixel-is-point); with it, any GeoTIFF that rasterio reads. A landscape GeoTIFF
+(``surface.landscape``) needs rasterio; an ``.lcp`` file does not. Latitude and longitude go to UTM through a built-in
 conversion (Karney's series, below 1 mm within a zone); pyproj is not needed. The deck checker needs only the
 standard library.
 The terrain download (``tools/fetch_terrain.py``) needs PyYAML, numpy and an internet connection. The case set-up window
@@ -114,6 +115,8 @@ What the tool does
   or takes ``surface.roughness_map.default``; tree or shrub cover in cropland (12) is 0.25 m; flooded tree cover
   (160, 170) is 1.0 m, as the other trees; bare areas (200–202) are 0.005 m. The class codes are those of the ESA
   Climate Change Initiative Land Cover maps; thanks to ESA and the Land Cover CCI team for making them public.
+  A landscape file of fuels and canopy gives the roughness, and the forest if asked (`Fuels and canopy from a
+  landscape file`_).
   The inflow profile takes ``wind.upstream_roughness`` (default ``surface.roughness``), or with ``auto`` a value per
   direction from a regional map (`Upstream roughness of each direction`_).
 - **Closure.** ``model.lee_setting = recommended`` writes the recommended lee setting of
@@ -161,6 +164,9 @@ The case folder
      - The deck of a nested patch.
    * - ``terrain.xyz``, ``roughness.xyz``
      - The ground and the roughness map, in the case frame.
+   * - ``vegetation.xyz``, ``canopy_height.xyz``, ``canopy_lai.xyz``
+     - With ``surface.landscape``: the vegetation's height and displacement height (``x y h d``) behind
+       ``roughness.xyz``, and with ``trees: canopy`` the forest's height and leaf area index.
    * - ``run.sh``
      - Runs everything in order. ``STEER=/path/to/steer`` and ``MPI="srun -n 64"`` change the executable and the
        launcher (``MPI=`` runs without one); ``./run.sh key=value ...`` passes more inputs to the 3-D runs (for
@@ -1107,6 +1113,129 @@ on 2 ranks. These runs are not in CTest:
 :math:`z_{0,\mathrm{up}}` is the closed form of the step to the four digits shown. Halving or doubling
 :math:`L` moves the 10 m wind at the centre by +3.5 % and -2.2 %; the wind then adjusts to the 0.1 m ground
 across the domain.
+
+Fuels and canopy from a landscape file
+--------------------------------------
+
+``surface.landscape.file`` takes the vegetation maps that fire models use: a FARSITE landscape file (``.lcp``), or the
+GeoTIFF that `LANDFIRE <https://landfire.gov>`_ delivers now, with the bands in the same order (elevation, slope,
+aspect, fuel model, canopy cover in %, canopy height in m times 10). The ``.lcp`` reader needs nothing beyond numpy;
+the GeoTIFF needs rasterio.
+
+.. code-block:: yaml
+
+   terrain:
+     file: landscape.lcp           # the elevation band: the same file can be the terrain
+   wind:
+     upstream_roughness: 0.06      # m: the ground upwind of the domain
+   surface:
+     landscape:
+       file: landscape.lcp
+       trees: canopy               # or roughness, the default
+       canopy_lai: 4.              # leaf area index of a closed canopy
+     canopy:
+       cd: 0.2
+
+Each point of the file gets a vegetation height :math:`h`, then the roughness length and the displacement height
+
+.. math::
+
+   z_0 = 0.1\,h, \qquad d = 0.75\,h .
+
+The rules for :math:`h` are those of WindNinja (``computeSurfPropForCell`` in its ``ninja.cpp``, commit 3b87bdbc), in
+this order:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 60 40
+
+   * - Point
+     - :math:`h`
+   * - Canopy cover of at least 5 % and a canopy height above 0
+     - the canopy height
+   * - Bare ground (fuel models 90 and 99)
+     - 0.00230769 m
+   * - Urban (91)
+     - 5 m
+   * - Snow or ice (92)
+     - 0.00076923 m
+   * - Agriculture (93)
+     - 1 m
+   * - Water (98)
+     - 0.00153846 m
+   * - Fuel models 1–13 (Anderson 1982) and 101–204 (Scott and Burgan 2005)
+     - the model's fuel bed depth, 0.2 to 6 ft
+   * - No data for the fuel, or a model in no table, but a canopy height above 0 (under 5 % cover)
+     - the canopy height
+   * - Anything else
+     - refused, or ``default_height``
+
+A point with no cover or no canopy height counts as treeless. ``fuel_heights`` replaces or adds entries, for example
+``fuel_heights: {93: 0.3, 250: 1.5}``. What differs from WindNinja:
+
+- model 99 is bare ground, as in Scott and Burgan's set; WindNinja has 90 for bare ground and treats 99 as no fuel
+  model (the canopy height if there is one, else its rangeland value);
+- a point with no data or an unknown fuel model takes WindNinja's rangeland value only when asked
+  (``default_height: 0.384615``);
+- where a GeoTIFF has no canopy height, WindNinja takes 1.5 m; and an ``.lcp`` file without crown fuels, which
+  WindNinja reads with trees of 15 m, is refused;
+- the codes of the canopy height's unit in an ``.lcp`` file are GDAL's (1 metres, 2 feet, 3 and 4 ten times these);
+  WindNinja's reader has 0 for metres and 1 for feet. Both read code 3, metres times 10, alike.
+
+**Averages.** The tool writes points at about ``terrain.point_spacing`` (half a cell when it is not given), as for the
+terrain. Fuels and trees change from one 30 m point to the next, so a finer file is averaged over blocks of its
+points, not sampled: :math:`\ln z_0` over all of them (:math:`h` in ``vegetation.xyz`` is then :math:`10\,z_0`), the
+leaf area index over all of them, and the canopy height over those with trees. A block a quarter covered by 20 m trees
+has a 20 m canopy with a quarter of the leaf area. The summary gives both spacings. STEER then interpolates between
+the points (``terrain.idw_neighbors``). Treeless points up to three away from the forest carry its height with a leaf
+area index of 0, so that the interpolation thins the forest's edge and does not lower it (:doc:`canopy`, Forest
+edges).
+
+**The trees.** ``trees: roughness`` is WindNinja's treatment: a 20 m forest is ground with :math:`z_0 = 2` m.
+``trees: canopy`` gives the points of the first row STEER's canopy drag (``canopy.type = map``, :doc:`canopy`) with
+their canopy height and a leaf area index of ``canopy_lai`` times the cover, and the ground under them the roughness
+of its fuel. A landscape file has no leaf area index, so ``canopy_lai`` is required; ``surface.canopy.cd`` or
+``cd_file`` gives the drag coefficient and ``surface.canopy.profile`` the shape. Use the canopy where the layers near
+the ground resolve the trees; a forest inside the first cell is better taken as roughness. An urban point (91)
+under trees keeps :math:`z_0 = 0.5` m, which counts its roughness beside the drag, and STEER warns of it;
+``fuel_heights: {91: 0.5}`` lowers it. A forest that reaches an inflow face meets a profile that has not felt its
+drag, and STEER warns of that too: put the face over open ground where you can.
+
+**Heights over trees taken as roughness.** STEER's wall law, :math:`\ln((z + z_0)/z_0)`, has no displacement height,
+and its ground is the file's elevation. The displacement height is written to ``vegetation.xyz`` for reading the
+results and does not enter the run. WindNinja's law at a height :math:`z_v` above the top of the vegetation is
+:math:`\ln((z_v + h - d)/z_0)`, so the same point of the profile is at
+
+.. math::
+
+   z = z_v + h - d - z_0 = z_v + 0.15\,h
+
+above STEER's ground: 13 m for 10 m above a 20 m forest. The same holds for ``wind.height`` when the ground upwind is
+a forest taken as roughness. With ``trees: canopy`` heights are above the ground, and 10 m
+above the trees is :math:`z = h + 10` m.
+
+The summary gives the share of points with trees, the range of :math:`z_0` and :math:`d`, the points that took
+``default_height`` or had no canopy data, and the points where the centre of the first cell, over the
+highest ground, is below :math:`1.72\,z_0` (there :math:`(z + z_0)/z_0 < e`): with tall trees as roughness, take a thicker
+``mesh.first_layer`` or the canopy.
+
+**Getting a file.** LANDFIRE covers the United States at 30 m. Its `product service <https://lfps.usgs.gov>`_ asks for
+an email address and delivers the chosen layers as one GeoTIFF, in the order they were asked for: ask for elevation,
+slope, aspect, fuel model (FBFM40 or FBFM13), canopy cover and canopy height, then any others. Ask for the output
+projection of the case, the UTM zone of ``domain.center_lat_lon`` (EPSG:32611 for zone 11); with
+``domain.center_lat_lon`` another projection, such as LANDFIRE's own Albers, is refused with the case's code in the
+message. The tool does not download the file. An ``.lcp`` file holds no projection code: it must be in the case's
+projected frame, and one from elsewhere is refused only when it misses the domain.
+
+**Refused:** a file beside ``surface.roughness``, ``surface.roughness_map`` or a canopy file (the vegetation would act
+twice); ``wind.drive = couette``; a missing ``wind.upstream_roughness``; a canopy cover outside 0–100 % or a canopy
+height outside 0–120 m, which shows a wrong unit or band order (a height in m in place of m times 10 is ten
+times too small and passes: check the canopy height in the summary); canopy cover in classes; units the reader does not
+know. ``wind.upstream_roughness = auto`` still takes its map from ``surface.regional_roughness_map``.
+
+``rt_case_setup_landscape`` runs a 25 m landscape of grass and of forest with clearings on 100 m cells, on 2 ranks:
+STEER's :math:`z_0`, its canopy drag summed over each column, the height the drag reaches and the slope of the ground
+are the values worked by hand. No LANDFIRE file is read in the tests.
 
 A wind library from a sweep
 ---------------------------
@@ -2244,7 +2373,8 @@ window, rasterio left out):
 
 Put the CPU ``steer.exe`` in ``dist/steer_gui/`` beside ``steer_gui.exe``. When the case does not give
 ``run.executable``, the frozen window runs that steer; when it does, it runs the one named and falls back to the one
-beside it. The frozen window reads GeoTIFF terrain with its built-in reader only.
+beside it. The frozen window reads GeoTIFF terrain with its built-in reader only, and a landscape
+(``surface.landscape``) from an ``.lcp`` file only.
 
 Data and acknowledgements
 -------------------------
@@ -2261,6 +2391,16 @@ cache.
 The download follows FastWindTerrain's ``cases/casegen.py`` (the same tiles, a cache of raw tiles and no partial
 file left behind) and the tile layout used by massconsistent_amr's ``terrain_reader_srtm.py`` and by amrTerrain.
 No code is copied from them.
+
+``surface.landscape`` reads the products of `LANDFIRE <https://landfire.gov>`_, the Landscape Fire and Resource
+Management Planning Tools of the U.S. Department of the Interior and the U.S. Department of Agriculture Forest Service,
+distributed by the U.S. Geological Survey. We thank the LANDFIRE program for making them public. No LANDFIRE data are
+redistributed here. The fuel bed depths are those of Anderson (1982, *Aids to determining fuel models for estimating
+fire behavior*, USDA Forest Service General Technical Report INT-122) and of Scott and Burgan (2005, *Standard fire
+behavior fuel models: a comprehensive set for use with Rothermel's surface fire spread model*, RMRS-GTR-153), as
+WindNinja tabulates them. The rules that turn fuels and canopy into roughness are those of `WindNinja
+<https://github.com/firelab/windninja>`_, a work of the U.S. government in the public domain; we thank its authors at
+the Missoula Fire Sciences Laboratory.
 
 Case keys
 ---------
@@ -2286,4 +2426,9 @@ Limits
   stage through ``steer_inputs`` and set ``model.lee_setting: none``, since both stages refuse the upwind blend of
   the recommended setting; an unsteady deck also needs the ``unsteady.*`` keys and no steady-stop keys
   (:doc:`howto`). ``tools/check_steer_inputs.py`` checks decks of every stage and with nests.
+- A land-cover raster (``surface.roughness_map``) finer than ``terrain.point_spacing`` is sampled, one point of the
+  raster for each point kept, not averaged as ``surface.landscape`` is.
+- A nested patch takes the roughness and canopy points of its parent, at the parent's spacing.
+- With ``surface.landscape`` and ``trees: roughness`` the displacement height is written to ``vegetation.xyz`` and does
+  not enter the run (`Fuels and canopy from a landscape file`_).
 - A terrain file must cover the domain and its margin; the tool refuses one with gaps rather than filling them.

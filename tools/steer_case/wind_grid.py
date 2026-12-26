@@ -118,7 +118,7 @@ class WindGrid:
 def _read(plan, name):
     key, path = "wind." + name, plan.wind_grid_files[name]
     fmt = terrain.guess_format(path, key)
-    if fmt == "xyz":
+    if fmt in ("xyz", "lcp"):
         raise CaseError("%s = %s: give a GeoTIFF or an ESRI ASCII grid (.tif, .asc)" % (key, path))
     return terrain.read_raster(path, fmt, key)
 

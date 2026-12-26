@@ -118,8 +118,9 @@ SPEC = {
     },
     "terrain": {
         "file": Key("path", None, "Elevation data. Absent: flat ground."),
-        "format": Key("choice", AUTO, "geotiff (single band), esri_ascii (.asc grid) or xyz (x y z points); auto "
-                      "goes by the file's extension.", choices=(AUTO, "geotiff", "esri_ascii", "xyz")),
+        "format": Key("choice", AUTO, "geotiff (band 1), esri_ascii (.asc grid), lcp (the elevation of a FARSITE "
+                      "landscape file) or xyz (x y z points); auto goes by the file's extension.",
+                      choices=(AUTO, "geotiff", "esri_ascii", "lcp", "xyz")),
         "coordinates": Key("choice", AUTO, "projected (metres) or geographic (longitude, latitude); auto: "
                            "geographic when the file's extent fits in ±180, ±90.",
                            choices=(AUTO, "projected", "geographic")),
@@ -128,7 +129,8 @@ SPEC = {
         "smoothing": Key("choice", "btf", "The terrain-following coordinate: btf, stf or sullivan "
                          "(terrain.smoothing 0, 1, 2).", choices=("btf", "stf", "sullivan")),
         "point_spacing": Key("number", AUTO, "Spacing of the points written to terrain.xyz. auto: the data's own, "
-                             "thinned to no finer than half a cell.", unit="m", lo=0.0, lo_open=True, words=(AUTO,)),
+                             "thinned to no finer than half a cell. The roughness and landscape points take it too.",
+                             unit="m", lo=0.0, lo_open=True, words=(AUTO,)),
         "margin": Key("number", AUTO, "Width of the band of points kept outside the domain. auto: 4 cells.",
                       unit="m", lo=0.0, words=(AUTO,)),
         "idw_neighbors": Key("integer", None, "terrain.idw_neighbors (STEER's default 6).", lo=1),
@@ -252,8 +254,8 @@ SPEC = {
         "surface_heat_flux": Key("number", None, "Kinematic surface heat flux; with theta: surface_flux.", unit="K m/s"),
     },
     "surface": {
-        "roughness": Key("number", None, "Uniform roughness length. Required unless roughness_map is given.", unit="m",
-                         lo=0.0, lo_open=True),
+        "roughness": Key("number", None, "Uniform roughness length. Required unless roughness_map or landscape is given.",
+                         unit="m", lo=0.0, lo_open=True),
         "roughness_map": {
             "file": Key("path", None, "A roughness map: x y z0 points, or a land-cover raster."),
             "format": Key("choice", AUTO, "xyz (x y z0 points, in the terrain file's frame) or land_cover (a "
@@ -264,6 +266,22 @@ SPEC = {
             "default": Key("number", None, "Roughness length of a class the table does not hold. Absent: such a "
                            "class is refused.", unit="m", lo=0.0, lo_open=True),
             "coordinates": Key("choice", AUTO, "As terrain.coordinates.", choices=(AUTO, "projected", "geographic")),
+        },
+        "landscape": {
+            "file": Key("path", None, "Fuels and canopy as the ground's roughness and forest: a FARSITE landscape file (.lcp), "
+                        "or a GeoTIFF with LANDFIRE's bands in the same order (elevation, slope, aspect, fuel model, canopy "
+                        "cover in %, canopy height in m x 10). In the case's projected frame, or a GeoTIFF in longitude "
+                        "and latitude. Not with roughness or roughness_map."),
+            "trees": Key("choice", "roughness", "Points with a canopy cover of at least 5 %. roughness: z0 is 0.1 of the "
+                         "canopy height. canopy: canopy drag (canopy.type = map) over the roughness of the fuel under "
+                         "the trees.", choices=("roughness", "canopy")),
+            "canopy_lai": Key("number", None, "Leaf area index of a closed canopy; each point has this times its canopy "
+                              "cover. Required with, and only with, trees: canopy.", lo=0.0, lo_open=True),
+            "fuel_heights": Key("any", None, "A mapping of fuel model number to vegetation height (m), > 0 and ≤ 120, in "
+                                "place of the built-in table's or added to it."),
+            "default_height": Key("number", None, "Vegetation height of points with no data or with a fuel model that is "
+                                  "in no table. Absent: such points are refused. WindNinja's is 0.384615.", unit="m",
+                                  lo=0.0, lo_open=True, hi=120.0),
         },
         "regional_roughness_map": {
             "file": Key("path", None, "A roughness map larger than the domain, for wind.upstream_roughness = auto: "
@@ -280,8 +298,8 @@ SPEC = {
                                 "Coordinates in the case frame."),
             "height_file": Key("path", None, "x y h points of canopy height (canopy.type = map), case frame."),
             "lai_file": Key("path", None, "x y LAI points; with height_file."),
-            "cd": Key("number", None, "Drag coefficient of every column; with height_file.", lo=0.0, lo_open=True),
-            "cd_file": Key("path", None, "x y cd points; with height_file, not with cd."),
+            "cd": Key("number", None, "Drag coefficient of every column; with height_file or landscape.trees: canopy.", lo=0.0, lo_open=True),
+            "cd_file": Key("path", None, "x y cd points; as cd, one of the two."),
             "profile": Key("choice", "uniform", "Shape of the leaf area density.", choices=("uniform", "lalic_mihailovic")),
         },
         "buildings": {

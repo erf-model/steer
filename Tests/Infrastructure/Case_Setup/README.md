@@ -22,10 +22,15 @@ the case description (`docs/case_setup.rst`).
 | `wind_grid_adjust.yaml` | The wind of `wind_grid.yaml` without a solve: the mass-consistent adjustment alone. |
 | `fast.yaml` | `solver.mode: mass_consistent` (no solve) on `mesh.preset: coarse`: the hill of `hill.yaml` from 240 degrees, over a domain twice as long as wide. |
 | `fast_by_hand.inputs` | The same case as a hand-written deck, which reads the terrain of the `fast` folder. |
-| `check_case_setup.py` | Copies a YAML file to the run directory (writes `hill.asc` for `hill` and `fast`, `regional.xyz` for `upstream` and `speed.asc` and `direction.asc` for `wind_grid*`), writes the case, runs `run.sh` and checks the result. |
+| `landscape.yaml` | `surface.landscape` with `trees: canopy`: one landscape file (`.lcp`, 25 m cells) of grass west and forest with clearings east of the centre gives the terrain, the roughness and the canopy. |
+| `check_case_setup.py` | Copies a YAML file to the run directory (writes `hill.asc` for `hill` and `fast`, `regional.xyz` for `upstream`, `land.lcp` for `landscape` and `speed.asc` and `direction.asc` for `wind_grid*`), writes the case, runs `run.sh` and checks the result. |
 
 ## Data and acknowledgements
-No downloaded data. The hill grid, the regional roughness map and the wind grids are written by `check_case_setup.py` from formulas.
+No downloaded data. The hill grid, the regional roughness map, the wind grids and the landscape file are written by `check_case_setup.py` from formulas.
+The landscape file has the layout of [LANDFIRE](https://landfire.gov) products (U.S. Department of the Interior and USDA
+Forest Service, distributed by the USGS) and none of their data. Thanks to the LANDFIRE program for making them public.
+Its fuel models are those of Scott and Burgan (2005, RMRS-GTR-153), and the rules from fuels to roughness are WindNinja's
+(`docs/case_setup.rst`, Data and acknowledgements).
 
 ## How to run
 ```bash
@@ -37,7 +42,7 @@ python3 <repo>/Tests/Infrastructure/Case_Setup/check_case_setup.py flat_sweep --
 ```
 
 ## Expected Results
-Every YAML file here but `jet.yaml`, `wind_grid.yaml` and `wind_grid_adjust.yaml` has a wind of 8 m/s at 10 m over z0 = 0.03 m. The 10 m wind is the planar mean, linear in
+Every YAML file here but `jet.yaml`, `wind_grid.yaml`, `wind_grid_adjust.yaml` and `landscape.yaml` has a wind of 8 m/s at 10 m over z0 = 0.03 m. The 10 m wind is the planar mean, linear in
 ln(z + z0) between the cell centres around 10 m.
 - All cases: `make_steer_case.py --strict` exits with 0 (written, the deck checker finds no error or warning) and
   `run.sh` exits with 0.
@@ -105,13 +110,21 @@ ln(z + z0) between the cell centres around 10 m.
   `log.txt` prints falls by 1e6 or more (1e3 in single precision). Measured on 1 and 2 ranks: 0 files differ (2 ranks:
   7 files, 54 degrees, 2.9e-11). Mutant: `init.alpha_v = 1` in the tool's deck changes 3 of the 7 files.
   `bc.surface_z0` does not enter a run without a solve, so the comparison does not cover it.
+- `landscape`: a 25 m file on 100 m cells: grass GR4 (fuel model 104, 2 ft deep) west, and east conifer litter TL8 (188,
+  0.3 ft) under trees of 20 m and 60 % cover with GR4 in one point of every 2 x 2; `canopy_lai` 4 and cd 0.2. STEER's z0
+  (turbulence plotfile) is 0.1 of the depth, 0.06096 m, and in the forest the geometric mean, 0.01469 m; the canopy drag
+  summed over each column is cd LAI = 0.2 x 4 x 0.6 x 0.75 = 0.36 in the forest and 0 over the grass, and ends in the
+  cell that holds the trees' top at 20 m; the ground is a plane of 4 m per 100 m; STEER's steady verdict. Measured on 1,
+  2 and 4 ranks: 7.3e-8 (the six digits of `roughness.xyz`), 6.1e-16, 3.6e-14 m, 166 iterations. Mutants: the cover left
+  out of the leaf area index gives a drag 0.24 off; the elevation read in feet puts the ground 21 m off; the height averaged
+  with the clearings ends the drag of all 128 forest columns below 20 m; one point sampled for each block gives z0 38 % off.
 - Each tolerance fails on a one-line mutant of the tool: u* from ln(z / z0) in place of ln((z + z0) / z0) gives
   8.0035 m/s (4.4e-4); a DEM read half a cell off gives an RMS of 0.66 %.
 
 ## CTest
 `rt_case_setup_flat_sweep`, `rt_case_setup_flat_nest`, `rt_case_setup_column_target`, `rt_case_setup_column_axis`,
 `rt_case_setup_hill`, `rt_case_setup_upstream`, `rt_case_setup_gryning`, `rt_case_setup_jet`, `rt_case_setup_wind_grid`,
-`rt_case_setup_wind_grid_uniform`, `rt_case_setup_wind_grid_adjust`, `rt_case_setup_fast`
+`rt_case_setup_wind_grid_uniform`, `rt_case_setup_wind_grid_adjust`, `rt_case_setup_fast`, `rt_case_setup_landscape`
 (labels `regression;smoke`; not on Windows, where `run.sh` cannot run). They and `steer_case_selftest` (the tool's
 unit tests, `tools/test_steer_case.py`) are registered only when the configure's Python has PyYAML and numpy.
 `steer_input_checker_selftest` runs the deck checker's unit tests (standard library only).

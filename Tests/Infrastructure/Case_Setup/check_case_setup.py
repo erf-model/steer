@@ -4,8 +4,9 @@
     check_case_setup.py CASE --steer EXE [--mpi "mpiexec -n 2"] [-- key=value ...]
 
 CASE is flat_sweep, flat_nest, column_target, column_axis, hill, upstream, gryning, jet, wind_grid,
-wind_grid_uniform, wind_grid_adjust or fast (the YAML file of that name beside this script). The run happens in the current directory: the YAML
-file is copied there (hill.asc or regional.xyz is written there), the case folder
+wind_grid_uniform, wind_grid_adjust, fast or landscape (the YAML file of that name beside this script). The run
+happens in the current directory: the YAML
+file is copied there (hill.asc, regional.xyz or land.lcp is written there), the case folder
 is written with --overwrite, and run.sh runs with STEER=EXE and MPI=<--mpi>
 (empty: no launcher). The arguments after -- go to run.sh, which passes them
 to the 3-D runs.
@@ -51,7 +52,10 @@ The checks pin closed forms, not the code's own output:
   wind's log law (1e-5 of the speed), and k its square times the closure's (3e-4);
 - fast: solver.mode = mass_consistent on the coarse mesh preset writes the same plotfile, byte for byte, as the
   hand-written deck fast_by_hand.inputs; the hill turns the wind (so the two are not the bare profile), and the
-  adjustment printed in log.txt lowers the divergence by 1e6 or more (1e3 in single precision).
+  adjustment printed in log.txt lowers the divergence by 1e6 or more (1e3 in single precision);
+- landscape: over a 25 m landscape file of grass and of forest with clearings, on a plane, STEER's z0 (the mean of
+  its logarithm), its canopy drag summed over each column (cd times the mean leaf area index), the height it reaches
+  (the trees') and the plane's slope are the values by hand (1e-5; the ground 1e-3 m).
 """
 import argparse
 import json
@@ -59,6 +63,7 @@ import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -271,6 +276,71 @@ def check_wind_grid_guess(folder):
     check("first guess: cells along x", float(len(data["z"])), 32.0, 0.0, "abs")
     check("first guess: max |wind - closed form| / speed", wind_error, 0.0, 1e-5, "abs")
     check("first guess: max |k / closed form - 1|", tke_error, 0.0, 3e-4, "abs")
+
+
+# The landscape of landscape.yaml: 96 x 96 cells of 25 m about the domain centre, grass west of it, forest east with
+# grass in one cell of every 2 x 2.
+LAND_N, LAND_CELL = 96, 25.0
+LAND_LAI, LAND_CD = 4.0, 0.2                                    # surface.landscape.canopy_lai, surface.canopy.cd
+GRASS = (104, 0, 0)                                             # fuel model GR4 (2 ft deep), cover (%), height (m x 10)
+FOREST = (188, 60, 200)                                         # TL8 (0.3 ft) under trees of 20 m, 60 % cover
+
+
+def write_landscape(path):
+    """land.lcp: a FARSITE landscape file with crown fuels, elevation 1000 m + 1 m per cell to the east."""
+    half = 0.5 * LAND_N * LAND_CELL
+    west, north = CENTER_X - half, CENTER_Y + half
+    header = bytearray(7316)
+    struct.pack_into("<3i", header, 0, 21, 20, 37)              # crown fuels, no ground fuels, latitude
+    struct.pack_into("<2i", header, 4164, LAND_N, LAND_N)
+    struct.pack_into("<4d", header, 4172, west + 2.0 * half, west, north, north - 2.0 * half)
+    struct.pack_into("<i2d", header, 4204, 0, LAND_CELL, LAND_CELL)
+    struct.pack_into("<10h", header, 4224, 0, 0, 2, 0, 1, 3, 3, 3, 0, 0)       # m, degrees, percent, m x 10
+    with open(path, "wb") as fh:
+        fh.write(bytes(header))
+        for j in range(LAND_N):
+            for i in range(LAND_N):
+                fuel, cover, height = GRASS if i < LAND_N // 2 or (i % 2 == 1 and j % 2 == 1) else FOREST
+                fh.write(struct.pack("<8h", 1000 + i, 0, 0, fuel, cover, height, 0, 0))
+
+
+def check_landscape(folder, top, first_layer, single):
+    """z0 = 0.1 of the fuels' depth (geometric mean); the canopy's drag over the column = cd LAI cover, times the 3/4 of
+    the points with trees; its top = the trees'; the ground = the plane, less a constant (the terrain's points, every
+    other one of the file, are not centred on the mesh)."""
+    if not single:                                   # the verdict needs double precision (docs/limitations.rst)
+        check("STEER's steady verdict", steady(folder), 1.0, 0.0, "abs")
+    turb = sorted(d for d in os.listdir(folder) if re.match(r"turb\d+$", d))
+    hdr, data = erf_plotfile.read_fields(last_plotfile(folder), ["z", "canopy_drag"])
+    z0 = erf_plotfile.read_fields(os.path.join(folder, turb[-1]), ["z0"])[1]["z0"]
+    nx, ny = len(data["z"]), len(data["z"][0])
+    check("columns", float(nx * ny), 256.0, 0.0, "abs")
+    zeta = 0.5 * first_layer
+    z0_error = drag_error = 0.0
+    off, top_cells = [], []
+    for i in range(nx):
+        forest = i >= nx // 2
+        want_z0 = 0.1 * (0.3 ** 0.75 * 2.0 ** 0.25 if forest else 2.0) * 0.3048
+        want_drag = LAND_CD * LAND_LAI * 0.6 * 0.75 if forest else 0.0
+        for j in range(ny):
+            z = data["z"][i][j]
+            ground = (z[0] - zeta) / (1.0 - zeta / top)
+            faces = [ground]                                    # each cell centre is midway between its faces
+            for centre in z:
+                faces.append(2.0 * centre - faces[-1])
+            drag = sum(d * (b - a) for d, a, b in zip(data["canopy_drag"][i][j], faces, faces[1:]))
+            z0_error = max(z0_error, abs(z0[i][j][0] / want_z0 - 1.0))
+            drag_error = max(drag_error, abs(drag - want_drag))
+            off.append(ground - 4.0 * i)
+            if forest:                      # the last cell with drag holds the trees' top, 20 m above the ground
+                last = max(k for k, d in enumerate(data["canopy_drag"][i][j]) if d > 0.0)
+                top_cells.append(faces[last] < ground + 20.0 - 1e-6 and faces[last + 1] >= ground + 20.0 - 1e-6)
+    mean = sum(off) / len(off)
+    ground_error = max(abs(d - mean) for d in off)
+    check("max |z0 / 0.1 of the fuel's depth - 1|", z0_error, 0.0, 1e-5, "abs")
+    check("forest columns whose drag ends at 20 m", float(sum(top_cells)), 128.0, 0.0, "abs")
+    check("max |canopy drag over the column - cd LAI|", drag_error, 0.0, 1e-5 if not single else 1e-4, "abs")
+    check("max |ground - plane| (m)", ground_error, 0.0, 1e-3, "abs")
 
 
 DIVERGENCE = r"divergence ([-+.e\d]+) before, ([-+.e\d]+) after"
@@ -506,7 +576,7 @@ def main():
         argv, extra = argv[:n], argv[n + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("case", choices=("flat_sweep", "flat_nest", "column_target", "column_axis", "hill", "upstream", "gryning", "jet",
-                                     "wind_grid", "wind_grid_uniform", "wind_grid_adjust", "fast"))
+                                     "wind_grid", "wind_grid_uniform", "wind_grid_adjust", "fast", "landscape"))
     ap.add_argument("--steer", required=True, help="the STEER executable")
     ap.add_argument("--mpi", default="", help="the launcher run.sh puts before STEER (empty: none)")
     ap.add_argument("--precision", choices=("DOUBLE", "SINGLE"), default="DOUBLE", help="STEER's precision "
@@ -519,6 +589,8 @@ def main():
         write_hill("hill.asc")
     if opts.case == "upstream":
         write_regional("regional.xyz")
+    if opts.case == "landscape":
+        write_landscape("land.lcp")
     if opts.case.startswith("wind_grid"):
         write_wind_grids(opts.case == "wind_grid_uniform")
     if os.path.isdir(opts.case):
@@ -567,6 +639,8 @@ def main():
         check_wind_grid_guess(opts.case)
     elif opts.case == "fast":
         check_fast(opts.case, env, extra, opts.precision == "SINGLE")
+    elif opts.case == "landscape":
+        check_landscape(opts.case, 400.0, 4.0, opts.precision == "SINGLE")
     else:
         check_hill(opts.case, 1500.0, 4.0)
 

@@ -91,7 +91,7 @@
    * - ``terrain.format``
      - –
      - auto
-     - geotiff (single band), esri_ascii (.asc grid) or xyz (x y z points); auto goes by the file's extension. Accepts auto, geotiff, esri_ascii, xyz.
+     - geotiff (band 1), esri_ascii (.asc grid), lcp (the elevation of a FARSITE landscape file) or xyz (x y z points); auto goes by the file's extension. Accepts auto, geotiff, esri_ascii, lcp, xyz.
    * - ``terrain.coordinates``
      - –
      - auto
@@ -107,7 +107,7 @@
    * - ``terrain.point_spacing``
      - m
      - auto
-     - Spacing of the points written to terrain.xyz. auto: the data's own, thinned to no finer than half a cell. Accepts a number > 0, or auto.
+     - Spacing of the points written to terrain.xyz. auto: the data's own, thinned to no finer than half a cell. The roughness and landscape points take it too. Accepts a number > 0, or auto.
    * - ``terrain.margin``
      - m
      - auto
@@ -355,7 +355,7 @@
    * - ``surface.roughness``
      - m
      - none
-     - Uniform roughness length. Required unless roughness_map is given. Accepts a number > 0.
+     - Uniform roughness length. Required unless roughness_map or landscape is given. Accepts a number > 0.
    * - ``surface.roughness_map.file``
      - –
      - none
@@ -376,6 +376,26 @@
      - –
      - auto
      - As terrain.coordinates. Accepts auto, projected, geographic.
+   * - ``surface.landscape.file``
+     - –
+     - none
+     - Fuels and canopy as the ground's roughness and forest: a FARSITE landscape file (.lcp), or a GeoTIFF with LANDFIRE's bands in the same order (elevation, slope, aspect, fuel model, canopy cover in %, canopy height in m x 10). In the case's projected frame, or a GeoTIFF in longitude and latitude. Not with roughness or roughness_map. Accepts a file path.
+   * - ``surface.landscape.trees``
+     - –
+     - roughness
+     - Points with a canopy cover of at least 5 %. roughness: z0 is 0.1 of the canopy height. canopy: canopy drag (canopy.type = map) over the roughness of the fuel under the trees. Accepts roughness, canopy.
+   * - ``surface.landscape.canopy_lai``
+     - –
+     - none
+     - Leaf area index of a closed canopy; each point has this times its canopy cover. Required with, and only with, trees: canopy. Accepts a number > 0.
+   * - ``surface.landscape.fuel_heights``
+     - –
+     - none
+     - A mapping of fuel model number to vegetation height (m), > 0 and ≤ 120, in place of the built-in table's or added to it. Accepts see the text.
+   * - ``surface.landscape.default_height``
+     - m
+     - none
+     - Vegetation height of points with no data or with a fuel model that is in no table. Absent: such points are refused. WindNinja's is 0.384615. Accepts a number > 0 and ≤ 120.
    * - ``surface.regional_roughness_map.file``
      - –
      - none
@@ -411,11 +431,11 @@
    * - ``surface.canopy.cd``
      - –
      - none
-     - Drag coefficient of every column; with height_file. Accepts a number > 0.
+     - Drag coefficient of every column; with height_file or landscape.trees: canopy. Accepts a number > 0.
    * - ``surface.canopy.cd_file``
      - –
      - none
-     - x y cd points; with height_file, not with cd. Accepts a file path.
+     - x y cd points; as cd, one of the two. Accepts a file path.
    * - ``surface.canopy.profile``
      - –
      - uniform

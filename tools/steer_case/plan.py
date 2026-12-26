@@ -9,7 +9,7 @@ import math
 import os
 import re
 
-from . import atmosphere, fetch, geo, grid, gryning, jet, presets, wind, wind_grid
+from . import atmosphere, fetch, geo, grid, gryning, jet, landscape, presets, wind, wind_grid
 from .errors import CaseError
 from .terrain import Frame
 
@@ -227,8 +227,13 @@ def _resolve_wind(case, given, problems, plan, base_dir):
     for name in ("format", "classes", "default", "coordinates"):
         if "surface.roughness_map." + name in given and not plan.roughness_map:
             problems.append("surface.roughness_map.%s has no effect without surface.roughness_map.file" % name)
-    if not plan.roughness_map and s["roughness"] is None:
-        problems.append("surface.roughness: required (or surface.roughness_map.file)")
+    plan.landscape = s["landscape"]["file"] is not None
+    if plan.landscape:
+        for name, both in (("roughness", s["roughness"] is not None), ("roughness_map.file", plan.roughness_map)):
+            if both:
+                problems.append("surface.%s and surface.landscape.file are both given: use one" % name)
+    elif not plan.roughness_map and s["roughness"] is None:
+        problems.append("surface.roughness: required (or surface.roughness_map.file, or surface.landscape.file)")
     plan.surface_roughness = s["roughness"]
     plan.upstream_auto = w["upstream_roughness"] == "auto"
     regional = s["regional_roughness_map"]
@@ -248,9 +253,10 @@ def _resolve_wind(case, given, problems, plan, base_dir):
                             "given (its default is %g times wind.height)" % fetch.FETCH_PER_HEIGHT)
     else:
         z0_up = w["upstream_roughness"] if w["upstream_roughness"] is not None else s["roughness"]
-        if z0_up is None and plan.roughness_map:
-            problems.append("wind.upstream_roughness: required with surface.roughness_map (the inflow profile's "
-                            "roughness), or auto with surface.regional_roughness_map")
+        if z0_up is None and (plan.roughness_map or plan.landscape):
+            problems.append("wind.upstream_roughness: required with surface.%s (the inflow profile's roughness), or "
+                            "auto with surface.regional_roughness_map" % ("roughness_map" if plan.roughness_map
+                                                                          else "landscape"))
         for name in ("file", "format", "classes", "default", "coordinates"):
             if "surface.regional_roughness_map." + name in given:
                 problems.append("surface.regional_roughness_map.%s has no effect without wind.upstream_roughness = auto"
@@ -338,8 +344,9 @@ def _resolve_wind(case, given, problems, plan, base_dir):
     if drive == "couette":
         if profile != "log_law":
             problems.append("wind.drive = couette needs wind.profile = log_law (the lid moves at the log law's speed)")
-        if plan.roughness_map:
-            problems.append("wind.drive = couette needs a uniform surface.roughness, not surface.roughness_map")
+        if plan.roughness_map or plan.landscape:
+            problems.append("wind.drive = couette needs a uniform surface.roughness, not surface.%s"
+                            % ("roughness_map" if plan.roughness_map else "landscape"))
         elif plan.upstream_auto:
             problems.append("wind.upstream_roughness = auto: not with wind.drive = couette (the lid's log law takes "
                             "surface.roughness)")
@@ -556,12 +563,51 @@ def _resolve_atmosphere(case, given, problems, plan):
     plan.damping_coefficient = damping["coefficient"]
 
 
+def _canopy_cd(c, problems, files):
+    """The drag coefficient of a canopy map: one number or one map."""
+    if (c["cd"] is None) == (c["cd_file"] is None):
+        problems.append("surface.canopy: give surface.canopy.cd or surface.canopy.cd_file, one of the two")
+    elif c["cd_file"] is not None:
+        files["canopy_cd.xyz"] = ("surface.canopy.cd_file", c["cd_file"])
+
+
+def _resolve_landscape(s, given, problems, plan):
+    """The rules of surface.landscape's own keys; True when its trees are a canopy."""
+    land = s["landscape"]
+    if not plan.landscape:
+        for name in ("trees", "canopy_lai", "fuel_heights", "default_height"):
+            if "surface.landscape." + name in given:
+                problems.append("surface.landscape.%s has no effect without surface.landscape.file" % name)
+        return False
+    as_canopy = land["trees"] == "canopy"
+    if as_canopy and land["canopy_lai"] is None:
+        problems.append("surface.landscape.canopy_lai: required with surface.landscape.trees = canopy (the leaf area "
+                        "index of a closed canopy; a landscape file has none)")
+    if not as_canopy and land["canopy_lai"] is not None:
+        problems.append("surface.landscape.canopy_lai has no effect without surface.landscape.trees = canopy")
+    if land["fuel_heights"] is not None:
+        try:
+            landscape.height_table(land["fuel_heights"])
+        except CaseError as err:
+            problems.append(str(err))
+    return as_canopy
+
+
 def _resolve_surface(case, given, problems, plan, base_dir):
     s = case["surface"]
     c = s["canopy"]
     plan.canopy = None
     files = {}
-    if c["patches_file"] is not None:
+    as_canopy = _resolve_landscape(s, given, problems, plan)
+    second = [name for name in ("patches_file", "height_file", "lai_file") if c[name] is not None]
+    if plan.landscape and second:
+        for name in second:
+            problems.append("surface.canopy.%s: not with surface.landscape.file (its trees would act twice; "
+                            "surface.landscape.trees = canopy makes the canopy from the file)" % name)
+    elif as_canopy:
+        plan.canopy = "map"            # the builder writes the height and the leaf area index (landscape.py)
+        _canopy_cd(c, problems, files)
+    elif c["patches_file"] is not None:
         if c["height_file"] is not None:
             problems.append("surface.canopy.patches_file and surface.canopy.height_file are both given: use one")
         for name in ("lai_file", "cd", "cd_file"):
@@ -577,16 +623,15 @@ def _resolve_surface(case, given, problems, plan, base_dir):
             problems.append("surface.canopy.lai_file: required with surface.canopy.height_file")
         else:
             files["canopy_lai.xyz"] = ("surface.canopy.lai_file", c["lai_file"])
-        if (c["cd"] is None) == (c["cd_file"] is None):
-            problems.append("surface.canopy: give surface.canopy.cd or surface.canopy.cd_file, one of the two")
-        elif c["cd_file"] is not None:
-            files["canopy_cd.xyz"] = ("surface.canopy.cd_file", c["cd_file"])
+        _canopy_cd(c, problems, files)
     else:
         for name in ("lai_file", "cd", "cd_file"):
             if c[name] is not None:
-                problems.append("surface.canopy.%s has no effect without surface.canopy.height_file" % name)
+                problems.append("surface.canopy.%s has no effect without surface.canopy.height_file%s"
+                                % (name, "" if name == "lai_file" else " or surface.landscape.trees = canopy"))
         if "surface.canopy.profile" in given:
-            problems.append("surface.canopy.profile has no effect without surface.canopy.height_file")
+            problems.append("surface.canopy.profile has no effect without surface.canopy.height_file or "
+                            "surface.landscape.trees = canopy")
     plan.canopy_cd, plan.canopy_profile = c["cd"], c["profile"]
     b = s["buildings"]
     plan.buildings = b["file"] is not None
@@ -713,11 +758,11 @@ def resolve(case, given, base_dir):
         for name in schema_terrain_keys():
             if "terrain." + name in given:
                 problems.append("terrain.%s has no effect without terrain.file" % name)
-        if not plan.roughness_map and plan.canopy != "map":
+        if not plan.roughness_map and not plan.landscape and plan.canopy != "map":
             for name in ("idw_neighbors", "idw_power"):
                 if "terrain." + name in given:
-                    problems.append("terrain.%s has no effect without terrain.file, surface.roughness_map or a "
-                                    "canopy map" % name)
+                    problems.append("terrain.%s has no effect without terrain.file, surface.roughness_map, "
+                                    "surface.landscape or a canopy map" % name)
         if "solver.initial_blend" in given:
             problems.append("solver.initial_blend has no effect without terrain.file (the mass-consistent first "
                             "guess adjusts the wind to the terrain)")
@@ -736,6 +781,7 @@ def resolve(case, given, base_dir):
     if widest >= 0.5 * min(frame.x_hi - frame.x_lo, frame.y_hi - frame.y_lo) and widest > 0.0:
         problems.append("terrain.border: flat_width + slope_width = %g m reaches the middle of the domain" % widest)
     plan.rmap_file = _path(base_dir, case["surface"]["roughness_map"]["file"]) if plan.roughness_map else None
+    plan.landscape_file = _path(base_dir, case["surface"]["landscape"]["file"]) if plan.landscape else None
     regional = case["surface"]["regional_roughness_map"]["file"]
     plan.regional_file = _path(base_dir, regional) if regional is not None and plan.upstream_auto else None
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A single-band GeoTIFF (integer or float samples of 8 to 64 bits, by the
+"""A GeoTIFF (its first band; integer or float samples of 8 to 64 bits, by the
 SampleFormat tag; uncompressed or LZW, strips, no predictor) as a STEER
 terrain.type = xyz file, without GDAL: one "x y z" line per pixel centre
 (every STRIDE-th pixel), in the TIFF's own frame (ModelTiepoint +
@@ -75,7 +75,9 @@ def read_tiff(path):
     for o, c in zip(tags[273], tags[279]):
         chunk = f[o:o + c]
         rows.append(lzw_decode(chunk) if comp == 5 else chunk)
-    a = np.frombuffer(b"".join(rows), dtype=dtype)[:nx * ny].reshape(ny, nx).astype(float)
+    # several bands: each pixel's samples side by side (PlanarConfiguration 1), or band after band (2)
+    step = tags.get(277, (1,))[0] if tags.get(284, (1,))[0] == 1 else 1
+    a = np.frombuffer(b"".join(rows), dtype=dtype)[::step][:nx * ny].reshape(ny, nx).astype(float)
     if 42113 in tags:     # GDAL_NODATA
         a[a == float(tags[42113])] = np.nan
     sx, sy = tags[33550][0], tags[33550][1]
