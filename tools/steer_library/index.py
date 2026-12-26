@@ -64,7 +64,8 @@ def deck_value(path, key, default=None):
 
 
 def sweep(case_dir):
-    """(case name, [(direction from, folder name)]) from case_resolved.yaml."""
+    """(case name, [(direction from grid north, folder name, direction as the case gives it)]) from
+    case_resolved.yaml."""
     path = os.path.join(case_dir, "case_resolved.yaml")
     if not os.path.isfile(path):
         raise LibraryError("%s: not found; the library needs a case folder written by make_steer_case.py" % path)
@@ -72,12 +73,12 @@ def sweep(case_dir):
         with open(path, encoding="utf-8") as fh:
             case = yaml.safe_load(fh)
         name = case["case"]["name"]
-        spec = case["wind"].get("directions")
+        runs = None if case["wind"].get("directions") is None else wind.run_directions(case)
     except (yaml.YAMLError, TypeError, KeyError, AttributeError) as err:
         raise LibraryError("%s: not a case description written by make_steer_case.py (%s)" % (path, err))
-    if spec is None:
+    if runs is None:
         raise LibraryError("%s: no wind.directions; a library needs a sweep (one run per direction)" % path)
-    return name, [(d, "dir_" + wind.direction_label(d)) for d in wind.sweep_directions(spec)]
+    return name, runs
 
 
 def table_r(line):
@@ -178,19 +179,19 @@ def build(case_dir, heights=(10.0,), reference_point=None, directions=None, quie
             raise LibraryError("--reference-point: give two finite coordinates x y (m, case frame)")
     name, runs = sweep(case_dir)
     if directions is not None:
-        labels = {wind.direction_label(d): (d, f) for d, f in runs}
+        labels = {wind.direction_label(r[2]): r for r in runs}
         chosen = []
         for d in directions:
             lab = wind.direction_label(d)
             if lab not in labels:
                 raise LibraryError("--directions: %g is not a direction of the sweep (%s)"
-                                   % (d, ", ".join("%g" % r[0] for r in runs)))
+                                   % (d, ", ".join("%g" % r[2] for r in runs)))
             if labels[lab] in chosen:
                 raise LibraryError("--directions: %g is given twice" % d)
             chosen.append(labels[lab])
         runs = chosen
     sectors, grid0 = [], None
-    for direction, folder in sorted(runs, key=lambda r: r[0] % 360.0):
+    for direction, folder, _ in sorted(runs, key=lambda r: r[0] % 360.0):
         try:
             entry, stored, grid, reference_point = sector(os.path.join(case_dir, folder), heights, reference_point)
         except sample.SampleError as err:   # an option out of range: the same for every run (one mesh)
@@ -202,8 +203,8 @@ def build(case_dir, heights=(10.0,), reference_point=None, directions=None, quie
         elif any(grid[k].shape != grid0[k].shape or np.abs(grid[k] - grid0[k]).max() > GRID_TOL for k in grid):
             raise LibraryError("%s: the mesh differs from %s's; every sector needs the same mesh"
                                % (folder, sectors[0][0]["folder"]))
-        label = wind.direction_label(direction)
-        entry = dict({"direction": direction % 360.0, "folder": folder, "file": "sector_%s.npz" % label}, **entry)
+        entry = dict({"direction": direction % 360.0, "folder": folder,
+                      "file": "sector_%s.npz" % folder[len("dir_"):]}, **entry)
         sectors.append((entry, stored))
         if not quiet:
             print("library: %s  %s after %d iterations, reference wind %.4g m/s from %.3f degrees"

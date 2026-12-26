@@ -28,6 +28,7 @@ LABELS = {
     "wind.height": "at height",
     "wind.direction": "Wind from (degrees)",
     "wind.directions": "Several directions (degrees)",
+    "wind.direction_north": "North of the wind direction",
     "wind.speed_grid": "Wind speed grid",
     "wind.direction_grid": "Wind direction grid",
     "wind.grid_units": "Units of the speed grid",

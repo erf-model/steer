@@ -126,6 +126,14 @@ What the tool does
 - **Sweeps.** ``wind.directions`` (a list, or ``start``, ``stop``, ``step``) writes one folder ``dir_<deg>`` per
   direction with its own deck; ``run.sh`` runs them in turn and skips those that already hold their answer
   (`Stopping and going on`_).
+- **North.** Directions are from grid north, the :math:`y` axis of the case, unless ``wind.direction_north = true``.
+  Those of ``wind.direction`` and ``wind.directions`` are then from true north, as station and forecast winds are
+  reported, and are turned to grid north by the one angle between the two at ``domain.center_lat_lon``
+  (`Latitude, longitude and true north`_). The folders of a sweep keep the directions as given (``dir_270``), and the
+  tool prints the turned ones. A wind from 270 true is not along the :math:`x` axis unless the centre is on the
+  central meridian, so its deck has two inflow and two outflow faces. The key is refused without
+  ``domain.center_lat_lon``, with ``atmosphere.geostrophic_wind`` and ``wind.profile = table`` (their components are
+  along the case's axes), and with ``wind.direction_grid``, which has ``wind.grid_north``.
 - **Anything else.** ``steer_inputs`` writes STEER inputs as they are, after everything else: a key the tool also
   writes is replaced, and ``null`` removes it. They go to the 3-D decks (the run folder's and each patch's), not to
   ``column/inputs``, the 1-D column run, which has its own mesh and keys.
@@ -265,8 +273,8 @@ direction:
    * - Field
      - Meaning
    * - ``direction``, ``folder``
-     - The direction asked for (degrees, from; with ``atmosphere.geostrophic_wind``, ``wind.direction``) and its
-       run folder (``dir_<deg>``, or ``.`` without a sweep).
+     - The direction asked for (degrees from grid north; with ``atmosphere.geostrophic_wind``, ``wind.direction``;
+       with ``wind.direction_north = true``, the turned one) and its run folder, named after the direction as given (``dir_<deg>``, or ``.`` without a sweep).
    * - ``geostrophic_wind``
      - :math:`G`: ``ug`` and ``vg`` (east and north, m/s), ``speed``, ``direction`` (degrees, from) and
        ``adjusted_by_column``. With a wind asked for, the column log's last lines ``forcing.ug = ...`` and
@@ -314,7 +322,7 @@ on its turbulence model, its length-scale cap (``turb.max_geom_lscale``) and its
 :math:`z_0 = 0.03` m at 45 degrees north (``rt_case_setup_column_axis``) the column gives :math:`|G| = 15.909` m/s
 and turns 18.36 degrees from the stress; the drag law gives 15.944 m/s and 23.51 degrees.
 
-Directions follow the case description: the direction the wind comes from, clockwise from north. The neutral
+Directions are those the wind comes from, clockwise from grid north. The neutral
 column is rotation-invariant (it is solved for :math:`u + iv`), so :math:`|G|` and the turning angle are the same
 in every direction to round-off; ``rt_case_setup_column_axis`` checks this from 0, 270 and 240 degrees.
 
@@ -676,7 +684,7 @@ those of ``make_steer_library.py forecast``, your own WRF files among them
        --grids fire --height 6.096 --speed-units mph --report hours.csv
 
 ``site.yaml`` is a case description of ``make_steer_case.py``, placed by ``domain.center_lat_lon``. Its ``wind.speed``,
-``wind.direction`` and ``wind.directions`` are not used, and a note says so. ``wind.height`` is 10 m, the height of the
+``wind.direction``, ``wind.directions`` and ``wind.direction_north`` are not used, and a note says so. ``wind.height`` is 10 m, the height of the
 models' wind; another value is refused. The refusals of a gridded wind hold here too: neutral air,
 ``wind.drive: inflow_only``, no buildings. Nested patches are refused.
 
@@ -986,6 +994,8 @@ build leaves the previous library as it was and a build of fewer directions leav
 
 Positions (``--reference-point``, ``--point``, and ``x``, ``y`` in the files) are in the case frame, STEER's mesh
 coordinates: :math:`x` and :math:`y` measured from ``domain.center``, heights shifted by ``terrain.zero_level``.
+With ``--point-coordinates lat_lon`` the two options take a latitude and a longitude instead
+(`Latitude, longitude and true north`_).
 
 .. list-table::
    :header-rows: 1
@@ -1002,9 +1012,13 @@ coordinates: :math:`x` and :math:`y` measured from ``domain.center``, heights sh
      - domain centre
      - Where the reference speed is taken, at the first height (m, case frame). Refused outside the outermost
        column centres.
+   * - ``--point-coordinates``
+     - ``case``
+     - ``lat_lon``: ``--reference-point`` is a latitude and a longitude (degrees). Refused without it.
    * - ``--directions D ...``
      - all
-     - A subset of the sweep's directions; a direction not in the sweep, or one given twice, is refused.
+     - A subset of the sweep's directions, as the case gives them (from true north for a case with
+       ``wind.direction_north = true``); a direction not in the sweep, or one given twice, is refused.
    * - ``--quiet``
      - off
      - Print nothing when the build succeeds.
@@ -1044,7 +1058,7 @@ first height), ``grid``, ``frame``, ``stored`` and one entry per direction, sort
    * - Field
      - Meaning
    * - ``direction``, ``folder``, ``file``
-     - The sweep's direction (degrees the wind comes from, clockwise from north), its run folder and its ``.npz``.
+     - The sweep's direction (degrees the wind comes from, clockwise from grid north), its run folder and its ``.npz``.
    * - ``status``, ``converged``, ``iterations``, ``last_r``
      - STEER's verdict (``steady``, ``not steady``, ``diverged``), whether it is ``steady``, the iterations and
        the last :math:`r` of the iteration table before the verdict (``null`` when the log has none).
@@ -1110,7 +1124,7 @@ from the library alone (no new runs):
 
 A member is a direction (degrees the wind comes from, the sweep's inflow direction), a speed :math:`S` at the
 reference point and first height (as in ``query``) and a weight. ``--members`` reads one member per line,
-``direction speed [weight]`` (weight 1 when left out; spaces or commas; ``#`` starts a comment). Otherwise every
+``direction speed [weight]`` (from grid north unless ``--direction-north true``; weight 1 when left out; spaces or commas; ``#`` starts a comment). Otherwise every
 ``--directions`` is taken with every ``--speeds``, weighted by the product of ``--direction-weights`` and
 ``--speed-weights`` (independent distributions; equal weights when left out). The weights :math:`w_i` are divided
 by their sum. Each member's wind is the query's, :math:`\mathbf{u}_i = \mathbf{u}(\theta_i, S_i)`, with local speed
@@ -1190,7 +1204,7 @@ output grids, for fire models and GIS:
    * - ``--points FILE``
      - none
      - A CSV ``<prefix>_points.csv`` (in ``DIR``, or the current folder) of the values at the points of ``FILE``:
-       one point per line, ``x y [name]`` (m, case frame). Columns: ``name``, ``x``, ``y``, ``easting``,
+       one point per line, ``x y [name]`` (m, case frame; or latitude and longitude, below). Columns: ``name``, ``x``, ``y``, ``easting``,
        ``northing`` (the case frame's origin added), ``height``, then ``u``, ``v``, ``w``, ``k``, ``speed``,
        ``direction`` (``query``) or the statistics (``ensemble``). Speeds in m/s. For ``ensemble`` the statistics
        at a point are those of the members' winds at the point, not interpolated from the column statistics.
@@ -1247,11 +1261,83 @@ its south-west corner with ``domain.origin``) in UTM for a centre given as ``dom
 ``.prj`` is the ESRI text of WGS 84 / UTM in that zone; or in the projected frame of ``domain.center``, whose
 projection the tool does not know, so no ``.prj`` is written unless ``--prj`` gives one. Without
 ``case_resolved.yaml`` (a ``wind_library/`` folder copied alone) the corner is in the case frame. Directions are
-relative to the grid's north (the projection's northing); the meridian convergence of UTM is not removed. It is
-about :math:`\Delta\lambda \sin\phi`: 0.75 degree at 100 km from the central meridian at 40 degrees latitude,
-up to about 2 degrees at the edge of the zone, and more with a ``domain.utm_zone`` other than the centre's own.
-The members' directions are in the same grid frame, while station winds are reported from true north; the
-difference is the same convergence.
+relative to the grid's north (the projection's northing), as in WindNinja's projected grids, and so are the
+members' directions; station winds are reported from true north. The options below give either from true north.
+
+.. _library-true-north:
+
+Latitude, longitude and true north
+""""""""""""""""""""""""""""""""""
+
+These options need a case placed by ``domain.center_lat_lon``. All default to the case frame and grid north, which
+leaves every output as it was.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 14 56
+
+   * - Option
+     - Default
+     - Effect
+   * - ``--point-coordinates`` (``build``, ``query``, ``fit``, ``ensemble``)
+     - ``case``
+     - ``lat_lon``: ``--reference-point``, ``--point`` and the lines of ``--points`` are ``latitude longitude``
+       (degrees, WGS 84; longitude in [-180, 180]), read in the case's UTM zone. The CSV gains the columns
+       ``latitude`` and ``longitude`` after ``northing``. Refused when no point is given.
+   * - ``--direction-north`` (``query``, ``atm``, ``ensemble``)
+     - ``grid``
+     - ``true``: ``--direction``, the schedule's directions, ``--directions`` and those of ``--members`` are from
+       true north. They are turned to grid north by one angle, the one at ``domain.center_lat_lon``, which is
+       printed. The default name of a query's files is then ``<case>_<D>deg_true_<S>mps_<H>m_agl``; the files of
+       ``atm`` are named after the turned direction (``..._46p3951deg_6mps_vel.asc``). For the library of a case with
+       ``wind.direction_north = true`` a note says when the directions given are taken from grid north.
+   * - ``--output-north`` (``query``, ``fit``, ``ensemble``)
+     - ``grid``
+     - ``true``: the directions written and printed for the wind are from true north, each turned at its own cell or
+       point: the printed one of ``--point``, ``_ang``, the CSV's ``direction`` or ``mean_direction``, and ``dir`` of
+       the shapefile. The file names are the same for both; the tool prints which it wrote. ``AM_dir`` and ``QGIS_dir`` of the shapefile turn an arrow on the map and stay on the map's
+       north. Refused with ``--atm``.
+   * - ``--grid-coordinates`` (``query``, ``fit``, ``ensemble``)
+     - ``projected``
+     - ``geographic``: the ``asc`` and ``tif`` grids are in latitude and longitude (EPSG:4326), in place of the
+       projected ones, and every direction the command writes or prints is from true north. The names end in ``-4326``
+       (``<prefix>_vel-4326.asc``), as WindNinja's do. Refused with ``--prj``, ``--atm``, ``--cloud-cover``,
+       ``--output-north grid``, without ``asc`` or ``tif``, and for a domain across the 180 degree meridian.
+
+.. code-block:: bash
+
+   tools/make_steer_library.py query CASE_DIR --direction 240 --direction-north true --speed 8 --height 10
+       --point 43.41 -113.02 --point-coordinates lat_lon --grids DIR --formats asc tif --grid-coordinates geographic
+
+*The angle.* The bearing of grid north from true north at latitude :math:`\phi` and longitude :math:`\lambda` is
+
+.. math::
+
+   \gamma = \arctan\big(\tan(\lambda - \lambda_0)\,\sin\phi\big), \qquad
+   \theta_\mathrm{grid} = \theta_\mathrm{true} - \gamma,
+
+with :math:`\lambda_0` the zone's central meridian and :math:`\theta` the direction the wind comes from. It is 0 on
+the central meridian, 0.75 degree at 100 km east of it at 40 degrees latitude, up to about 2 degrees at the edge of
+the zone there, and more with a ``domain.utm_zone`` other than the centre's own. South of the equator the sign
+changes. The formula is the sphere's, within 0.001 degree of the ellipsoid's inside a zone.
+
+*One angle in, many out.* A library direction is that of a whole run, so a direction given is turned by the angle at
+``domain.center_lat_lon``; WindNinja does the same at the centre of its elevation grid. At a place :math:`\Delta x` east of the
+centre the angle differs by about :math:`\Delta\lambda \sin\phi`: 0.08 degree at 10 km and 40 degrees latitude,
+0.8 degree at 50 km and 60 degrees. A
+direction written is turned at its own cell. WindNinja adds the centre's angle to every cell of its ``-4326`` grids,
+so the two differ by that much away from the centre.
+
+*The geographic cells.* They are square in degrees. The side is the projected cell's size (``--resolution`` when given)
+divided by the length of a degree of latitude, so a cell is as tall as the projected one and narrower by
+:math:`\cos\phi`: there are more columns. The grid covers what is left after ``--clip``, and a cell whose centre is
+outside that has no data, so the edges, which are not along the meridians, show steps of no data. The value is
+bilinear between the library's columns at the cell's centre, with the nearest column's value in the outer half
+column, and the direction is taken from the components there.
+
+The fields of ``--out`` stay in the case frame, and so do ``u`` and ``v`` of the CSV. The misfit tables of
+``fit`` and ``forecast`` and their ``--report`` stay from grid north. The KMZ is in latitude and longitude, with
+``Angle`` from true north, whatever these options are.
 
 **GeoTIFF, shapefile and KMZ.** ``--formats`` adds the formats WindNinja writes for GIS and Google Earth. They
 are written by the tool itself (the standard library and numpy; GDAL is not needed). What is said here of
@@ -1297,7 +1383,7 @@ master branch of firelab/windninja as read on 9 December 2026); no WindNinja out
 The arrows of the KMZ are drawn in the UTM frame and their corners are taken to longitude and latitude
 (WGS 84), so they point along the wind on the globe. ``Angle`` is the direction the wind comes from clockwise
 from true north: the grid direction plus the meridian convergence at the cell. The grids and the shapefile keep
-directions from grid north, as above. By default the top of the colour scale is the largest speed of the field,
+directions from grid north unless ``--output-north true`` is given. By default the top of the colour scale is the largest speed of the field,
 as in WindNinja, so the colours of two runs do not compare; ``--kmz-max-speed`` fixes it, and a speed above it
 is drawn in the top class, whose legend line then reads ``> bound``. A speed on a bound is in the class below
 it, as in WindNinja; the legend prints each upper bound 0.01 lower. A field whose largest speed is below 0.05
@@ -1335,7 +1421,7 @@ file that names a speed grid and a direction grid for each time. ``query --atm``
    tools/make_steer_library.py query CASE_DIR --direction 240 --speed 8 --height 6.096 --grids DIR
        --speed-units mph --atm [--time 2026-08-04T15:00] [--cloud-cover 20]
    tools/make_steer_library.py atm CASE_DIR --height 10 --schedule schedule.txt --grids DIR --speed-units kph
-       [--cloud-cover 20] [--prefix TEXT] [--prj FILE]
+       [--direction-north true] [--cloud-cover 20] [--prefix TEXT] [--prj FILE]
 
 The file follows the one WindNinja writes (``farsiteAtm.cpp``); the FlamMap 6.2 help describes the same form. It
 has a keyword line ``WINDS``, a units line, and one line per time, ``MM DD HHMM`` (local time) and the two grids:

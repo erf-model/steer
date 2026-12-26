@@ -8,6 +8,7 @@ each row, with the attributes
 
     speed      number, 16 wide, 1 decimal     the speed in the units asked for
     dir        whole number, 8 wide           the direction the wind comes from, degrees clockwise from grid north
+                                              (from true north when given is passed)
     AM_dir     whole number, 8 wide           dir + 180 (less 360 above 360), less 90 (plus 360 below 0): the
                                               rotation ArcMap's arithmetic style takes for an arrow along the wind
     QGIS_dir   whole number, 8 wide           dir + 180 (less 360 above 360): where the wind goes, for QGIS
@@ -50,19 +51,25 @@ def _header(words, box):
             + struct.pack("<8d", box[0], box[1], box[2], box[3], 0.0, 0.0, 0.0, 0.0))
 
 
-def write_points(path, east, north, speed, direction, prj_text=None):
+def write_points(path, east, north, speed, direction, prj_text=None, given=None):
     """Points (east, north) with speed and direction (arrays of one length; a NaN speed leaves the point out, a
     NaN direction leaves its three attributes empty) as path with .shp, .shx and .dbf, and .prj when prj_text is
-    given (a .prj of that name from an earlier export is removed when it is not). Returns the files."""
+    given (a .prj of that name from an earlier export is removed when it is not). given: the values of dir when they
+    are from another north than the map's (true north); AM_dir and QGIS_dir turn an arrow on the map and always follow
+    direction. Returns the files."""
     stem = os.path.splitext(path)[0]
     east, north = np.asarray(east, dtype=float).ravel(), np.asarray(north, dtype=float).ravel()
     speed, direction = np.asarray(speed, dtype=float).ravel(), np.asarray(direction, dtype=float).ravel()
     if not (len(east) == len(north) == len(speed) == len(direction)):
         raise LibraryError("shapefile: %d, %d, %d and %d values for one set of points"
                            % (len(east), len(north), len(speed), len(direction)))
+    named = direction if given is None else np.asarray(given, dtype=float).ravel()
+    if len(named) != len(direction):
+        raise LibraryError("shapefile: %d values of dir for %d points" % (len(named), len(direction)))
     keep = np.isfinite(speed)
     east, north, speed, direction = east[keep], north[keep], speed[keep], direction[keep]
     n = len(east)
+    named = named[keep]
     if n == 0:
         raise LibraryError("shapefile: no cell has a speed")
     if 50 + 14 * n > MAX_WORDS:
@@ -71,8 +78,8 @@ def write_points(path, east, north, speed, direction, prj_text=None):
     if float(speed.min()) < 0.0 or float(speed.max()) >= limit:
         raise LibraryError("shapefile: speeds of %g to %g; a speed is 0 or more and fits the attribute (16 wide, "
                            "1 decimal)" % (float(speed.min()), float(speed.max())))
-    given = direction[np.isfinite(direction)]
-    if np.isinf(direction).any() or (len(given) and not (given.min() >= 0.0 and given.max() <= 360.0)):
+    known = direction[np.isfinite(direction)]
+    if np.isinf(direction).any() or (len(known) and not (known.min() >= 0.0 and known.max() <= 360.0)):
         raise LibraryError("shapefile: directions of %g to %g; a direction is 0 to 360 degrees"
                            % (float(direction[~np.isnan(direction)].min()),
                               float(direction[~np.isnan(direction)].max())))
@@ -83,7 +90,7 @@ def write_points(path, east, north, speed, direction, prj_text=None):
         shp.append(struct.pack(">ii", i + 1, 10) + struct.pack("<idd", POINT, east[i], north[i]))
         row = " %16.1f" % speed[i]
         if math.isfinite(direction[i]):
-            row += "%8d%8d%8d" % directions(float(direction[i]))
+            row += "%8d%8d%8d" % (directions(float(named[i]))[:1] + directions(float(direction[i]))[1:])
         else:
             row += " " * 24
         rows.append(row)

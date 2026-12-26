@@ -46,6 +46,7 @@ from .grids import direction_from, georeference, write_csv
 from .index import LibraryError
 from .query import _real
 from .sample import at_point
+from steer_case.geo import grid_convergence  # noqa: E402  (index.py puts tools/ on the path)
 
 UNITS = {"mps": 1.0, "mph": 0.44704, "kph": 1.0 / 3.6, "kts": 1852.0 / 3600.0}      # to m/s
 COLUMNS = ("station", "time", "lat", "lon", "x", "y", "height", "speed", "direction")
@@ -209,13 +210,6 @@ def at_time(reports, when=None, max_gap=MAX_GAP):
         u, v = (1.0 - t) * ua + t * ub, (1.0 - t) * va + t * vb
         winds.append((a, u, v) if math.hypot(u, v) > CALM else (a, 0.0, 0.0))
     return winds, left_out
-
-
-def grid_convergence(lat, lon, zone):
-    """The bearing of grid north from true north (degrees, clockwise) at a point of a UTM zone, or at
-    arrays of points (on the sphere: within 0.001 degree of the ellipsoid's inside a zone)."""
-    dlam = np.radians(lon - (6.0 * zone - 183.0))
-    return np.degrees(np.arctan(np.tan(dlam) * np.sin(np.radians(lat))))
 
 
 def place(lib, winds):

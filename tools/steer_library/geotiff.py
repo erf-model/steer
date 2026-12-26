@@ -9,7 +9,8 @@ GTRasterType PixelIsArea, the projection, GDAL_NODATA, and GDAL_METADATA holding
 UNITS, as WindNinja's AsciiGrid::exportToTiff sets them. WindNinja writes the same band LZW-compressed in
 tiles; the values, the georeference and the metadata are the same and the bytes are not.
 
-The projection is ProjectedCSType = epsg when given (WGS 84 / UTM: 32600 + zone north, 32700 + zone south).
+The projection is ProjectedCSType = epsg when given (WGS 84 / UTM: 32600 + zone north, 32700 + zone south);
+epsg = 4326 is latitude and longitude, written as GeographicType with x the longitude and y the latitude in degrees.
 A projection known only by the text of a .prj file (wkt) has no code to put in the keys: the file then has no
 projection keys and the text is written beside it as path.aux.xml (<PAMDataset><SRS>), the sidecar GDAL and
 ArcGIS write and read for what a TIFF's own tags do not hold. With neither, the file has no projection. A
@@ -41,9 +42,13 @@ def _metadata(name, units):
 
 def _geo_keys(epsg):
     """The GeoKeyDirectory shorts."""
-    keys = [(1024, 0, 1, 1)] if epsg else []                      # GTModelType: projected
+    degrees = epsg == 4326
+    keys = [(1024, 0, 1, 2 if degrees else 1)] if epsg else []    # GTModelType: geographic or projected
     keys.append((1025, 0, 1, 1))                                   # GTRasterType: PixelIsArea
-    if epsg:
+    if degrees:
+        keys.append((2048, 0, 1, int(epsg)))                       # GeographicType
+        keys.append((2054, 0, 1, 9102))                            # GeogAngularUnits: degree
+    elif epsg:
         keys.append((3072, 0, 1, int(epsg)))                       # ProjectedCSType
         keys.append((3076, 0, 1, 9001))                            # ProjLinearUnits: metre
     flat = [1, 1, 0, len(keys)]

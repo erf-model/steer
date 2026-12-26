@@ -51,8 +51,21 @@ is either mph at 20 ft (--speed-units mph, --height 6.096) or km/h at 10 m
 with --atm the earlier form of the file (WINDS_AND_CLOUDS, three grids per
 line). Without it the file is the current form (WINDS, two grids per line).
 
+Latitude, longitude and true north (a case placed by domain.center_lat_lon):
+--point-coordinates lat_lon reads --reference-point, --point and the lines of
+--points as latitude longitude (degrees, WGS 84), and adds the two columns to
+the CSV. --direction-north true takes the directions given (--direction,
+--directions, --members, --schedule) from true north: they are turned to grid
+north by the angle between the two at domain.center_lat_lon. --output-north
+true writes directions from true north (the printed one, _ang, the
+shapefile's dir and the CSV), each turned at its own place.
+--grid-coordinates geographic writes the asc and tif grids in latitude and
+longitude (EPSG:4326), <prefix>_vel-4326.asc and so on, with directions from
+true north. All default to the case frame and grid north; the KMZ is always in
+latitude and longitude, from true north.
+
     tools/make_steer_library.py atm CASE_DIR --height H --schedule FILE --grids DIR --speed-units mph|kph
-        [--cloud-cover P] [--prefix TEXT] [--prj FILE]
+        [--direction-north grid|true] [--cloud-cover P] [--prefix TEXT] [--prj FILE]
 
 atm writes one atmosphere file for a schedule of winds: FILE has one line per
 time, 'YYYY-MM-DDTHH:MM direction speed [cloud]' (local time, increasing;
@@ -78,7 +91,7 @@ wind against the member's inflow direction). Members come from --members
 writes <prefix>_vel.asc (mean speed) and <prefix>_ang.asc (direction of the
 vector mean) and one grid per other statistic (<prefix>_<name>.asc: std_speed,
 p<P>, pexceed_<T>, preversal; the vector mean's components are in --out and
-the CSV only).
+the CSV only; --out keeps the case frame and grid north).
 
     tools/make_steer_library.py fit CASE_DIR --stations FILE.csv [--station-time YYYY-MM-DDTHH:MM] [--max-gap MIN]
         [--station-units mps|mph|kph|kts] [--report FILE.csv] [--height H] [query's output options]
@@ -123,10 +136,11 @@ import os
 import sys
 
 import numpy as np
+import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from steer_case.wind import meteorological_from_towards  # noqa: E402
-from steer_library import Library, LibraryError, atm, build, ensemble, forecast, grids, hours, stations  # noqa: E402
+from steer_case.wind import from_grid_north, meteorological_from_towards  # noqa: E402
+from steer_library import Library, LibraryError, atm, build, ensemble, forecast, geographic, grids, hours, stations  # noqa: E402
 from steer_library.index import FOLDER  # noqa: E402
 from steer_library.sample import SampleError, at_point  # noqa: E402
 
@@ -141,11 +155,14 @@ def main(argv=None):
     b.add_argument("--reference-point", type=float, nargs=2, metavar=("X", "Y"),
                    help="where the reference speed is taken, m, case frame: from domain.center "
                         "(default the domain centre)")
-    b.add_argument("--directions", type=float, nargs="+", metavar="D", help="a subset of the sweep's directions")
+    b.add_argument("--directions", type=float, nargs="+", metavar="D",
+                   help="a subset of the sweep's directions, as the case gives them")
+    _point_option(b, "--reference-point")
     b.add_argument("--quiet", action="store_true", help="print nothing when the build succeeds")
     q = sub.add_parser("query", help="the wind for a direction and speed at a stored height")
     q.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
     q.add_argument("--direction", type=float, required=True, help="degrees the wind comes from, clockwise from north")
+    _north_option(q, "--direction")
     q.add_argument("--speed", type=float, required=True,
                    help="m/s at the reference point and first height (the local speed there, not the inflow speed)")
     q.add_argument("--height", type=float, required=True, help="m above the ground, one of the library's heights")
@@ -153,6 +170,7 @@ def main(argv=None):
                    help="m, case frame: from domain.center (default the reference point)")
     q.add_argument("--out", help="write the fields at the height to this .npz file")
     _query_output_options(q)
+    _point_option(q, "--point and --points")
     f = sub.add_parser("fit", help="the direction and speed closest to weather stations, and its wind")
     f.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
     f.add_argument("--stations", required=True, metavar="FILE.csv",
@@ -173,12 +191,14 @@ def main(argv=None):
                    help="m, case frame: from domain.center (default the reference point)")
     f.add_argument("--out", help="write the fields at the height to this .npz file")
     _query_output_options(f)
+    _point_option(f, "--point and --points")
     t = sub.add_parser("atm", help="one FARSITE/FlamMap atmosphere file for a schedule of winds")
     t.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
     t.add_argument("--height", type=float, required=True,
                    help="m above the ground, one of the library's heights: 6.096 (20 ft) with mph, 10 with kph")
     t.add_argument("--schedule", required=True, metavar="FILE",
                    help="one line per time: 'YYYY-MM-DDTHH:MM direction speed [cloud]'")
+    _north_option(t, "the schedule's directions")
     t.add_argument("--grids", required=True, metavar="DIR", help="the folder of the .atm and its grids")
     t.add_argument("--speed-units", required=True, choices=list(atm.UNITS), help="mph (ENGLISH) or kph (METRIC)")
     t.add_argument("--prefix", help="the start of the file names (default <case>_<H>m_agl)")
@@ -194,6 +214,7 @@ def main(argv=None):
     e.add_argument("--height", type=float, required=True, help="m above the ground, one of the library's heights")
     e.add_argument("--members", help="file of members, 'direction speed [weight]' per line")
     e.add_argument("--directions", type=float, nargs="+", metavar="D", help="degrees the wind comes from")
+    _north_option(e, "--directions and the directions of --members")
     e.add_argument("--direction-weights", type=float, nargs="+", metavar="W", help="one per direction (default equal)")
     e.add_argument("--speeds", type=float, nargs="+", metavar="S",
                    help="m/s at the reference point and first height")
@@ -204,9 +225,15 @@ def main(argv=None):
                    help="m/s: the probability of a speed above each (default none)")
     e.add_argument("--out", help="write the statistics at the height to this .npz file")
     _output_options(e)
+    _point_option(e, "--points")
     a = ap.parse_args(argv)
     try:
         if a.command == "build":
+            if a.point_coordinates == "lat_lon":
+                if a.reference_point is None:
+                    raise LibraryError("--point-coordinates: only used with --reference-point")
+                a.reference_point = geographic.to_case(grids.case_georeference(a.case_dir), [("", *a.reference_point)],
+                                                       "--reference-point")[0][1:]
             index = build(a.case_dir, a.heights, a.reference_point, a.directions, quiet=a.quiet)
             if not a.quiet:
                 print("library: wrote %s (%d sectors, heights %s m)"
@@ -215,6 +242,13 @@ def main(argv=None):
             return 0
         _check_output_options(a)
         lib = Library(a.case_dir)
+        a.turn = 0.0
+        if getattr(a, "direction_north", "grid") == "true":
+            a.turn = geographic.library_turn(grids.georeference(lib), "--direction-north true")
+            print("directions given from true north, less %.4g degrees to grid north" % a.turn)
+        elif hasattr(a, "direction_north") and _case_from_true_north(lib):
+            print("note: the case gives its directions from true north (wind.direction_north); those given here are from "
+                  "grid north (--direction-north true takes them from true north)")
         if a.command == "ensemble":
             return _ensemble(lib, a)
         if a.command == "atm":
@@ -233,18 +267,26 @@ def _query(lib, a):
     """The wind for a.direction and a.speed at a.height: printed, and written as the options say."""
     if a.atm or a.cloud_cover is not None:
         atm.check_names(a.prefix or _query_prefix(a, _case_name(lib)))
-    w = lib.wind(a.direction, a.speed, a.height)
+    direction = from_grid_north(a.direction, a.turn)
+    if getattr(a, "point_coordinates", "case") == "lat_lon" and a.point:
+        a.point = geographic.to_case(grids.georeference(lib), [("", *a.point)], "--point")[0][1:]
+    w = lib.wind(direction, a.speed, a.height)
     fields = dict(speed=np.hypot(w["u"], w["v"]), u=w["u"], v=w["v"])
-    prepared = _prepare_outputs(lib, a, lambda pts: ensemble.wind_at_points(lib, a.direction, a.speed,
+    prepared = _prepare_outputs(lib, a, lambda pts: ensemble.wind_at_points(lib, direction, a.speed,
                                                                              a.height, pts),
                                 fields, ("speed", "u", "v"))
     x, y = a.point if a.point else lib.index["reference_point"]
     vals = {f: float(at_point(lib.x, lib.y, w[f], x, y, "--point")) for f in ("u", "v", "w", "k")}
     sp = math.hypot(vals["u"], vals["v"])
     frm = meteorological_from_towards(math.degrees(math.atan2(vals["v"], vals["u"])))
+    north = ""
+    if a.output_north == "true":
+        geo = grids.georeference(lib)
+        geographic.library_turn(geo, "--output-north true")
+        frm, north = float(geographic.turned(frm, geographic.turn_at(geo, x, y))), " (true north)"
     print("blend: " + ", ".join("%g degrees x %.6g" % dw for dw in w["weights"]))
-    print("at (%g, %g) m, %g m above the ground: u %.6g  v %.6g  w %.6g m/s; speed %.6g m/s from %.4f degrees; "
-          "k %.6g m^2/s^2" % (x, y, a.height, vals["u"], vals["v"], vals["w"], sp, frm, vals["k"]))
+    print("at (%g, %g) m, %g m above the ground: u %.6g  v %.6g  w %.6g m/s; speed %.6g m/s from %.4f degrees%s; "
+          "k %.6g m^2/s^2" % (x, y, a.height, vals["u"], vals["v"], vals["w"], sp, frm, north, vals["k"]))
     if a.out:
         out = a.out if a.out.endswith(".npz") else a.out + ".npz"   # numpy adds the suffix
         np.savez(out, **{f: w[f] for f in ("u", "v", "w", "k", "x", "y", "ground")})
@@ -349,9 +391,27 @@ def _output_options(p):
     p.add_argument("--kmz-max-speed", type=float, metavar="S",
                    help="the top of the KMZ's colour scale, in the speed units, 0.05 or more (default the largest "
                         "speed of the field); give one value to compare runs")
+    p.add_argument("--output-north", choices=list(grids.NORTHS),
+                   help="the north the directions written and printed are measured from: grid (the default) or true "
+                        "(needs domain.center_lat_lon); the KMZ and geographic grids are always from true north")
+    p.add_argument("--grid-coordinates", choices=list(grids.COORDINATES), default="projected",
+                   help="projected (the default) or geographic: the asc and tif grids in latitude and longitude, "
+                        "EPSG:4326, named -4326 (needs domain.center_lat_lon)")
     p.add_argument("--prj", metavar="FILE", help="copy this projection file beside each grid (in place of the "
                                                  "WGS 84 / UTM one written for a centre given in latitude and "
                                                  "longitude)")
+
+
+def _point_option(p, names):
+    p.add_argument("--point-coordinates", choices=("case", "lat_lon"), default="case",
+                   help="how %s are given: case, x y in m from domain.center (the default), or lat_lon, latitude "
+                        "longitude in degrees (needs domain.center_lat_lon)" % names)
+
+
+def _north_option(p, names):
+    p.add_argument("--direction-north", choices=list(grids.NORTHS), default="grid",
+                   help="the north %s are measured from: grid, the projection's (the default), or true (needs "
+                        "domain.center_lat_lon)" % names)
 
 
 def _cloud_option(p):
@@ -365,7 +425,18 @@ def _g(x):
 
 
 def _query_prefix(a, case):
-    return "%s_%sdeg_%smps_%sm_agl" % (case, _g(a.direction % 360.0), _g(a.speed), _g(a.height))
+    true = "_true" if getattr(a, "direction_north", "grid") == "true" else ""
+    return "%s_%sdeg%s_%smps_%sm_agl" % (case, _g(a.direction % 360.0), true, _g(a.speed), _g(a.height))
+
+
+def _case_from_true_north(lib):
+    """Whether the case folder of the library gives its directions from true north."""
+    path = os.path.join(os.path.dirname(os.path.abspath(lib.folder)), "case_resolved.yaml")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return yaml.safe_load(fh)["wind"].get("direction_north", "grid") in ("true", True)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError):
+        return False                                        # no case description beside the library
 
 
 def _case_name(lib):
@@ -393,6 +464,12 @@ def _check_output_options(a):
             atm.check_names(a.prefix)
         return
     if a.command in ("query", "fit"):
+        if a.atm and a.output_north == "true":
+            raise LibraryError("--output-north true: not with --atm (its direction grids are from the north of their "
+                               "own cells, as WindNinja writes them)")
+        if (a.atm or a.cloud_cover is not None) and a.grid_coordinates != "projected":
+            raise LibraryError("--grid-coordinates geographic: not with %s, which names the projected grids"
+                               % ("--atm" if a.atm else "--cloud-cover"))
         if a.time is not None and not a.atm:
             raise LibraryError("--time: only used with --atm")
         if (a.atm or a.cloud_cover is not None) and not a.grids:
@@ -409,7 +486,16 @@ def _check_output_options(a):
                                "--resolution")
         if a.prefix and (a.atm or a.cloud_cover is not None):
             atm.check_names(a.prefix)
+    if a.point_coordinates != "case" and not (a.points or getattr(a, "point", None)):
+        raise LibraryError("--point-coordinates: only used with %s"
+                           % ("--points" if a.command == "ensemble" else "--point or --points"))
+    if a.command == "ensemble" and a.output_north and not (a.points or (a.grids and a.formats != ["kmz"])):
+        raise LibraryError("--output-north: only used with --points, or --grids with a format other than kmz")
+    if a.grid_coordinates == "geographic" and a.output_north is None:
+        a.output_north = "true"                             # one north for all that a command writes and prints
     if not a.grids:
+        if a.grid_coordinates != "projected":
+            raise LibraryError("--grid-coordinates: only used with --grids")
         if a.prj:
             raise LibraryError("--prj: only used with --grids")
         for option, given in (("--formats", a.formats != ["asc"]), ("--resolution", a.resolution is not None),
@@ -434,12 +520,18 @@ def _prepare_outputs(lib, a, point_values, fields, wind):
     prepared = {}
     if a.grids:
         plan = grids.check_export(lib, a.formats, a.resolution, a.clip, a.vector_resolution, a.kmz_max_speed,
-                                  a.prj)
+                                  a.prj, a.output_north, a.grid_coordinates)
         grids.check_fields(lib, plan, fields, wind, a.speed_units)
     if a.points:
-        points = grids.read_points(a.points)
+        if a.point_coordinates == "lat_lon":
+            points = geographic.to_case(grids.georeference(lib), grids.read_points(a.points, "lat lon [name]' (degrees)"),
+                                        "--points")
+        else:
+            points = grids.read_points(a.points)
         prepared["points"] = points
         prepared["values"] = point_values([(x, y) for _, x, y in points])
+    if a.output_north == "true":
+        geographic.library_turn(grids.georeference(lib), "--output-north true")     # refuses a case with no zone
     if getattr(a, "time", None) is not None:
         prepared["time"] = atm.parse_time(a.time, "--time")
     return prepared
@@ -451,21 +543,25 @@ def _write_outputs(lib, a, prefix, fields, wind, extra, speed_names, prepared):
     if a.grids:
         files, geo, note = grids.export_grids(lib, a.grids, prefix, fields, wind, extra, speed_names,
                                               a.speed_units, a.prj, a.formats, a.resolution, a.clip,
-                                              a.vector_resolution, a.kmz_max_speed)
+                                              a.vector_resolution, a.kmz_max_speed, a.output_north,
+                                              a.grid_coordinates)
         written += files
         print("grids: corner and .prj from %s%s%s" % (geo.source, "; .prj copied from %s" % a.prj if a.prj else "",
                                                     "; " + note if note else ""))
+        if a.output_north == "true" and a.grid_coordinates == "projected":
+            print("grids: directions from true north")
     if a.points:
         out_dir = a.grids or "."
         written += grids.export_points(lib, os.path.join(out_dir, prefix + "_points.csv"), prepared["points"],
-                                       prepared["values"], a.height)
+                                       prepared["values"], a.height, a.output_north,
+                                       a.point_coordinates == "lat_lon")
     for f in written:
         print("wrote %s" % f)
     return written
 
 
 def _atm(lib, a):
-    schedule = atm.read_schedule(a.schedule)
+    schedule = [(when, from_grid_north(d, a.turn), s, c) for when, d, s, c in atm.read_schedule(a.schedule)]
     prefix = a.prefix or "%s_%sm_agl" % (_case_name(lib), _g(a.height))
     atm.check_names(prefix)
     files, geo, note = atm.export_series(lib, a.grids, prefix, a.height, schedule, a.speed_units, a.prj,
@@ -553,6 +649,7 @@ def _ensemble(lib, a):
         source = "--directions and --speeds"
     else:
         raise LibraryError("ensemble: give --members FILE, or --directions and --speeds")
+    members = [(from_grid_north(d, a.turn), s, w) for d, s, w in members]
     stats = ensemble.ensemble(lib, members, a.height, a.percentiles, a.thresholds, source)
     prepared = _prepare_outputs(lib, a, lambda pts: ensemble.at_points(lib, members, a.height, pts, a.percentiles,
                                                                         a.thresholds, source),

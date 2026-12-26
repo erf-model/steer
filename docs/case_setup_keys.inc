@@ -194,6 +194,10 @@
      - –
      - none
      - A sweep: a list of directions, or start, stop and step. One run folder per direction. Not with direction. Accepts see the text.
+   * - ``wind.direction_north``
+     - –
+     - grid
+     - The north direction and directions are measured from: grid (the projection's, the case's y axis) or true (needs domain.center_lat_lon; turned by the angle between the two there; not with geostrophic_wind or a profile table, whose components are along the case's axes). Accepts grid, true.
    * - ``wind.speed_grid``
      - –
      - none

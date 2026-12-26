@@ -11,7 +11,8 @@ a UTM zone. WGS 84.
 with k0 = 0.9996 and N0 = 10^7 m in the southern hemisphere. A domain that
 crosses a zone boundary is projected in the zone of its centre (give ``zone``).
 The y axis of the projection is grid north; it differs from true north by the
-meridian convergence, (lon - lon0) sin(lat), which is not removed.
+meridian convergence, about (lon - lon0) sin(lat) (grid_convergence), which the
+projection does not remove.
 
 The way back (utm_to_latlon) is the reverted series of the same paper (eqs. 11
 and 36), also kept to n^3; a point taken to UTM and back returns within 1e-8
@@ -29,6 +30,14 @@ K0 = 0.9996
 def utm_zone(lon):
     """The UTM zone (1 to 60) of a longitude in degrees."""
     return int(math.floor((float(lon) + 180.0) / 6.0)) % 60 + 1
+
+
+def grid_convergence(lat, lon, zone):
+    """The bearing of grid north from true north (degrees, clockwise) at a point of a UTM zone, or at
+    arrays of points (on the sphere: within 0.001 degree of the ellipsoid's inside a zone). A bearing from
+    grid north is the bearing from true north less this angle."""
+    dlam = np.radians(lon - (6.0 * zone - 183.0))
+    return np.degrees(np.arctan(np.tan(dlam) * np.sin(np.radians(lat))))
 
 
 def latlon_to_utm(lat, lon, zone=None, south=None):

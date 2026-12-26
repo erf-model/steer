@@ -19,7 +19,8 @@ vectors, and CSV at points.
 
 The grids follow WindNinja's output files (name_vel.asc and name_ang.asc): the speed, and the direction the wind
 comes from in degrees clockwise from north. Directions are relative to the grid's north (the y axis of the
-case frame, the projection's northing); the meridian convergence of the projection is not removed. The cells
+case frame, the projection's northing) unless output_north = "true" is asked for: the meridian convergence at each
+cell or point is then added (geographic.py). The cells
 are the library's columns: the corner is half a cell beyond the first column centre and the first row written is
 the north row. An ESRI ASCII grid has one cell size: when the columns are not square (the case builder rounds
 each cell count on its own), the fields are resampled onto square cells of the smaller side, from the domain's
@@ -39,6 +40,9 @@ corner, as many as fit (for columns that are not square, of the square cells' ex
 on them by the same bilinear rule (a point value at each cell
 centre, not a mean over the cell; WindNinja takes the nearest cell's value).
 
+coordinates = "geographic" writes the asc and tif grids in latitude and longitude instead (EPSG:4326), as
+<prefix>_vel-4326.asc and so on, always with directions from true north (geographic.py).
+
 The case frame sits on the map at the origin of case_resolved.yaml's domain section (the domain centre or its
 south-west corner, in the projected frame of domain.center, or in UTM when the centre was given as
 domain.center_lat_lon). A .prj (ESRI WKT of WGS 84 / UTM) is written only for a centre given in latitude and
@@ -51,7 +55,7 @@ import os
 import numpy as np
 import yaml
 
-from . import geotiff, kmz, shapefile
+from . import geographic, geotiff, kmz, shapefile
 from .index import LibraryError
 
 NODATA = -9999.0
@@ -61,15 +65,22 @@ SPEED_UNITS = {"mps": 1.0, "mph": 3600.0 / 1609.344, "kph": 3.6}
 CALM_FRACTION = 1.0e-12     # no direction where the wind is at most this fraction of the speed field
 FORMATS = ("asc", "tif", "shp", "kmz")
 VECTOR_FORMATS = ("shp", "kmz")
+NORTHS = ("grid", "true")
+COORDINATES = ("projected", "geographic")
+DIRECTION_COLUMNS = ("direction", "mean_direction")     # of the CSV at points
 MAX_CLIP = 50.0             # percent of the extent off each side: below this
 MAX_CELLS = 100000000       # of a grid (800 MB as 64-bit floats; a classic TIFF holds 4 GB)
 MAX_VECTORS = 500000        # points of the shapefile and arrows of the KMZ (250 000 arrows: 11 s, 105 MB of KML)
 
 
 class Georeference:
-    """origin: the case frame's (0, 0) in the projected frame; zone, south: the UTM zone, or None; source: text."""
+    """origin: the case frame's (0, 0) in the projected frame; zone, south: the UTM zone, or None; source: text;
+    center: domain.center_lat_lon, or None."""
+    digits = 6              # of the corner in an ASCII grid
 
-    def __init__(self, origin=(0.0, 0.0), zone=None, south=False, source="the case frame (no georeference)"):
+    def __init__(self, origin=(0.0, 0.0), zone=None, south=False, source="the case frame (no georeference)",
+                 center=None):
+        self.center = center
         self.origin = (float(origin[0]), float(origin[1]))
         self.zone = zone
         self.south = bool(south)
@@ -129,7 +140,7 @@ def output_cells(x, y, resolution=None, clip=0.0, option="--resolution", most=MA
 
 
 def check_export(lib, formats=("asc",), resolution=None, clip=0.0, vector_resolution=None, kmz_max_speed=None,
-                 prj=None):
+                 prj=None, output_north=None, coordinates="projected"):
     """Everything export_grids can refuse before it has the fields, as a dict for it: formats, geo, prj_text,
     cells (xs, ys, note) of the grids and vector_cells of the shapefile and the KMZ."""
     formats = tuple(formats)
@@ -154,14 +165,32 @@ def check_export(lib, formats=("asc",), resolution=None, clip=0.0, vector_resolu
         if not (math.isfinite(kmz_max_speed) and kmz_max_speed >= kmz.MIN_TOP):
             raise LibraryError("--kmz-max-speed: %g; the top of the colour scale, %g or more"
                                % (kmz_max_speed, kmz.MIN_TOP))
+    if output_north not in (None,) + NORTHS:
+        raise LibraryError("--output-north: %r; one of %s" % (output_north, ", ".join(NORTHS)))
+    if coordinates not in COORDINATES:
+        raise LibraryError("--grid-coordinates: %r; one of %s" % (coordinates, ", ".join(COORDINATES)))
+    if coordinates == "geographic":
+        if not rasters:
+            raise LibraryError("--grid-coordinates geographic: of the asc and tif grids; neither is among --formats")
+        if output_north == "grid":
+            raise LibraryError("--output-north grid: not with --grid-coordinates geographic, whose north is true north")
+        if prj:
+            raise LibraryError("--prj: not with --grid-coordinates geographic (the grids are WGS 84 latitude and "
+                               "longitude)")
     prj_text = read_prj(prj)                                         # read once: it may be one of the outputs
     geo = georeference(lib)
     if "kmz" in formats and geo.zone is None:
         raise LibraryError("--formats kmz: a KMZ is in longitude and latitude, known only for a case whose centre "
                            "is given as domain.center_lat_lon")
-    plan = dict(formats=formats, geo=geo, prj_text=prj_text, kmz_max_speed=kmz_max_speed)
+    if geo.zone is None and (output_north == "true" or coordinates == "geographic"):
+        geographic.library_turn(geo, "--grid-coordinates geographic" if coordinates == "geographic"
+                                else "--output-north true")
+    plan = dict(formats=formats, geo=geo, prj_text=prj_text, kmz_max_speed=kmz_max_speed,
+                true_north=output_north == "true" or coordinates == "geographic")
     if rasters:
         plan["cells"] = output_cells(lib.x, lib.y, resolution, clip)
+        if coordinates == "geographic":
+            plan["lon_lat"] = geographic.cells(geo, plan["cells"][0], plan["cells"][1], MAX_CELLS)
     if vectors:
         named = "--resolution" if vector_resolution is None else "--vector-resolution"
         if vector_resolution is None and resolution is None:
@@ -199,8 +228,13 @@ def check_fields(lib, plan, fields, wind, units):
 def georeference(lib):
     """The Georeference of a library from its case folder's case_resolved.yaml (the folder above wind_library/);
     the plain case frame when the file is not there."""
+    return case_georeference(os.path.dirname(os.path.abspath(lib.folder)))
+
+
+def case_georeference(case_dir):
+    """The Georeference of a case folder, as georeference()."""
     from steer_case.plan import _resolve_domain          # steer_case sits beside steer_library in tools/
-    path = os.path.join(os.path.dirname(os.path.abspath(lib.folder)), "case_resolved.yaml")
+    path = os.path.join(case_dir, "case_resolved.yaml")
     if not os.path.isfile(path):
         return Georeference(source="the case frame (%s not found)" % path)
     try:
@@ -218,7 +252,7 @@ def georeference(lib):
         src = "the projected frame of domain.center (projection not known: give --prj)"
     else:
         src = "the case frame (%s gives no domain centre)" % path
-    return Georeference(frame.origin, frame.zone, bool(frame.south_hemisphere), src)
+    return Georeference(frame.origin, frame.zone, bool(frame.south_hemisphere), src, frame.lat_lon)
 
 
 def cell_size(x, y):
@@ -245,8 +279,8 @@ def write_grid(path, x, y, field, geo, prj_text=None):
     xll = geo.origin[0] + float(x[0]) - 0.5 * h
     yll = geo.origin[1] + float(y[0]) - 0.5 * h
     with open(path, "w", encoding="ascii") as fh:
-        fh.write("ncols %d\nnrows %d\nxllcorner %.6f\nyllcorner %.6f\ncellsize %.9g\nNODATA_value %g\n"
-                 % (len(x), len(y), xll, yll, h, NODATA))
+        fh.write("ncols %d\nnrows %d\nxllcorner %.*f\nyllcorner %.*f\ncellsize %.9g\nNODATA_value %g\n"
+                 % (len(x), len(y), geo.digits, xll, geo.digits, yll, h, NODATA))
         rows = np.where(np.isfinite(field), field, NODATA).T[::-1]          # north row first, west to east
         for row in rows:
             fh.write(" ".join("%.9g" % a for a in row))
@@ -337,15 +371,19 @@ def read_prj(prj):
 
 
 def export_grids(lib, out_dir, prefix, fields, wind, extra=(), speed_names=(), units="mps", prj=None,
-                 formats=("asc",), resolution=None, clip=0.0, vector_resolution=None, kmz_max_speed=None):
+                 formats=("asc",), resolution=None, clip=0.0, vector_resolution=None, kmz_max_speed=None,
+                 output_north=None, coordinates="projected"):
     """WindNinja-format grids in out_dir (made when missing): <prefix>_vel.asc (the speed field wind[0], in
     units) and <prefix>_ang.asc (the direction the wind of the components wind[1], wind[2] comes from), and
     <prefix>_<name>.asc for each name of extra (in units when the name is in speed_names). prj: a projection file
     copied beside each grid, else the georeference's own when it has one. formats: asc; tif, the same grids as
     GeoTIFF; shp, <prefix>.shp (.shx, .dbf, .prj) of the wind; kmz, <prefix>.kmz of the wind (kmz_max_speed: the
     top of its colour scale, in units; default the field's largest speed). resolution, clip, vector_resolution:
-    see output_cells and the module's text. Returns (files, georeference, note)."""
-    plan = check_export(lib, formats, resolution, clip, vector_resolution, kmz_max_speed, prj)
+    see output_cells and the module's text. output_north: "true" for directions from true north in the asc and
+    tif grids and the shapefile's dir (default grid north). coordinates: "geographic" for asc and tif grids in
+    latitude and longitude, named -4326, with every direction from true north. Returns (files, georeference, note)."""
+    plan = check_export(lib, formats, resolution, clip, vector_resolution, kmz_max_speed, prj, output_north,
+                        coordinates)
     vector_wind = check_fields(lib, plan, fields, wind, units)
     geo, prj_text = plan["geo"], plan["prj_text"]
     if os.path.exists(out_dir) and not os.path.isdir(out_dir):
@@ -356,28 +394,50 @@ def export_grids(lib, out_dir, prefix, fields, wind, extra=(), speed_names=(), u
     grid_formats = [f for f in plan["formats"] if f in ("asc", "tif")]
     if grid_formats:
         xs, ys, note = plan["cells"]
-        speed, direction = wind_on(lib, fields, wind, units, plan["cells"])
+        place, suffix = geo, ""
+        if "lon_lat" in plan:
+            lons, lats, more = plan["lon_lat"]
+            sample = geographic.Sampler(lib, geo, xs, ys, lons, lats)
+            xs, ys, place, suffix = lons, lats, geographic.Geographic(), geographic.SUFFIX
+            note = "; ".join(a for a in (note, more) if a)
+            speed = sample(fields[wind[0]])
+            direction = geographic.turned(direction_from(sample(fields[wind[1]]), sample(fields[wind[2]]),
+                                                         CALM_FRACTION * speed), sample.turn)
+            speed = speed * factor
+        else:
+            def sample(field):
+                return resample(lib.x, lib.y, field, xs, ys)
+            speed, direction = wind_on(lib, fields, wind, units, plan["cells"])
+            if plan["true_north"]:
+                gx, gy = np.meshgrid(xs, ys, indexing="ij")
+                direction = geographic.turned(direction, geographic.turn_at(geo, gx, gy))
         layers = [("vel", speed, "Wind Speed", units), ("ang", direction, "Wind Direction", "degrees")]
         for name in extra:
             speedy = name in speed_names
-            layers.append((name, resample(lib.x, lib.y, fields[name], xs, ys) * (factor if speedy else 1.0), name,
+            layers.append((name, sample(fields[name]) * (factor if speedy else 1.0), name,
                            units if speedy else ""))
         epsg = None if geo.zone is None else (32700 if geo.south else 32600) + geo.zone
+        if "lon_lat" in plan:
+            epsg = geographic.EPSG
         for fmt in grid_formats:
             for end, value, name, unit in layers:
-                path = os.path.join(out_dir, "%s_%s.%s" % (prefix, end, fmt))
+                path = os.path.join(out_dir, "%s_%s%s.%s" % (prefix, end, suffix, fmt))
                 if fmt == "asc":
-                    files += write_grid(path, xs, ys, value, geo, prj_text)
+                    files += write_grid(path, xs, ys, value, place, prj_text)
                 else:
-                    files += geotiff.write_geotiff(path, xs, ys, value, geo.origin, NODATA, epsg, prj_text, name, unit)
+                    files += geotiff.write_geotiff(path, xs, ys, value, place.origin, NODATA, epsg, prj_text, name, unit)
     if "vector_cells" in plan:
         vx, vy, vnote = plan["vector_cells"]
         speed, direction = vector_wind
         east = geo.origin[0] + np.repeat(vx[None, :], len(vy), axis=0)          # the south row first, west to east
         north = geo.origin[1] + np.repeat(vy[:, None], len(vx), axis=1)
         if "shp" in plan["formats"]:
+            given = None
+            if plan["true_north"]:
+                given = geographic.turned(direction.T, geographic.turn_at(geo, east - geo.origin[0],
+                                                                          north - geo.origin[1]))
             files += shapefile.write_points(os.path.join(out_dir, prefix + ".shp"), east, north, speed.T,
-                                            direction.T, prj_text if prj_text is not None else geo.prj())
+                                            direction.T, prj_text if prj_text is not None else geo.prj(), given)
         if "kmz" in plan["formats"]:
             files += kmz.write_kmz(os.path.join(out_dir, prefix + ".kmz"), east, north, float(vx[1] - vx[0]),
                                    speed.T, direction.T, geo.zone, geo.south, units, plan["kmz_max_speed"], prefix)
@@ -386,13 +446,23 @@ def export_grids(lib, out_dir, prefix, fields, wind, extra=(), speed_names=(), u
     return files, geo, note
 
 
-def export_points(lib, path, points, values, height):
+def export_points(lib, path, points, values, height, output_north=None, lat_lon=False):
     """A CSV of values (dict of arrays, one value per point) at points [(name, x, y)]: name, x, y (case frame),
-    easting, northing (the case frame's origin added), height, then one column per value."""
+    easting, northing (the case frame's origin added), with lat_lon latitude and longitude, height, then one column
+    per value. output_north "true": the direction columns from true north at each point."""
     geo = georeference(lib)
     names = list(values)
-    columns = ["name", "x", "y", "easting", "northing", "height"] + names
-    rows = [[p[0], p[1], p[2], p[1] + geo.origin[0], p[2] + geo.origin[1], height]
+    x, y = (np.array([p[k] for p in points]) for k in (1, 2))
+    if output_north == "true":
+        geographic.library_turn(geo, "--output-north true")                 # refuses a case with no zone
+        values = {n: geographic.turned(values[n], geographic.turn_at(geo, x, y)) if n in DIRECTION_COLUMNS
+                  else values[n] for n in names}
+    place, degrees = [], [[] for _ in points]
+    if lat_lon:
+        place = ["latitude", "longitude"]
+        degrees = [[float(a), float(b)] for a, b in zip(*geographic.lat_lon_of(geo, x, y))]
+    columns = ["name", "x", "y", "easting", "northing"] + place + ["height"] + names
+    rows = [[p[0], p[1], p[2], p[1] + geo.origin[0], p[2] + geo.origin[1]] + degrees[i] + [height]
             + [float(values[n][i]) for n in names] for i, p in enumerate(points)]
     return write_csv(path, columns, rows)
 
@@ -411,9 +481,9 @@ def write_csv(path, columns, rows):
     return [path]
 
 
-def read_points(path):
+def read_points(path, what="x y [name]' (m, case frame)"):
     """[(name, x, y)] from a text file of 'x y [name]' per line (spaces or commas; # starts a comment); a point
-    with no name is named by its line number."""
+    with no name is named by its line number. what: the end of a refusal, how a line reads."""
     points = []
     try:
         with open(path, encoding="utf-8") as fh:
@@ -427,7 +497,7 @@ def read_points(path):
         try:
             x, y = float(words[0]), float(words[1])
         except (ValueError, IndexError):
-            raise LibraryError("%s:%d: %r; a point is 'x y [name]' (m, case frame)" % (path, n, line.rstrip("\n")))
+            raise LibraryError("%s:%d: %r; a point is '%s" % (path, n, line.rstrip("\n"), what))
         if not (math.isfinite(x) and math.isfinite(y)):
             raise LibraryError("%s:%d: (%r, %r) is not a finite point" % (path, n, x, y))
         points.append((" ".join(words[2:]) or "point%d" % n, x, y))

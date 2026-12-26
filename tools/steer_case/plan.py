@@ -195,6 +195,24 @@ def _resolve_wind(case, given, problems, plan, base_dir):
         directions = [w["direction"]]
     elif not plan.wind_grid:
         problems.append("wind.direction: required (or wind.directions for a sweep)")
+    plan.given_directions = directions                   # as the case gives them; plan.directions are from grid north
+    plan.folders = ["dir_" + wind.direction_label(v) if plan.sweep else "." for v in directions]
+    plan.north_turn = 0.0
+    if w["direction_north"] == "true" and case["domain"]["center_lat_lon"] is None:
+        problems.append("wind.direction_north = true: needs domain.center_lat_lon (the angle between true north and the "
+                        "projection's)")
+    elif not plan.wind_grid:
+        plan.north_turn = wind.north_turn(case)
+        directions = [wind.from_grid_north(v, plan.north_turn) for v in directions]
+    if plan.wind_grid and "wind.direction_north" in given:
+        problems.append("wind.direction_north has no effect with wind.direction_grid (use wind.grid_north)")
+    elif w["direction_north"] == "true":                 # winds given by components along the case's axes do not turn
+        if case["atmosphere"]["geostrophic_wind"] is not None:
+            problems.append("wind.direction_north = true: not with atmosphere.geostrophic_wind (its components are along "
+                            "the case's axes and give the wind)")
+        if w["profile"] == "table":
+            problems.append("wind.direction_north = true: not with wind.profile = table (its components are along the "
+                            "case's axes; only the faces would turn)")
     plan.directions = directions
 
     # roughness: uniform, or a map with the inflow's own value

@@ -40,7 +40,7 @@ M = [
  ("W24", S, "a missing report as a calm", "        speed = direction = None\n", "        speed = direction = 0.0\n"),
  ("W25", S, "true north taken as grid north", "            u, v = c * u - s * v, s * u + c * v ", "            u, v = u, v "),
  ("W26", S, "the convergence added", "            u, v = c * u - s * v, s * u + c * v ", "            u, v = c * u + s * v, -s * u + c * v "),
- ("W27", S, "the convergence without the latitude", " * np.sin(np.radians(lat))", ""),
+ ("W27", "steer_case/geo.py", "the convergence without the latitude", " * np.sin(np.radians(lat))", ""),
  ("W28", S, "the origin added", "float(east) - frame.origin[0]", "float(east) + frame.origin[0]"),
  ("W29", S, "a station outside the domain accepted", "        if not (lib.x[0] <= x <= lib.x[-1] and lib.y[0] <= y <= lib.y[-1]):", "        if False:"),
  ("W30", S, "a wind blowing backwards counted as close", "bool(speed > 0.0 and math", "bool(math"),
