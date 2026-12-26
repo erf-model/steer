@@ -4,6 +4,7 @@
     tools/make_steer_case.py case.yaml                    write the case
     tools/make_steer_case.py case.yaml --dry-run          check it and print the deck, write nothing
     tools/make_steer_case.py case.yaml --direction 240 --speed 8 --name from_240
+    tools/make_steer_case.py case.yaml --fast --mesh-preset coarse      no solve, about 4000 columns
     tools/make_steer_case.py case.yaml --set mesh.layers=48 --set solver.cfl_max=8
     tools/make_steer_case.py --list-keys                  every key, its default and its range
     tools/make_steer_case.py --example                    a starter case file
@@ -37,7 +38,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from steer_case import library, wind_grid  # noqa: E402
+from steer_case import library, presets, wind_grid  # noqa: E402
 from steer_case import CaseError, apply_override, build, key_reference_yaml, key_table_rst, key_table_text, load_yaml, validate  # noqa: E402
 
 EXAMPLE = """\
@@ -71,7 +72,7 @@ SHORTCUTS = [
     ("--height", "wind.height", "reference height of the wind speed (m)", float),
     ("--direction", "wind.direction", "direction the wind comes from (degrees clockwise from north)", float),
     ("--drive", "wind.drive", "inflow_only, couette, geostrophic_column or geostrophic_inflow", str),
-    ("--cell-size", "mesh.cell_size", "horizontal cell size (m)", float),
+    ("--cell-size", "mesh.cell_size", "horizontal cell size (m); removes mesh.preset and its layers", float),
     ("--layers", "mesh.layers", "number of layers", int),
     ("--top", "domain.top", "height of the domain (m)", float),
     ("--roughness", "surface.roughness", "uniform roughness length (m)", float),
@@ -90,6 +91,11 @@ def parse_args(argv):
         keys.add_argument(option, type=kind, metavar="VALUE", help="%s: %s" % (key, text))
     keys.add_argument("--directions", type=float, nargs="+", metavar="DEG",
                       help="wind.directions: a sweep, one run folder per direction (replaces wind.direction)")
+    keys.add_argument("--fast", action="store_true",
+                      help="solver.mode = mass_consistent: no solve, the profile adjusted to the terrain")
+    keys.add_argument("--mesh-preset", choices=tuple(presets.MESH),
+                      help="mesh.preset: about 4000, 10000 or 20000 horizontal cells for a square domain (replaces mesh.cell_size, layers, "
+                           "first_layer and stretch_ratio)")
     keys.add_argument("--terrain", metavar="FILE", help="terrain.file, relative to the current folder")
     keys.add_argument("--output-dir", metavar="DIR", help="case.output_dir, relative to the current folder")
     keys.add_argument("--set", action="append", default=[], metavar="section.key=value", dest="assignments",
@@ -117,6 +123,12 @@ def parse_args(argv):
 def overrides_from_args(args):
     """The section.key=value assignments of the options, in a fixed order; --set comes last."""
     out = []
+    if args.fast:
+        out.append(("solver.mode", "mass_consistent"))
+    if args.mesh_preset is not None:
+        out += list(presets.mesh_choice(args.mesh_preset).items())
+    elif args.cell_size is not None:
+        out.append(("mesh.preset", None))
     for option, key, _, _ in SHORTCUTS:
         value = getattr(args, option[2:].replace("-", "_"))
         if value is not None:
@@ -135,6 +147,8 @@ def main(argv=None):
     parser, args = parse_args(sys.argv[1:] if argv is None else argv)
     if args.direction is not None and args.directions is not None:
         parser.error("--direction and --directions: give one (--direction is one run, --directions a sweep)")
+    if args.mesh_preset is not None and args.cell_size is not None:
+        parser.error("--mesh-preset and --cell-size: give one")
     if args.list_keys:
         sys.stdout.write(key_table_text())
         return 0

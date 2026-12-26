@@ -18,6 +18,7 @@ LABELS = {
     "domain.top": "Height of the top",
     "domain.origin": "x = 0, y = 0 of the case at",
     "terrain.file": "Elevation file",
+    "mesh.preset": "Mesh preset (instead of a cell size)",
     "mesh.cell_size": "Cell size",
     "mesh.max_grid_size": "Largest box (cells)",
     "mesh.hierarchy_levels": "Coarser grid levels",
@@ -35,6 +36,7 @@ LABELS = {
     "wind.grid_coordinates": "Coordinates of the wind grids",
     "wind.grid_north": "North of the direction grid",
     "surface.roughness": "Roughness length",
+    "solver.mode": "Kind of run",
     "run.ranks": "MPI ranks",
     "run.executable": "steer program",
     "run.mpi_launcher": "MPI launcher",
@@ -59,7 +61,7 @@ GROUPS = {
     ],
     "mesh": [
         ("Horizontal", "The cell counts are rounded to multiples of 8.",
-         ["cell_size", "hierarchy_levels", "max_grid_size"]),
+         ["preset", "cell_size", "hierarchy_levels", "max_grid_size"]),
         ("Vertical", "With a first layer thickness the layers grow from the ground to the top; without it they are "
          "uniform.", ["layers", "first_layer", "stretch_ratio"]),
     ],
@@ -91,9 +93,10 @@ BASIC = {
     "case.name", "case.output_dir",
     "domain.center_lat_lon", "domain.half_width", "domain.top",
     "terrain.file",
-    "mesh.cell_size", "mesh.layers", "mesh.first_layer",
+    "mesh.preset", "mesh.cell_size", "mesh.layers", "mesh.first_layer",
     "wind.speed", "wind.height", "wind.direction",
     "surface.roughness",
+    "solver.mode",
     "run.ranks",
 }
 

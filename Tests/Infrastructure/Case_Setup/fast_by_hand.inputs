@@ -1,0 +1,42 @@
+# The case of fast.yaml written by hand from STEER's documentation, not by the
+# tool. check_case_setup.py runs both and compares the two plotfiles byte for
+# byte. The deck stands in the folder above the case's, whose terrain it reads.
+
+# (X + Y) / (2 sqrt(4000)) = 3600 / 126.49 = 28.46 m; 2400 / 28.46 = 84.3 -> 88
+# and 1200 / 28.46 = 42.2 -> 40, the nearest multiples of 8. 24 layers from 4 m
+# to 1500 m: 4 (r^24 - 1) / (r - 1) = 1500 at r = 1.1970118216099515 (below 1.2;
+# 23 layers would need 1.2115).
+mesh.n_cell         = 88 40 24
+mesh.prob_lo        = -1200 -600 0
+mesh.prob_hi        = 1200 600 1500
+mesh.dz0            = 4
+mesh.stretch_ratio  = 1.1970118216099515
+mesh.max_grid_size  = 32
+
+terrain.type        = xyz
+terrain.file        = fast/terrain.xyz
+terrain.smoothing   = 0
+
+# 0.41 * 8 / ln((10 + 0.03) / 0.03) = 0.5643361734; from 240 is towards 270 - 240 = 30
+bc.inflow_profile   = log_law
+bc.inflow_ustar     = 0.5643361734
+bc.inflow_z0        = 0.03
+bc.inflow_direction = 30
+bc.surface_z0       = 0.03
+bc.xlo              = inflow
+bc.ylo              = inflow
+bc.xhi              = outflow
+bc.yhi              = outflow
+bc.zlo              = surface_layer
+bc.zhi              = slip_wall
+bc.theta_profile_z  = 0
+bc.theta_profile    = 300
+
+init.first_guess    = profile
+init.projection     = 1
+init.alpha_h        = 1.0
+init.alpha_v        = 0.5
+
+steady.stage        = none
+io.plot_file        = by_hand_plt
+io.write_checkpoint = 0

@@ -197,7 +197,7 @@ def prepare(plan, case):
     if not np.hypot(u, v).max() > 0.0:
         raise CaseError("%s = %s: the wind is 0 everywhere in the domain" % (key, speed.source))
     faces = lateral_faces(u, v)
-    no_solve = (case["steer_inputs"] or {}).get("steady.stage") == "none"
+    no_solve = plan.mass_consistent or (case["steer_inputs"] or {}).get("steady.stage") == "none"
     if no_solve:                                        # the mass-consistent adjustment alone: air may cross every face
         faces = dict.fromkeys(FACES, "outflow")
     factors = np.stack([margin(u), margin(v)])

@@ -428,7 +428,7 @@ class FormTests(unittest.TestCase):
         for name in self.form.fields:
             self.assertEqual(self.shown(name), name in layout.BASIC, name)
         visible = {self.form.tabText(i) for i in range(self.form.count()) if self.form.isTabVisible(i)}
-        self.assertEqual(visible, {"case", "domain", "terrain", "mesh", "wind", "surface", "run"})
+        self.assertEqual(visible, {"case", "domain", "terrain", "mesh", "wind", "surface", "solver", "run"})
         self.form.set_advanced(True)
         self.assertTrue(all(self.shown(n) for n in self.form.fields))
         self.assertTrue(all(self.form.isTabVisible(i) for i in range(self.form.count())))
@@ -547,6 +547,28 @@ class WindowTests(unittest.TestCase):
         found = [(w.findings.item(i, 0).text(), w.findings.item(i, 1).text()) for i in range(w.findings.rowCount())]
         expect = [(f.severity.name, rel) for rel, report in written.reports for f in report.sorted()]
         self.assertEqual(found, expect)
+
+    def test_presets_menu_sets_the_fields(self):
+        """One click each: the fast run, a mesh preset over a cell size and layers, and back to the solve."""
+        w = self.window(yaml.safe_load(make_steer_case.EXAMPLE))
+        w.preset_actions["fast"].trigger()
+        w.preset_actions["coarse"].trigger()
+        raw = w.form.raw()
+        self.assertEqual(raw["solver"]["mode"], "mass_consistent")
+        self.assertEqual(raw["mesh"], {"preset": "coarse"})
+        plan = w.check().plan
+        self.assertEqual((plan.nx, plan.ny, plan.mass_consistent), (64, 64, True))
+        w.form.fields["mesh.cell_size"].set_text("50")
+        self.assertIsNone(w.check())
+        self.assertTrue(w.form.fields["mesh.preset"].marked)
+        w.preset_actions["fine"].trigger()
+        self.assertFalse(w.form.fields["mesh.preset"].marked)
+        w.preset_actions["steady"].trigger()
+        plan = w.check().plan
+        self.assertEqual((plan.nx, plan.ny, plan.mass_consistent), (144, 144, False))
+        self.assertNotIn("mode", w.form.raw().get("solver", {}))
+        bar = [a.text() for a in w.findChild(QtWidgets.QToolBar).actions()]
+        self.assertIn("Fast wind", bar)
 
     def test_download_worker_ends_on_any_error(self):
         from steer_window.window import DownloadWorker

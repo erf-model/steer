@@ -33,6 +33,7 @@ import yaml
 from . import fetch
 from . import gryning, jet
 from . import library
+from . import presets
 from . import resume
 from . import roughness as roughness_mod
 from . import terrain as terrain_mod
@@ -95,6 +96,7 @@ class Builder:
     # ----------------------------------------------------------------------------------------------------------
     def prepare_data(self):
         p, t = self.plan, self.case["terrain"]
+        self.notes += presets.notes(p)
         if p.terrain_file is not None:
             self.terrain = terrain_mod.prepare(p.terrain_file, t["format"], t["coordinates"], p.frame, p.margin,
                                                p.point_spacing, t["zero_level"], p.border_flat, p.border_slope,
@@ -112,6 +114,7 @@ class Builder:
                                    "the Rayleigh layer (atmosphere.damping.start)" if p.damping_start is not None
                                    else "the top of the domain (domain.top)", limit,
                                    " or atmosphere.damping.start" if p.damping_start is not None else ""))
+            self.notes += presets.terrain_notes(p, self.terrain.highest)
             for patch in p.patches:
                 flat = self.terrain.flat_level
                 self.patch_terrain[patch.name] = terrain_mod.prepare(
@@ -263,6 +266,8 @@ class Builder:
         deck.section("Potential temperature")
         deck.set("bc.theta_profile_z", [float(v) for v in p.theta_heights])
         deck.set("bc.theta_profile", [float(v) for v in p.theta_values])
+        if p.mass_consistent:
+            return                     # STEER refuses forcing.gravity without a solve
         if p.theta == "neutral":
             deck.set("forcing.gravity", 0.0, "neutral: buoyancy off")
         else:
@@ -284,6 +289,8 @@ class Builder:
 
     def _model(self, deck, blend=True):
         p, m = self.plan, self.case["model"]
+        if p.mass_consistent:
+            return
         deck.section("Closure")
         if m["tke_floor"] > 0.0:
             deck.set("turb.tke_floor", float(m["tke_floor"]))
@@ -337,6 +344,10 @@ class Builder:
 
     def _solver(self, deck, sequencing, max_iterations):
         s = self.case["solver"]
+        if self.plan.mass_consistent:
+            deck.section("No solve: the run ends after the mass-consistent adjustment (solver.mode = mass_consistent)")
+            deck.set("steady.stage", "none")
+            return
         deck.section("Steady iteration")
         if s["w_vnn_cap"] > 0.0:
             deck.set("simplec.w_vnn_cap", float(s["w_vnn_cap"]))
@@ -355,11 +366,13 @@ class Builder:
     def _output(self, deck, tag, checkpoint):
         o = self.case["output"]
         prefix = (o["prefix"] + "_" if o["prefix"] else "") + (tag + "_" if tag else "")
+        if self.plan.mass_consistent:          # beside a solved run's output, not mistaken for it (step 0 is its lowest)
+            prefix += presets.TAG
         deck.section("Output")
         if prefix:
             deck.set("io.plot_file", prefix + "plt")
             deck.set("io.chk_file", prefix + "chk")
-        if o["turbulence_plotfile"]:
+        if o["turbulence_plotfile"] and not self.plan.mass_consistent:
             deck.set("io.turb_plot_file", prefix + "turb")
         if not checkpoint:
             deck.set("io.write_checkpoint", 0)
@@ -469,9 +482,10 @@ class Builder:
         self._theta(deck)
         self._damping(deck)
 
-        deck.section("Set-up names (STEER checks the deck against them)")
-        deck.set("abl.drive", p.drive)
-        deck.set("abl.theta", p.theta)
+        if not p.mass_consistent:
+            deck.section("Set-up names (STEER checks the deck against them)")
+            deck.set("abl.drive", p.drive)
+            deck.set("abl.theta", p.theta)
         if p.geostrophic:
             deck.section("Rotation")
             deck.set("forcing.latitude", float(p.latitude))
@@ -722,6 +736,9 @@ def _run_script(case, plan, runs):
                 lines.append("  [ -n \"$ug\" ] && [ -n \"$vg\" ] || "
                              "{ echo 'run.sh: no geostrophic wind in column/log.txt' >&2; exit 1; }")
                 extra = ' forcing.ug="$ug" forcing.vg="$vg"'
+        if run["own_output"]:
+            lines.append("  rm -rf %s      # of an earlier run; STEER would keep them under other names"
+                         % " ".join(run["own_output"]))
         if run["patches"]:
             lines.append("  touch .parent_start      # the patches take a checkpoint this run writes, not an older one")
         lines.append('  $MPI "$STEER" inputs%s "$@" > log.txt' % extra)
@@ -863,7 +880,8 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
         runs.append({"dir": sub, "label": "gridded wind" if plan.wind_grid else "wind from %g degrees" % direction,
                      "column": plan.geostrophic, "wind_grid": plan.wind_grid,
                      "wind_from_column": plan.geostrophic and plan.geostrophic_wind is None,
-                     "patches": [patch.name for patch in plan.patches], "chk": chk})
+                     "patches": [patch.name for patch in plan.patches], "chk": chk,
+                     "own_output": presets.own_output(deck) if plan.mass_consistent else []})
     result.notes = builder.notes
     result.runs = runs
     result.plan, result.terrain = plan, builder.terrain

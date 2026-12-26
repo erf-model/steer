@@ -142,9 +142,15 @@ SPEC = {
         },
     },
     "mesh": {
+        "preset": Key("choice", None, "In place of cell_size: about 4000 (coarse), 10000 (medium) or 20000 (fine) "
+                      "horizontal cells for a square domain, fewer for a long one. When layers, first_layer and stretch_ratio are all "
+                      "absent it also gives a first layer of 4 m and a growth ratio of at most 1.2, 1.15 or 1.1 "
+                      "(domain.top at least 40 m).",
+                      choices=("coarse", "medium", "fine")),
         "cell_size": Key("number", None, "Target horizontal cell size. The cell counts are the nearest multiples "
-                         "of 8, so the actual size differs slightly.", required=True, **_EXTENT),
-        "layers": Key("integer", None, "Number of layers. Required unless first_layer and stretch_ratio are given.", lo=1),
+                         "of 8, so the actual size differs slightly. Required unless preset is given.", **_EXTENT),
+        "layers": Key("integer", None, "Number of layers. Required unless first_layer and stretch_ratio, or preset, "
+                      "are given.", lo=1),
         "first_layer": Key("number", None, "Thickness of the first layer. Absent: uniform layers.", **_EXTENT),
         "stretch_ratio": Key("number", None, "Ratio between successive layers. With first_layer and no layers: the "
                              "largest ratio allowed, and the layer count follows. With both: the ratio written to "
@@ -298,6 +304,12 @@ SPEC = {
                          lo=2.220446049250313e-16, zero_ok=True),
     },
     "solver": {
+        "mode": Key("choice", "steady", "steady: the steady RANS solve. mass_consistent: no solve, a fast wind "
+                    "(steady.stage = none): the profile adjusted to the terrain so that it conserves mass, like WindNinja's "
+                    "mass-conserving solver. Neutral air with wind.drive: inflow_only; not with a canopy, buildings or "
+                    "nests. The keys of model, atmosphere.damping and solver (but initial_blend) are then not used; "
+                    "model.tke_floor only in the table of wind.profile: gryning or low_level_jet.",
+                    choices=("steady", "mass_consistent")),
         "max_iterations": Key("integer", 20000, "steady.max_iterations.", lo=1),
         "residual_tolerance": Key("number", None, "steady.residual_tol (STEER's default 5e-5).", lo=0.0, lo_open=True),
         "residual_drop_orders": Key("number", None, "steady.residual_drop_orders (STEER's default 4).", lo=0.0, hi=308.0),

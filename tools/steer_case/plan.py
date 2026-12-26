@@ -9,7 +9,7 @@ import math
 import os
 import re
 
-from . import atmosphere, fetch, geo, grid, gryning, jet, wind, wind_grid
+from . import atmosphere, fetch, geo, grid, gryning, jet, presets, wind, wind_grid
 from .errors import CaseError
 from .terrain import Frame
 
@@ -90,7 +90,8 @@ def _resolve_domain(case, given, problems):
 
 
 def _resolve_mesh(case, frame, problems, plan):
-    m = case["mesh"]
+    m = presets.mesh_keys(case, frame, problems)
+    plan.mesh_preset = m["preset"]
     top = case["domain"]["top"]
     plan.nx = grid.horizontal_cells(frame.x_hi - frame.x_lo, m["cell_size"])
     plan.ny = grid.horizontal_cells(frame.y_hi - frame.y_lo, m["cell_size"])
@@ -140,6 +141,9 @@ def _resolve_mesh(case, frame, problems, plan):
                 problems.append("mesh.first_layer = %g, mesh.stretch_ratio = %g and mesh.layers = %d end at %.6g m, not "
                                 "at domain.top = %g m; give two of the three, or domain.top = %.6g"
                                 % (dz0, ratio, layers, plan.top, top, plan.top))
+    if case["solver"]["mode"] == "mass_consistent":     # the coarse levels only start a solve
+        plan.hierarchy_levels, plan.grid_sequencing = 1, False
+        return
     levels = m["hierarchy_levels"]
     if levels == "auto":
         plan.hierarchy_levels = grid.hierarchy_levels(plan.nx, plan.ny, plan.max_grid_size)
@@ -701,6 +705,7 @@ def resolve(case, given, base_dir):
     _resolve_atmosphere(case, given, problems, plan)
     _resolve_surface(case, given, problems, plan, base_dir)
     _resolve_nests(case, problems, plan, frame)
+    presets.check(case, given, problems, plan)
 
     t = case["terrain"]
     plan.terrain_file = _path(base_dir, t["file"]) if t["file"] is not None else None

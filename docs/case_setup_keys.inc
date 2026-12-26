@@ -143,14 +143,18 @@
      - Unit
      - Default
      - Meaning and accepted values
+   * - ``mesh.preset``
+     - –
+     - none
+     - In place of cell_size: about 4000 (coarse), 10000 (medium) or 20000 (fine) horizontal cells for a square domain, fewer for a long one. When layers, first_layer and stretch_ratio are all absent it also gives a first layer of 4 m and a growth ratio of at most 1.2, 1.15 or 1.1 (domain.top at least 40 m). Accepts coarse, medium, fine.
    * - ``mesh.cell_size``
      - m
-     - required
-     - Target horizontal cell size. The cell counts are the nearest multiples of 8, so the actual size differs slightly. Accepts a number > 0.
+     - none
+     - Target horizontal cell size. The cell counts are the nearest multiples of 8, so the actual size differs slightly. Required unless preset is given. Accepts a number > 0.
    * - ``mesh.layers``
      - –
      - none
-     - Number of layers. Required unless first_layer and stretch_ratio are given. Accepts an integer ≥ 1.
+     - Number of layers. Required unless first_layer and stretch_ratio, or preset, are given. Accepts an integer ≥ 1.
    * - ``mesh.first_layer``
      - m
      - none
@@ -462,6 +466,10 @@
      - Unit
      - Default
      - Meaning and accepted values
+   * - ``solver.mode``
+     - –
+     - steady
+     - steady: the steady RANS solve. mass_consistent: no solve, a fast wind (steady.stage = none): the profile adjusted to the terrain so that it conserves mass, like WindNinja's mass-conserving solver. Neutral air with wind.drive: inflow_only; not with a canopy, buildings or nests. The keys of model, atmosphere.damping and solver (but initial_blend) are then not used; model.tke_floor only in the table of wind.profile: gryning or low_level_jet. Accepts steady, mass_consistent.
    * - ``solver.max_iterations``
      - –
      - 20000

@@ -614,10 +614,10 @@ the wind through every face by one value for all heights, which matters most nea
 lightest. The notes estimate it at ``wind.height`` over flat ground, ``log.txt`` has the value STEER used, and the case is refused when the estimate is above 25 % of the
 faces' mean speed.
 
-**Without a solve.** ``steer_inputs: {steady.stage: none}`` stops after the mass-consistent adjustment (``init.projection``),
-as WindNinja's mass-conserving solver does. All four faces are then outflow faces, through which the adjustment may
-change the flow. STEER refuses inputs that have no effect without a solve;
-``Tests/Infrastructure/Case_Setup/wind_grid_adjust.yaml`` lists the ones to remove.
+**Without a solve.** ``solver.mode: mass_consistent`` (`Fast wind without a solve`_) stops after the mass-consistent
+adjustment. All four faces are then outflow faces, through which the adjustment may change the flow.
+``Tests/Infrastructure/Case_Setup/wind_grid_adjust.yaml`` reaches the same deck through ``steer_inputs``, with each key
+that STEER refuses without a solve removed by hand.
 
 **Limits.**
 
@@ -874,8 +874,8 @@ ground, where they lost only 2 to 3 points less, so the terrain is not the main 
 These three changes are not options of the tool. The first one makes the storm's scaled misfit larger, 5.5 m/s in place of 4.1.
 
 In the WRF hour the mean speed rises from 10 m/s in the west to 19 m/s in the middle of the domain, which a neutral run that is
-held at the faces does not follow. ``steer_inputs: {steady.stage: none}`` stops after the mass-consistent adjustment and stays
-closer to the model (`A wind that varies over the domain`_ has the other keys it needs); the table then says ``no solve``.
+held at the faces does not follow. ``solver.mode: mass_consistent`` stops after the mass-consistent adjustment and stays
+closer to the model (`Fast wind without a solve`_); the table then says ``no solve``.
 
 *Limits.*
 
@@ -891,6 +891,139 @@ closer to the model (`A wind that varies over the domain`_ has the other keys it
 - When no face is an outflow face, an hour with much more air in than out, or out than in, is refused
   (`A wind that varies over the domain`_). So is a calm hour.
 - Each hour's folder holds its own copy of the terrain.
+
+Mesh presets
+------------
+
+``mesh.preset`` takes the place of ``mesh.cell_size``. It asks for a number of horizontal cells, so the same word fits a small and a
+large domain. The numbers and the rule are those of WindNinja's mass-conserving solver (``src/ninja/mesh.cpp`` of `firelab/windninja
+<https://github.com/firelab/windninja>`_; we thank its authors at the USDA Forest Service):
+
+.. math::
+
+   \Delta x = \frac{X + Y}{2\sqrt{N}},
+
+with :math:`X` and :math:`Y` the lengths of the domain and :math:`N` the number of cells asked for. The counts then go to the nearest
+multiples of 8, as for ``mesh.cell_size``.
+
+.. list-table::
+   :header-rows: 1
+
+   * - ``mesh.preset``
+     - :math:`N`
+     - Cells of a square domain
+     - Largest growth of the layers
+   * - ``coarse``
+     - 4000
+     - 64 × 64
+     - 1.2
+   * - ``medium``
+     - 10000
+     - 104 × 104
+     - 1.15
+   * - ``fine``
+     - 20000
+     - 144 × 144
+     - 1.1
+
+A long domain gets fewer cells, :math:`4XY/(X+Y)^2` of these: 3520 with ``coarse`` when it is twice as long as wide, 960 (120 × 8) when it
+is 20 times as long. Below 24 cells on a side a note says so.
+
+The layers are STEER's own choice, not WindNinja's: the first is 4 m thick and each is thicker than the one below by at most the factor
+in the table. With ``mesh.layers`` alone given, that number of layers grows from 4 m to the top, by
+whatever factor that takes. With ``mesh.first_layer`` or ``mesh.stretch_ratio`` given, the preset sets the horizontal cells alone, and the
+vertical keys mean what they mean without a preset. ``domain.top`` is at least 40 m with the preset's layers.
+
+A preset fixes the number of cells, not the accuracy. Over a 16 km domain ``coarse`` has 250 m cells, which smooth out any hill narrower
+than about 1 km. For a result to rely on, choose ``mesh.cell_size`` from the terrain and compare two sizes.
+
+Fast wind without a solve
+-------------------------
+
+``solver.mode: mass_consistent`` stops after the mass-consistent adjustment: the inflow profile is laid over the terrain and changed
+as little as possible to conserve mass (``init.projection``), like WindNinja's mass-conserving solver. The deck has
+``steady.stage = none``. The result is the plotfile ``fast_plt00000``; no iterations
+follow.
+
+.. code-block:: bash
+
+   python3 tools/make_steer_case.py case.yaml --fast --mesh-preset coarse --name butte_fast
+
+The steady solve of the same case starts from the same wind when it has no grid sequencing. (Two exceptions: with a gridded wind all
+four faces are outflow faces here, and the turbulence energy always takes the 100 m length cap, whatever ``model.length_scale_cap`` is.) It has no wakes, no separation and no pressure or friction forces, so the lee of a hill is where it differs
+most from the solve.
+
+Measured over Big Southern Butte (Idaho): 16 km square, a relief of 785 m, 8.3 m/s at 3 m from 222 degrees, z0 = 0.01 m, the wind at
+10 m above the mesh's ground more than 2 km from the faces. The lee is 500 to 3000 m behind the highest cell and 2.4 km wide, and the
+upwind area is its mirror image. "Weight 1" is ``solver.initial_blend: [1, 1]``. The case has ``domain.center: [9345., 10080.]`` in the
+frame of the 30 m elevation file, ``half_width: 8000.``, ``top: 2800.`` and defaults elsewhere; the winds are interpolated in the logarithm
+of the height. With 250 m cells they depend on where the cells fall on the hill, so another centre gives other values: 23.2 and 14.9 m/s at
+the highest cell, without and with a solve, in one trial.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Wind at 10 m (m/s)
+     - Upwind mean
+     - Highest cell
+     - Lee mean
+     - RMS from the solve
+   * - ``coarse``, no solve
+     - 8.0
+     - 21.9
+     - 8.3
+     - 1.9
+   * - ``coarse``, no solve, weight 1
+     - 9.1
+     - 17.7
+     - 9.4
+     - 2.0
+   * - ``coarse``, solved
+     - 8.3
+     - 16.0
+     - 3.1
+     -
+   * - ``medium``, no solve
+     - 8.2
+     - 23.6
+     - 7.9
+     - 2.1
+   * - ``medium``, no solve, weight 1
+     - 9.2
+     - 19.2
+     - 9.1
+     - 2.1
+   * - ``medium``, solved
+     - 8.3
+     - 15.8
+     - 3.1
+     -
+
+The lee is where the missing solve matters: the wind there is more than twice the solve's with either weight. On the summit much of the
+excess comes from the weight. The meshes differ less: 0.5 m/s RMS between ``coarse`` and ``fine`` without a solve, and 0.6 m/s between
+``coarse`` and ``medium`` solved. These numbers compare two STEER runs, not a run with measurements.
+
+- **Not WindNinja's numbers.** ``solver.initial_blend`` is 1 in the horizontal and 0.5 in the vertical, STEER's default for the start of a
+  solve; WindNinja's neutral air has 1 in both (``solver.initial_blend: [1, 1]``), and 0.5 is within its slightly stable range. WindNinja also gives each column the roughness of its own ground. Here
+  the profile has one roughness, ``wind.upstream_roughness`` (default ``surface.roughness``), and a ``surface.roughness_map`` does not
+  change the wind.
+- **One file for both.** Keys that act in the solve alone (``model``, ``solver``, ``atmosphere.damping``, ``mesh.hierarchy_levels``,
+  ``output.turbulence_plotfile``) stay out of the deck. The ones the file gives are listed in ``case_summary.txt``.
+  ``model.tke_floor`` still acts in the table of ``wind.profile: gryning`` or ``low_level_jet``.
+  The checks on their values stay: a value refused in a steady case is refused here too.
+- **Output names.** The run writes ``fast_plt00000`` (and ``fast_chk00000`` with ``output.checkpoint``), and running it again
+  replaces them. A solved run's plotfiles in the same folder stay; ``tools/steer_plot.py`` then asks for the plotfile to draw.
+- **Refused**, since the result would be another flow: ``wind.drive`` other than ``inflow_only``, ``atmosphere.theta`` other than
+  ``neutral`` (so also the stable forms of ``wind.profile``), ``surface.canopy``, ``surface.buildings``, ``nests``, and ``steady.stage``,
+  ``init.projection`` and ``init.first_guess`` in ``steer_inputs``.
+- **High terrain.** The ground may come closer to ``domain.top`` than in a solved run, which has a damping layer there. Above 70 % of the
+  top a note says so: the wind over the summit is then too fast, or the adjustment does not converge and STEER stops.
+- **Other ``steer_inputs``** go to the deck as they are. STEER refuses the ones that need a solve, and the deck checker names them.
+- **No verdict.** ``log.txt`` has no ``steady`` line, as nothing is iterated. ``run.sh`` therefore runs every direction again instead of
+  skipping the finished ones, and ``make_steer_library.py build`` refuses the folder: a wind library, with its ensembles and
+  WindNinja-format grids, needs solved runs.
+- **Ranks.** STEER gives each rank whole boxes of up to ``mesh.max_grid_size`` cells a side. ``coarse`` over a square is one box of 64 ×
+  64, so a second rank has nothing to do; set ``mesh.max_grid_size: 32`` for up to four.
 
 Upstream roughness of each direction
 ------------------------------------
@@ -1918,7 +2051,11 @@ A few keys can be changed on the command line without editing the YAML file; eac
    * - ``--directions DEG [DEG ...]``
      - ``wind.directions`` (replaces ``wind.direction``)
    * - ``--cell-size``, ``--layers``, ``--top``
-     - ``mesh.cell_size``, ``mesh.layers``, ``domain.top``
+     - ``mesh.cell_size`` (removes ``mesh.preset`` and with it the preset's layers: give ``--layers`` if the file has none), ``mesh.layers``, ``domain.top``
+   * - ``--mesh-preset coarse|medium|fine``
+     - ``mesh.preset`` (removes ``mesh.cell_size``, ``layers``, ``first_layer`` and ``stretch_ratio``)
+   * - ``--fast``
+     - ``solver.mode = mass_consistent``
    * - ``--terrain FILE``, ``--roughness``
      - ``terrain.file``, ``surface.roughness``
    * - ``--max-iterations``, ``--ranks``, ``--executable``
@@ -2057,7 +2194,7 @@ The case set-up window
 
 - **Basic mode.** The window opens with only the settings a case needs: the case name and folder, the centre in
   latitude and longitude, the half-width and top, the elevation file, the cell size and layers, the wind speed,
-  height and direction, the roughness and the MPI ranks. Every other key keeps its default. **Show all settings**
+  height and direction, the roughness, the mesh preset, the kind of run and the MPI ranks. Every other key keeps its default. **Show all settings**
   (toolbar and View menu) shows every key. A key that a file gives, or that a check refuses, shows in the basic mode
   too, so no value is hidden.
 - **Form.** One tab per section of the case description and one field per key, with plain labels in groups (the
@@ -2068,6 +2205,10 @@ The case set-up window
   ``[0, 500, 1000]`` is read too. File and folder keys have a **Browse** button; a choice inside the case file's
   folder is written relative to it. Nested patches are added and removed on the ``nests`` tab. Keys the form does
   not know are kept when the file is saved.
+- **Presets.** **Fast wind** (toolbar and Presets menu) sets ``solver.mode`` to ``mass_consistent``
+  (`Fast wind without a solve`_), and **Steady solve** clears it. **Coarse**, **Medium** and **Fine mesh** set
+  ``mesh.preset`` and empty the cell size and the layers (`Mesh presets`_). They change the form only; **Write case** or
+  **Run** uses it.
 - **Open and Save** read and write the same YAML as ``make_steer_case.py``; a file read and saved again holds the same
   values.
 - **Check** resolves the case without writing it. A refused key marks its field in red (the refusal is in its

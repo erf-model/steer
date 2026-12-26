@@ -86,6 +86,8 @@ def steps(case_dir, runs, skip_finished=True, note=None):
                 wind_grid.fill(base)
             except CaseError as err:
                 raise RunError("; ".join(err.problems))
+        for name in run.get("own_output", ()):        # of an earlier run without a solve, as run.sh
+            shutil.rmtree(os.path.join(base, name), ignore_errors=True)
         since = None
         if run["patches"]:
             marker = os.path.join(base, PARENT_START)  # the patches take a checkpoint this run writes
