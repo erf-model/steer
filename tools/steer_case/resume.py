@@ -20,6 +20,8 @@ import hashlib
 import os
 import re
 
+from . import slope_wind
+
 RECORD = ".steer_ran"
 DATA = ".steer_case_data"
 # every verdict STEER prints (App.cpp), the joint run's too; only "steady" counts
@@ -62,6 +64,17 @@ def steady_plotfile(folder):
     return found
 
 
+def slope_plotfile(folder):
+    """Whether the run that adds the slope wind (slope_wind.py) wrote a plotfile that is there."""
+    log = os.path.join(folder, slope_wind.LOG)
+    if not os.path.isfile(log):
+        return False
+    prefix = plot_prefix(os.path.join(folder, slope_wind.DECK))
+    with open(log, encoding="utf-8", errors="replace") as handle:
+        names = [m.group(1) for m in (re.match(r"steer: wrote (%s[0-9]+)\s*$" % re.escape(prefix), line) for line in handle) if m]
+    return bool(names) and os.path.isfile(os.path.join(folder, names[-1], "Header"))
+
+
 def decks(run):
     """The deck files of a direction, relative to its folder with ``/`` (run.sh uses them on every system)."""
     files = ["inputs"]
@@ -70,6 +83,8 @@ def decks(run):
     if run.get("wind_grid"):
         files.append("wind_grid/inputs")
     files += ["nest_%s/inputs" % p for p in run["patches"]]
+    if run.get("slope_wind"):
+        files.append(slope_wind.DECK)
     return files
 
 
@@ -115,7 +130,7 @@ def finished(base, run, args=()):
     except OSError:                                # a deck or the data list is missing: write the case again
         return False
     folders = [base] + [os.path.join(base, "nest_" + p) for p in run["patches"]]
-    return all(steady_plotfile(f) is not None for f in folders)
+    return all(steady_plotfile(f) is not None for f in folders) and (not run.get("slope_wind") or slope_plotfile(base))
 
 
 def start(base, run, args=()):
@@ -124,6 +139,8 @@ def start(base, run, args=()):
         log = os.path.join(folder, "log.txt")
         if os.path.isfile(log):
             os.remove(log)
+    if run.get("slope_wind") and os.path.isfile(os.path.join(base, slope_wind.LOG)):
+        os.remove(os.path.join(base, slope_wind.LOG))
     data = record_bytes(base, run, args)
     with open(os.path.join(base, RECORD), "wb") as handle:
         handle.write(data)

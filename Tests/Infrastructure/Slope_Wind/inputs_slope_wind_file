@@ -1,0 +1,13 @@
+# init.slope_wind_file (Tests/Infrastructure/Slope_Wind/README.md): 16 x 8 x 8 cells over a round hill in two boxes, no
+# solve. The wind (init.first_guess or io.restart), the faces (bc.*), the file and the
+# output names are given on the command line.
+mesh.n_cell           = 16 8 8
+mesh.prob_hi          = 1600. 800. 400.
+mesh.max_grid_size    = 8
+
+terrain.type          = agnesi
+terrain.hill_shape    = round
+terrain.hill_height   = 40.
+terrain.hill_half_width = 200.
+
+steady.stage          = none

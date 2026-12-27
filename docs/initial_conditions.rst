@@ -734,3 +734,38 @@ consistent with the sounding. It is a starting point, not a RANS solution: it do
 equations.
 
 A restart (``io.restart``) cannot be combined with ``init.first_guess``: the checkpoint already holds the state.
+
+.. _slope-wind-file:
+
+A slope wind from a file
+------------------------
+
+``init.slope_wind_file`` adds a layer of air that moves along the ground, for example the wind up a sunlit slope, and then makes one
+mass-consistent adjustment. The file gives the layer's depth :math:`d` and horizontal velocity :math:`(u_s, v_s)` in every column.
+The case tool writes it from the sun, the shading and the terrain (:ref:`slope-winds`). It works with ``steady.stage = none``, in two ways:
+
+- on the first guess (``init.first_guess = profile`` or ``column``), before its adjustment;
+- on the wind of a checkpoint (``io.restart``), which is then adjusted once with ``init.alpha_h`` and ``init.alpha_v``. The deck
+  needs the ``bc.*`` types of the faces, as the adjustment does. The checkpoint's :math:`\theta`, :math:`k` and :math:`p` stay, so :math:`p` no
+  longer balances the new wind.
+
+A solve is refused: the momentum equations hold no force for the added wind and would remove it.
+
+At a :math:`u` face between the columns 1 and 2 the added velocity in layer :math:`k` is
+
+.. math::
+
+   \Delta u_k = \tfrac12 \sum_{c=1,2} u_{s,c}\, f_{c,k}, \qquad
+   f_{c,k} = \min\Bigl(1, \max\Bigl(0, \frac{d_c - h_{k-1/2}}{h_{k+1/2} - h_{k-1/2}}\Bigr)\Bigr),
+
+with :math:`h` the height of the face's lower and upper edge above the ground; :math:`v` likewise. The sum of :math:`\Delta u_k` times the
+layer thickness is then the mean of :math:`u_s d`, however thick the cells are. The added :math:`w` is the one that carries nothing through the
+coordinate surfaces, so the added air follows the ground.
+
+On a lateral wall (``slip_wall``, ``no_slip_wall``) nothing is added to the velocity through it. On inflow and outflow faces the layer is
+added like anywhere else, so the inflow of this field is the case's profile plus the layer.
+
+The file is binary and little-endian: 2 ``int32``, ``nx ny`` (the horizontal counts of ``mesh.n_cell``), then ``nx ny`` ``float64`` of
+:math:`d` (m), of :math:`u_s` and of :math:`v_s` (m/s), with x fastest. The log names the file and gives the number of columns with a
+layer, the largest depth and the largest speed. The checkpoint of the run records the slope wind. STEER refuses to add a second
+one to it, to solve from it, and to take it as ``bc.nest_parent``.

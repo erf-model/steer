@@ -151,6 +151,9 @@ Quick reference
    * - ``init.obrien``
      - ``0``
      - O'Brien vertical-velocity correction
+   * - ``init.slope_wind_file``
+     - none
+     - Slope wind added to the first guess or a checkpoint
    * - ``init.column_tol``
      - ``1e-8``
      - Convergence tolerance of the single-column solve
@@ -940,7 +943,8 @@ Quick reference
 --------
 
 See :doc:`initial_conditions`. The keys other than ``init.first_guess`` are refused with ``init.first_guess = none``.
-A restart cannot be combined with ``init.*`` keys.
+A restart cannot be combined with ``init.*`` keys. The exception to both is ``init.slope_wind_file`` on a restart, with
+``init.alpha_h``, ``init.alpha_v`` and ``init.projection``.
 
 .. list-table::
    :header-rows: 1
@@ -977,6 +981,15 @@ A restart cannot be combined with ``init.*`` keys.
    * - ``init.obrien``
      - ``0``
      - 0 or 1. The O'Brien correction of the vertical velocity before the adjustment. Not with ``nest``.
+   * - ``init.slope_wind_file``
+     - none
+     - A file: a layer of slope wind, its depth (0 to 10000 m) and horizontal velocity (each component at most 50 m/s in
+       size) in every column of the mesh, added to the first guess (``profile`` or ``column``) before the adjustment, or to the wind of
+       ``io.restart``, which is then adjusted once more; :doc:`initial_conditions` has the format. On a restart ``init.alpha_h`` and
+       ``init.alpha_v`` are read too, with the ``bc.*`` types of the faces and ``solver.*``. Needs ``steady.stage = none`` and
+       ``init.projection = 1``. Not with ``init.first_guess = nest``, a nest face, an immersed ground, buildings, a canopy or PV
+       panels, nor on a checkpoint that already holds a slope wind. A checkpoint that holds one is refused by a solve and as
+       ``bc.nest_parent``.
    * - ``init.column_tol``
      - ``1e-8``
      - Finite, > 0; ``column`` only. Convergence tolerance of the single-column solve: the largest relative change

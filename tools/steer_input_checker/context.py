@@ -185,8 +185,10 @@ class RunContext:
         self.unsteady = self.stage == "unsteady"
         self.first_guess = self.s("init.first_guess")
         self.initialize = self.first_guess in ("profile", "column", "nest")
-        self.reads_bc = self.initialize or self.solve      # bc.* and solver.* are read (Source/App.cpp)
         self.restart = self.s("io.restart") if self.deck.has("io.restart") else ""
+        self.slope_wind = self.deck.has("init.slope_wind_file")
+        # bc.* and solver.* are read (Source/App.cpp)
+        self.reads_bc = self.initialize or self.solve or (self.slope_wind and bool(self.restart))
         self.abl_drive = self.s("abl.drive") if self.deck.has("abl.drive") else ""
         self.abl_theta = self.s("abl.theta") if self.deck.has("abl.theta") else ""
         drives = ("inflow_only", "couette", "pressure_driven", "geostrophic_column", "geostrophic_inflow")

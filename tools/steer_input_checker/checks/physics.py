@@ -104,6 +104,8 @@ class InitChecker(Checker):
                        "Use a longer step or a shorter time.")
         if guess == "none":
             for key in self.deck.keys("init."):
+                if c.slope_wind and key in ("init.slope_wind_file", "init.alpha_h", "init.alpha_v", "init.projection"):
+                    continue
                 if key != "init.first_guess":
                     self.no_effect(key, "without init.first_guess = profile, column or nest")
         else:
@@ -115,10 +117,33 @@ class InitChecker(Checker):
         if c.initialize and c.restart:
             self.error("io.restart", "STEER stops: init.first_guess and io.restart are exclusive (a restart keeps its "
                                      "state).", "Remove init.first_guess (and the init.* keys) on a restart.")
+        if c.slope_wind:
+            self._slope_wind(guess)
         if guess == "column":
             self._column(marching, target)
         if guess == "column":
             self._sponge(marching)
+
+    def _slope_wind(self, guess):
+        """SlopeWind.cpp check_slope_wind: what init.slope_wind_file needs and refuses."""
+        c, key = self.ctx, "init.slope_wind_file"
+        pre = "STEER stops: init.slope_wind_file "
+        if guess == "nest" or c.nest_faces:
+            self.error(key, pre + "is not supported with init.first_guess = nest or a nest face.", "Use a run without a parent.")
+        elif guess == "none" and not c.restart:
+            self.error(key, pre + "has no effect without a wind to add to.",
+                       "Give init.first_guess = profile or column, or io.restart.")
+        if c.solve:
+            self.error(key, pre + "needs steady.stage = none (a solve would remove the added wind).",
+                       "Run the solve first, then restart its checkpoint with this key and steady.stage = none.")
+        if c.i("init.projection") == 0:
+            self.error(key, pre + "needs init.projection = 1.", "Remove init.projection.")
+        if c.restart and c.inflow_profile == "column":
+            self.error(key, pre + "on a restart is refused with bc.inflow_profile = column.", "Remove bc.inflow_profile.")
+        for name, off in (("terrain.representation", "body_fitted"), ("buildings.type", "none"), ("canopy.type", "none"),
+                          ("pv.type", "none")):
+            if self.given(name) and c.s(name) != off:
+                self.error(key, pre + "is not supported with %s = %s." % (name, c.s(name)), "Leave one of the two out.")
 
     def _sponge(self, marching):
         """ColumnSponge.cpp check_column_sponge and Initializer.cpp: the velocity sponge and the cutoff."""

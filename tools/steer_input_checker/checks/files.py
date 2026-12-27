@@ -9,7 +9,7 @@ that says so.
 ERROR:
 
 - a file that does not exist: terrain.file (Source/TerrainSurface.cpp
-  "cannot be read"), mesh.zlevels_file (ZLevels.cpp), bc.inflow_file
+  "cannot be read"), init.slope_wind_file (SlopeWind.cpp), mesh.zlevels_file (ZLevels.cpp), bc.inflow_file
   (InflowProfile.cpp), bc.surface_z0_file and bc.surface_heat_flux_file (SurfaceLayer.cpp), canopy.file,
   canopy.height_file, canopy.lai_file, canopy.cd_file (Canopy.cpp),
   buildings.file (Buildings.cpp), unsteady.probes_file and steady.probes_file
@@ -149,6 +149,13 @@ class FilesChecker(Checker):
                     problem = "terrain.idw_neighbors = %d must be between 1 and the number of points (%d)" % (k, len(rows))
                 if problem:
                     self._format("vapour.ground_flux_file", problem, advice)
+        if c.slope_wind:
+            if not c.s("init.slope_wind_file"):
+                self.error("init.slope_wind_file", "STEER stops: init.slope_wind_file must name a file.",
+                           "Give the file, or remove the key.")
+            path = self._file("init.slope_wind_file")
+            if path:
+                self._slope_wind(path)
         kind = c.s("canopy.type")
         if kind == "patches":
             self._file("canopy.file")
@@ -223,6 +230,23 @@ class FilesChecker(Checker):
 
     def _format(self, key, problem, advice):
         self.error(key, "STEER stops: %s = %s: %s." % (key, self.ctx.s(key), problem), advice)
+
+    def _slope_wind(self, path):
+        """The file's header and size against mesh.n_cell (SlopeWind.cpp read_slope_wind_file). The values are not
+        read: STEER also stops on one that is not finite or outside its range."""
+        key, n = "init.slope_wind_file", self.ctx.n_cell
+        advice = "The file holds 2 int32 (nx ny), then nx ny float64 of the depth, of u and of v, little-endian."
+        with open(path, "rb") as handle:
+            head = handle.read(8)
+        if len(head) < 8:
+            self._format(key, "is shorter than its header (2 int32: nx ny)", advice)
+            return
+        nx, ny = struct.unpack("<2i", head)
+        if n and (nx, ny) != tuple(n[:2]):
+            self._format(key, "is for %d x %d columns; the mesh has %d x %d" % (nx, ny, n[0], n[1]), advice)
+        elif os.path.getsize(path) != 8 + 24 * nx * ny:
+            self._format(key, "has %d bytes; %d x %d columns take %d" % (os.path.getsize(path), nx, ny, 8 + 24 * nx * ny),
+                         advice)
 
     def _pressure_gradient(self, path):
         """The file's header and size against mesh.n_cell (read_pressure_gradient_file). The values are not read:

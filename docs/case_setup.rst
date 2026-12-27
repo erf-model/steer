@@ -174,6 +174,9 @@ The case folder
    * - ``inputs_smooth<N>``, ``terrain_smooth<N>.xyz``
      - With ``terrain.smooth_retries``: the deck and the ground of each retry. ``failed_try<N>/`` holds the log of a failed try
        and the plotfiles and checkpoints that it wrote.
+   * - ``slope_wind.bin``, ``inputs_slope_wind``
+     - With ``slope_wind.time``: the slope wind's layer, and the deck that adds it to a solved run (:ref:`slope-winds`). That run
+       writes ``slope_wind_plt*`` and ``log_slope_wind.txt``.
    * - ``vegetation.xyz``, ``canopy_height.xyz``, ``canopy_lai.xyz``
      - With ``surface.landscape``: the vegetation's height and displacement height (``x y h d``) behind
        ``roughness.xyz``, and with ``trees: canopy`` the forest's height and leaf area index.
@@ -207,11 +210,12 @@ the window's **Run** skip each direction that already holds its answer (``run.re
 print a line for each. A direction holds its answer when
 
 - its record ``.steer_ran`` (in ``dir_<deg>/``, or in the case folder for one direction) equals its decks now (the
-  run's, ``column/inputs``, ``wind_grid/inputs`` and each ``nest_<name>/inputs``, byte for byte), the case's data list
+  run's, ``column/inputs``, ``wind_grid/inputs``, ``inputs_slope_wind`` and each ``nest_<name>/inputs``, byte for byte), the case's data list
   ``.steer_case_data`` (the SHA-256 of each data file the tool wrote: ``terrain.xyz``, ``roughness.xyz``, the patch
-  terrains, ``wind_grid.npy`` and the copied files) and the ``key=value`` arguments given to ``run.sh`` now (the window gives none); and
+  terrains, ``wind_grid.npy``, ``slope_wind.bin`` and the copied files) and the ``key=value`` arguments given to ``run.sh`` now (the window gives none); and
 - the run's ``log.txt`` and each patch's end in STEER's steady verdict (``steer: steady after N iterations``) followed
-  by a plotfile ``<io.plot_file><step>`` that is still there with its ``Header``.
+  by a plotfile ``<io.plot_file><step>`` that is still there with its ``Header``; with ``slope_wind.time``, the plotfile that
+  ``log_slope_wind.txt`` names is there too.
 
 Everything else runs again: a run that stopped at ``steady.max_iterations`` (``not steady``), diverged, was stopped
 or crashed; a direction whose plotfile was removed; a case written again with other settings or other terrain,
@@ -1080,6 +1084,98 @@ excess comes from the weight. The meshes differ less: 0.5 m/s RMS between ``coar
   WindNinja-format grids, needs solved runs.
 - **Ranks.** STEER gives each rank whole boxes of up to ``mesh.max_grid_size`` cells a side. ``coarse`` over a square is one box of 64 ×
   64, so a second rank has nothing to do; set ``mesh.max_grid_size: 32`` for up to four.
+
+.. _slope-winds:
+
+Slope winds from the sun
+------------------------
+
+On a sunny day air rises along warm slopes; at night it runs down cooling ones. STEER's neutral run has neither. ``slope_wind.time``
+adds this wind for one moment, as a thin layer on the ground, to the fast wind or to a finished steady run. The method is the
+diurnal model of WindNinja, in the public domain.
+
+.. code-block:: yaml
+
+   domain:
+     center_lat_lon: [40., -105.]
+   slope_wind:
+     time: 2026-07-15 14:00      # local time
+     utc_offset: -6              # local time less UTC, hours
+     air_temperature: 27.        # degrees C, near the ground
+     cloud_cover: 0.2            # optional
+
+``case_summary.txt`` gives the sun's position, the range of the heat flux, and how fast and how deep the layer is.
+
+**Method.** All of it is in ``tools/steer_case/slope_wind.py``, on the columns of the mesh.
+
+#. *Sun.* The sun's position follows from the time and the centre's latitude and longitude. A column is shaded when the terrain inside
+   the domain hides the sun, and every column is shaded at night.
+#. *Heat flux.* With :math:`s` the sunlight on the slope as a fraction of 1353 W/m² (0 in the shade), :math:`C` the cloud cover,
+   :math:`a` the albedo, :math:`T` the air temperature (K), :math:`B` the Bowen ratio and :math:`c_g` the soil's share, the ground gives
+   the air the sensible heat flux :math:`Q_h` (W/m²)
+
+   .. math::
+
+      Q_h = \frac{B}{1 + B}\,(1 - c_g)\,
+      \frac{(1 - a)\,Q_s + 5.31\cdot 10^{-13}\,T^6 - 5.67\cdot 10^{-8}\,T^4 + 60\,C}{1.12}, \qquad
+      Q_s = \max\bigl(0,\ (990\,s - 30)(1 - 0.75\,C^{3.4})\bigr) .
+
+   Where this is negative the ground cools the air, and :math:`Q_h` comes from the wind instead: the log law of stable air at
+   ``wind.height`` with ``wind.speed`` (at least 1.788 m/s) over the column's roughness, and a temperature scale that depends on the
+   friction velocity and the clouds.
+#. *Slope.* From each column the ground is followed along the fall line in steps of 1.5 cells: downhill where the air is warmed, uphill
+   where it is cooled. The search ends where the ground stops falling (rising), where the light changes, or at the domain's edge. It
+   gives the height :math:`D` and the length :math:`X` of the slope the air has come along.
+#. *Speed.* With :math:`g` gravity, :math:`\rho c_p` the air's heat capacity, :math:`\alpha` the smaller of the slope's mean and local
+   angles and :math:`L_e = 0.05\,D/0.0101`, the speed :math:`S` along the slope is
+
+   .. math::
+
+      S_\mathrm{up} = \Bigl(\frac{Q_h\,g\,D}{0.4\,\rho c_p T}\Bigr)^{1/3}, \qquad
+      S_\mathrm{down} = \Bigl(\frac{-Q_h\,g\,X \sin\alpha}{0.0101\,\rho c_p T}\Bigr)^{1/3}
+      \bigl(1 - e^{-X/L_e}\bigr)^{1/3} .
+
+   It fills a layer :math:`0.05\,D` deep.
+
+The layer goes to ``slope_wind.bin``, which STEER reads as ``init.slope_wind_file`` (:ref:`slope-wind-file`). It depends on the speed of the wind and
+not on its direction, so the directions of a sweep share it.
+
+**The two ways it runs.**
+
+- ``solver.mode: mass_consistent``: the layer joins the first guess and the adjustment follows. The result is ``fast_plt00000``.
+- With a solve: ``inputs`` solves the wind as without the option and writes a checkpoint. Then ``run.sh`` (or the window) runs
+  ``inputs_slope_wind``, which adds the layer to that checkpoint and adjusts it once. The solved wind stays in ``plt*``; the wind with the
+  layer is ``slope_wind_plt*``, its log ``log_slope_wind.txt``. A new time of day needs the case written again, and ``run.sh`` then
+  solves again. Of its arguments, ``run.sh`` passes to this second run those of AMReX (``amrex.*``, ``fabarray.*``), the mesh, the ground, the faces and the
+  pressure solver (``mesh.*``, ``terrain.*``, ``bc.*``, ``solver.*``), and all of them to the solve.
+
+**What it leaves out.**
+
+- It is slope wind alone: no wind along valleys, no pools of cold air, no history of the day. The air temperature is one number.
+- The wind it joins does not feel it, and stays neutral. WindNinja also changes the profile of its wind with the surface's stability,
+  so the two programs give different winds with the same formulas for the layer.
+- The albedo, the Bowen ratio and the soil's share are one number each. WindNinja has values per vegetation (its albedo is 0.1 for trees). The
+  roughness follows ``surface.roughness_map`` or ``surface.landscape``. The displacement height does not enter.
+- The adjustment takes part of the layer, more on short hills and thick cells. On rows of hills with slopes of up to 27 degrees, 50 m
+  cells and a first layer of 5 m, the first cell kept 91 % of the layer's share at a wavelength of 1600 m, 81 % at 800 m and 60 % at
+  400 m; at 800 m it was 86 % with a first layer of 2 m and 61 % with 20 m. On the long straight side of the test below it is 98 %.
+- WindNinja gives the layer's full speed to its nodes inside the layer and nothing to a layer below its first node. STEER gives
+  each cell the share the layer fills.
+- On very rough ground (z0 near 1 m and more) with the wind given at 30 m or higher, the night's heat flux can jump by about a factor of two between nearly equal
+  columns: the stable log law has two solutions there. With 5 m/s at 50 m it is -23 W/m² for z0 = 2.00 m and -41 W/m² for 2.03 m.
+- With ``terrain.border`` the banks along the faces have no slope wind, but a slope is followed onto them.
+- Terrain outside the domain casts no shadow, and a slope ends at the domain's edge. Leave a margin around the area of interest.
+- The height of the slope is found in steps of 1.5 cells, so it is known to about that: on the 800 m ridge of the test below, 118.75 m
+  for the 118.75 m under the column in question, and 75 m of its 81.25 m to the crest.
+- The layer is often thinner than the first cells. The added velocity is then spread over the first cell, and the plotted wind is lower than the
+  speed of the layer. A note in ``case_summary.txt`` says when this is so in most columns.
+- ``make_steer_library.py`` and the exports built on it read the solved wind, ``plt*``, without the layer. ``tools/steer_plot.py`` asks for the
+  plotfile to draw, as the folder holds two.
+- The tests hold the formulas and an idealised ridge (``Tests/Infrastructure/Slope_Wind``). The option has not been compared with measurements or
+  with a WindNinja run.
+- **Refused**: ``atmosphere.theta`` other than ``neutral``, ``nests``, ``terrain.smooth_retries``, a canopy, buildings, a case without
+  ``terrain.file``, ``domain.center_lat_lon``, ``wind.speed`` or ``wind.height`` (so also ``wind.speed_grid``, ``wind.profile: table`` and
+  ``atmosphere.geostrophic_wind``, which take no ``wind.speed``), and the ``steer_inputs`` the tool sets itself.
 
 Upstream roughness of each direction
 ------------------------------------
@@ -2473,7 +2569,10 @@ fire behavior*, USDA Forest Service General Technical Report INT-122) and of Sco
 behavior fuel models: a comprehensive set for use with Rothermel's surface fire spread model*, RMRS-GTR-153), as
 WindNinja tabulates them. The rules that turn fuels and canopy into roughness are those of `WindNinja
 <https://github.com/firelab/windninja>`_, a work of the U.S. government in the public domain; we thank its authors at
-the Missoula Fire Sciences Laboratory.
+the Missoula Fire Sciences Laboratory. ``slope_wind`` follows WindNinja's diurnal model in the same way
+(``src/ninja/cellDiurnal.cpp``, ``solar.cpp``, ``Shade.cpp``); its formulas are written again here and no code is copied. The sun's
+position uses the low-precision formulas of the Astronomical Almanac, as NREL's SOLPOS does; its tests use the examples published
+with SOLPOS and with NREL's Solar Position Algorithm (Reda and Andreas, NREL/TP-560-34302). We thank their authors.
 
 Case keys
 ---------

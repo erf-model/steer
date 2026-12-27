@@ -4349,7 +4349,7 @@ Current tests
        ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_forecast_selftest``,
        ``steer_hourly_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
        ``steer_gryning_selftest``, ``steer_jet_selftest``, ``steer_wind_grid_selftest``,
-       ``steer_presets_selftest``, ``steer_landscape_selftest``
+       ``steer_presets_selftest``, ``steer_slope_wind_selftest``, ``steer_landscape_selftest``
      - The Python unit tests of the deck checker (standard library only), the case set-up tool, the terrain
        download (on tiles made in the test, no network), the case set-up window (offscreen; its window tests
        skip without PySide6 and pyqtgraph) and the wind library (on plotfiles written in the test: several boxes,
@@ -4372,11 +4372,14 @@ Current tests
        parent checkpoint and the refusals; ``tools/wind_grid_mutants.py`` runs 45 one-line mutants, all killed), and the mesh
        presets and the run without a solve (``mesh.preset``: cell counts by hand from WindNinja's rule; ``solver.mode``:
        the deck against the solved run's, the refusals and the options; ``tools/presets_mutants.py`` runs 41 one-line
-       mutants, all killed), and the landscape file (``surface.landscape``: the reader against bytes written in the
+       mutants, all killed), and the slope wind (``slope_wind``: the sun against the examples of NREL's SOLPOS and Solar
+       Position Algorithm, the shadow of a wall, the height and length of a straight slope, the night's heat flux against its
+       equations solved by bisection, the speeds by hand, the decks, ``run.sh`` with a fake steer and the refusals;
+       ``tools/slope_wind_mutants.py`` runs 80 one-line mutants, all killed), and the landscape file (``surface.landscape``: the reader against bytes written in the
        test and against GDAL's driver, the heights by hand from the fuel tables, the order of the rules, the canopy,
        the averages, the units and the refusals; the landscape GeoTIFF tests and the comparison with GDAL skip
        without rasterio, which the CI jobs do not have; ``tools/landscape_mutants.py`` runs 82
-       one-line mutants, all killed). The last twelve need PyYAML and numpy. Label
+       one-line mutants, all killed). The last thirteen need PyYAML and numpy. Label
        ``unit``.
        ``steer_case_selftest`` also checks that ``Tests/inputs_yaml_reference`` is what
        ``tools/make_steer_case.py --write-yaml-reference`` writes and that, uncommented, it is YAML holding every key
@@ -5325,6 +5328,17 @@ GoogleTest suite
        value give the plotfile of the constant force to the last bit on two ranks, the log names the file and its
        range, and a file of another mesh, a missing file, ``mesh.hierarchy_levels = 2``, the column first guess,
        the inflow column, ``nest.names``, buildings, ``abl.drive`` and an immersed ground abort naming the key. Mutants: ``tools/pressure_gradient_field_mutants.py``.
+   * - ``SlopeWind.*``, CTests ``slope_wind_file_*``, ``abort_slope_wind_file_*``, ``rt_slope_wind``
+     - A slope wind from a file (``init.slope_wind_file``, :ref:`slope-wind-file`). A layer that differs in every column of
+       24 × 20 × 10 cells in four boxes, from none to several cells deep and thinner than the first cell in places: the flux
+       added at every :math:`u` and :math:`v` face, ghost faces and the periodic seam included, is the mean of its two columns'
+       :math:`u_s d`. Over a tilted plane a layer deeper than the domain adds :math:`w = (1 - s)(a u_s + b v_s)`, the closed
+       form of air that follows the coordinate surfaces. On a checkpoint's state a layer of nothing changes nothing, whatever
+       the ghost cells hold; θ and :math:`k` stay. No layer crosses a slip wall, and between two walls across
+       a periodic direction the adjusted wind conserves mass. The reader names each fault of the file, and each refusal its key. In runs:
+       a checkpoint that holds a slope wind, or a copy of it, refuses a second, a solve and a patch. ``rt_slope_wind``
+       (``Tests/Infrastructure/Slope_Wind``): the case tool, ``run.sh`` and STEER on a ridge with straight sides, by day
+       and by night; what the layer adds to a solved wind is what it adds to the first guess.
    * - ``LongTail.*``, CTests ``abort_long_tail_length_range``, ``abort_long_tail_ri_onset_range``
      - Long-tail stable mixing (``turb.long_tail_length``, :ref:`long-tail`). The onset ramp
        (``turb.long_tail_ri_onset``): :math:`K_m` and :math:`K_h` are :math:`\min(1, Ri/Ri_0)` times the ECMWF
