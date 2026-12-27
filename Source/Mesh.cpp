@@ -1,6 +1,7 @@
 #include "Mesh.H"
 
 #include "HybridTerrain.H"
+#include "SurfaceRoughness.H"
 #include "TerrainSurface.H"
 #include "ZLevels.H"
 
@@ -455,7 +456,11 @@ void Mesh::set_open_faces (const amrex::MultiFab& beta_x, const amrex::MultiFab&
         m_open[sd].define(a[d]->boxArray(), a[d]->DistributionMap(), 1, a[d]->nGrowVect());
         m_open[sd].setVal(1.0);
         amrex::MultiFab::LinComb(m_open[sd], 1.0, m_open[sd], 0, -1.0, *b[d], 0, 0, 1, 0);
-        m_open[sd].FillBoundary(geom.periodicity());
+        // Outside a non-periodic side face a face is as open as the nearest domain column's: the u (v) point on an
+        // outflow face takes the mean of the two columns' z faces, in the viscous fluxes
+        // (BuildingForcing::close_viscous_fluxes) and, with bc.outflow_transport = from_velocity, in the transport
+        // fluxes (transport_fluxes; mirror, the default, sets those beyond the face itself).
+        image_ghost_columns(m_open[sd], geom);
         m_flux_area[sd].define(a[d]->boxArray(), a[d]->DistributionMap(), 1, a[d]->nGrowVect());
         amrex::MultiFab::Copy(m_flux_area[sd], *a[d], 0, 0, 1, a[d]->nGrowVect());
         amrex::MultiFab::Multiply(m_flux_area[sd], m_open[sd], 0, 0, 1, a[d]->nGrowVect());

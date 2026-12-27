@@ -144,7 +144,8 @@ public:
         const amrex::MultiFab& a = (d == 0) ? ax : (d == 1) ? ay : az;
         return m_has_open ? m_flux_area[static_cast<std::size_t>(d)] : a;
     }
-    //! 1 - beta_face[d], with the ghost layers of the areas: periodic images, else 1.
+    //! 1 - beta_face[d], with the ghost layers of the areas: periodic images, else the nearest domain column's
+    //! (1 below and above the mesh).
     [[nodiscard]] const amrex::MultiFab& open_fraction (int d) const { return m_open[static_cast<std::size_t>(d)]; }
     //! 1 in a cell with fluid, 0 in a solid one (no ghost cells).
     [[nodiscard]] const amrex::MultiFab& fluid () const { return m_fluid; }

@@ -20,6 +20,7 @@
 #include "ImplicitOperator.H"
 #include "MassFlux.H"
 #include "PoissonTestHelpers.H"
+#include "SurfaceRoughness.H"
 
 #include <AMReX_ParallelDescriptor.H>
 
@@ -153,7 +154,7 @@ using OpenArray = amrex::Array<const amrex::MultiFab*, AMREX_SPACEDIM>;
 using FluxArray = amrex::Array<amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>, AMREX_SPACEDIM>;
 
 // The open fractions 1 - beta_face of a geometry, as Mesh::set_open_faces makes them: one ghost
-// layer, periodic images, else 1.
+// layer, periodic images, else the nearest domain column's.
 OpenArray open_of (const PCase& c, const steer::Buildings& b, amrex::MultiFab& ox, amrex::MultiFab& oy, amrex::MultiFab& oz)
 {
     amrex::MultiFab* o[3] = {&ox, &oy, &oz};
@@ -161,7 +162,7 @@ OpenArray open_of (const PCase& c, const steer::Buildings& b, amrex::MultiFab& o
         o[d]->define(b.beta_face(d).boxArray(), c.dm, 1, 1);
         o[d]->setVal(1);
         amrex::MultiFab::LinComb(*o[d], 1, *o[d], 0, -1, b.beta_face(d), 0, 0, 1, 0);
-        o[d]->FillBoundary(c.geom.periodicity());
+        steer::image_ghost_columns(*o[d], c.geom);
     }
     return {&ox, &oy, &oz};
 }
@@ -1106,6 +1107,52 @@ TEST (BuildingSides, BlockAcrossAPeriodicSeam)
         EXPECT_EQ(value_at(G[0][1], 0, 5, 1), 0.0) << "u through the side, on the seam";
         EXPECT_EQ(value_at(G[1][0], 1, 4, 1), 0.0);
         EXPECT_EQ(value_at(G[1][0], 7, 4, 1), 0.0);
+    }
+}
+
+// A building that ends inside the last column before an open side of the domain, 75 m long: the corner cell
+// (7, 1), 47 % solid, has the block on its low x and low y sides. Its reference cell along x is the ghost
+// cell beyond the side, where the velocities hold the mirror of the edge column (an outflow face): v is 0
+// on the face the block shuts and V on the open one. The reference speed is the open face's V, as inside the
+// domain, not the mean V / 2 with the shut face.
+TEST (BuildingSides, ReferenceCellBeyondAnOpenSideHasTheEdgeColumnsFixedFaces)
+{
+    const double V = 2, z0 = 0.1, dx = 75.0 / 8;
+    for (const int mgs : {8, 3}) {
+        PCase c;
+        c.in.mesh.n_cell = amrex::IntVect(8, 8, 24);
+        c.in.mesh.prob_hi = {75, 80, 240};
+        c.in.mesh.is_periodic = {0, 0, 0};
+        c.in.mesh.max_grid_size = {mgs, mgs};
+        c.in.terrain.smoothing = 0;
+        c.make([] (double, double) { return 0.0; });
+        // The tiles 50..70 m for y up to 50 m, and 70..90 m for y up to 10 m.
+        const steer::BuildingsOptions o = tile_options("open_side.txt", [] (int i, int j) {
+            return ((i == 3 && j <= 2) || (i == 4 && j == 0)) ? 45 : 0;
+        });
+        steer::Buildings b;
+        b.build(o, c.geom, c.z, c.ba, c.dm);
+        steer::BuildingForcing f;
+        f.build(b, o, c.geom, c.mesh.detJ);
+        const double beta = value_at(b.beta(), 7, 1, 1);
+        ASSERT_NEAR(beta, 70 / dx - 7, 100 * rtol) << "boxes " << mgs;
+        ASSERT_EQ(static_cast<int>(value_at(b.wall(), 7, 1, 1, steer::kWallMask)), steer::kWallXlo | steer::kWallYlo);
+        ASSERT_EQ(value_at(b.beta_face(1), 7, 1, 1), 1.0) << "the corner's low y face is shut";
+        ASSERT_LT(value_at(b.beta_face(1), 7, 2, 1), 1.0) << "its high y face is not";
+        Fields q(c);
+        fill_by_index(q.v, [&] (int i, int j, int) { return (i >= 7 && j <= 1) ? 0 : V; });
+        f.update(q.u, q.v, q.w);
+        const double d1 = value_at(b.wall(), 7, 1, 1, steer::kWallD1x), d2 = value_at(b.wall(), 7, 1, 1, steer::kWallD2x);
+        const auto rate_at = [&] (double ref) {
+            const double us2 = static_cast<double>(steer::form7_ustar2(amrex::Real(V), amrex::Real(ref), amrex::Real(beta), amrex::Real(d1),
+                                                                       amrex::Real(d2), amrex::Real(z0), amrex::Real(kKappa)));
+            const double area = static_cast<double>(steer::wall_area_fraction(amrex::Real(value_at(b.beta_face(0), 7, 1, 1)),
+                                                                              amrex::Real(value_at(b.beta_face(0), 8, 1, 1)), amrex::Real(beta)));
+            return area * us2 / (V * dx);
+        };
+        const double want = rate_at(V);
+        ASSERT_GT(want, 1.2 * rate_at(0.5 * V)) << "the two reference speeds give different rates";
+        EXPECT_NEAR(value_at(f.rate(), 7, 1, 1, 1), want, 100 * rtol * want) << "boxes " << mgs;
     }
 }
 

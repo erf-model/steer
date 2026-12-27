@@ -28,8 +28,10 @@ int cell_index (int i, int lo, int hi, bool periodic)
 void image_ghost_columns (amrex::MultiFab& z0, const amrex::Geometry& geom)
 {
     z0.FillBoundary(geom.periodicity());
-    const amrex::Box& dom = geom.Domain();
+    // The domain's points of the field's own type: a face field's last column in its normal direction is the face.
+    const amrex::Box dom = amrex::convert(geom.Domain(), z0.ixType());
     const bool perx = geom.isPeriodic(0), pery = geom.isPeriodic(1);
+    if (perx && pery) { return; }
     for (amrex::MFIter mfi(z0, false); mfi.isValid(); ++mfi) {
         const auto a = z0.array(mfi);
         const amrex::Box fb = mfi.fabbox();

@@ -204,7 +204,8 @@ The two choices differ over flat ground too (the normal flux), by little: on ``A
 by at most 7e-6 (relative). With backflow through the face (or an edge cell that slows the flow by more than two
 thirds) the extrapolated normal flux turns the outer half of the face-point control volume into an inflow; the rows
 stay well posed (upwind weights), but a zero-gradient outflow is not meant for backflow with either choice. A restart from a checkpoint written with GUST v1.0.0 continues with ``mirror``; give
-``bc.outflow_transport = from_velocity`` to continue the old run unchanged.
+``bc.outflow_transport = from_velocity`` to continue the old run unchanged. The exception is a building that touches
+a side of the domain that is not periodic (:doc:`buildings`, Limits): its results change.
 
 Wall model
 ----------

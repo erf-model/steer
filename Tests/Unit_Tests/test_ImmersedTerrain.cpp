@@ -6,6 +6,7 @@
 //   sum a_nb kept) and in the viscous fluxes; the strain correction is the identity for a ground on a
 //   cell face and the log-law gradient times the flat ground's error above a cut cell; the body
 //   forces act on the open part of each face; theta is not conducted through the ground; the refusals of check_immersed_terrain; the restart record;
+//   the wall stress on an open side face is the edge column's;
 //   with a roughness map (bc.surface_z0_file) each cut cell takes its column's z0, in the law and in the strain.
 // turb.shear_stencil = log_law (LogShear.H): the strain of an exact log profile is the log-law gradient
 // in every cell above the wall cell, over a body-fitted ground and above the cut cell of an immersed
@@ -230,6 +231,70 @@ TEST (ImmersedTerrain, CentroidSpacingAcrossTheCutCellsTopFace)
         }
         EXPECT_EQ(value_at(G[0][2], 1, 2, 4), 2.0);
         EXPECT_EQ(value_at(G[2][2], 1, 2, 3), 2.0) << "w keeps its flux";
+    }
+}
+
+// The wall stress on a non-periodic side face (an outflow face): the u (v) point there lies between the edge
+// column and the ghost column outside, and takes the edge column's rate, as an interior point between two such
+// columns. The winds differ by column, so the rate read on each side is known by its value; two box sizes.
+// The viscous flux of u (v) into the ground is closed there too: the ghost column's faces are as open as the edge
+// column's (Mesh::set_open_faces).
+TEST (ImmersedTerrain, WallStressOnAnOpenFaceIsTheEdgeColumns)
+{
+    const double f = 0.7, d1 = (1 - f) * kDz / 2, d2 = (1 - f) * kDz + kDz / 2;
+    const double l1 = std::log((d1 + kZ0) / kZ0), l2 = std::log((d2 + kZ0) / kZ0);
+    for (const int mgs : {4, 2}) {
+        PCase c = steer::lamtest::flat_case(4, 4, 24, 40, 40, 240, false, false, mgs);
+        Ground g(c, (2 + f) * kDz);
+        c.mesh.set_open_faces(g.b.beta_face(0), g.b.beta_face(1), g.b.beta_face(2), g.b.beta(), c.geom);
+        amrex::Array<amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>, AMREX_SPACEDIM> G;
+        for (int n = 0; n < 3; ++n) {
+            steer::define_cv_fluxes(steer::velocity_loc(n), c.ba, c.dm, G[n]);
+            for (auto& gg : G[n]) { gg.setVal(2); }
+        }
+        g.law.close_viscous_fluxes({&c.mesh.open_fraction(0), &c.mesh.open_fraction(1), &c.mesh.open_fraction(2)}, G);
+        for (int n = 0; n <= 4; ++n) {
+            EXPECT_EQ(value_at(G[0][2], n, 2, 2), 0.0) << "u, the ground under the cut cell, face " << n;
+            EXPECT_EQ(value_at(G[1][2], 1, n, 2), 0.0) << "v, the ground under the cut cell, face " << n;
+            EXPECT_EQ(value_at(G[0][2], n, 2, 4), 2.0) << "u, an open face, face " << n;
+        }
+        for (int comp = 0; comp < 2; ++comp) {
+            // Only the component normal to the faces moves: s(n) in the cut cell and 2 s(n) above it, on face n.
+            auto s = [] (int n) { return 2.0 + 0.5 * n; };
+            amrex::MultiFab u(c.mesh.ax.boxArray(), c.dm, 1, 1), v(c.mesh.ay.boxArray(), c.dm, 1, 1), w(c.mesh.az.boxArray(), c.dm, 1, 1);
+            for (amrex::MultiFab* mf : {&u, &v, &w}) { mf->setVal(0); }
+            amrex::MultiFab& q = comp == 0 ? u : v;
+            for (amrex::MFIter mfi(q, false); mfi.isValid(); ++mfi) {
+                const auto a = q.array(mfi);
+                amrex::LoopOnCpu(mfi.fabbox(), [&] (int i, int j, int k) {
+                    a(i, j, k) = static_cast<amrex::Real>((k < 2 ? 0.0 : (k == 2 ? 1.0 : 2.0)) * s(comp == 0 ? i : j));
+                });
+            }
+            g.law.update(u, v, w);
+            // The rate of cell n: u*^2 / (speed dz), with the speed the mean of its two faces.
+            auto rate = [&] (int n) {
+                const double own = 0.5 * (s(n) + s(n + 1)), a = kKappa * own / l1, b = kKappa * 2 * own / l2;
+                return ((1 - f) * a * a + f * b * b) / (own * kDz);
+            };
+            amrex::MultiFab Ru(u.boxArray(), c.dm, 1, 0), Rv(v.boxArray(), c.dm, 1, 0), Rw(w.boxArray(), c.dm, 1, 0);
+            for (amrex::MultiFab* mf : {&Ru, &Rv, &Rw}) { mf->setVal(0); }
+            g.law.add_sink(u, v, w, Ru, Rv, Rw);
+            amrex::MultiFab ox, oy, oz;
+            amrex::MultiFab* o[3] = {&ox, &oy, &oz};
+            for (int d = 0; d < 3; ++d) {
+                o[d]->define(g.b.beta_face(d).boxArray(), c.dm, 1, 1);
+                o[d]->setVal(1);
+            }
+            amrex::MultiFab A(q.boxArray(), c.dm, steer::n_implicit_coefs, 0);
+            A.setVal(0);
+            g.law.add_to_implicit(comp, {&ox, &oy, &oz}, A);
+            for (int n = 0; n <= 4; ++n) {
+                const double want = n == 0 ? rate(0) : (n == 4 ? rate(3) : 0.5 * (rate(n - 1) + rate(n)));
+                const int i = comp == 0 ? n : 1, j = comp == 0 ? 2 : n;
+                EXPECT_NEAR(value_at(comp == 0 ? Ru : Rv, i, j, 2), want * s(n), 100 * rtol * want * s(n)) << "sink, component " << comp << " face " << n;
+                EXPECT_NEAR(value_at(A, i, j, 2, steer::coef_P), want, 100 * rtol * want) << "a_P, component " << comp << " face " << n;
+            }
+        }
     }
 }
 
