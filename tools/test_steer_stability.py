@@ -275,6 +275,30 @@ class LimitTests(unittest.TestCase):
         self.assertIn("10 m in place of", " ".join(plan.air_notes))
         self.assertLess(1.0 / plan.air.inverse_length, 10.0)
 
+    def test_the_least_wind_high_above_the_ground(self):
+        """There the profile needs more wind than L = 10 m does: the wind the message names must be one the tool takes."""
+        for height, speed in ((100.0, 2.0), (100.0, 6.5), (200.0, 2.0), (200.0, 10.0)):
+            for very_stable in ("refuse", "limit"):
+                with self.subTest(height=height, speed=speed, very_stable=very_stable):
+                    raw = air_case(wind__height=height, wind__speed=speed, stability__very_stable=very_stable)
+                    found = problems_of(raw)
+                    self.assertEqual(len(found), 1, found)
+                    self.assertNotIn("very_stable = limit", found[0])        # refused as well, so not named
+                    least = float(found[0].split("Give at least ")[1].split()[0])
+                    self.assertEqual(plan_of(changed(raw, wind__speed=least)).theta, "frozen")
+                    self.assertEqual(len(problems_of(changed(raw, wind__speed=round(least - 0.1, 3)))), 1)
+                    for more in (0.1, 0.5, 1.0, 2.0, 5.0, 15.0):
+                        self.assertEqual(problems_of(changed(raw, wind__speed=least + more)), [], least + more)
+
+    def test_the_least_wind_may_be_that_of_neutral_air(self):
+        """A layer lower than wind.height has no profile at any L; the first wind taken is the one of class D."""
+        raw = air_case(wind__height=200.0, wind__speed=10.0, wind__boundary_layer_height=100.0)
+        found = problems_of(raw)
+        self.assertEqual(len(found), 1, found)
+        least = float(found[0].split("Give at least ")[1].split()[0])
+        self.assertEqual(plan_of(changed(raw, wind__speed=least)).air.kind, "neutral")
+        self.assertEqual(len(problems_of(changed(raw, wind__speed=round(least - 0.1, 3)))), 1)
+
     def test_no_floor_on_the_wind_of_a_calm_night(self):
         """1 m/s over very rough ground: the 1.788 m/s of the slope wind would give L = 10.2 m, and pass."""
         found = problems_of(air_case(wind__speed=1.0, surface__roughness=1.0))
@@ -298,6 +322,13 @@ class LimitTests(unittest.TestCase):
         for offset, noted in ((-6, False), (-7, False), (6, True)):
             plan = plan_of(air_case(NOON, stability__utc_offset=offset, wind__speed=8.0))
             self.assertEqual("check the sign" in " ".join(plan.air_notes), noted, offset)
+
+    def test_the_utc_offset_near_the_date_line(self):
+        """UTC+13 in Tonga is the sun's UTC-11.7 a day later."""
+        for lon, offset, noted in ((-175.2, 13, False), (-157.4, 14, False), (-171.8, -11, False), (178.4, 12, False),
+                                   (-175.2, 7, True), (178.4, -6, True)):
+            plan = plan_of(air_case(NOON, domain__center_lat_lon=[-21.1, lon], stability__utc_offset=offset, wind__speed=8.0))
+            self.assertEqual("check the sign" in " ".join(plan.air_notes), noted, (lon, offset))
 
     def test_calm_air_is_noted(self):
         text = "less than 2 m/s at 10 m"

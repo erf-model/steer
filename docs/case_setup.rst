@@ -1184,7 +1184,9 @@ A nested patch (``nests``) holds the temperature of its parent, or has the same 
   high, 3 to 4.9 m/s became steady in about 160 iterations. Over a plateau of 300 m with an edge of 8.5 degrees, 4 m/s did not in 1500.
 - On a clear night with little wind :math:`L` is shorter than 10 m, where the data of the wind profile end. The case is then not
   written. ``stability.very_stable: limit`` takes the air of 10 m, and the summary gives both lengths. Over z0 = 0.03 m under a clear sky at
-  20 °C this is so for 2.5 m/s at 10 m, and not for 4 m/s. The message names the least wind.
+  20 °C this is so for 2.5 m/s at 10 m, and not for 4 m/s. The message names the least wind. With the wind given at 100 m or
+  higher, the profile itself needs more wind than :math:`L` does (12.1 m/s at 200 m). With 2 m/s given at 50 m or higher, ``limit``
+  may be refused too; the message then leaves it out.
 - Stable air needs ``mesh.hierarchy_levels`` of 2 or more, as any ``atmosphere.theta: frozen`` does.
 - With less than 2 m/s at 10 m the run may not become steady, and the summary says so. Over a hill 200 m high, with 100 m cells, a heat
   flux of 0.18 K m/s gave steady runs with 2 m/s and more, and none with 0.5, 1 or 1.5 m/s in over 3000 iterations.
