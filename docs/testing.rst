@@ -1429,7 +1429,7 @@ unit-test flags by ``tools/unsteady_output_mutants.py`` (macOS arm64, AppleClang
 The one-line mutants of the immersed ground (``Source/BuildingForcing.H``, ``Source/BuildingForcing.cpp``,
 ``Source/ImmersedStrain.cpp``, ``Source/Residual.cpp``, ``Source/ImmersedTerrain.cpp``, ``Source/Inputs.cpp``,
 ``Source/Sequencing.cpp``, ``Source/Heights_K.H``, ``Source/LogShear.cpp``, ``Source/BoundaryDamping.cpp``,
-``Source/Canopy.cpp`` and ``Source/CanopyTke.cpp``),
+``Source/Canopy.cpp``, ``Source/CanopyTke.cpp`` and ``Source/Mesh.cpp``),
 each run against ``ImmersedTerrain.*``, ``LogShear.*`` and ``Inputs.ImmersedTerrain*`` on one rank (IT22 to IT27 on
 two ranks, see below), with a rebuild
 from the restored sources between two mutants (macOS arm64, AppleClang). All are killed. IT9 (the check of
@@ -1525,12 +1525,36 @@ from the restored sources between two mutants (macOS arm64, AppleClang). All are
    * - IT27
      - The rough-ground warning counting a column by its first cell (``count_rough``, ``Source/CanopyTke.cpp``)
      - ``Canopy.StandsOnTheImmersedGround``
+   * - IT28
+     - The wall law's rate filled by periodic images alone, 0 outside a face that is not periodic (``update`` in
+       ``Source/BuildingForcing.cpp``)
+     - ``WallStressOnAnOpenFaceIsTheEdgeColumns``; CTest ``rt_immersed_open_faces_merged`` (:math:`k` 4.4 %)
+   * - IT29
+     - The faces' open fraction filled by periodic images alone, 1 outside a face that is not periodic
+       (``set_open_faces`` in ``Source/Mesh.cpp``)
+     - ``WallStressOnAnOpenFaceIsTheEdgeColumns``
+   * - IT30
+     - The weights of the faces in a wall cell's speed filled by periodic images alone, 1 outside a face that is
+       not periodic (``build`` in ``Source/BuildingForcing.cpp``)
+     - ``BuildingSides.ReferenceCellBeyondAnOpenSideHasTheEdgeColumnsFixedFaces``
+   * - IT31
+     - ``terrain.small_volfrac`` not set for a hybrid mesh
+       (``apply_hybrid_defaults`` in ``Source/HybridTerrain.cpp``)
+     - ``HybridTerrain.DefaultsAreOneFirstLayerAndTwoCells``
+   * - IT32
+     - ``turb.face_mean`` or ``turb.shear_stencil`` (two mutants) not set for an immersed ground
+       (``apply_immersed_closure_defaults`` in ``Source/HybridTerrain.cpp``)
+     - ``HybridTerrain.ClosureDefaults``
+   * - IT33
+     - ``image_ghost_columns`` taking the last cell column in place of the last face for a face field
+       (``Source/SurfaceRoughness.cpp``)
+     - ``SurfaceRoughness.GhostColumnsOfCellAndFaceFields``
 
 IT1 to IT9 were run with a scripted pass over the sources (each change, a rebuild, the named tests, the file
 restored and touched), and IT10 to IT15 the same way against the CTests; the scripts are not in the repository.
 IT22 to IT25 were run on two ranks against ``ImmersedTerrain.RoughnessMap*``, and IT22 also against the CTest.
 IT26 was run on two ranks against ``Canopy.*`` and against the CTest (in ``fill_patch_drag`` alone it fails the
-patch comparison), IT27 on two ranks against the unit test.
+patch comparison), IT27 on two ranks against the unit test. IT28 to IT33 were run on one rank against the unit tests.
 
 The one-line mutants of ``turb.shear_stencil = log_law`` (``Source/LogShear.cpp``, ``Source/Sequencing.cpp``), each
 run against ``LogShear.*`` on one rank, LS1 and LS7 also against ``rt_log_shear_column_f0`` and
@@ -2860,29 +2884,32 @@ Current tests
        restart guard removed (``Source/App.cpp``) fails the second.
    * - ``rt_immersed_open_faces``
      - Flat immersed ground between an inflow and an outflow face (``Tests/Canonical_RANS/Immersed_Open_Faces``,
-       :doc:`immersed_terrain`) at cut-cell solid fractions 0, 0.5, 0.95 and 1 with ``turb.shear_stencil = log_law``
-       and ``terrain.small_volfrac = 0.1``, on one rank: the steady verdict, the flux through the outflow face equal
-       to that through the inflow face within 1e-6, and the outflow column within 1.5 % in :math:`u` and 8 % in
-       :math:`k` of the body-fitted channel at equal height above the ground (measured: 0.8 % and 5.5 % at 0.5).
+       :doc:`immersed_terrain`) at cut-cell solid fractions 0, 0.5, 0.9, 0.99 and 1 with the default settings, on one rank: the steady verdict, the flux through the outflow face equal
+       to that through the inflow face within 1e-6, and the outflow column within 0.6 % in :math:`u` and 2.5 % in
+       :math:`k` of the body-fitted channel at equal height above the ground (measured: at most 0.38 % and 1.8 %).
        Double precision only.
+   * - ``rt_immersed_open_faces_merged``
+     - The same channel with ``terrain.small_volfrac = 0.1`` at solid fractions 0.5, 0.89 and 0.95; limits
+       0.5 % in :math:`u` and 2 % in :math:`k` (measured 0.29 % and 1.27 % at 0.89). Double precision only. Mutant:
+       the wall law's rate left 0 in the ghost column outside the outflow face (IT28) gives 0.79 % and 4.39 %.
    * - ``rt_immersed_roughness_step``
      - A step of the roughness length (``bc.surface_z0_file``: 0.03 m, then 0.3 m from x = 1120 m) under the flat
        ground of the same channel (``Tests/Canonical_RANS/Immersed_Roughness_Step``, :doc:`immersed_terrain`):
        the immersed ground at solid fractions 0, 0.3 and 0.7 and the hybrid mesh's ground on the lower face and
        in mid-layer, against the body-fitted run with the same map, with ``turb.shear_stencil = log_law`` and
        ``terrain.small_volfrac = 0.1``, the runs on 2, 4 and 1 ranks in turn (8 boxes). The steady verdict; :math:`u`
-       within 4 % in every column (measured 2.8 %); :math:`k` within 18 % away from the step (14.0 %) and within
-       13 % in the wall cells (10.2 %); the map changes :math:`u` of the body-fitted run by at least 20 % (24.3 %).
+       within 4 % in every column (measured 1.3 %); :math:`k` within 18 % away from the step (10.8 %) and within
+       13 % in the wall cells (10.6 %); the map changes :math:`u` of the body-fitted run by at least 20 % (24.9 %).
        :math:`k` above the wall cell in the first 400 m after the step is printed and has no limit. Double
        precision only. Mutant: the wall law reading the first column's :math:`z_0` of each box gives 64 % in the
        wall cells.
    * - ``rt_immersed_open_faces_sponge``, ``rt_immersed_open_faces_power_law``,
        ``rt_immersed_open_faces_wall_velocity``, ``rt_immersed_open_faces_rayleigh_absolute``
-     - The same channel and setting at solid fractions 0.5 and 0.95 with one option of the open faces each, against
+     - The same channel with ``terrain.small_volfrac = 0.1`` at solid fractions 0.5 and 0.95 with one option of the open faces each, against
        the body-fitted channel with that option: a sponge (320 m, 0.05), a power-law inflow, no-slip side walls
        moving at 8 m/s, and Rayleigh damping of :math:`u, v, w, k` above 700 m at the absolute height. Same checks;
-       limits 1.5 % and 8 % (2 % and 10 % with the side walls; measured at most 0.83 % and 5.7 %, 1.41 % and
-       8.7 % with the walls). The fluxes are the means over :math:`y`. At most 1000 iterations. Double precision
+       limits 1.5 % and 8 % (3 % and 15 % with the side walls; measured at most 0.24 % and 2.0 %, 2.27 % and
+       13.2 % with the walls). The fluxes are the means over :math:`y`. At most 1000 iterations. Double precision
        only. Mutant: the solid inflow faces not set to 0 fails all four at 0.95 (no steady verdict, flux difference
        7.6e-5).
    * - ``rt_immersed_canopy_homogeneous``, ``rt_immersed_canopy_edge`` (``nightly``),
@@ -3732,8 +3759,8 @@ Current tests
        with the same 2 m layers (``Tests/Canonical_RANS/Narrow_Bump_2D``: 600 × 8 × 75, line LU-SGS, CFL cap 16,
        the recommended closure setting, one grid level). ``check_narrow_bump.py`` checks the verdicts and exit codes:
        at :math:`a` = 32 m (81°) the terrain-following run has no steady verdict within 1000 iterations (it diverges
-       after 463) and the hybrid run is steady within 2500 (1428) with exit code 0; at :math:`a` = 64 m (85°) within
-       600 (216) and 3000 (1897). "Not steady" also passes for the terrain-following run, so a change that only stops
+       after 463) and the hybrid run is steady within 2500 (944) with exit code 0; at :math:`a` = 64 m (85°) within
+       600 (216) and 3000 (1904). "Not steady" also passes for the terrain-following run, so a change that only stops
        the divergence does not fail the test; a steady verdict does. The terrain-following runs drop the
        invalid-operation trap so that the overflow reaches STEER's verdict. About 9 and 14 min on four ranks.
    * - ``rt_terrain_shapes_settle``
@@ -4414,7 +4441,8 @@ GoogleTest suite
        ``ImmersedTerrain.RefusesWhatItDoesNotSupport``, ``ImmersedTerrain.RestartRecordRefusesAChangedGround``,
        ``ImmersedTerrain.HeightInTheCutLayerIsItsOpenCentroid``, ``ImmersedTerrain.InflowIsZeroOnSolidFaces``,
        ``ImmersedTerrain.AbsoluteRayleighHeightIsFromTheTerrainZero``,
-       ``ImmersedTerrain.RoughnessMapEntersTheCutCellByColumn``
+       ``ImmersedTerrain.RoughnessMapEntersTheCutCellByColumn``,
+       ``ImmersedTerrain.WallStressOnAnOpenFaceIsTheEdgeColumns``
      - The immersed ground (:doc:`immersed_terrain`): the wall law at the exact distances returns :math:`u_*` of a
        log profile, also below 10 :math:`z_0`; the spacing :math:`s` at a cut cell of solid fraction 0.7, in the
        viscous flux and in the implicit rows, with the diagonal equal to the sum of the couplings, on boxes of 4
@@ -4436,7 +4464,10 @@ GoogleTest suite
        ``bc.rayleigh_height = absolute`` the Rayleigh coefficient on :math:`w` follows
        :math:`0.05 \sin^2(\tfrac{\pi}{2}(z_a - 150)/(z_{top} - h_f - 150))` with :math:`z_a` the height above the
        terrain's zero, :math:`h_f` = 25 m above the mesh's lower face, in the seven layers from 155 to 215 m, on boxes
-       of 4 and of 2 cells.
+       of 4 and of 2 cells. In a domain that is
+       periodic in neither x nor y, under one wind in every column, the wall law's sink of :math:`u` (:math:`v`), its
+       implicit diagonal and the viscous flux closed below the cut cell are the same on the faces of the domain as on
+       those inside, on boxes of 4 and of 2 cells.
    * - ``ImmersedSurface.MomentsMatchAQuadrature``, ``ImmersedSurface.TiltedPlaneMatchesTheClosedForm``,
        ``ImmersedSurface.FlatSurfaceGivesTheFlatGroundsFields``, ``ImmersedSurface.HeightAboveTheGroundOnAnAgnesiHill``,
        ``ImmersedSurface.EveryConsumerReadsTheHelper``, ``ImmersedSurface.HashFollowsTheGroundsInputs``,
@@ -4453,12 +4484,14 @@ GoogleTest suite
        (``ImmersedTerrain.RestartRecordRefusesAChangedGround``); a ground filled from an xyz file returns the
        file's heights above ``terrain.flat_height``; a geometry rebuilt from a height map after a hybrid surface
        no longer reports a hybrid mesh.
-   * - ``HybridTerrain.*`` (9 tests)
+   * - ``HybridTerrain.*`` (10 tests)
      - The hybrid mesh's envelope (``terrain.representation = hybrid``, :doc:`immersed_terrain`): on a plane the
        envelope is the plane shifted down; in a valley it is the mean of the minimum, not the minimum; a
        one-node spike is removed and the envelope is at most the ground; across a periodic face the square
        wraps; the half-width in nodes is floor(width/dx); without the keys ``terrain.flat_height`` is the first
-       layer's thickness and ``terrain.hybrid_half_width`` 2 cells; the envelope on the mesh equals the host
+       layer's thickness, ``terrain.hybrid_half_width`` 2 cells and ``terrain.small_volfrac`` 0.1
+       (``terrain.lee_turn`` stays off); an immersed and a hybrid ground set ``turb.shear_stencil`` and
+       ``turb.face_mean``, keep what the deck gives, and refuse ``arithmetic``; the envelope on the mesh equals the host
        envelope at every node, ghosts included, on boxes of 16 and of 8 cells and 1, 2 and 4 ranks; the
        immersed-column mask is 1 where the first cell is cut, ghost columns included, with its count over all
        ranks; the solid-pressure fill on a mesh that follows a ramp of slope 0.3 gives every solid cell the
@@ -6095,14 +6128,15 @@ GoogleTest suite
        ERF's cube file and the two file formats; a void deck is open with a wall under the building; the
        reference distance on stretched layers; round-off leaves solid cells solid; the checkpoint's hash
        changes with the building inputs, and a checkpoint written without buildings is refused; files and inputs are checked.
-   * - ``BuildingLaw.*`` (3), ``BuildingForcing.*`` (5), ``BuildingSides.*`` (9)
+   * - ``BuildingLaw.*`` (3), ``BuildingForcing.*`` (5), ``BuildingSides.*`` (10)
      - The buildings' momentum terms: the wall law returns :math:`u_*` of an exact log profile, with its blend
        floor and with no reference cell; the sink, its diagonal and a closed face; part-covered walls and open
        fluxes; the drag form has fixed rows only; a pocket under a lifted building is sealed, and the
        cell labels of that count stay distinct above :math:`2^{31}` cells (2048³). On the sides: the
        log law's stress on both parallel components; edge and corner cells sum their walls; rates use the cell
        size along each normal; partly blocked cells and a sloped roof's side; the viscous fluxes and couplings
-       through a side are closed; a block across a periodic seam; the restart hash follows the law.
+       through a side are closed; a block across a periodic seam; a reference
+       cell beyond an open side has the edge column's fixed faces; the restart hash follows the law.
    * - ``BuildingTke.*`` (22 tests)
      - The buildings' terms of the closure: the wall distance in wall cells is the fluid centroid's; the distance
        to a block, to an L with a step, beside a step between two roofs and across a periodic seam equals the
@@ -6126,7 +6160,7 @@ GoogleTest suite
      - The leaves' heat exchange: the leaf area density is the drag field with :math:`C_d = 1`, also from a map,
        and the coarse levels keep each layer's integral; the exchange rate's pinned values and the source's closed
        form; the residual and the diagonal; the frozen-:math:`\theta` blend; the option checks.
-   * - ``SurfaceRoughness.*`` (5 tests)
+   * - ``SurfaceRoughness.*`` (6 tests)
      - The roughness map of ``bc.surface_z0_file``: a uniform map is the scalar :math:`z_0` bit for bit; water
        and land each follow their own log law; the file is interpolated in :math:`\ln z_0`; coarse levels take
        the geometric mean; the inputs are checked.

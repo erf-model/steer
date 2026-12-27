@@ -33,7 +33,8 @@ Each case also has a hybrid-mesh deck (`inputs_*_hybrid`, `terrain.representatio
 and the ground is immersed in it, with its cut cells on the form 7 wall law. The hybrid decks keep the inflow, the
 faces, the roughness map and the solver settings of their terrain-following deck, and differ in:
 - one level (no grid sequencing);
-- `turb.shear_stencil = log_law` in the cut cells, as in the immersed cases;
+- the closure defaults of an immersed ground (`docs/immersed_terrain.rst`, Default settings): `turb.shear_stencil =
+  log_law`, which the decks also name, `turb.face_mean = logarithmic` and `terrain.small_volfrac = 0.1`;
 - Perdigão starts from the inflow profile (`init.first_guess = profile`): the column first guess is refused on an
   immersed ground;
 - the levels: Butte, Perdigão and the Flatirons use `zlevels_128m.txt` with `terrain.flat_height = 2` (the first
@@ -166,10 +167,17 @@ iteration counts can differ). On all four the last residual to reach its floor i
 
 | Case | Levels | Iterations | Final r | Final k-res | Terrain-following iterations |
 |---|---|---|---|---|---|
-| Altamont | `zlevels_128m_hybrid.txt` | **359** | 7.0e-6 | 4.92e-5 | 617 |
-| Butte | `zlevels_128m.txt` | **327** | 6.5e-7 | 4.94e-5 | 6111 |
-| Perdigão | `zlevels_128m.txt` | **204** | 8.6e-6 | 4.83e-5 | 4253 |
-| Flatirons | `zlevels_128m.txt` | **217** | 5.6e-6 | 4.82e-5 | 7275 |
+| Altamont | `zlevels_128m_hybrid.txt` | **358** | 7.0e-6 | 4.96e-5 | 617 |
+| Butte | `zlevels_128m.txt` | **333** | 6.5e-7 | 4.92e-5 | 6111 |
+| Perdigão | `zlevels_128m.txt` | **205** | 8.4e-6 | 4.99e-5 | 4253 |
+| Flatirons | `zlevels_128m.txt` | **217** | 5.7e-6 | 4.93e-5 | 7275 |
+
+This table is measured with the present defaults (2026-12-26). The level choices, the `zjacobi` runs and the speeds
+below are from 2026-11-23, with `turb.face_mean = arithmetic`, and were not repeated.
+
+`terrain.lee_turn = 0.25` keeps all four from a steady state (`docs/immersed_terrain.rst`, Lee turn): r stayed near 0.4
+at Altamont after 350 iterations, between 0.2 and 0.4 on the Butte after 120 and near 0.2 on the Flatirons after 190,
+where the runs were stopped; Perdigão stopped in the pressure solve. The option is off by default.
 
 The levels were chosen per site from these runs:
 - `zlevels_128m_hybrid.txt` follows the advice of `docs/immersed_terrain.rst` (uniform layers to above the largest

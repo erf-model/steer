@@ -122,7 +122,7 @@ Quick reference
      - two cells (2 max(dx, dy))
      - Half-width of the square of the hybrid mesh's lower envelope (m)
    * - ``terrain.small_volfrac``
-     - ``0.005``
+     - ``0.005``; ``0.1`` with ``hybrid``
      - Solid fractions this close to 0 or 1 are rounded (immersed ground)
    * - ``terrain.lee_turn``
      - ``0`` (off)
@@ -587,13 +587,13 @@ Quick reference
      - ``0``
      - ``zi_balance``: :math:`c_1` of the velocity scale :math:`w_s^3 = c_1 w_*^3` (0: :math:`7\epsilon\kappa`)
    * - ``turb.face_mean``
-     - ``arithmetic``
+     - ``arithmetic``; ``logarithmic`` with an immersed ground
      - Face average of the diffusivities
    * - ``turb.wall_distance``
      - ``terrain_height``
      - Wall-distance method
    * - ``turb.shear_stencil``
-     - ``central``
+     - ``central``; ``log_law`` with an immersed ground
      - Vertical shear in the production of k (``log_law``: exact for a log profile)
    * - **Convection** (`convection`_)
      -
@@ -920,7 +920,7 @@ Quick reference
        larger of dx and dy, counting only a direction with more than one cell (``tools/hybrid_width.py`` suggests a
        range for a terrain). May not change across a restart.
    * - ``terrain.small_volfrac``
-     - ``0.005``
+     - ``0.005``; ``0.1`` with ``hybrid``
      - ≥ 1e-4 and < 0.5; ``immersed_forcing`` and ``hybrid`` only. A solid fraction below it becomes 0 and one within it of 1 becomes
        1, as with ``buildings.small_volfrac``, so it still decides which cells are solid. Unlike
        ``buildings.small_volfrac`` it is not a tolerance of the wall-cell test: every cell that is not solid and whose
@@ -931,8 +931,9 @@ Quick reference
        :math:`C_0` of the lee turn: in a cut cell where the ground falls away along the wind, :math:`w` is relaxed
        towards the ground's slope times the wind of the first fully fluid cell above, at the rate
        :math:`C_0 n^2 |U_r| / \Delta z` (:doc:`immersed_terrain`, Lee turn). 0.25 is the value chosen there on a
-       ridge; the bound is set there because 0.3 did not reach a steady state on 50 m cells. A value > 0 is refused
-       with ``terrain.type = flat``, which has no lee. May change across a restart.
+       gentle ridge; steep terrain did not become steady with it. The bound is set there because 0.3 did not reach a
+       steady state on 50 m cells. A value > 0 is refused with ``terrain.type = flat``, which has no lee. May change
+       across a restart.
    * - ``terrain.lee_turn_ramp``
      - ``0.05``
      - In (0, 1], finite; refused when given with ``terrain.lee_turn = 0``. :math:`\epsilon` of the lee turn's
@@ -1906,14 +1907,17 @@ See :doc:`turbulence_model`. Read with the SIMPLEC stage only.
        1986), 0.287 for the default ``turb.kappa``; Holtslag and Boville (1993) give 0.6. Refused as a key with no
        effect with any other ``turb.convective``.
    * - ``turb.face_mean``
-     - ``arithmetic``
-     - ``arithmetic`` or ``logarithmic`` (:doc:`discretization`).
+     - ``arithmetic``; ``logarithmic`` with an immersed ground
+     - ``arithmetic`` or ``logarithmic`` (:doc:`discretization`). With ``terrain.representation = immersed_forcing``
+       or ``hybrid`` the default is ``logarithmic`` and ``arithmetic`` stops the run (:doc:`immersed_terrain`,
+       Default settings).
    * - ``turb.wall_distance``
      - ``terrain_height``
      - ``terrain_height`` or ``tucker``.
    * - ``turb.shear_stencil``
-     - ``central``
-     - ``central`` or ``log_law``. The vertical gradients of u and v in :math:`S^2`. ``central`` is the central
+     - ``central``; ``log_law`` with an immersed ground
+     - ``central`` or ``log_law``. With ``terrain.representation = immersed_forcing`` or ``hybrid`` the default is
+       ``log_law``, or ``central`` when ``turb.wall_distance = tucker`` is given. The vertical gradients of u and v in :math:`S^2`. ``central`` is the central
        difference, which over-estimates the gradient of a log profile in the cells next to the wall cell.
        ``log_law`` takes :math:`(u_{k+1} - u_{k-1}) / [(d_k + z_0) \ln((d_{k+1} + z_0)/(d_{k-1} + z_0))]` in every
        cell above the wall cell, with :math:`d` the height above the ground (:ref:`log-shear`); with an immersed

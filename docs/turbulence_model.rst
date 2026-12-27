@@ -165,7 +165,7 @@ the factor :math:`1 + \Delta^2/(3 d^2)`. :math:`z_0` is the column's roughness l
 of ``bc.surface_z0_file``). The other gradients in :math:`S^2`, the momentum equations and the wall cell are as
 before. The cut cell of an immersed ground takes the wall law's gradient with either stencil, with the same
 :math:`z_0` (a value or the map)
-(:doc:`immersed_terrain`, Turbulence). The default is ``central``, so body-fitted results do not change; immersed
+(:doc:`immersed_terrain`, Turbulence). The default is ``central`` on a body-fitted mesh, so body-fitted results do not change; immersed
 results change through the cut cell's gradient.
 
 **Measured.** A neutral column driven by a geostrophic wind of 10 m/s (:math:`f_c` = 1e-4 1/s, layers of
@@ -203,7 +203,7 @@ grids 16 and 32 times finer, extrapolated. Differences from that reference in th
      - −1.3 to +1.9 %
      - −1.3 to −0.2 %
      - −0.8 to 0.0 %
-   * - Body-fitted, ``turb.face_mean = arithmetic`` (the default)
+   * - Body-fitted, ``turb.face_mean = arithmetic`` (its default)
      - +4.7 to +13.7 %
      - −3.2 to +0.1 %
      - −1.4 to −1.3 %
@@ -275,9 +275,10 @@ CTests, and their decks and scripts are not in the repository: the reference is 
   so the gradient Richardson number of the second cell (also read by ``turb.ri_gate``) rises with ``log_law``.
   In the first full cell above a cut cell the factor falls with :math:`f` (0.57 at :math:`f` = 0.995), and on
   layers stretched by 1.3 it passes 1 a few cells up (1.006 in the sixth).
-- Measured on flat, neutral columns only. It is not part of the recommended setting below. No terrain, stratified
-  or canopy case has been run with it; the run is accepted there, and the profile near the ground is then not
-  logarithmic.
+- It is the default over an immersed ground (:doc:`immersed_terrain`, Default settings) and is measured there on flat
+  ground, a ridge and canopies, all neutral. It is not part of the recommended setting below for a body-fitted mesh.
+  No stratified case has been run with it: the profile near the ground is then not logarithmic, and the shear it gives
+  has no stability function (previous item). ``turb.shear_stencil = central`` stays available.
 
 Smoothness at neutral
 ---------------------

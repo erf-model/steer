@@ -36,12 +36,13 @@ unchanged.
      - two cells (2 max(dx, dy))
      - ``hybrid`` only: the half-width (m) of the square over which the envelope takes its minimum and mean.
    * - ``terrain.small_volfrac``
-     - ``0.005``
+     - ``0.005``; ``hybrid``: ``0.1``
      - A solid fraction below it becomes 0, and one within it of 1 becomes 1 (≥ 1e-4).
    * - ``terrain.lee_turn``
      - ``0`` (off)
      - :math:`C_0` of the lee turn (`Lee turn`_): turns the flow down with the ground in the lee cut cells.
-       0.25 is the value chosen on a ridge.
+       0.25 is the value chosen on a gentle ridge; over steep terrain runs with it did
+       not become steady.
    * - ``terrain.lee_turn_ramp``
      - ``0.05``
      - :math:`\epsilon` of the lee turn: the width of the ramp that brings it in where the ground turns from
@@ -101,9 +102,11 @@ columns of 1 m layers keeps a third of its footprint as roof; unit test
 differences of the x and y faces are the same surface, whose area the z faces already count. A vertical step in the terrain's data becomes a slope across one cell.
 
 **Closure of the faces.** Before the rounding, the open parts of a cell's faces close: a uniform wind parallel to
-a plane ground has no net flux through them, and the same holds for the four-triangle surface. The rounding of
-the fractions (``terrain.small_volfrac``, and the rule that a face next to a solid cell is blocked) changes a face
-by at most ``terrain.small_volfrac`` of its area in the cells it rounds.
+a plane ground has no net flux through them, and the same holds for the four-triangle surface. Rounding changes
+that. A cell whose solid fraction ``terrain.small_volfrac`` :math:`= v` rounds to 1 has all its faces blocked, the
+downhill side face included, although part of that face is above the ground. For a plane ground that falls by
+:math:`n` layers across the cell the area closed this way is up to :math:`\sqrt{2 v n}` of the face (1 where the
+root is larger): 10 % at :math:`v` = 0.005 and 45 % at 0.1 for :math:`n` = 1. On flat ground it is 0.
 
 **Distances.** The two distances of the wall law are the mean heights above the ground of the fluid of the wall cell
 and of the cell above it (the reference cell),
@@ -274,6 +277,10 @@ an immersed run names a ``steady.stage``.
 turbulence inputs, and a restart may change them (`Lee turn`_). The lee turn's rates are not in the checkpoint;
 the first iteration after a restart computes them from the restored wind.
 
+A restart takes the present defaults (`Default settings`_), also from a checkpoint written before they changed. To
+continue such a run with its own model, give what it used: ``terrain.small_volfrac = 0.005`` on a hybrid mesh (the
+restart is refused without it) and ``turb.shear_stencil = central``, which is not checked. A run with ``turb.face_mean = arithmetic`` continues with ``logarithmic``: the former is refused.
+
 Verification
 ------------
 
@@ -367,8 +374,8 @@ With ``central`` the same three cells have :math:`k` 13 to 22 %, 7 to 14 % and 4
 With a capped length the cut cell's speed is lower than the log law with ``log_law`` (:ref:`log-shear`, Limits).
 
 These numbers are for ``turb.face_mean = logarithmic``, which the decks set: with it and the spacing :math:`s`, the
-flux of a log profile across the cut cell's top face is :math:`u_*^2` exactly. With the default ``arithmetic`` the
-same flux is 1.10 :math:`u_*^2` at :math:`f = 0` and 1.43 :math:`u_*^2` at 0.9, and the column at 0.9 has its cut cell
+flux of a log profile across the cut cell's top face is :math:`u_*^2` exactly. With ``arithmetic``, which an
+immersed ground refuses (`Default settings`_), the same flux is 1.10 :math:`u_*^2` at :math:`f = 0` and 1.43 :math:`u_*^2` at 0.9, and the column at 0.9 has its cut cell
 24 % above the log law and the three cells above it 3 to 4 % below.
 
 
@@ -388,24 +395,24 @@ far-field speed at that height (the crest speed: of the body-fitted crest speed)
      - 40 m
      - 80 m
    * - Wind along a ridge, slopes to 18°
-     - 5298 / 3962
+     - 5676 / 5190
      - Largest difference
-     - 1.3 %
-     - 1.1 %
+     - 1.2 %
      - 0.8 %
+     - 0.6 %
    * - Wind across a ridge, slopes to 7°
-     - 6297 / 4878
+     - 6246 / 4795
      - Crest speed
-     - −2.2 %
-     - −2.2 %
-     - −2.4 %
+     - +0.1 %
+     - −0.8 %
+     - −1.4 %
    * -
      -
      - Lee minimum
-     - −13.8 %
-     - −7.9 %
-     - −4.2 %
-   * - Round hill, slopes to 12°
+     - −10.4 %
+     - −5.5 %
+     - −2.5 %
+   * - Round hill, slopes to 12° (earlier defaults)
      - 2441 / 2180
      - Crest speed
      - −3.9 %
@@ -418,11 +425,10 @@ far-field speed at that height (the crest speed: of the body-fitted crest speed)
      - −11.1 %
      - −2.1 %
 
-With no flow over the slope (the wind along the ridge) the two representations agree within 1.3 %. About 1 % of
-that is present on flat ground: the closure's central difference of a logarithmic profile over-estimates the
-shear in the first cells above the wall cell, and more so above a cut cell, whose neighbour lies closer to the
-ground (the column above; ``Tests/Canonical_RANS/Immersed_Column/README.md``). With flow over the ridge or the
-hill the immersed runs decelerate more in the lee near the ground, and are 2 to 5 % slower in the far field of
+The ridge rows are measured with the default settings; the hill row was measured with ``turb.shear_stencil =
+central`` and the arithmetic mean and was not repeated. With no flow over the slope (the wind along the ridge) the
+two representations agree within 1.2 %. With flow over the ridge or the
+hill the immersed runs decelerate more in the lee near the ground, and are 1 to 4 % slower in the far field of
 the periodic domain (where the ridge's tail is still 3.7 m high). The cause of the lee difference is not isolated; the case's README lists what was not
 tested. No growth of the GMRES iteration count was seen with the sloping ground, so the
 Poisson preconditioner is unchanged.
@@ -441,12 +447,14 @@ An immersed ground may meet inflow and outflow faces. Three rules apply at the f
   :math:`w` residuals near 2e-8 (each pressure solve leaves a uniform :math:`w` near 1e-10); its CTest solves the
   pressure to ``simplec.pressure_reltol = 1e-6``.
   From the layer's centre instead, the coarse Askervein pair stops in its first pressure solve.
-- The outflow face needs nothing new: the solid cells next to it are at rest, and the mass balance of the two
-  faces counts open areas.
+- At the outflow face the solid cells are at rest, and the mass balance of the two faces counts open areas. The
+  wall law's rate and the open fractions take the edge column's values in the ghost column outside a face that is
+  not periodic, so a velocity point on that face has the wall stress of its column.
 
 ``Tests/Canonical_RANS/Immersed_Open_Faces`` carries a log-law inflow over flat immersed ground to an outflow
 face, 2560 m downstream, and compares the outflow column with the body-fitted channel at equal height above the
-ground. With the default settings (``turb.shear_stencil = central``, ``terrain.small_volfrac`` = 0.005):
+ground. With the default settings (`Default settings`_), the largest difference over the cells above the wall
+cell, in percent of the body-fitted value:
 
 .. list-table::
    :header-rows: 1
@@ -461,39 +469,38 @@ ground. With the default settings (``turb.shear_stencil = central``, ``terrain.s
      - 0.10
      - 0.67
    * - 0.3
-     - 122
-     - 0.19
-     - 3.35
-   * - 0.5
-     - 123
-     - 0.33
-     - 4.75
-   * - 0.7
      - 124
-     - 0.55
-     - 3.97
+     - 0.09
+     - 1.07
+   * - 0.5
+     - 126
+     - 0.12
+     - 0.77
+   * - 0.7
+     - 126
+     - 0.19
+     - 0.90
    * - 0.9
-     - 128
-     - 1.25
-     - 6.37
+     - 123
+     - 0.29
+     - 1.29
    * - 0.99
-     - 139
-     - 3.45
-     - 25.4
+     - 124
+     - 0.38
+     - 1.79
    * - 1
      - 122
-     - 0.00
+     - 0.01
      - 0.02
 
 The body-fitted channel takes 122 iterations. The flux through the outflow face equals that through the inflow
-face in every run. The differences are largest where the cut cell is thin; ``terrain.small_volfrac`` merges such
-cells into the ground. CTest ``rt_immersed_open_faces`` runs the setting of the real-terrain cases
-(``turb.shear_stencil = log_law``, ``terrain.small_volfrac = 0.1``) at :math:`f` = 0, 0.5, 0.95 and 1: the
-differences are 0.8 % in :math:`u` and 5.5 % in :math:`k` at 0.5, and 0.1 % and 0.5 % at 0.95, where the cut
-cell is merged into the ground. Its limits (1.5 % and 8 %) are these with a margin. The body-fitted column is
-interpolated in :math:`\ln(z + z_0)`.
+face in every run. The body-fitted column is interpolated in :math:`\ln(z + z_0)`. CTest
+``rt_immersed_open_faces`` runs :math:`f` = 0, 0.5, 0.9, 0.99 and 1 (limits 0.6 % and 2.5 %), and
+``rt_immersed_open_faces_merged`` runs ``terrain.small_volfrac = 0.1`` at 0.5, 0.89, the thinnest cut cell it leaves
+open, and 0.95, which it merges into the ground: 0.12 % and 0.77 %, 0.29 % and 1.27 %, 0.04 % and 0.71 % (limits
+0.5 % and 2 %). On layers of 4, 12 and 16 m the differences are at most 0.43 % and 2.0 % for :math:`f` up to 0.99.
 
-Four further CTests run the same channel and setting with one option of the open faces each, against the
+Four further CTests run the same channel with ``terrain.small_volfrac = 0.1`` and one option of the open faces each, against the
 body-fitted channel with the same option:
 
 .. list-table::
@@ -506,22 +513,23 @@ body-fitted channel with the same option:
      - :math:`f = 0.95`: :math:`u`, :math:`k` (%)
    * - ``rt_immersed_open_faces_sponge``
      - ``bc.sponge_width = 320``, ``bc.sponge_strength = 0.05``
-     - 0.28, 2.7
-     - 0.07, 2.0
+     - 0.13, 1.2
+     - 0.04, 1.8
    * - ``rt_immersed_open_faces_power_law``
      - ``bc.inflow_profile = power_law`` (8 m/s at 10 m, :math:`\alpha` = 0.143)
-     - 0.83, 5.2
-     - 0.13, 0.5
+     - 0.24, 2.0
+     - 0.05, 0.7
    * - ``rt_immersed_open_faces_wall_velocity``
      - wall side faces moving at 8 m/s
-     - 1.41, 8.7
-     - 0.45, 4.6
+     - 2.27, 13.2
+     - 0.40, 4.7
    * - ``rt_immersed_open_faces_rayleigh_absolute``
      - ``bc.rayleigh_zdamp = 700`` on :math:`u, v, w, k`, absolute height
-     - 0.78, 5.7
-     - 0.13, 0.6
+     - 0.14, 0.7
+     - 0.04, 0.7
 
-The limits are 1.5 % and 8 % (2 % and 10 % with the side walls). With the side walls the columns differ across
+The limits are 1.5 % and 8 % (3 % and 15 % with the side walls: beside a wall that moves faster than the wind the
+profile is not logarithmic, which the logarithmic mean assumes). With the side walls the columns differ across
 the channel, so the fluxes are the means over :math:`y`; they agree to round-off. The sponge relaxes towards the
 inflow profile in solid cells too; those cells stay at rest, as the solid cells' equations hold them. With
 ``bc.rayleigh_height = absolute`` (the default) the height is measured from the terrain's zero, as on a mesh that
@@ -863,32 +871,32 @@ run warns that the gap exceeds 0.2 of the ground's height range, as the whole bu
      - 21°
      - 0.5
      - steady after 453
-     - steady after 461
+     - steady after 2033
    * - 4 m
      - 38°
      - 1.0
      - steady after 505
-     - steady after 522
+     - steady after 520
    * - 8 m
      - 58°
      - 2.0
      - steady after 513
-     - steady after 596
+     - steady after 589
    * - 16 m
      - 72°
      - 4.1
      - steady after 620
-     - steady after 718
+     - steady after 711
    * - 32 m
      - 81°
      - 8.3
      - diverged after 463
-     - steady after 1428
+     - steady after 944
    * - 64 m
      - 85°
      - 17.2
      - diverged after 216
-     - steady after 1897
+     - steady after 1904
 
 .. figure:: figures/immersed/narrow_bump_residuals.png
    :width: 100%
@@ -906,11 +914,86 @@ grows from the first iterations and the run diverges. At :math:`a` = 32 m it als
 and of 0.1 (``steady.ser_exponent = 0``), faster at the smaller step, so the CFL ramp is not the cause; with
 ``simplec.alpha_p = 0.5`` it stays bounded but is not steady after 3000 iterations. The unsteady stage at 64 m
 fails in the same pseudo-time iteration inside its first physical step. The hybrid mesh reaches the verdict at
-every height, in more iterations as the immersed bump grows and at about 2 to 3 times the cost of an iteration;
+every height, in more iterations as the immersed bump grows from 4 m on, and at about 2 to 3 times the cost of an iteration;
 its lee reversal ends about 10 to 11 :math:`a` behind the crest. It holds the bump as a cut-cell fence two to four
 cells wide, so its verdict is that of this body, not of a resolved bump. The case tests the steady verdict only,
-not the wind near the bump. Where a feature is wider than the square the gap grows with its
+not the wind near the bump. At 2 m all residuals are below 5e-5 after 290 iterations; the count there is set by the
+drop asked of the v residual, which never
+exceeds 3e-5 in this 2-D flow. The hybrid counts are with the present defaults; the
+figures, the cost and the lee distances are from runs with ``turb.face_mean = arithmetic``. Where a feature is wider than the square the gap grows with its
 slope times the width (above); this case does not test that regime.
+
+Default settings
+----------------
+
+An immersed ground changes the default of two closure settings, and the hybrid mesh that of ``terrain.small_volfrac``. The
+run prints each one it sets. A body-fitted run keeps its own defaults.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Input
+     - ``immersed_forcing``
+     - ``hybrid``
+   * - ``turb.shear_stencil``
+     - ``log_law``
+     - ``log_law``
+   * - ``turb.face_mean``
+     - ``logarithmic``
+     - ``logarithmic``
+   * - ``terrain.small_volfrac``
+     - 0.005
+     - 0.1
+
+``turb.face_mean = arithmetic`` stops a run with an immersed ground; the other two can be given. With
+``turb.wall_distance = tucker`` the shear stencil stays ``central``, as ``log_law`` needs the height above the
+ground. To compare with a body-fitted run, give that run ``turb.face_mean = logarithmic`` and
+``turb.shear_stencil = log_law``.
+
+They were chosen on flat ground (`Open faces`_) and on the 2-D ridge of
+``Tests/Canonical_RANS/Immersed_Ridge_2D`` (100 m high, 40 m cells, 15.6 m layers, neutral). On the ridge, the
+wind 20 m above the ground against the body-fitted run with the same closure settings, in % of its far-field speed:
+
+.. list-table::
+   :header-rows: 1
+
+   * - ``turb.shear_stencil``
+     - ``turb.face_mean``
+     - ``terrain.small_volfrac``
+     - ``immersed_forcing``: rms, lee minimum
+     - ``hybrid``: rms, lee minimum
+   * - ``central``
+     - ``arithmetic``
+     - 0.005
+     - 6.4, −13.0
+     - 3.4, −7.0
+   * - ``central``
+     - ``logarithmic``
+     - 0.005
+     - 5.2, −11.2
+     - 2.6, −4.5
+   * - ``log_law``
+     - ``logarithmic``
+     - 0.005
+     - 4.8, −10.4
+     - 3.0, −6.3
+   * - ``central``
+     - ``logarithmic``
+     - 0.1
+     - 11.6, −21.9
+     - 2.6, −4.4
+   * - ``log_law``
+     - ``logarithmic``
+     - 0.1
+     - 12.2, −23.2
+     - 3.0, −6.2
+
+``terrain.small_volfrac = 0.1`` doubles the error of ``immersed_forcing`` on this ridge and hardly changes that of
+``hybrid``. On flat ground it removes the thin cut cells whose error is largest (`Limits`_), so with
+``immersed_forcing`` over flat ground 0.1 is the better value. With ``terrain.lee_turn = 0.25`` the last row
+becomes 11.9, −22.7 and 2.8, −5.6. On the hybrid mesh ``log_law`` is less accurate than ``central`` at 20 m and
+more accurate at 40 m and 80 m; it is the default for :math:`k` on flat ground. One smooth neutral ridge and flat
+ground are the evidence; steep edges were not part of it.
 
 Lee turn
 --------
@@ -919,8 +1002,8 @@ In the cut cells the ground is a staircase of partly solid cells. Where the grou
 cut cells pass the flow on through their open faces, but nothing turns it down with the ground: :math:`w` in a cut
 cell sees the closed parts of its faces and the wall law, not the slope. Over a ridge, the wind at 10 m above the
 ground in the lee is then slower than on the terrain-following mesh, and the deficit grows with the number of
-layers the ground crosses over one cell. ``terrain.lee_turn`` (:math:`C_0`, off by default) adds a term that turns
-the flow down with the ground in the lee cut cells.
+layers the ground crosses over one cell. ``terrain.lee_turn`` (:math:`C_0`, 0 by default) adds a term that turns the flow down
+with the ground in the lee cut cells. It is meant for gentle terrain (limits below).
 
 .. figure:: figures/immersed/lee_turn_schematic.png
    :width: 100%
@@ -1091,11 +1174,55 @@ bounded by 0.25, the largest value that reached a steady state on all three mesh
 on a mesh or terrain not tested here, a smaller value may be needed for a steady state.
 
 On the flat immersed ridge of `Verification`_ (100 m high, 40 m cells), the term brings the 20 m lee minimum from
-13.0 % to 9.7 % of the far-field speed below the body-fitted run, and the rms from 6.4 % to 5.0 % (CTest
-``rt_immersed_ridge_lee``, 4809 iterations against 4822).
+10.4 % to 6.8 % of the far-field speed below the body-fitted run, and the rms from 4.8 % to 3.4 % (CTest
+``rt_immersed_ridge_lee``, 4779 iterations against 4795).
+
+Over steep terrain the term keeps the run from a steady state. The hybrid mesh with the present defaults, every
+other key the same (128 m cells for the sites, ``Tests/Canonical_RANS/Sites_128m``; 4 m cells for the bump,
+``Tests/Canonical_RANS/Narrow_Bump_2D``):
+
+.. list-table::
+   :header-rows: 1
+
+   * - Case
+     - Steepest slope
+     - ``terrain.lee_turn`` = 0
+     - ``terrain.lee_turn`` = 0.25
+   * - Bump, 4 m and 8 m high
+     - 38°, 57°
+     - steady
+     - steady after 517 and 604 iterations
+   * - Bump, 16 m high
+     - 72°
+     - steady
+     - :math:`r` 3.6 to 4.5 after 210 iterations, stopped
+   * - Bump, 32 m high
+     - 81°
+     - steady after 944
+     - :math:`r` grows to 9, no verdict
+   * - Altamont
+     - 28°
+     - steady after 358
+     - :math:`r` = 0.38 at iteration 350, stopped
+   * - Perdigão
+     - 38°
+     - steady after 205
+     - stops in the pressure solve
+   * - Big Southern Butte
+     - 46°
+     - steady after 333
+     - :math:`r` 0.2 to 0.4 at iteration 120, stopped
+   * - Flatirons
+     - 55°
+     - steady after 217
+     - :math:`r` = 0.2 at iteration 190, stopped
+
+The slope alone does not separate the two groups. The rate has no bound on :math:`n`, which is a candidate cause; it
+was not isolated. The term is therefore off by default.
 
 Limits of the lee turn:
 
+- It is empirical: no published derivation or measurement supports its form.
 - It is calibrated against the terrain-following mesh on smooth terrain, not against measurements. Where the flow
   separates behind a steep edge, turning it down with the ground may not be right; this has not been tested.
 - It acts on :math:`w` only. The wall law and the turbulence of the cut cell are unchanged.
@@ -1124,7 +1251,7 @@ the map as they do in a body-fitted run.
 
 **Roughness step.** ``Tests/Canonical_RANS/Immersed_Roughness_Step`` is the channel of `Open faces`_ with
 :math:`z_0` = 0.03 m up to :math:`x` = 1120 m and 0.3 m beyond. The step lies inside a box, so a box holds both
-values. The map changes :math:`u` of the body-fitted run by up to 24.3 %. Each ground is compared with the
+values. The map changes :math:`u` of the body-fitted run by up to 24.9 %. Each ground is compared with the
 body-fitted run with the same map, at equal height above the ground, in percent of the body-fitted value
 (``turb.shear_stencil = log_law``, ``terrain.small_volfrac = 0.1``; :math:`F` is the solid fraction of the cut
 cell, :math:`H` the ground's height in the first layer of the hybrid mesh):
@@ -1140,7 +1267,7 @@ cell, :math:`H` the ground's height in the first layer of the hybrid mesh):
      - :math:`k`, first 400 m after it
      - :math:`k`, wall cell
    * - body-fitted
-     - 121
+     - 120
      - —
      - —
      - —
@@ -1150,31 +1277,31 @@ cell, :math:`H` the ground's height in the first layer of the hybrid mesh):
      - 0.07
      - 0.62
      - 0.47
-     - 0.21
+     - 0.12
    * - immersed, :math:`F = 0.3`
-     - 121
-     - 0.96
-     - 8.3
-     - 27.1
-     - 4.6
+     - 123
+     - 0.58
+     - 7.6
+     - 25.4
+     - 4.8
    * - immersed, :math:`F = 0.7`
-     - 126
-     - 2.81
-     - 14.0
-     - 51.6
-     - 10.2
+     - 131
+     - 1.29
+     - 10.8
+     - 46.7
+     - 10.6
    * - hybrid, :math:`H = 0`
-     - 121
+     - 120
      - 0.00
      - 0.00
      - 0.00
      - 0.00
    * - hybrid, :math:`H = 0.5`
-     - 125
-     - 2.04
-     - 12.5
-     - 40.8
-     - 5.9
+     - 126
+     - 1.24
+     - 10.6
+     - 38.0
+     - 6.1
 
 A ground on a face (:math:`F = 0`, :math:`H = 0`) reproduces the body-fitted run. A ground that cuts a cell
 differs as it does on a uniform ground (`Open faces`_), and more just downstream of the step: there the new
@@ -1238,8 +1365,8 @@ Limits
 - Both line sweeps apply (``steady.sweep``): the solid cells and the wall law are rows of the same line systems.
   Earlier versions refused ``lusgs`` on an immersed ground. With ``lusgs`` (the CPU default) the immersed ridge of
   `Verification`_ meets the limits of its ``zjacobi`` deck (CTest ``rt_immersed_ridge_lusgs``), and the four
-  128 m sites of ``Tests/Real_Terrain/Sites_128m`` reach the steady verdict on the hybrid mesh in 204 to 359
-  iterations. On the same levels (``zlevels_128m_hybrid.txt``), Altamont Pass took 359 iterations with ``lusgs``,
+  128 m sites of ``Tests/Real_Terrain/Sites_128m`` reach the steady verdict on the hybrid mesh in 205 to 358
+  iterations. On the same levels (``zlevels_128m_hybrid.txt``), Altamont Pass took 358 iterations with ``lusgs``,
   where ``zjacobi`` had r = 0.13 after 350; the other three sites converged with ``lusgs`` only on other levels,
   so their ``zjacobi`` runs (r between 0.02 and 0.17 after 150 to 440 iterations) are not a like-for-like
   comparison. Only the default options of ``lusgs`` have been run on an immersed ground: ``steady.line_ghosts =
@@ -1271,7 +1398,7 @@ Limits
   log law at :math:`f = 0.5` and lifts :math:`w` to 0.19 m/s in the outflow column. ``mirror`` (the default)
   applies. The first-guess field of a run with no stage is written before the solid inflow faces are set to 0.
 - A thin cut cell (:math:`f` above about 0.9) moves faster than the log law (`Wall law`_), which lowers the shear
-  and :math:`k` of the cell above it: 0.27 against 0.34 m\ :sup:`2`/s\ :sup:`2` at :math:`f = 0.9` and 0.21 at
+  and :math:`k` of the cell above it: 0.27 against 0.34 m\ :sup:`2`/s\ :sup:`2` at :math:`f = 0.9` and 0.22 at
   0.99 with ``turb.shear_stencil = log_law`` in the open-face channel. ``terrain.small_volfrac = 0.1`` merges
   these cells into the ground and removes the dip (`Open faces`_).
 - The cut cell's shear reads the cell's plain face means of :math:`u` and :math:`v` at the vertical distance
@@ -1279,14 +1406,14 @@ Limits
   side face the two differ.
 - Stretched layers (``mesh.stretch_ratio``) are accepted; the column is verified on uniform layers only.
 - ``turb.face_mean``: the column decks set ``logarithmic``, for which the flux of a log profile across the cut
-  cell's top face is exact (`Verification`_). The ridge and hill decks use the recommended turbulence setting and
-  keep the default ``arithmetic`` in both runs: with that setting the force-driven column's first full cell is
-  1.8 % above the log law with ``arithmetic`` and 4.9 % with ``logarithmic`` (body-fitted: 0.4 % and 2.1 %).
+  cell's top face is exact (`Verification`_), and it is the default over an immersed ground. It is not better
+  everywhere: with the recommended turbulence setting and ``turb.shear_stencil = central`` the force-driven column's
+  first full cell is 4.9 % above the log law with it and 1.8 % with ``arithmetic`` (body-fitted: 2.1 % and 0.4 %).
 - A cut cell that is nearly solid: with :math:`f = 0.98` and 0.99 the column above does not reach the steady verdict
   in 6000 iterations with the deck's settings, with either backend; :math:`f = 0.95` does (2612 iterations). At
   0.99 it reaches it with ``simplec.pressure_reltol = 1e-8`` (2863 iterations) or ``steady.cfl_max = 10`` (3175).
   The cause is not identified. The cut cell is then 43 % above the log law (the factor :math:`\beta/(1 - \beta)`
-  above) and the cells above it within 2.6 %. ``terrain.small_volfrac`` (default 0.005) rounds only fractions above
+  above) and the cells above it within 2.6 %. ``terrain.small_volfrac`` = 0.005 (the default of ``immersed_forcing``) rounds only fractions above
   0.995 to solid, so such cells can occur.
 - The wall value of :math:`k` relaxes at the rate :math:`u_*/d_1`, so the :math:`k` residual of a nearly solid cut
   cell starts large (308 at :math:`f = 0.99` against 2.6 at 0.5) and its drop is measured from there.

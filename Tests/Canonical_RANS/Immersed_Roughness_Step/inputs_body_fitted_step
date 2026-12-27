@@ -31,6 +31,9 @@ turb.nut_relax       = 0.5
 turb.max_geom_lscale = 100.
 convection.hybrid_sigma_max = 0.1
 convection.hybrid_height    = 250.
+# The closure defaults of the immersed runs it is compared with (docs/immersed_terrain.rst, Default settings).
+turb.shear_stencil = log_law
+turb.face_mean     = logarithmic
 
 steady.stage                   = simplec
 steady.sweep                   = zjacobi

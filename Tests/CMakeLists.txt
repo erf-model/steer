@@ -3590,14 +3590,16 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
     steer_add_test(NAME rt_immersed_column_f0 NP 2 LABELS "regression"
                   PREFIX ${Python3_EXECUTABLE} ${IMMERSED_COLUMN_CASE}/check_immersed_column.py --f 0 --cut-max 0.1
                          --body-fitted ${IMMERSED_COLUMN_CASE}/inputs_body_fitted_column --
-                  COMMAND $<TARGET_FILE:steer> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column ${STEER_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column turb.shear_stencil=central
+                              ${STEER_TEST_AMREX_FLAGS})
     foreach(_case "0.3;1" "0.7;2.5" "0.9;6.5")
         list(GET _case 0 _f)
         list(GET _case 1 _cut)
         string(REPLACE "." "" _tag ${_f})
         steer_add_test(NAME rt_immersed_column_f${_tag} NP 2 LABELS "regression"
                       PREFIX ${Python3_EXECUTABLE} ${IMMERSED_COLUMN_CASE}/check_immersed_column.py --f ${_f} --cut-max ${_cut} --
-                      COMMAND $<TARGET_FILE:steer> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column ${STEER_TEST_AMREX_FLAGS})
+                      COMMAND $<TARGET_FILE:steer> ${IMMERSED_COLUMN_CASE}/inputs_immersed_column turb.shear_stencil=central
+                              ${STEER_TEST_AMREX_FLAGS})
     endforeach()
     # The same columns with turb.shear_stencil = log_law (LogShear.H): the wall stress to 1e-5 as
     # above, the cut cell within 0.2 % of the log law on either side, the three cells above it
@@ -3668,12 +3670,12 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
     set_tests_properties(rt_immersed_ridge_lusgs PROPERTIES TIMEOUT 1800)
     # The ridge across the wind with the lee turn (terrain.lee_turn = 0.25), every other key the same, against the
     # same body-fitted run, with tighter limits than rt_immersed_ridge_vertical in the lee: measured at 20 m, crest
-    # -1.07 %, lee minimum -9.65 %, rms 5.03 % (without the lee turn -1.52 %, -13.02 % and 6.36 %, which fail the
+    # +0.55 %, lee minimum -6.76 %, rms 3.43 % (without the lee turn +0.12 %, -10.4 % and 4.8 %, which fail the
     # lee and rms limits here). Two runs, about 8 min on 4 ranks.
     steer_add_test(NAME rt_immersed_ridge_lee NP 4 LABELS "regression"
                   RUN_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_ridge_lee
                   PREFIX ${Python3_EXECUTABLE} ${IMMERSED_RIDGE_CASE}/check_immersed_ridge.py --wind across --variant lee
-                         --crest 2 --lee 11 --rms 5.5 --body-fitted ${IMMERSED_RIDGE_CASE}/inputs_body_fitted_ridge --
+                         --crest 2 --lee 8.5 --rms 4.2 --body-fitted ${IMMERSED_RIDGE_CASE}/inputs_body_fitted_ridge --
                   COMMAND $<TARGET_FILE:steer> ${IMMERSED_RIDGE_CASE}/inputs_immersed_ridge_lee ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_immersed_ridge_lee PROPERTIES TIMEOUT 1800)
     if(STEER_PYTHON_NUMPY)
@@ -3685,18 +3687,28 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
         # and u and tke in the outflow column are within 1.5 % and 8 % of the body-fitted column.
         add_test(NAME rt_immersed_open_faces
                  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Immersed_Open_Faces/sweep_flat.py
-                         $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_open_faces --fresh --limits 1.5 8
-                         turb.shear_stencil=log_law terrain.small_volfrac=0.1 ${STEER_TEST_AMREX_FLAGS} 0 0.5 0.95 1)
+                         $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_open_faces --fresh --limits 0.6 2.5
+                         steady.max_iterations=1000 ${STEER_TEST_AMREX_FLAGS} 0 0.5 0.9 0.99 1)
         set_tests_properties(rt_immersed_open_faces PROPERTIES LABELS "regression")
+        # The same with terrain.small_volfrac = 0.1, the hybrid mesh's default: F = 0.5, 0.89 (the thinnest cut
+        # cell it leaves open) and 0.95 (merged into the ground: solid inflow faces). Measured at 0.89: 0.29 %
+        # and 1.27 %; with the wall stress halved on the outflow face (its rate 0 in the ghost column) 0.79 % and
+        # 4.39 %, which fail these limits.
+        add_test(NAME rt_immersed_open_faces_merged
+                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Immersed_Open_Faces/sweep_flat.py
+                         $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_open_faces_merged --fresh
+                         --limits 0.5 2 terrain.small_volfrac=0.1
+                         steady.max_iterations=1000 ${STEER_TEST_AMREX_FLAGS} 0.5 0.89 0.95)
+        set_tests_properties(rt_immersed_open_faces_merged PROPERTIES LABELS "regression")
         # The same channel with the face options the case above does not set, at F = 0.5 (a cut cell) and
         # 0.95 (merged into the ground, solid inflow faces): a lateral sponge, a power-law inflow, no-slip
         # side walls with a wall velocity, and a Rayleigh layer at an absolute height (measured from the
         # terrain's zero on both meshes). The side walls make the outflow column differ from the log law
-        # near the wall; their limits are 2 % and 10 % (measured 1.4 % and 8.7 % at F = 0.5).
+        # near the wall; their limits are 3 % and 15 % (measured 2.3 % and 13.2 % at F = 0.5).
         set(OPEN_FACE_OPTIONS
             "sponge|1.5|8|bc.sponge_width=320|bc.sponge_strength=0.05"
             "power_law|1.5|8|bc.inflow_profile=power_law|bc.inflow_ustar=|bc.inflow_z0=|bc.inflow_speed=8|bc.inflow_zref=10|bc.inflow_alpha=0.143"
-            "wall_velocity|2|10|mesh.is_periodic=0 0 0|bc.ylo=no_slip_wall|bc.yhi=no_slip_wall|bc.ylo_wall_velocity=8 0 0|bc.yhi_wall_velocity=8 0 0"
+            "wall_velocity|3|15|mesh.is_periodic=0 0 0|bc.ylo=no_slip_wall|bc.yhi=no_slip_wall|bc.ylo_wall_velocity=8 0 0|bc.yhi_wall_velocity=8 0 0"
             "rayleigh_absolute|1.5|8|bc.rayleigh_zdamp=700|bc.rayleigh_dampcoef=0.05|bc.rayleigh_fields=u v w tke")
         foreach(opt IN LISTS OPEN_FACE_OPTIONS)
             string(REPLACE "|" ";" parts "${opt}")
@@ -3704,7 +3716,7 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
             add_test(NAME rt_immersed_open_faces_${name}
                      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Immersed_Open_Faces/sweep_flat.py
                              $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_open_faces_${name} --fresh
-                             --limits ${du} ${dk} turb.shear_stencil=log_law terrain.small_volfrac=0.1 steady.max_iterations=1000
+                             --limits ${du} ${dk} terrain.small_volfrac=0.1 steady.max_iterations=1000
                              ${parts} ${STEER_TEST_AMREX_FLAGS} 0.5 0.95)
             set_tests_properties(rt_immersed_open_faces_${name} PROPERTIES LABELS "regression")
         endforeach()
@@ -3713,8 +3725,8 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
         # the immersed ground on a layer's face and in mid-layer (solid fraction 0, 0.3, 0.7) and the
         # hybrid mesh's ground on the lower face and in the first layer, against the body-fitted run with
         # the same map, the runs on 1, 2 and 4 ranks in turn. Each run reaches the steady verdict; u is
-        # within 4 % in every column (measured 2.8 %), tke within 18 % away from the step (14.0 %) and
-        # within 13 % in the wall cells (10.2 %); the map changes u of the body-fitted run by 24 %.
+        # within 4 % in every column (measured 1.3 %), tke within 18 % away from the step (10.8 %) and
+        # within 13 % in the wall cells (10.6 %); the map changes u of the body-fitted run by 25 %.
         if(STEER_MPI)
             string(JOIN " " _step_launch ${MPIEXEC_EXECUTABLE} ${MPIEXEC_PREFLAGS} ${_extra_mpiexec} ${MPIEXEC_NUMPROC_FLAG})
             set(_step_mpi --mpi "${_step_launch}")
@@ -3746,7 +3758,7 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
                      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Immersed_Canopy/check_immersed_canopy.py
                              $<TARGET_FILE:steer> ${CMAKE_CURRENT_BINARY_DIR}/run/rt_immersed_canopy_${name} --fresh
                              --cases ${name} --limits ${du} ${dk} ${dktop} ${_step_mpi} turb.realizability=0.309 turb.nut_relax=0.5
-                             turb.shear_stencil=log_law terrain.small_volfrac=0.1 steady.max_iterations=30000
+                             turb.shear_stencil=log_law turb.face_mean=logarithmic terrain.small_volfrac=0.1 steady.max_iterations=30000
                              ${STEER_TEST_AMREX_FLAGS})
             set_tests_properties(rt_immersed_canopy_${name} PROPERTIES LABELS "${label}" TIMEOUT ${timeout}
                                  ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)

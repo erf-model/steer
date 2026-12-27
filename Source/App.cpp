@@ -147,6 +147,7 @@ std::string run_domain (const DomainRole& role)
     }
     if (solve) {
         copt = read_closure_options();
+        for (const auto& line : apply_immersed_closure_defaults(in.terrain, copt, err)) { amrex::Print() << "steer: " << line << "\n"; }
         use_closure_constants(bin, surf, copt.Cmu0, copt.kappa, copt.max_geom_lscale);
         fopt = read_forcing_options();
         // A nest: the forcing and the surface flux the outer run used (OuterOutcome).
