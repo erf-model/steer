@@ -4345,6 +4345,15 @@ Current tests
        field's top speed checked before the grids, the byte-order mark, an empty ``.prj``), G75 to G79 the
        command line. All 95 are killed. One more (the archive's system byte left to the platform) is
        equivalent on Linux and macOS and is not in the table.
+   * - ``steer_package_selftest``
+     - What the Windows package adds to the tools (:doc:`packaging`), with a stand-in for STEER:
+       ``make_steer_case.py --run`` (every direction in its folder, a failed step ends the run, finished directions
+       skipped, a missing STEER or launcher, a run that is not steady,
+       Ctrl+C, no run after a checker error, the ``steer`` beside a packed tool),
+       the retries on smoother ground,
+       ``steer_gui.py --run-and-close`` (its exit status and pictures; skipped without PySide6 or matplotlib) and the licence texts. The package
+       itself is tested by ``windows-installer.yml``. ``tools/package_mutants.py`` lists 37 one-line mutants; all are
+       killed.
    * - ``steer_input_checker_selftest``, ``steer_case_selftest``, ``steer_dem_selftest``, ``steer_window_selftest``,
        ``steer_projects_selftest``, ``steer_site_selftest``, ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_forecast_selftest``,
        ``steer_hourly_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,

@@ -139,6 +139,7 @@ December 2026 (:doc:`development`).
    :caption: Guides and reference
 
    building
+   packaging
    running
    case_setup
    howto

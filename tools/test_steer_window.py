@@ -221,7 +221,7 @@ class FrozenTests(unittest.TestCase):
         with open(os.path.join(HERE, "steer_gui.spec"), encoding="utf-8") as spec:
             text = spec.read()
         self.assertIn('os.path.join(HERE, "..", "Tests", "inputs_reference"), "Tests"', text)
-        self.assertIn('pathex=[HERE, os.path.join(HERE, "..", "extern_erf")]', text)       # steer_library reads plotfiles with it
+        self.assertIn('PATHS = [HERE, os.path.join(HERE, "..", "extern_erf")]', text)       # steer_library reads plotfiles with it
         self.assertIn('"erf_plotfile"', text)
 
 

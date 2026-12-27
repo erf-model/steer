@@ -1,7 +1,9 @@
 Continuous integration
 ======================
 
-Every pull request runs ``ci.yml`` and ``docs.yml``.
+Every pull request runs ``ci.yml`` and ``docs.yml``. One that changes the packaging, the window or the Python tools
+also runs ``windows-installer.yml``, which builds the Windows installer and tests it on a new machine
+(:doc:`packaging`).
 
 ``.github/workflows/ci.yml``
 ----------------------------

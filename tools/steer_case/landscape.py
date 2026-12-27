@@ -126,7 +126,7 @@ def _read_geotiff(path, frame):
     try:
         import rasterio
     except ImportError:
-        raise CaseError("%s = %s: a landscape GeoTIFF needs rasterio (pip install rasterio); an .lcp file does not"
+        raise CaseError("%s = %s: a landscape GeoTIFF needs rasterio (pip install rasterio; not in the Windows package); an .lcp file does not"
                         % (key, path)) from None
     try:
         with rasterio.open(path) as data:

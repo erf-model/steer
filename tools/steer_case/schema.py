@@ -374,7 +374,8 @@ SPEC = {
         "ranks": Key("integer", 1, "MPI ranks of the run script (run.sh uses run.mpi_launcher even for 1; the "
                      "window runs steer alone).", lo=1),
         "executable": Key("string", "steer", "The STEER executable: a name on PATH or a path. run.sh runs it from "
-                          "each step's folder (column/, nest_*/ are one deeper), so give an absolute path."),
+                          "each step's folder (column/, nest_*/ are one deeper), so give an absolute path there; "
+                          "make_steer_case.py --run takes a relative path from the case folder."),
         "mpi_launcher": Key("string", "mpiexec -n {ranks}", "The MPI command; {ranks} is replaced."),
         "resume": Key("flag", True, "Skip a wind direction whose runs reached STEER's steady verdict with the "
                       "current decks, data files and run.sh arguments and wrote a plotfile after it, so a stopped sweep "

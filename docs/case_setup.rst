@@ -2359,10 +2359,11 @@ A few keys can be changed on the command line without editing the YAML file; eac
    * - ``--set section.key=value``
      - Any key (the value read as YAML); ``--set steer_inputs.steady.cfl_max=8`` sets one STEER input.
 
+``--run`` writes the case and runs it, the steps of ``run.sh`` without bash (:doc:`packaging`).
 ``--dry-run`` checks the case and prints the summary and the decks without writing; ``--overwrite`` writes into a
 folder that exists; ``--no-check`` skips the deck checker; ``--strict`` makes a checker warning count as a failure;
 ``--list-keys`` prints the key table below. Exit status: 0 written, 1 written but the deck checker found an error (or
-a warning with ``--strict``), 2 refused.
+a warning with ``--strict``), 2 refused, 3 written but a step of ``--run`` failed or did not start.
 
 .. code-block:: bash
 
@@ -2716,15 +2717,17 @@ an hour on one.
 or roughness file are longitude and latitude, or metres in the site's UTM zone. A place search sends the words
 typed to OpenStreetMap's Nominatim when **Find** or Return is pressed; nothing else is sent.
 
-On Windows, the window can be frozen into a folder with PyInstaller (``tools/steer_gui.spec``: one folder, no console
-window, rasterio left out):
+On Windows, the installer of :doc:`packaging` gives the window, these tools and ``steer.exe`` with no Python to install.
+By hand, PyInstaller freezes the window and the command-line tools into one folder (``tools/steer_gui.spec``, rasterio left
+out):
 
 .. code-block:: bash
 
    cd tools
-   pyinstaller --noconfirm steer_gui.spec              # dist/steer_gui/steer_gui.exe
+   pyinstaller --noconfirm steer_gui.spec              # dist/steer_gui/steer_gui.exe, make_steer_case.exe, ...
 
-Put the CPU ``steer.exe`` in ``dist/steer_gui/`` beside ``steer_gui.exe``. The frozen window runs the solver named in
+Put the CPU ``steer.exe`` in ``dist/steer_gui/`` beside ``steer_gui.exe``. ``steer_gui --run-and-close PROJECT_FOLDER`` tests an installed window: it opens the
+project, runs it, saves two pictures of the result in its folder and closes with exit status 0 when the run ended steady and was drawn. The frozen window runs the solver named in
 **Solver settings**, else the one beside it. It reads GeoTIFF terrain with its built-in reader only.
 
 Data and acknowledgements

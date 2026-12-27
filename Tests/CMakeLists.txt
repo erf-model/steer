@@ -5195,6 +5195,13 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_dem
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_dem_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # What the Windows package adds to the tools (docs/packaging.rst): make_steer_case.py --run, steer_gui.py
+    # --run-and-close (skipped without PySide6) and the licence texts, with a stand-in for STEER.
+    add_test(NAME steer_package_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_package
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_package_selftest PROPERTIES LABELS unit
+                         ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1;QT_QPA_PLATFORM=offscreen")
     # The STEER window (tools/steer_gui.py): what is behind its pages, and the pages, whose tests skip without PySide6
     # (the rest runs); offscreen, so no display is needed.
     add_test(NAME steer_projects_selftest
@@ -5276,7 +5283,7 @@ if(_steer_case_python EQUAL 0)
     endif()
 else()
     message(STATUS "STEER: PyYAML or numpy not found for ${Python3_EXECUTABLE}; "
-                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_atm_selftest, steer_gis_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_slope_wind_selftest, steer_landscape_selftest, steer_conveniences_selftest, "
+                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_atm_selftest, steer_gis_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_slope_wind_selftest, steer_landscape_selftest, steer_conveniences_selftest, steer_package_selftest, "
                    "steer_dem_selftest, steer_projects_selftest, steer_site_selftest, steer_window_selftest, rt_case_setup_*, rt_slope_wind, rt_library_ensemble and "
                    "rt_library_hill are not registered")
 endif()

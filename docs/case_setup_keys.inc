@@ -610,7 +610,7 @@
    * - ``run.executable``
      - –
      - steer
-     - The STEER executable: a name on PATH or a path. run.sh runs it from each step's folder (column/, nest_*/ are one deeper), so give an absolute path. Accepts text.
+     - The STEER executable: a name on PATH or a path. run.sh runs it from each step's folder (column/, nest_*/ are one deeper), so give an absolute path there; make_steer_case.py --run takes a relative path from the case folder. Accepts text.
    * - ``run.mpi_launcher``
      - –
      - mpiexec -n {ranks}
