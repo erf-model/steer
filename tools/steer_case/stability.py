@@ -79,6 +79,7 @@ class Air:
     up; ``inverse_length``: 1/L (1/m) of stable air, else None."""
 
     def __init__(self, utc, lat, lon, temperature, cloud, albedo, bowen, ground, speed, height, z0):
+        self._others = (utc, lat, lon, temperature, cloud, albedo, bowen, ground), (height, z0)
         self.temperature, self.cloud = temperature, cloud
         _, self.elevation, intensity = slope_wind.sun_position(utc, lat, lon)
         level = np.zeros(1)
@@ -98,6 +99,11 @@ class Air:
         heats = {"unstable": self.flux > 0.0, "stable": self.flux < 0.0, "neutral": True}[self.by_class]
         self.kind = self.by_class if heats else "neutral"
         self.inverse_length = inv_l if self.kind == "stable" else None
+
+    def with_wind(self, speed):
+        """The air of the same moment with another wind (m/s) at the same height."""
+        before, after = self._others
+        return Air(*before, speed, *after)
 
 
 def local_time(case):
@@ -173,7 +179,7 @@ def apply(case, given, problems, plan):
     if "%s.very_stable" % KEY in given and air.kind != "stable":
         plan.air_notes.append("%s.very_stable: not used, the air is not stable" % KEY)
     _put(out, KEY + ".time", when.strftime("%Y-%m-%d %H:%M:%S"))                 # as text in case_resolved.yaml
-    if abs(s["utc_offset"] - lon / 15.0) > OFFSET_MAX:
+    if abs((s["utc_offset"] - lon / 15.0 + 12.0) % 24.0 - 12.0) > OFFSET_MAX:    # UTC+13 is UTC-11 a day later
         plan.air_notes.append("%s.utc_offset = %g: the sun's own time at %g degrees east is UTC%+.1f; check the sign"
                               % (KEY, s["utc_offset"], lon, lon / 15.0))
     if out["wind"]["profile"] != "gryning":
@@ -207,17 +213,24 @@ def _keys(air, case, plan, z0, lat):
         length = 1.0 / air.inverse_length
         if length < gryning.STABLE_L_MIN:
             if case[KEY]["very_stable"] == "refuse":
+                try:
+                    _night_profile(w["speed"], length, case, z0, lat)
+                    limit = "%s.very_stable = limit (the air of %g m), " % (KEY, gryning.STABLE_L_MIN)
+                except CaseError:
+                    limit = ""                                           # refused as well: not a way out
                 raise CaseError("on this night a wind of %g m/s at %g m has an Obukhov length of %.3g m; the wind profile's "
-                                "data end at %g m. Give at least %.3g m/s, %s.very_stable = limit (the air of %g m), or leave out "
-                                "%s.time (neutral air)" % (w["speed"], w["height"], length, gryning.STABLE_L_MIN,
-                                                           _least_wind(air, w["height"], z0), KEY, gryning.STABLE_L_MIN, KEY))
+                                "data end at %g m. Give at least %.3g m/s, %sor leave out %s.time (neutral air)"
+                                % (w["speed"], w["height"], length, gryning.STABLE_L_MIN,
+                                   _least_wind(air, case, z0, lat), limit, KEY))
             notes.append("%s.very_stable = limit: an Obukhov length of %g m in place of %.3g m"
                          % (KEY, gryning.STABLE_L_MIN, length))
-            length = gryning.STABLE_L_MIN
-        length = max(gryning.STABLE_L_MIN, float("%.6g" % length))
-        zi, middle = w["boundary_layer_height"], w["middle_length"]
-        prof = gryning.solve(w["speed"], w["height"], z0, None if zi == "auto" else zi, middle, length,
-                             wind.coriolis_parameter(lat), theta0=a["reference_temperature"])
+        try:
+            length, prof = _night_profile(w["speed"], length, case, z0, lat)
+        except CaseError as err:
+            raise CaseError("on this night no wind profile has %g m/s at %g m (%s, at an Obukhov length of %.3g m, which grows "
+                            "with the wind). Give at least %.3g m/s, or leave out %s.time (neutral air)"
+                            % (w["speed"], w["height"], err.problems[0].rsplit(": ", 1)[-1],
+                               max(length, gryning.STABLE_L_MIN), _least_wind(air, case, z0, lat), KEY))
         heights, theta = _rounded(*surface_air.sounding(prof, plan.top, theta0=a["reference_temperature"]))
         new = {"wind.profile": "gryning", "wind.obukhov_length": length, "atmosphere.theta": "frozen",
                "atmosphere.sounding.heights": heights, "atmosphere.sounding.theta": theta}
@@ -240,12 +253,29 @@ def _rounded(heights, theta):
     return list(out), list(out.values())
 
 
-def _least_wind(air, height, z0):
-    """The wind (m/s, rounded up to 0.1) from which this night's Obukhov length is STABLE_L_MIN or more."""
+def _night_profile(speed, length, case, z0, lat):
+    """(L, profile) of stable air with ``speed`` (m/s) at wind.height: L as the deck holds it, STABLE_L_MIN or more. Raises
+    CaseError where no profile has that wind."""
+    w, zi = case["wind"], case["wind"]["boundary_layer_height"]
+    length = max(gryning.STABLE_L_MIN, float("%.6g" % length))
+    return length, gryning.solve(speed, w["height"], z0, None if zi == "auto" else zi, w["middle_length"], length,
+                                 wind.coriolis_parameter(lat), theta0=case["atmosphere"]["reference_temperature"])
+
+
+def _least_wind(air, case, z0, lat):
+    """The least wind (m/s, in steps of 0.1) at wind.height that this night takes: neutral air by its class, or an Obukhov
+    length of STABLE_L_MIN or more and a profile that has the wind. High above the ground the second needs more wind."""
     for tenths in range(1, 1000):
-        state = slope_wind.night_state(np.zeros(1), air.temperature, air.cloud, 0.1 * tenths, height, np.array([z0]))
-        if state[1][0] * gryning.STABLE_L_MIN <= 1.0:
-            return 0.1 * tenths
+        speed = tenths / 10.0
+        trial = air.with_wind(speed)
+        if trial.kind == "neutral":
+            return speed
+        if trial.inverse_length * gryning.STABLE_L_MIN <= 1.0:
+            try:
+                _night_profile(speed, 1.0 / trial.inverse_length, case, z0, lat)
+                return speed
+            except CaseError:
+                pass
     raise CaseError("no wind up to 100 m/s has an Obukhov length of %g m or more" % gryning.STABLE_L_MIN)
 
 
