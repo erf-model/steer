@@ -192,6 +192,22 @@ class RunOptionTests(CaseFolder):
         code, out, decks = self.retried("-9", 9)
         self.assertEqual((code, decks), (3, ["inputs"]), out)
 
+    def test_run_that_is_not_steady_is_named_when_a_later_one_fails(self):
+        with mock.patch.dict(os.environ, STUB_UNSTEADY="dir_270", STUB_FAILS="dir_285"):
+            code, out, _ = self.main("--run", "--quiet")
+        self.assertEqual(code, 3)
+        self.assertEqual(out.splitlines()[-1], "warning: not steady: wind from 270 degrees")
+
+    def test_column_at_its_iteration_limit_is_no_warning(self):
+        for sub in ("column", "main"):
+            os.makedirs(os.path.join(self.dir, sub))
+        steps = [console.steps.__globals__["Step"](sub, os.path.join(self.dir, sub), ["inputs"]) for sub in ("column", "main")]
+        said = []
+        with mock.patch.object(console, "steps", lambda *rest: iter(steps)), mock.patch.dict(os.environ, STUB_UNSTEADY="column"):
+            self.assertTrue(console.run(self.dir, [], os.path.join(self.dir, "stub.py"), 2, '"%s"' % sys.executable, say=said.append))
+        self.assertIn("column: steer: not steady after 12 iterations (12 over the run)", said)
+        self.assertFalse([line for line in said if line.startswith("warning")])
+
     def test_ctrl_c_stops_the_step_and_the_run(self):
         with mock.patch.object(console.subprocess, "Popen") as popen:
             popen.return_value.wait.side_effect = [KeyboardInterrupt, 0]
@@ -257,14 +273,15 @@ if os.environ.get("STUB_FAILS"):
 shutil.copytree(os.path.join(os.path.dirname(os.path.abspath(__file__)), "field", "plt00010"), "plt00012")
 if os.environ.get("STUB_EMPTY"):
     open(os.path.join("plt00012", "Header"), "w").close()
-print("steer: steady after 12 iterations (12 over the run)")
+print("steer: %s after 12 iterations (12 over the run)" % ("not steady" if os.environ.get("STUB_UNSTEADY") else "steady"))
 print("steer: wrote plt00012")
 """
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 or matplotlib is not installed")
 class RunAndCloseTests(unittest.TestCase):
-    """steer_gui.py --run-and-close in its own program, with a ``steer`` on PATH that copies a uniform wind."""
+    """steer_gui.py --run-and-close in its own program, with a ``steer`` on PATH that copies a wind of one
+    direction. They test that a result is drawn, not that it is right."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -310,19 +327,50 @@ class RunAndCloseTests(unittest.TestCase):
         self.assertEqual(ran.returncode, 3, ran.stderr)
         self.assertIn("the result was not drawn", ran.stderr)
 
+    def test_a_map_without_wind(self):
+        """The first cell is centred above the 10 m of the map."""
+        with mock.patch.object(library_tests, "ETA", (0.0, 30.0, 60.0, 120.0, 400.0, 1000.0)):
+            library_tests.uniform_run(os.path.join(self.dir, "field"), 240.0, 8.0, k=1.5)
+        ran = self.window()
+        self.assertEqual(ran.returncode, 3, ran.stderr)
+        self.assertIn("the result was not drawn: There is no wind at 10 m", ran.stderr)
+
+    def test_a_run_that_is_not_steady(self):
+        ran = self.window(STUB_UNSTEADY="1")
+        self.assertEqual(ran.returncode, 1, ran.stderr)
+        self.assertIn("the run ended: not steady", ran.stderr)
+
+    def test_a_failed_preparation_does_not_show_the_last_result(self):
+        self.assertEqual(self.window().returncode, 0)
+        with open(os.path.join(self.dir, "hill.asc"), "w") as out:
+            out.write("no grid\n")
+        for _ in range(2):                               # the project's status is the last result's again
+            ran = self.window()
+            self.assertEqual(ran.returncode, 1, ran.stderr)
+            self.assertRegex(ran.stderr, "the run ended: .*(hill.asc|file)")
+
     def test_no_run_starts(self):
         self.p.settings["speed"] = 99.0
         self.p.save()
         ran = self.window()
         self.assertEqual(ran.returncode, 2, ran.stderr)
         self.assertRegex(ran.stderr, "no run started: .*between 0.5 and 60")
-        ran = self.window("--run-and-close", os.path.join(self.dir, "gone"))
-        self.assertEqual(ran.returncode, 2, ran.stderr)
-        self.assertIn("cannot be opened", ran.stderr)
+        for gone in ("gone", os.path.join("no", "folder", "here")):
+            ran = self.window("--run-and-close", os.path.join(self.dir, gone))
+            self.assertEqual(ran.returncode, 2, ran.stderr)
+            self.assertIn("cannot be opened", ran.stderr)
+
+    def test_pictures_that_are_not_saved(self):
+        os.makedirs(os.path.join(self.p.folder, "window_map.png"))
+        ran = self.window()
+        self.assertEqual(ran.returncode, 3, ran.stderr)
+        self.assertIn("the pictures were not saved", ran.stderr)
 
     def test_other_arguments_are_refused(self):
-        for arguments in (("case.yaml",), ("--run-and-close",)):
-            self.assertEqual(self.window(*arguments).returncode, 2)
+        for arguments, words in ((("case.yaml",), "make_steer_case.py"), (("--run-and-close",), "needs one project folder")):
+            ran = self.window(*arguments)
+            self.assertEqual(ran.returncode, 2)
+            self.assertIn(words, ran.stderr)
 
 
 class LicenseTests(unittest.TestCase):

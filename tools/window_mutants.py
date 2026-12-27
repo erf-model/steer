@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 The mutants (one statement each) of the STEER window, each run against its self-test in a scratch copy of the files:
-those of the parts without Qt against test_steer_projects.py, those of the pages and the run against
-test_steer_window.py (needs PySide6). Every mutant must make the self-test fail. The table is in docs/testing.rst.
+those of the parts without Qt against test_steer_projects.py, those of the arriving air, the two sizes and the axes against
+test_steer_site.py, those of the pages and the run against test_steer_window.py (needs PySide6). Every mutant must make the self-test fail. The table is in docs/testing.rst.
 
     python3 tools/window_mutants.py [S1 W4 ...]
 """
@@ -16,7 +16,9 @@ P, K, C, W, H = (os.path.join("..", "steer_window", n + ".py")
                  for n in ("steadypage", "work", "canvas", "window", "homepage"))
 F, V, G, T = (os.path.join("..", "steer_window", n + ".py") for n in ("windfile", "plots", "logparse", "theme"))
 N = "nlcd.py"
+B, X = (os.path.join("..", "steer_window", n + ".py") for n in ("stability", "axes"))
 PROJECTS = [
+ ("A20", A, "solved air from the case's zero", "rise = base if settings_mod.solves_theta(s) else 0.0", "rise = 0.0"),
  ("S1", S, "names that differ in case only", "name.lower() in {t.lower() for t in taken}", "name in taken"),
  ("S2", S, "device names of Windows", 'or name.split(".")[0].lower() in RESERVED', ""),
  ("S3", S, "a line break after a name", "NAME.fullmatch(name)", 'NAME.match(name + "\\n")'),
@@ -34,16 +36,11 @@ PROJECTS = [
  ("S17", S, "the case written unchecked", '    if problems:\n        raise ValueError("; "', '    if False:\n        raise ValueError("; "'),
  ("S18", S, "the rim taken from the area", "DOMAIN_PER_AREA = 1.0 / (1.0 - 2.0 * (FLAT_RIM + SLOPE_RIM))", "DOMAIN_PER_AREA = 1.0"),
  ("S19", S, "forest twice: in the file and in the roughness", "table[GROUNDS[\"grass\"]] if c in nlcd.FOREST else z0", "z0"),
- ("S20", S, "the lapse rate to the domain's top only", "SURFACE_THETA + 2.0 * STABLE_LAPSE * top", "SURFACE_THETA + STABLE_LAPSE * top"),
  ("S21", S, "compass points from their edge", "/ 45.0 + 0.5))", "/ 45.0))"),
  ("S13", S, "a wind among the roughness", "if height >= HEIGHT_PER_Z0 * z0:", "if height >= z0:"),
- ("S14", S, "the stable profile near the equator", "STABLE_LATITUDE = 20.0 ", "STABLE_LATITUDE = 0.0 "),
- ("S22", S, "a gale on a calm night", "if speed > most * (1.0 + 1.0e-9):", "if False:"),
- ("S23", S, "the calm night's limit over any ground", "most = _night(STABLE_USTAR, z0, f)", "most = _night(STABLE_USTAR, MAP_Z0, f)"),
- ("S24", S, "a night too calm for the height", "    except CaseError:\n        least", "    except ZeroDivisionError:\n        least"),
  ("S25", S, "a list of settings with a number for a text", "            if not isinstance(value, str):\n                raise", "            if False:\n                raise"),
  ("S26", S, "NaN in a project file", "elif number(value) is None and not (value is None", "elif False and not (value is None"),
- ("J1", J, "a result of other settings", "        if self.ran != self.settings:\n            return \"changed\"\n", ""),
+ ("J1", J, "a result of other settings", "        if self.ran is None or settings_mod.in_effect(self.ran) != settings_mod.in_effect(self.settings):\n            return \"changed\"\n", ""),
  ("J2", J, "a plotfile that is gone", "if self.status in WITH_RESULT and not os.path.isfile(", "if False and not os.path.isfile("),
  ("J3", J, "a plotfile outside the run folder", 're.fullmatch(r"\\w[\\w.-]*", plotfile)', "True"),
  ("J4", J, "still running after the window is gone", 'project.status = "stopped"', 'project.status = "running"'),
@@ -77,7 +74,7 @@ PROJECTS = [
  ("R1", R, "2 k / 3 as k", "2.0 * np.maximum(k, 0.0) / 3.0", "np.maximum(k, 0.0)"),
  ("R2", R, "the direction from grid north", "geographic.turned(grids.direction_from(np.array([u]), np.array([v])), turn)", "geographic.turned(grids.direction_from(np.array([u]), np.array([v])), 0.0 * turn)"),
  ("R3", R, "the rim in the scale", "[name][self.inside()]", "[name]"),
- ("R4", R, "a point in the rim", "if not (abs(x) <= self.half and abs(y) <= self.half):", "if False:"),
+ ("R4", R, "a point in the rim", "if not (abs(x) <= self.half[0] and abs(y) <= self.half[1]):", "if False:"),
  ("R5", R, "values that are not numbers", "if not all(np.all(np.isfinite(a)) for a in cells.values()):", "if False:"),
  ("R6", R, "the scale set by a calm spot", 'if name == "turbulence" else part.max()', "if False else part.max()"),
  ("S27", S, "settings checked that the way chosen does not use", '            _choice(s, "temperature", TEMPERATURES, problems)\n        return problems', '            _choice(s, "temperature", TEMPERATURES, problems)'),
@@ -104,15 +101,69 @@ PROJECTS = [
  ("S34", S, "an inversion above the domain taken for stable air", 'windfile.read(s["wind_file"]).stable_below(top - base):', "True:"),
  ("F15", F, "neutral air above a stable file", "above = FREE_LAPSE * np", "above = 0.0 * np"),
  ("S35", S, "a held temperature written as solved", '"solved": "capped"}', '"solved": "frozen"}'),
+ ("S71", S, "the temperature held by default", '"temperature": "solved",', '"temperature": "frozen",'),
  ("S36", S, "a temperature that cannot be solved", 'if s["temperature"] == "solved" and not theta[-1] > theta[-2]:', "if False:"),
  ("S37", S, "the calm night's direction from true north", '"direction": (float(s["direction"]) - convergence) % 360.0}', '"direction": float(s["direction"])}'),
  ("A19", A, "the calm night's table from true north", 'float(s["direction"]) - convergence)\n', 'float(s["direction"]))\n'),
  ("F16", F, "a decimal comma taken for a new column", "    if mark is not None and any(", "    if False and any("),
  ("J9", J, "a user's file changed after the run", "if any(now.get(name, stamp) != stamp for", "if any(False for"),
- ("A20", A, "the night's temperature from the lowest ground", "settings_mod.STABLE_LAPSE * (base + z)", "settings_mod.STABLE_LAPSE * z"),
  ("A21", A, "a rise above the domain in a neutral table", ", got.stable_below(top - base))", ")"),
  ("A17", A, "the page's roughness of another way", 'if s["wind_from"] == "file":\n        s.update(', 's["wind_from"] = "described"\n    if False:\n        s.update('),
  ("A18", A, "the lowest height of the file over the map", 'height, lead = windfile.read(s["wind_file"]).height[0], "The', 'height, lead = 200.0, "The'),
+]
+SITE = [
+ ("B1", B, "a gale on a calm night", "        if speed > most * (1.0 + 1.0e-9):", "        if False:"),
+ ("B2", B, "the calm night's limit alike at every L", " * gryning.GRAVITY * value / theta0) ** (1.0 / 3.0)\n", " * gryning.GRAVITY * 100.0 / theta0) ** (1.0 / 3.0)\n"),
+ ("B3", B, "a night too calm for the height", "    except CaseError:\n        least", "    except ZeroDivisionError:\n        least"),
+ ("B4", B, "more heat than the sun gives", '    if air == "unstable" and heat_flux(prof, theta0) > most', '    if False and heat_flux(prof, theta0) > most'),
+ ("B5", B, "the sign of the heat flux", "return -prof.ustar ** 3 * theta0", "return prof.ustar ** 3 * theta0"),
+ ("B6", B, "the least wind of a heat flux without its least L", '    if given == "flux":\n        nearest', '    if False:\n        nearest'),
+ ("B7", B, "the slope of stable air without its 5", "return gryning.STABLE_B * -heat_flux", "return -heat_flux"),
+ ("B8", B, "stable air with no rise above its layer", "if stable and foot < STABLE_DEPTH:", "if False:"),
+ ("B9", B, "the ground that the air arrives over left out", "[0.0] + [base + z for z in heights]", "[0.0] + [z for z in heights]"),
+ ("B10", B, "the night's temperature from the lowest ground", "low = STABLE_LAPSE * base if stable else 0.0", "low = 0.0"),
+ ("B11", B, "16 for 9 in the unstable function", "1.0 - 16.0 * zeta", "1.0 - 9.0 * zeta"),
+ ("B12", B, "the temperature ends at the domain's top", "heights.append(end + top)", "heights.append(end + 1.0)"),
+ ("B13", B, "an inversion that jumps", "(start + width, strength)]", "(start + 1.0, strength)]"),
+ ("B14", B, "the lapse rate from the inversion's foot", "lapse * max(0.0, z - at[-1])", "lapse * max(0.0, z - at[1])"),
+ ("B15", B, "ln(z/z0) in the neutral profile", "math.log((height + z0) / z0), z0, math.inf", "math.log(height / z0), z0, math.inf"),
+ ("B16", B, "unstable lengths among the stable", '"unstable": (-WEAKEST, gryning.UNSTABLE_L_MAX)', '"unstable": (-WEAKEST, WEAKEST)'),
+ ("B17", B, "300 K at any ground", "f=coriolis(lat), theta0=theta0,", "f=coriolis(lat), theta0=THETA,"),
+ ("B21", B, "stable air that warms too fast, by its length", "most_ustar = min(most_ustar, steepest_ustar)", "pass"),
+ ("B22", B, "stable air that warms too fast, by its flux", 'if air == "stable" and given == "flux" and _steep', 'if False and _steep'),
+ ("B23", B, "a least wind that is refused", "        if value < 0.0:  ", "        if False:  "),
+ ("S54", S, "a result out of date by a setting without effect", "if name not in unused}", "}"),
+ ("S55", S, "a change of the inversion unseen", "        if not gives_theta(s):\n            unused", "        if True:\n            unused"),
+ ("B18", B, "the slope above the domain at its top", "if z < end})", "if z < end + top})"),
+ ("B19", B, "the unstable layer through the inversion", "np.interp(min(z, highest), layer, rise)", "np.interp(z, layer, rise)"),
+ ("B20", B, "the calm night's limit at 300 K only", "* value / theta0) ** (1.0 / 3.0)\n", "* value / THETA) ** (1.0 / 3.0)\n"),
+ ("S53", S, "the rise of stable air left out", "arriving_sounding(s, air or stability.log_law(1.0, 10.0, 0.1), top", "arriving_sounding(s, stability.log_law(1.0, 10.0, 0.1), top"),
+ ("S14", S, "the strength near the equator", "if lat is not None and abs(lat) < stability.LATITUDE:", "if False:"),
+ ("S38", S, "the calm night's limit over any ground", '    if lat is not None and not {"air", "speed"', '    z0 = MAP_Z0\n    if lat is not None and not {"air", "speed"'),
+ ("S39", S, "an old project's length", 'out["length_km"] = out["width_km"]', "pass"),
+ ("S40", S, "X for Y", 'return 1000.0 * float(settings["width_km"]), 1000.0 * float(settings["length_km"])', 'return 1000.0 * float(settings["length_km"]), 1000.0 * float(settings["width_km"])'),
+ ("S41", S, "a rim for each side of its own", "return tuple(side + rim for side in area(settings))", "return tuple(side * DOMAIN_PER_AREA for side in area(settings))"),
+ ("S42", S, "the smaller of the two spacings", "return max(side / grid", "return min(side / grid"),
+ ("S43", S, "a strength of the other sign kept", "if value is None or value * start <= 0.0:", "if value is None:"),
+ ("S44", S, "unstable air solved", 'return is_stable(s) or gives_theta(s) and s["air"] == "neutral"', "return has_layers(s) or gives_theta(s)"),
+ ("S45", S, "a jump of the temperature", 'if number(s["inversion_strength"]) > STEEPEST *', 'if False and number(s["inversion_strength"]) > STEEPEST *'),
+ ("S46", S, "the rise to the top unchecked", "    if rise <= MOST_RISE:", "    if True:"),
+ ("S47", S, "K per m for K per km", '(0.001 * float(s["lapse_rate"]),)', '(float(s["lapse_rate"]),)'),
+ ("S48", S, "an inversion in the damped layer", "    if settings is not None and gives_theta(settings):", "    if False:"),
+ ("S49", S, "a held inversion from the lowest ground", "over = base if solves_theta(settings) else relief", "over = base"),
+ ("S50", S, "a uniform temperature to be solved", "        if solves_theta(s):\n            problems", "        if False:\n            problems"),
+ ("S51", S, "a uniform temperature given", """        elif number(s["inversion_strength"]) == 0.0 and s["air"] == "neutral":""", "        elif False:"),
+ ("S52", S, "a quick estimate with an inversion", '(gives_theta(s) and s["air"] == "neutral", "an inversion', '(False, "an inversion'),
+ ("A22", A, "the rise unchecked over a high hill", "            if why:\n                raise PrepareError(why)\n            convergence", "            if False:\n                raise PrepareError(why)\n            convergence"),
+ ("X1", X, "the origin left out", "east, north = x + self.origin[0], y + self.origin[1]", "east, north = x, y"),
+ ("X2", X, "ticks as if along the meridians", "np.interp(ticks, value, s)", "np.linspace(low, high, len(ticks))"),
+ ("X3", X, "longitudes over 180 degrees", "return (lon + 180.0) % 360.0 - 180.0", "return lon"),
+ ("X4", X, "a jump across 180 degrees", "        return lon, lat  ", "        return _wrapped(np.asarray(lon)), lat  "),
+ ("X5", X, "the southern half of the Earth", "geo.latlon_to_utm(b, a, zone=self.zone, south=self.south)", "geo.latlon_to_utm(b, a, zone=self.zone, south=False)"),
+ ("X7", X, "a latitude over the pole", "if abs(b) > 90.0:", "if False:"),
+ ("J10", J, "a stable result of the version before", 'if project.ran and "strength_from" not in data["ran"]', 'if False and "strength_from" not in data["ran"]'),
+ ("S56", S, "an area too narrow to hold the temperature", "if not problems and not check_site(s) and narrow_refusal(s):", "if False:"),
+ ("X6", X, "a result without a place on the Earth", 'if system != "centre" and self.zone is None:', "if False:"),
 ]
 WINDOW = [
  ("P15", P, "fields shown that the way chosen does not need", 'self.point_box.setVisible("speed" in needed)', "self.point_box.setVisible(True)"),
@@ -125,13 +176,20 @@ WINDOW = [
  ("V9", V, "a direction that jumps at north", '            through_north(ax, kind == "profile")\n', "            pass\n"),
  ("V10", V, "the unwrapped direction not drawn", "        line.set_data(x, y)\n", ""),
  ("P22", P, "a refusal of the wind file as it was", "                str(settings_mod.file_stamps(s)))", '                "")'),
- ("V11", V, "the point of the last project", '            self.fields[key].setText("%g" % value)\n', "            pass\n"),
+ ("V11", V, "the heights of the last project", '            self.fields[key].setText("%g" % value)\n', "            pass\n"),
+ ("V16", V, "the place of the last project", '        self._place = START["x"], START["y"]\n        self._write_place()\n        self.show', "        self.show"),
  ("V7", V, "a result replaced under the plots", "if stamped(self.path[0]) != self.path:", "if False:"),
  ("V8", V, "a label for each drawing without matplotlib", "        if self.canvas is None:\n            self.figure, self.canvas = figure_canvas()\n            self.plot", "        if self.figure is None:\n            self.figure, self.canvas = figure_canvas()\n            self.plot"),
  ("K15", A, "Stop not heard while waiting for a file", "    while not lock.acquire(timeout=0.1):\n        if cancelled is not None and cancelled():", "    while not lock.acquire(timeout=0.1):\n        if False:"),
- ("V1", V, "a plot at limits of its own", "if value is None or not low - slack <= value <= high + slack:", "if value is None:"),
- ("V2", V, "the plot before the wrong field left standing", "        except (PlotError, steer_plot.PlotError, OSError, ValueError, LookupError, TypeError) as err:\n            self.figure.clear()\n", "        except (PlotError, steer_plot.PlotError, OSError, ValueError, LookupError, TypeError) as err:\n"),
- ("V3", V, "x for y", 'other, where = ("y", y) if kind == "x" else ("x", x)', 'other, where = ("x", x) if kind == "x" else ("y", y)'),
+ ("V1", V, "a plot at limits of its own", "if value is None or not low <= value <= high:", "if value is None:"),
+ ("V2", V, "the plot before the wrong field left standing", "        except (PlotError, axes.PlaceError, steer_plot.PlotError, OSError, ValueError, LookupError, TypeError) as err:\n            self.figure.clear()\n", "        except (PlotError, axes.PlaceError, steer_plot.PlotError, OSError, ValueError, LookupError, TypeError) as err:\n"),
+ ("V3", V, "x for y", '            other = "y" if kind == "x" else "x"\n', '            other = "x" if kind == "x" else "y"\n'),
+ ("V12", V, "a refused place kept", "if place is not self._place and not any(self._outside(n, v) for n, v in enumerate(place)):", "if place is not self._place:"),
+ ("V15", V, "a hidden field read", "self.fields[key].text() if key in keys else was for", "self.fields[key].text() for"),
+ ("V13", V, "the axes of a map drawn through its middle", 'self._name(ax, "x", -hy) ', 'self._name(ax, "x", 0.0) '),
+ ("V14", V, "a place read again with its rounding", 'if tuple(texts) == self._shown or None in values:', 'if None in values:'),
+ ("P23", P, "the temperature asked of unstable air", "self.theta_box.setVisible(settings_mod.asks_temperature(s))", "self.theta_box.setVisible(True)"),
+ ("P24", P, "the profile's fields always shown", "self.profile_box.setVisible(settings_mod.gives_theta(s))", "self.profile_box.setVisible(True)"),
  ("V4", V, "turbulence of a quick estimate", "if key not in FULL_ONLY or not quick:", "if True:"),
  ("V5", V, "the end of a long run left out", "np.linspace(0, len(rows) - 1, MOST_POINTS)", "np.linspace(0, len(rows) // 2, MOST_POINTS)"),
  ("V6", V, "the rows of two steps in one table", "        self.rows = []\n        self.title", "        self.title"),
@@ -173,14 +231,14 @@ WINDOW = [
 
 
 def main(selected):
-    for mutants, test in ((PROJECTS, "test_steer_projects"), (WINDOW, "test_steer_window")):
+    for mutants, test in ((PROJECTS, "test_steer_projects"), (SITE, "test_steer_site"), (WINDOW, "test_steer_window")):
         chosen = {m[0] for m in mutants} & selected if selected else {m[0] for m in mutants}
         if chosen:
             gryning_mutants.main(chosen, mutants, test)
 
 
 if __name__ == "__main__":
-    known = {m[0] for m in PROJECTS + WINDOW}
+    known = {m[0] for m in PROJECTS + SITE + WINDOW}
     if set(sys.argv[1:]) - known:
         raise SystemExit("no mutant named %s" % sorted(set(sys.argv[1:]) - known))
     main(set(sys.argv[1:]))

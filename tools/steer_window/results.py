@@ -9,7 +9,7 @@ import numpy as np
 from steer_library import geographic, grids, plotfile, sample
 from steer_library.index import LibraryError
 
-from . import settings
+from . import axes, settings
 
 HEIGHTS = (10.0, 40.0, 80.0, 120.0)
 CALM = 0.5                  # m/s: below it a turbulence intensity says nothing
@@ -34,6 +34,19 @@ def turbulence(k, speed):
         return np.where(speed >= CALM, 100.0 * np.sqrt(2.0 * np.maximum(k, 0.0) / 3.0) / speed, np.nan)
 
 
+def square_cells(x, y):
+    """The square cells (x, y of their centres) that the files need, of the smaller of the two spacings and as many as fit from
+    the south-west corner, or None when the columns x, y are square already: with an area that is not square the counts of
+    cells are rounded each way, so the two spacings differ by a few per cent."""
+    if len(x) < 2 or len(y) < 2:
+        return None                                     # the export refuses it by name
+    dx, dy = (float(c[-1] - c[0]) / (len(c) - 1) for c in (x, y))
+    if abs(dx - dy) <= grids.SQUARE_TOL * dx:
+        return None
+    h = min(dx, dy)
+    return tuple(c[0] - 0.5 * d + h * (np.arange(int(len(c) * d / h * (1.0 + 1.0e-9))) + 0.5) for c, d in ((x, dx), (y, dy)))
+
+
 class Results:
     def __init__(self, project):
         self.run_dir = project.run_dir
@@ -41,10 +54,10 @@ class Results:
         if path is None or project.ran is None:
             raise ResultError("There is no result yet.")
         self.quick = project.ran["method"] == "quick"
-        width = settings.number(project.ran["width_km"])
-        if width is None or not 0.0 < width <= settings.WIDTHS[1]:
+        sizes = [settings.number(project.ran[k]) for k in ("width_km", "length_km")]
+        if not all(size is not None and 0.0 < size <= settings.WIDTHS[1] for size in sizes):
             raise ResultError("The area of the last run cannot be read. Run the project again.")
-        self.half = 500.0 * width
+        self.half = tuple(500.0 * size for size in sizes)           # of the area, along x and y
         try:
             cells, header = plotfile.read_cells(path, ["u", "v"] + ([] if self.quick else ["tke"]))
             nodes = plotfile.read_nodes(path)
@@ -53,6 +66,11 @@ class Results:
             raise ResultError("The result cannot be read: %s" % err) from None
         if not all(np.all(np.isfinite(a)) for a in cells.values()):
             raise ResultError("The result holds values that are not numbers. Run the project again.")
+        try:
+            place = grids.case_georeference(self.run_dir)
+        except LibraryError as err:
+            raise ResultError("Where the result is cannot be read: %s" % err) from None
+        self.site = axes.Site(place.origin, place.zone, place.south)
         n = nodes.shape
         centres = 0.125 * sum(nodes[i:n[0] - 1 + i, j:n[1] - 1 + j, k:n[2] - 1 + k]
                               for i in (0, 1) for j in (0, 1) for k in (0, 1))
@@ -79,8 +97,8 @@ class Results:
 
     def inside(self):
         """The columns of the area asked for: slices along x and y."""
-        return tuple(slice(int(np.searchsorted(c, -self.half)), int(np.searchsorted(c, self.half, side="right")))
-                     for c in (self.x, self.y))
+        return tuple(slice(int(np.searchsorted(c, -half)), int(np.searchsorted(c, half, side="right")))
+                     for c, half in zip((self.x, self.y), self.half))
 
     def span(self, name, height):
         """(low, high, whether part of the area is above high) of a field's scale over the area: its lowest and highest
@@ -94,7 +112,7 @@ class Results:
 
     def read(self, x, y, height):
         """{speed (m/s), direction (degrees from true north the wind comes from), turbulence (%, or None)} at a point."""
-        if not (abs(x) <= self.half and abs(y) <= self.half):
+        if not (abs(x) <= self.half[0] and abs(y) <= self.half[1]):
             raise ResultError("This point is outside the area.")
         got = self.at(height)
         try:
@@ -121,7 +139,16 @@ class Results:
         of a full solution) or ``earth`` (a KMZ of arrows). Returns the files."""
         i, j = self.inside()
         got = {n: a[i, j] for n, a in self.at(height).items()}
-        lib = _Columns(os.path.join(self.run_dir, "wind_library"), self.x[i], self.y[j], self.ground[i, j])
+        x, y, ground = self.x[i], self.y[j], self.ground[i, j]
+        cells = square_cells(x, y)
+        if cells is not None:
+            got = {n: grids.resample(x, y, a, *cells) for n, a in got.items() if n in ("u", "v", "tke")}
+            got["speed"] = np.hypot(got["u"], got["v"])
+            if not self.quick:
+                got["turbulence"] = turbulence(got["tke"], got["speed"])
+            ground = grids.resample(x, y, ground, *cells)
+            x, y = cells
+        lib = _Columns(os.path.join(self.run_dir, "wind_library"), x, y, ground)
         grid = kind == "grid"
         try:
             files, _, _ = grids.export_grids(lib, folder, name, got, ("speed", "u", "v"), formats=EXPORTS[kind],

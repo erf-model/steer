@@ -298,6 +298,11 @@ class QtTests(unittest.TestCase):
         self.app.processEvents()
         self._tmp.cleanup()
 
+    def typed(self, field, text):
+        field.setText(text)
+        field.textEdited.emit(text)
+        field.editingFinished.emit()
+
     def window(self):
         from steer_window.window import MainWindow
         self.w = MainWindow(store=self.store, cache=os.path.join(self.dir, "cache"),
@@ -408,10 +413,6 @@ class StartPageTests(QtTests):
 
 
 class SitePageTests(QtTests):
-    def typed(self, field, text):
-        field.setText(text)
-        field.textEdited.emit(text)
-
     def test_wrong_values_stay_and_are_refused(self):
         """What was typed is kept as it is, refused beside its field, and Run is off until it is right."""
         page = self.open(self.project(), "wind")
@@ -499,12 +500,39 @@ class SitePageTests(QtTests):
     def test_the_wheel_scrolls(self):
         """The mouse wheel over a slider does not change the setting."""
         page = self.open(self.project(), "site")
-        for slider in (page.width_slider, page.direction):
+        for slider in (*page.sizes.values(), page.direction):
             at = QtCore.QPointF(5, 5)
             event = QtGui.QWheelEvent(at, slider.mapToGlobal(at), QtCore.QPoint(), QtCore.QPoint(0, 360), QtCore.Qt.NoButton,
                                       QtCore.Qt.NoModifier, QtCore.Qt.NoScrollPhase, False)
             QtWidgets.QApplication.sendEvent(slider, event)
-        self.assertEqual([page.project.settings[k] for k in ("width_km", "direction")], [4, 240.0])
+        self.assertEqual([page.project.settings[k] for k in ("width_km", "length_km", "direction")], [4, 4, 240.0])
+
+    def test_the_two_sizes(self):
+        page = self.open(self.project(), "site")
+        self.assertEqual(page.area_title.text(), "Area: 4 km by 4 km")
+        page.sizes["width_km"].setValue(8)
+        self.typed(page.size_fields["length_km"], "2.5")
+        self.assertEqual([page.project.settings[k] for k in ("width_km", "length_km")], [8, 2.5])
+        self.assertEqual((page.area_title.text(), page.size_fields["width_km"].text()), ("Area: 8 km by 2.5 km", "8"))
+        self.assertEqual(page.map.size_m, (8000.0, 2500.0))
+        self.typed(page.size_fields["length_km"], "1")
+        self.assertIn("between 2 and 20 km long (Y)", page.errors["length_km"].text())
+        self.assertEqual((page.errors["width_km"].text(), page.area_title.text()), ("", "Area"))
+        self.assertEqual(page.map.size_m, (8000.0, 2500.0))                    # the last that can be
+
+    def test_a_point_of_an_area_that_is_not_square(self):
+        page = self.open(self.project(width_km=8, length_km=2), "site")
+        site_map, picked = page.map, []
+        site_map.picked.connect(lambda x, y: picked.append((x, y)))
+        site_map.set_field((projects_tests.np.array([-3000.0, 3000.0]), projects_tests.np.array([-900.0, 900.0]),
+                            projects_tests.np.ones((2, 2)), projects_tests.np.ones((2, 2)), projects_tests.np.zeros((2, 2)), 0.0, 2.0))
+        site_map.set_wind(240.0)
+        site_map.grab()                                                         # every part of it is painted
+        self.assertEqual((site_map._pick(3900.0, 900.0), site_map._pick(900.0, 1100.0), site_map._pick(4100.0, 0.0)), (True, False, False))
+        west, north = site_map.to_pixels(-4000.0, 1000.0)
+        east, south = site_map.to_pixels(4000.0, -1000.0)
+        self.assertTrue(0 < west < east < site_map.width() and 0 < north < south < site_map.height())
+        self.assertAlmostEqual((east - west) / (south - north), 4.0, places=6)
 
     def test_a_direction_between_the_sliders_steps(self):
         page = self.open(self.project(), "wind")
@@ -600,13 +628,73 @@ class WindPageTests(QtTests):
         page.go("run")
         self.assertFalse(page.methods.buttons["quick"].isEnabled())
 
+    def test_the_strength_of_the_air(self):
+        """The Obukhov length or the heat flux, of the sign the air has; the page works the other one out."""
+        page = self.wind(speed=5.0)
+        self.assertFalse(page.strength_box.isVisibleTo(page))
+        page.airs.buttons["unstable"].click()
+        self.assertEqual([page.project.settings[k] for k in ("air", "obukhov_length", "heat_flux")], ["unstable", -100.0, 0.1])
+        self.assertTrue(page.strength_box.isVisibleTo(page))
+        self.assertFalse(page.theta_box.isVisibleTo(page))                             # it is always held
+        self.assertFalse(page.methods.buttons["quick"].isEnabled())
+        self.assertIn("From -10000 to -50 m", page.strength_note.text())
+        self.assertIn("With this wind: Obukhov length -100 m, heat flux 0.", page.air_text.text())
+        self.typed(page.strengths["obukhov_length"], "100")
+        self.assertIn("between -10000 and -50 m", page.errors["obukhov_length"].text())
+        self.assertEqual(page.air_text.text(), "")
+        self.typed(page.strengths["obukhov_length"], "-200")
+        page.givens.buttons["flux"].click()
+        self.assertFalse(page.strength_boxes["obukhov_length"].isVisibleTo(page))
+        self.assertTrue(page.strength_boxes["heat_flux"].isVisibleTo(page))
+        self.assertIn("heat flux 0.1 K m/s (about 1.2e+02 W/m²)", page.air_text.text())
+        self.typed(page.strengths["heat_flux"], "0.5")
+        self.assertIn("With this heat flux".lower(), page.errors["air"].text().lower())
+        self.typed(page.strengths["heat_flux"], "0.05")
+        self.assertEqual(page.errors["air"].text(), "")
+        page.airs.buttons["stable"].click()
+        self.assertEqual([project.load(page.project.folder).settings[k] for k in ("obukhov_length", "heat_flux")], [100.0, -0.02])
+        page.sources.buttons["column"].click()
+        self.assertFalse(page.strength_box.isVisibleTo(page))
+
+    def test_the_temperature_with_height(self):
+        page = self.wind()
+        self.assertTrue(page.above_box.isVisibleTo(page))
+        self.assertFalse(page.profile_box.isVisibleTo(page) or page.theta_box.isVisibleTo(page))
+        page.theta_sources.buttons["given"].click()
+        self.assertTrue(page.profile_box.isVisibleTo(page) and page.theta_box.isVisibleTo(page))
+        self.assertEqual([f.text() for f in page.profile_fields.values()], ["300", "1000", "200", "5", "3"])
+        self.assertEqual([page.errors[k].text() for k in settings.PROFILE], [""] * 5)
+        self.typed(page.profile_fields["inversion_width"], "10")
+        self.assertIn("at least 25 m wide", page.errors["inversion_width"].text())
+        self.typed(page.profile_fields["inversion_width"], "25")
+        self.assertEqual(page.errors["inversion_width"].text(), "")
+        page.airs.buttons["unstable"].click()                          # always held
+        self.assertTrue(page.profile_box.isVisibleTo(page) and not page.theta_box.isVisibleTo(page))
+        self.assertEqual(project.load(page.project.folder).settings["inversion_width"], 25.0)
+        page.sources.buttons["column"].click()
+        self.assertFalse(page.above_box.isVisibleTo(page) or page.theta_box.isVisibleTo(page))
+
+    def test_the_strength_over_a_map(self):
+        page = self.wind(speed=5.0)
+        maps = projects_tests.MapServer()
+        page.openers["map"] = maps
+        page._store({"ground": "nlcd", "direction": 270.0, "air": "unstable", "obukhov_length": -100.0})
+        self.assertEqual(page.air_text.text(), "")                                     # until the ground upwind is known
+        self.until(lambda: page.air_text.text())
+        self.assertIn("Obukhov length -100 m", page.air_text.text())
+        page._store({"strength_from": "flux", "heat_flux": 0.5, "speed": 2.0})
+        self.until(lambda: page.upwind_error.text())
+        self.assertIn("with this heat flux the wind at 10 m is at least", page.upwind_error.text())
+        self.assertEqual(page.air_text.text(), "")
+
     def test_the_temperature_is_asked_for_in_stable_air_only(self):
         page = self.wind()
         self.assertFalse(page.theta_box.isVisibleTo(page))
         page.airs.buttons["stable"].click()
         self.assertTrue(page.theta_box.isVisibleTo(page))
-        page.temperatures.buttons["solved"].click()
-        self.assertEqual(project.load(page.project.folder).settings["temperature"], "solved")
+        self.assertTrue(page.temperatures.buttons["solved"].isChecked())               # held air may not settle in a light wind
+        page.temperatures.buttons["frozen"].click()
+        self.assertEqual(project.load(page.project.folder).settings["temperature"], "frozen")
         path = os.path.join(self.dir, "mast.txt")
         for row, asked in (("300", False), ("303", True)):
             with open(path, "w") as out:
@@ -739,7 +827,7 @@ class PlotTests(QtTests):
                             "wind": {"speed": 8.0, "height": 10.0, "direction": 240.0}})
         with open(os.path.join(p.run_dir, "case_resolved.yaml"), "w", encoding="utf-8") as out:
             projects_tests.yaml.safe_dump(case, out)
-        p.settings.update(width_km=0.0015 * half, method=method)
+        p.settings.update(width_km=0.0015 * half, length_km=0.0015 * half, method=method)
         p.ran, p.status, p.plotfile = dict(p.settings), "steady", "plt00010"
         p.save()
         with mock.patch.object(settings, "WIDTHS", (0.01, 20.0)):
@@ -777,9 +865,10 @@ class PlotTests(QtTests):
 
     def test_wrong_fields(self):
         page, plots = self.result()
+        plots.use("centre")
         for kind, key, text, words in (("xy", "height", "0", "Height above ground must be between"),
                                        ("xy", "height", "high", "must be between"), ("xz", "y", "9999", "y must be between -"),
-                                       ("yz", "x", "nan", "x must be between -"), ("x", "height", "99999", "must be between"),
+                                       ("yz", "x", "nan", "x must be a number"), ("x", "height", "99999", "must be between"),
                                        ("profile", "shown", "-1", "Show up to must be between"), ("y", "x", "", "x must be")):
             plots.kinds.buttons[kind].click()
             before = plots.fields[key].text()
@@ -791,6 +880,101 @@ class PlotTests(QtTests):
             plots.fields[key].setText(before)
             plots.draw()
             self.assertEqual(plots.error.text(), "")
+
+    def test_the_axes(self):
+        """Latitude and longitude at first; the place stays the same whichever way it is named."""
+        page, plots = self.result()
+        page.map.picked.emit(20.0, -30.0)
+        self.assertEqual((plots.systems.currentData(), plots.titles["x"].text(), plots.titles["y"].text()),
+                         ("degrees", "Longitude", "Latitude"))
+        lat, lon = projects_tests.LAT, projects_tests.LON
+        self.assertAlmostEqual(float(plots.fields["y"].text()), lat - 30.0 / 111100.0, delta=2e-5)
+        self.assertAlmostEqual(float(plots.fields["x"].text()), lon + 20.0 / 80900.0, delta=2e-5)
+        words = {"degrees": ("Longitude (degrees)", "Latitude (degrees)", "through latitude 43.39"),
+                 "centre": ("Distance east of the centre (m)", "Distance north of the centre (m)", "30 m south of the centre"),
+                 "utm": ("Easting, UTM zone 12N (m)", "Northing, UTM zone 12N (m)", "northing 48")}
+        east, north = (float(v) for v in projects_tests.geo.latlon_to_utm(lat, lon)[:2])
+        for system in ("degrees", "centre", "utm", "centre", "degrees"):
+            plots.systems.setCurrentIndex(plots.systems.findData(system))
+            for kind in ("xy", "xz", "yz", "profile", "x", "y"):
+                plots.kinds.buttons[kind].click()
+                self.assertEqual(plots.error.text(), "", (system, kind))
+                at = plots._drawn[2]
+                self.assertEqual([at[k] for k in ("x", "y") if k in at], [v for k, v in (("x", 20.0), ("y", -30.0)) if k in at])
+                ax = plots.figure.axes[0]
+                if kind == "xy":
+                    self.assertEqual((ax.get_xlabel(), ax.get_ylabel()), words[system][:2])
+                    self.assertAlmostEqual(ax.get_xlim()[1], plots.half[0])
+                    edge = plots.site.ticks(system, "x", -plots.half[0], plots.half[0], -plots.half[1])[0]
+                    self.assertLess(max(abs(a - b) for a, b in zip(ax.get_xticks(), edge)), 1e-6)
+                elif kind in ("xz", "x"):
+                    self.assertEqual(ax.get_xlabel(), words[system][0])
+                    self.assertIn(words[system][2], ax.get_title())
+                    self.assertTrue(ax.get_xticklabels()[0].get_text())
+                elif kind in ("yz", "y"):
+                    self.assertEqual(ax.get_xlabel(), words[system][1])
+        plots.use("centre")
+        plots.fields["height"].setText("33")
+        plots.clear()                                                      # for another project
+        self.assertEqual([plots.fields[k].text() for k in ("x", "y", "height")], ["0", "0", "10"])
+        self.assertEqual(plots._place, (0.0, 0.0))
+        page._show_plots()
+        plots.systems.setCurrentIndex(plots.systems.findData("utm"))
+        self.typed(plots.fields["x"], "%.0f" % (east + 40.0))
+        self.typed(plots.fields["y"], "%.0f" % (north + 10.0))
+        plots.systems.setCurrentIndex(plots.systems.findData("centre"))
+        self.assertEqual([plots.fields[k].text() for k in ("x", "y")], ["40", "10"])
+
+    def test_places_that_are_refused(self):
+        page, plots = self.result()
+        for system, kind, key, text, words in (
+                ("degrees", "xz", "y", "44", "Latitude must be between 43."), ("degrees", "yz", "x", "113.02", "Longitude must be between -113."),
+                ("utm", "yz", "x", "20", "Easting must be between 336"), ("utm", "xz", "y", "", "Northing must be a number"),
+                ("degrees", "xz", "y", "136.6044", "Latitude must be between 43."), ("degrees", "profile", "y", "-91", "Latitude must be between 43."),
+                ("centre", "yz", "x", "1e18", "x must be between -"),
+                ("centre", "profile", "y", "9999", "y must be between -")):
+            plots.use(system)
+            plots.kinds.buttons[kind].click()
+            self.assertEqual(plots.error.text(), "")
+            self.typed(plots.fields[key], text)
+            self.assertIn(words, plots.error.text())
+            self.assertFalse(plots.figure.axes)
+            plots.set_point(0.0, 0.0)
+        plots.use("centre")                                                # a refused place is not carried to other axes or slices
+        plots.kinds.buttons["yz"].click()
+        self.typed(plots.fields["x"], "1e9")
+        plots.use("degrees")
+        self.assertEqual((plots.error.text(), [f.text()[:4] for f in (plots.fields["x"], plots.fields["y"])]), ("", ["-113", "43.4"]))
+        plots.kinds.buttons["xz"].click()
+        self.typed(plots.fields["y"], "80")
+        plots.kinds.buttons["yz"].click()
+        self.typed(plots.fields["x"], plots.fields["x"].text()[:-1] + "0")
+        self.assertEqual(plots.error.text(), "")
+        plots.use("centre")
+        self.typed(plots.fields["x"], "12")
+        plots.use("utm")
+        self.assertAlmostEqual(float(plots.fields["x"].text()), plots.site.origin[0] + 12.0, delta=0.51)
+        plots.use("centre")
+        plots.kinds.buttons["xz"].click()
+        plots.fields["x"].setText("wide")                                  # not asked for by this slice
+        self.typed(plots.fields["y"], "10")
+        self.assertEqual((plots.error.text(), plots._drawn[2]["y"]), ("", 10.0))
+
+    def test_a_result_without_a_place(self):
+        page, plots = self.result()
+        os.remove(os.path.join(page.project.run_dir, "case_resolved.yaml"))
+        page._results = None
+        page._show_plots()
+        self.assertIn("Choose the distance from the centre", plots.error.text())
+        plots.systems.setCurrentIndex(plots.systems.findData("centre"))
+        self.assertEqual((plots.error.text(), plots.fields["y"].text()), ("", "0"))
+
+    def test_the_axes_are_kept_on_this_computer(self):
+        self.window().steady_page.plots.use("utm")
+        self.assertEqual(self.w.store.value("axes"), "utm")
+        for kept, wanted in (("utm", "utm"), ("miles", "degrees")):
+            self.w.store.setValue("axes", kept)
+            self.assertEqual(self.w._stored_axes(), wanted)
 
     def test_a_result_that_is_gone_or_damaged(self):
         import steer_plot
@@ -853,19 +1037,20 @@ class PlotTests(QtTests):
         plots.draw()
         self.assertIn("Another run replaced this result", plots.error.text())
         os.remove(header)
-        plots.show_result(page.project.plot_path(), 100.0, False, "", "")     # gone in between
+        plots.show_result(page.project.plot_path(), (100.0, 100.0), False, "", "")     # gone in between
         self.assertIsNone(plots.path)
 
     def test_the_results_page_need_not_have_been_open(self):
         page, _ = self.result()
         page.plots.fields["y"].setText("9000")
         page = self.open(project.load(page.project.folder), "site")
-        self.assertEqual([page.plots.fields[k].text() for k in ("x", "y")], ["0", "0"])
+        self.assertEqual([page.plots.fields[k].text() for k in ("x", "y")], ["", ""])        # no site yet
         page.plots.fields["shown"].setText("100")
         with mock.patch.object(settings, "WIDTHS", (0.01, 20.0)):
             page.look("plots")
         self.assertIsNotNone(page.plots.path)
         self.assertTrue(page.plots.kinds.isEnabled())
+        self.assertEqual(page.plots._place, (0.0, 0.0))
         page.go("wind")
         page._store({"speed": 9.0})                                             # still on the tab
         self.assertIsNone(page.plots.path)
@@ -887,9 +1072,9 @@ class PlotTests(QtTests):
     def test_no_turbulence_in_a_quick_estimate(self):
         page, plots = self.result()
         plots.variable.setCurrentIndex(plots.variable.findData("tke"))
-        plots.show_result(page.project.plot_path(), 100.0, True, "", "")
+        plots.show_result(page.project.plot_path(), (100.0, 100.0), True, "", "")
         plots.path = None
-        plots.show_result(page.project.plot_path(), 100.0, True, "", "")
+        plots.show_result(page.project.plot_path(), (100.0, 100.0), True, "", "")
         self.assertEqual((plots.variable.findData("tke"), plots.variable.findData("theta")), (-1, -1))
         self.assertEqual(plots.variable.currentData(), "speed")
 

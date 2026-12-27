@@ -36,7 +36,7 @@ not give run.executable.
 
 Exit status: 0 written; 1 written, but the deck checker found an error (or a
 warning with --strict); 2 the case description was refused, nothing written;
-3 written, but with --run a step did not end with status 0, or steer was not found.
+3 written, but with --run a step (its last retry) did not end with status 0, or steer was not found.
 With --collect: 0 library.json written; 2 refused (not a geostrophic case
 folder, a column run missing or unfinished), nothing written.
 """

@@ -6,7 +6,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from steer_case import CaseError, geo, nlcd
 
-from . import places, plots, prepare, results, theme, windfile
+from . import places, plots, prepare, results, stability, theme, windfile
 from . import project as project_mod
 from . import settings as settings_mod
 from .canvas import SiteMap, picture
@@ -16,8 +16,13 @@ from .work import Task, reason, runs_elsewhere
 STEPS = ("site", "wind", "run", "results")
 NAMES = {"site": "Site", "wind": "Wind", "run": "Run", "results": "Results"}
 STEP_OF = {name: step for step, names in {
-    "site": ("place", "width_km", "terrain_file", "season", "ground", "z0", "roughness_file", "forest", "tree_file", "density"),
-    "wind": ("wind_from", "wind_file", "speed", "height", "direction", "air", "temperature"), "run": ("method", "detail")}.items() for name in names}
+    "site": ("place", "width_km", "length_km", "terrain_file", "season", "ground", "z0", "roughness_file", "forest", "tree_file", "density"),
+    "wind": ("wind_from", "wind_file", "speed", "height", "direction", "air", "strength_from", "obukhov_length",
+             "heat_flux", "theta_from", *settings_mod.PROFILE, "temperature"), "run": ("method", "detail")}.items() for name in names}
+SIZES = (("width_km", "X, west to east"), ("length_km", "Y, south to north"))
+PROFILE_TITLES = {"ground_theta": "Temperature at the ground (K)", "inversion_base": "Inversion starts at (m above the ground)",
+                  "inversion_width": "Inversion width (m)", "inversion_strength": "Inversion strength (K)",
+                  "lapse_rate": "Lapse rate above it (K per km)"}
 COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 DETAIL_NOTES = {"coarse": "For a first look.", "medium": "Good for most sites.", "fine": "Takes the longest."}
 TERRAIN_WAIT_MS = 600                    # after the last change of the area, before the ground is fetched
@@ -43,6 +48,7 @@ class SteadyPage(QtWidgets.QWidget):
         self._ground_task = self._place_task = self._upwind_task = None
         self._ground_key = self._start_after = self._upwind_key = self._upwind_wanted = None
         self._upwind = ("", "")          # what the Wind page says of the roughness upwind, and why the wind is refused there
+        self._upwind_z0 = None           # its value (m), once known
         self._point = None
         self._unsaved = False
         self.errors = {}                 # setting: its Message
@@ -202,8 +208,16 @@ class SteadyPage(QtWidgets.QWidget):
         self.terrain_link = theme.button("Use my own elevation file", self._terrain_link, "link")
         self.terrain_error = theme.Message()
         self.terrain_retry = theme.button("Try again", self._fetch_ground, "link")
-        self.width_title = theme.label("", "h3")
-        self.width_slider = self._slider("width_km", "Area, km", *settings_mod.WIDTHS)
+        self.area_title = theme.label("", "h3")
+        self.sizes, self.size_fields, lines = {}, {}, theme.column(spacing=4)
+        for name, way in SIZES:
+            slider = self.sizes[name] = self._slider(name, "Area, %s, km" % way, *settings_mod.WIDTHS)
+            field = self.size_fields[name] = self._field(name, "Area, %s, km" % way)
+            field.setFixedWidth(56)
+            line = theme.row(theme.label(way, "note", wrap=False), slider, field, theme.label("km", "note", wrap=False), spacing=10)
+            line.setStretch(1, 1)
+            lines.addLayout(line)
+            lines.addWidget(self._error(name))
         self.seasons = self._choices("season", [(s, s.capitalize(), "") for s in settings_mod.SEASONS], 4, "Season",
                                      centred=True)
         self.from_map = self._choices("ground", [("nlcd", "From the NLCD land cover map",
@@ -237,7 +251,7 @@ class SteadyPage(QtWidgets.QWidget):
             theme.column(theme.label("Place or latitude, longitude", "h3"), theme.row(self.place, self.find),
                          self._error("place"), self.place_warning, self.suggest_box, self.where, self.terrain_note,
                          self._error("terrain_file"), self.terrain_error, self.terrain_retry, self.terrain_link),
-            theme.column(self.width_title, self.width_slider, self._error("width_km"), spacing=2),
+            theme.column(self.area_title, lines, spacing=2),
             theme.column(theme.label("What covers the ground?", "h3"), theme.label("Season", "note"), self.seasons,
                          self._error("season"), self.from_map, self._error("ground"),
                          theme.label("Or one value for the whole site", "note"), self.grounds, self.z0_box,
@@ -257,15 +271,31 @@ class SteadyPage(QtWidgets.QWidget):
         self.compass.changed.connect(lambda key: self._edit("direction", key))
         self.airs = self._choices("air", [("neutral", "Windy or cloudy (neutral air)", "The log law: the speed grows with "
                                            "the logarithm of the height."),
-                                          ("stable", "Clear, calm night (stable air)", "The speed grows faster with height.")],
+                                          ("stable", "Clear, calm night (stable air)", "The speed grows faster with height."),
+                                          ("unstable", "Sunny day (unstable air)", "The speed grows more slowly with height. The "
+                                           "temperature is held as it arrives.")],
                                   1, "Shape with height")
+        self.givens = self._choices("strength_from", [("length", "Obukhov length", ""), ("flux", "Surface heat flux", "")], 2,
+                                    "How stable or unstable", centred=True)
+        self.strengths, self.strength_boxes, strength = {}, {}, theme.column(spacing=8)
+        for name, title in (("obukhov_length", "Obukhov length (m)"), ("heat_flux", "Surface heat flux (K m/s)")):
+            field, box = self._field(name, title), QtWidgets.QWidget()
+            box.setLayout(theme.column(theme.label(title, "h3"), field, self._error(name)))
+            self.strengths[name], self.strength_boxes[name] = field, box
+            strength.addWidget(box)
+        self.strength_note = theme.label("", "note")
+        self.air_text = theme.label("", "note")
+        self.strength_box = QtWidgets.QWidget()
+        self.strength_box.setLayout(theme.column(theme.label("How stable or unstable?", "h3"), self.givens,
+                                                 self._error("strength_from"), strength, self.strength_note, self.air_text, spacing=8))
         self.sources = self._choices("wind_from", [
             ("described", "Speed, direction and shape", "The wind at one height."),
             ("file", "From a file", "The wind at several heights."),
             ("column", "Column model", "The wind at one height; STEER solves its shape.")], 1, "How the wind is given")
         self.temperatures = self._choices("temperature", [
-            ("frozen", "Hold it fixed", "It stays as it arrives, at each height above the ground. It acts on the turbulence only."),
-            ("solved", "Solve it with the wind", "The wind carries it over the hills, and heavy cold air is slow to rise over them.")], 1, "Temperature")
+            ("solved", "Solve it with the wind", "The wind carries it over the hills, and heavy cold air is slow to rise over them."),
+            ("frozen", "Hold it fixed", "It stays as it arrives, at each height above the ground. It acts on the turbulence only. In a light wind over steep hills "
+                                                 "such a run may not become steady.")], 1, "Temperature")
         file_line, self.wind_name = self._file("wind_file", "Wind file", settings_mod.WIND_FILES)
         self.wind_text = theme.label("", "note")
         self.file_box = QtWidgets.QWidget()
@@ -275,8 +305,21 @@ class SteadyPage(QtWidgets.QWidget):
                         "comes from (degrees from true north). A fourth column may hold the potential temperature (K); without it "
                         "the air is neutral.", "note")))
         self.theta_box = QtWidgets.QWidget()
-        self.theta_box.setLayout(theme.column(theme.label("Temperature of the stable air", "h3"), self.temperatures,
+        self.theta_box.setLayout(theme.column(theme.label("Hold or solve the temperature?", "h3"), self.temperatures,
                                               self._error("temperature"), spacing=8))
+        self.theta_sources = self._choices("theta_from", [
+            ("auto", "Automatic", "Neutral air has one temperature. That of stable and unstable air follows from its strength."),
+            ("given", "Give an inversion", "The ground's temperature, an inversion and the lapse rate over it. The solver spreads an inversion thinner than its cells: near 1000 m "
+                                          "they are 100 to 200 m high.")], 1,
+            "Temperature with height")
+        self.profile_fields, inside = {}, theme.column(spacing=8)
+        for name, title in PROFILE_TITLES.items():
+            field = self.profile_fields[name] = self._field(name, title)
+            inside.addLayout(theme.column(theme.label(title, "h3"), field, self._error(name)))
+        self.profile_box, self.above_box = QtWidgets.QWidget(), QtWidgets.QWidget()
+        self.profile_box.setLayout(inside)
+        self.above_box.setLayout(theme.column(theme.label("Temperature with height", "h3"), self.theta_sources,
+                                              self._error("theta_from"), self.profile_box, spacing=8))
         self.column_text = theme.label("STEER first solves a column of neutral air with the Earth's rotation. It finds the wind aloft "
                                        "that gives this speed and direction, and how the wind grows and turns with height.", "note")
         self.upwind_text = theme.label("")
@@ -292,7 +335,7 @@ class SteadyPage(QtWidgets.QWidget):
         return theme.column(
             theme.label("What is the wind?", "h1"),
             theme.column(theme.label("How is the wind given?", "h3"), self.sources, self._error("wind_from"), spacing=8),
-            self.file_box, self.point_box, self.shape_box, self.theta_box, self.column_text,
+            self.file_box, self.point_box, self.shape_box, self.strength_box, self.above_box, self.theta_box, self.column_text,
             theme.column(theme.label("Roughness upwind", "h3"), self.upwind_text, self.upwind_error, self.upwind_retry, self.open_wind),
             spacing=20)
 
@@ -399,7 +442,7 @@ class SteadyPage(QtWidgets.QWidget):
         self._drop_tasks()
         self._ground_timer.stop()
         self._upwind_timer.stop()
-        self.plots.show_result(None, 0.0, False, "", "")
+        self.plots.show_result(None, (0.0, 0.0), False, "", "")
         self.project = None
 
     def _drop_tasks(self):
@@ -407,7 +450,7 @@ class SteadyPage(QtWidgets.QWidget):
             if task is not None:
                 task.dropped = True
         self._ground_task = self._place_task = self._start_after = self._upwind_task = self._upwind_key = self._upwind_wanted = None
-        self._upwind = ("", "")
+        self._upwind, self._upwind_z0 = ("", ""), None
         self.longer_button.setEnabled(True)
         self.find.setEnabled(True)
 
@@ -420,7 +463,8 @@ class SteadyPage(QtWidgets.QWidget):
         for field, name in ((self.speed, "speed"), (self.height_field, "height"), (self.z0, "z0")):
             field.setText(_number_text(s[name]))
         self.forest.setChecked(s["forest"] is True)
-        for group, name in ((self.seasons, "season"), (self.densities, "density"), (self.airs, "air"),
+        for group, name in ((self.seasons, "season"), (self.densities, "density"), (self.airs, "air"), (self.givens, "strength_from"),
+                            (self.theta_sources, "theta_from"),
                             (self.sources, "wind_from"), (self.temperatures, "temperature"), (self.methods, "method"), (self.details, "detail")):
             group.select(s[name])
         self._loading = False
@@ -436,7 +480,7 @@ class SteadyPage(QtWidgets.QWidget):
             return
         if self.project.settings[name] == value and type(self.project.settings[name]) is type(value):
             return
-        self._store({name: value})
+        self._store(settings_mod.change_air(self.project.settings, value) if name == "air" else {name: value})
 
     def _show_on_slider(self, slider, value, step):
         """Put the slider at the value, or at its nearer end; the setting itself keeps the value given."""
@@ -458,7 +502,7 @@ class SteadyPage(QtWidgets.QWidget):
         self._refresh()
         if self.step == "results" and not self.project.has_result():
             self._show_result()
-        if set(changes) & {"lat", "lon", "width_km", "terrain_file", "tree_file", "forest"}:
+        if set(changes) & {"lat", "lon", "width_km", "length_km", "terrain_file", "tree_file", "forest"}:
             self._ground_timer.start()
 
     def _save(self):
@@ -487,13 +531,16 @@ class SteadyPage(QtWidgets.QWidget):
                 text = ""                                      # nothing typed yet: the Run step says it is missing
             message.show_text(text)
         for field, name in ((self.speed, "speed"), (self.height_field, "height"), (self.z0, "z0"),
-                            (self.direction_field, "direction")):
+                            (self.direction_field, "direction"), *((f, k) for k, f in self.size_fields.items()),
+                            *((f, k) for k, f in self.strengths.items()),
+                            *((f, k) for k, f in self.profile_fields.items())):
             if not field.hasFocus() or self._typed(field.text()) != s[name]:
                 field.setText(_number_text(s[name]))
-        self._show_on_slider(self.width_slider, s["width_km"], 1)
+        for name, slider in self.sizes.items():
+            self._show_on_slider(slider, s[name], 1)
         self._show_on_slider(self.direction, s["direction"], 5)
-        width = settings_mod.number(s["width_km"])
-        self.width_title.setText("Area: %g km by %g km" % (width, width) if width is not None else "Area")
+        sized = not {"width_km", "length_km"} & set(problems)
+        self.area_title.setText("Area: %g km by %g km" % tuple(float(s[k]) for k in self.sizes) if sized else "Area")
         point = self._point_text(s)
         self.where.setText("At %s" % point if point and point != self.place.text().strip() else "")
         self.where.setVisible(bool(self.where.text()))
@@ -515,7 +562,16 @@ class SteadyPage(QtWidgets.QWidget):
         self.point_box.setVisible("speed" in needed)
         self.shape_box.setVisible("air" in needed)
         self.file_box.setVisible("wind_file" in needed)
-        self.theta_box.setVisible(settings_mod.is_stable(s))
+        self.strength_box.setVisible(settings_mod.has_layers(s))
+        if settings_mod.has_layers(s):
+            low, high = stability.LENGTHS[s["air"]] if s["strength_from"] == "length" else stability.FLUXES[s["air"]]
+            for given, name in stability.GIVEN.items():
+                self.strength_boxes[name].setVisible(s["strength_from"] == given)
+            self.strength_note.setText("From %g to %g%s" % (low, high, " m." if s["strength_from"] == "length" else (
+                " K m/s; 0.1 K m/s is about %g W/m²." % (0.1 * stability.WATTS))))
+        self.above_box.setVisible("theta_from" in needed)
+        self.profile_box.setVisible(settings_mod.gives_theta(s))
+        self.theta_box.setVisible(settings_mod.asks_temperature(s))
         self.column_text.setVisible(s["wind_from"] == "column")
         self.wind_name.setText(os.path.basename(str(s["wind_file"])) or "No file chosen")
         got = settings_mod.wind_file(s)
@@ -532,13 +588,14 @@ class SteadyPage(QtWidgets.QWidget):
         if self.plots.path is not None and not self.project.has_result():      # it was of other settings
             self._results = None
             self._show_plots()
-        for w in (self.place, self.find, self.suggest_box, self.terrain_link, self.width_slider, self.seasons, self.from_map, self.grounds,
+        for w in (self.place, self.find, self.suggest_box, self.terrain_link, *self.sizes.values(),
+                  *self.size_fields.values(), self.seasons, self.from_map, self.grounds,
                   self.z0, self.roughness_link, self.forest, self.forest_box, self.speed, self.height_field, self.direction,
-                  self.direction_field, self.compass, self.airs, self.temperatures, self.sources, self.file_box, self.methods, self.details):
+                  self.direction_field, self.compass, self.airs, self.strength_box, self.above_box, self.temperatures, self.sources, self.file_box, self.methods, self.details):
             w.setEnabled(not busy and (w is not self.find or self._place_task is None))
         self.seasons.setEnabled(not busy and s["ground"] not in ("other", "file"))      # it changes nothing there
-        if width is not None and settings_mod.WIDTHS[0] <= width <= settings_mod.WIDTHS[1]:
-            self.map.set_width(1000.0 * width)
+        if sized:
+            self.map.set_size(*settings_mod.area(s))
         self._show_wind()
 
     def _refresh_run(self, s, problems):
@@ -548,10 +605,9 @@ class SteadyPage(QtWidgets.QWidget):
                                if s["ground"] in ("nlcd", "file") else "Ready in seconds. Good for a first look."))
         quick.setEnabled(not why)
         self.methods.select(s["method"])
-        width = settings_mod.number(s["width_km"])
         for detail in settings_mod.DETAILS:
             note = DETAIL_NOTES[detail]
-            if "width_km" not in problems and width is not None:
+            if not {"width_km", "length_km"} & set(problems):
                 note = "One value about every %.0f m. %s" % (settings_mod.spacing(s, detail), note)
             self.details.buttons[detail].set_note(note)
         self.summary.setText("" if problems else settings_mod.summary(s))
@@ -626,13 +682,13 @@ class SteadyPage(QtWidgets.QWidget):
         site = {k for k in problems if STEP_OF.get(k) == "site"}
         z0, now = settings_mod.ground_roughness(s) if "z0" not in problems and s["season"] in settings_mod.SEASONS else None, None
         if z0 is not None:
-            self._upwind = "%.2g m, the site's one value." % z0, ""
+            self._upwind, self._upwind_z0 = ("%.2g m, the site's one value." % z0, ""), z0
         elif site or self._wind_problems(problems):
-            self._upwind = "Known once the site and the wind are.", ""
+            self._upwind, self._upwind_z0 = ("Known once the site and the wind are.", ""), None
         else:
             now = self._upwind_settings(s)
             if now != self._upwind_key:
-                self._upwind = "Working it out from the map.", ""
+                self._upwind, self._upwind_z0 = ("Working it out from the map.", ""), None
                 if self.step == "wind" and not self.busy():
                     self._upwind_timer.start()
         if now != self._upwind_wanted:           # an answer on its way is of other settings
@@ -645,8 +701,22 @@ class SteadyPage(QtWidgets.QWidget):
             self._upwind_timer.stop()
         self.upwind_text.setText(self._upwind[0])
         self.upwind_error.show_text(self._upwind[1])
+        self._say_air(s, problems)
         if self.step == "wind":
             self._ground_caption()
+
+    def _say_air(self, s, problems):
+        """What the strength given comes to with this wind over the ground upwind: L from Q, or Q from L."""
+        known = (settings_mod.has_layers(s) and self._upwind_z0 is not None and not self._upwind[1]
+                 and not self._wind_problems(problems) and "place" not in problems)
+        text = ""
+        if known:
+            try:
+                text = "With this wind: " + settings_mod.air_words(s, self._upwind_z0)
+            except CaseError:                      # refused beside the roughness upwind
+                pass
+        self.air_text.setText(text)
+        self.air_text.setVisible(bool(text))
 
     @staticmethod
     def _upwind_settings(s):
@@ -683,11 +753,12 @@ class SteadyPage(QtWidgets.QWidget):
         folder, opener = self.project.data_dir, self.openers.get("map")
         source = "from the NLCD map upwind of the site" if s["ground"] == "nlcd" else "the mean of your roughness map"
 
-        def show(text, error, retry=False):
-            self._upwind_task, self._upwind_key, self._upwind = None, key, (text, error)
+        def show(text, error, retry=False, z0=None):
+            self._upwind_task, self._upwind_key, self._upwind, self._upwind_z0 = None, key, (text, error), z0
             self.upwind_text.setText(text)
             self.upwind_error.show_text(error)
             self.upwind_retry.setVisible(retry)
+            self._say_air(s, {})
             if self.step == "wind":
                 self._ground_caption()
 
@@ -696,7 +767,7 @@ class SteadyPage(QtWidgets.QWidget):
             return
         self.upwind_retry.hide()
         self._upwind_task = Task(lambda task: prepare.upwind_roughness(s, folder, opener, lambda: task.dropped),
-                                 lambda got: show("%.2g m, %s." % (got[0], source), got[1]),
+                                 lambda got: show("%.2g m, %s." % (got[0], source), got[1], z0=got[0]),
                                  lambda err: show("Not known.", reason(err), True))
 
     # ---- the map, the plots and the residuals
@@ -715,8 +786,9 @@ class SteadyPage(QtWidgets.QWidget):
             except results.ResultError as err:
                 why = str(err)
         r = None if why else self._results
-        self.plots.show_result(None if r is None else self.project.plot_path(), 0.0 if r is None else r.half,
-                               r is not None and r.quick, self.export_folder(), self.project.name, why)
+        self.plots.show_result(None if r is None else self.project.plot_path(), (0.0, 0.0) if r is None else r.half,
+                               r is not None and r.quick, self.export_folder(), self.project.name, why,
+                               None if r is None else r.site)
 
     # ---- the place
     def _place_typed(self, text):
@@ -803,7 +875,7 @@ class SteadyPage(QtWidgets.QWidget):
         if self.project is None:
             return
         s = dict(self.project.settings)
-        key = tuple(s[k] for k in ("lat", "lon", "width_km", "terrain_file", "forest", "tree_file"))
+        key = tuple(s[k] for k in ("lat", "lon", "width_km", "length_km", "terrain_file", "forest", "tree_file"))
         if key == self._ground_key:
             return
         if self._ground_task is not None:
@@ -817,7 +889,7 @@ class SteadyPage(QtWidgets.QWidget):
         self.terrain_error.show_text("")
         self.terrain_retry.hide()
         problems = settings_mod.check_site(s)
-        if any(k in problems for k in ("place", "width_km", "terrain_file")):
+        if any(k in problems for k in ("place", "width_km", "length_km", "terrain_file")):
             self.map.set_ground(None)
             self.map.set_message("")
             return

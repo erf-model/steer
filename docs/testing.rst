@@ -4352,10 +4352,10 @@ Current tests
        Ctrl+C, no run after a checker error, the ``steer`` beside a packed tool),
        the retries on smoother ground,
        ``steer_gui.py --run-and-close`` (its exit status and pictures; skipped without PySide6 or matplotlib) and the licence texts. The package
-       itself is tested by ``windows-installer.yml``. ``tools/package_mutants.py`` lists 32 one-line mutants; all are
+       itself is tested by ``windows-installer.yml``. ``tools/package_mutants.py`` lists 37 one-line mutants; all are
        killed.
    * - ``steer_input_checker_selftest``, ``steer_case_selftest``, ``steer_dem_selftest``, ``steer_window_selftest``,
-       ``steer_projects_selftest``, ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_forecast_selftest``,
+       ``steer_projects_selftest``, ``steer_site_selftest``, ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_forecast_selftest``,
        ``steer_hourly_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
        ``steer_gryning_selftest``, ``steer_jet_selftest``, ``steer_wind_grid_selftest``,
        ``steer_presets_selftest``, ``steer_slope_wind_selftest``, ``steer_landscape_selftest``
@@ -4365,9 +4365,11 @@ Current tests
        aborts, is stopped or runs without MPI, read a result on the map, draw each slice and line of it with matplotlib,
        refuse wrong places for them, and follow the residuals), what is behind the window without Qt
        (every refusal of the settings and of a damaged project file, the land cover raster and EPA's roughness lengths, the case written for a
-       hill, the level of the rim, downloads at the same time, the limits of the calm night, wind files that are refused, the inflow table of a log-law file, the roughness
+       hill, the level of the rim, downloads at the same time, wind files that are refused, the inflow table of a log-law file, the roughness
        upwind as the page shows it and the case takes it, the direction from true north and the turbulence of a uniform wind;
-       ``tools/window_mutants.py`` runs both against 150 mutants of one statement each, all killed) and the wind library (on plotfiles written in the test: several boxes,
+       the arriving air, the area and the axes: the heat flux and the temperature against their closed forms, the
+       limits of the wind, an inversion in the case held and solved, two sizes from the page to the exported grid, and places in three ways on both sides of
+       the equator and of 180°; ``tools/window_mutants.py`` runs the three against 205 mutants of one statement each, all killed) and the wind library (on plotfiles written in the test: several boxes,
        single and double precision, ghost cells, a sloping ground; log lines, refused runs and library files), and
        resumable sweeps (``run.sh`` with a fake steer: finished directions skipped; unfinished, not steady, changed
        decks, data files or arguments, a missing patch plotfile and ``RESUME=0`` run again; the ``run.sh`` tests

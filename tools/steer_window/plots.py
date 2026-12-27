@@ -6,7 +6,7 @@ import os
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from . import theme
+from . import axes, theme
 from .logparse import LogReader
 from .settings import number
 from .work import TOLERANCE
@@ -20,7 +20,7 @@ FULL_ONLY = ("tke", "theta")       # a quick estimate solves neither
 # the fields each kind needs: a slice or line across the site stands at an x or a y, one over the ground at a height
 NEEDS = {"xy": ("height",), "xz": ("y", "shown"), "yz": ("x", "shown"), "profile": ("x", "y", "shown"), "x": ("y", "height"),
          "y": ("x", "height")}
-FIELDS = {"x": "x, m east", "y": "y, m north", "height": "Height above ground, m", "shown": "Show up to, m"}
+FIELDS = {"x": "x", "y": "y", "height": "Height above ground, m", "shown": "Show up to, m"}
 START = {"x": 0.0, "y": 0.0, "height": 10.0, "shown": 500.0}
 RESIDUALS = (("u", "#0F5C8C"), ("v", "#5E97BC"), ("w", "#7F9A8B"), ("tke", "#C8641B"), ("theta", "#E3944F"), ("p", "#7A4E8A"))
 REDRAW_MS = 700
@@ -50,6 +50,11 @@ def stamped(path):
         return None
 
 
+def _positions(system, x, y, site):
+    """The texts of the two fields of a place."""
+    return tuple(axes.FORMAT[system] % (v + 0.0) for v in site.named(system, float(x), float(y)))
+
+
 class PlotError(Exception):
     """The plot cannot be drawn; the message is for the page."""
 
@@ -57,24 +62,34 @@ class PlotError(Exception):
 class PlotsTab(QtWidgets.QWidget):
     """One plot of the result, with what it shows and where chosen above it."""
 
+    axes_chosen = QtCore.Signal(str)
+
     def __init__(self):
         super().__init__()
         self.path = self._run = self.figure = self.canvas = self._drawn = None
-        self.half, self.quick, self.folder, self.name = 0.0, False, "", ""
+        self.half, self.quick, self.folder, self.name = (0.0, 0.0), False, "", ""
+        self.site, self.system, self._place = axes.Site(), axes.DEFAULT, (0.0, 0.0)       # _place: where the fields x, y stand (m)
         self.kinds = theme.Choices([(k, t, "") for k, t in KINDS], 6, "Plot", centred=True)
         self.kinds.select("xz")
         self.kinds.changed.connect(lambda key: self.draw())
         self.variable = theme.Menu()
         self.variable.setAccessibleName("What to plot")
         self.variable.currentIndexChanged.connect(lambda n: self.draw())
-        self.fields, self.boxes, line = {}, {}, theme.row(spacing=12)
+        self.systems = theme.Menu()
+        self.systems.setAccessibleName("Axes")
+        for key, title in axes.SYSTEMS:
+            self.systems.addItem(title, key)
+        self.systems.currentIndexChanged.connect(lambda n: self.use(self.systems.itemData(n)))
+        self.fields, self.boxes, self.titles, line = {}, {}, {}, theme.row(spacing=12)
         line.addLayout(theme.column(theme.label("Plot", "h3", wrap=False), self.variable, spacing=4), 2)
+        line.addLayout(theme.column(theme.label("Axes", "h3", wrap=False), self.systems, spacing=4), 2)
         for key, title in FIELDS.items():
             field = self.fields[key] = QtWidgets.QLineEdit("%g" % START[key])
             field.setAccessibleName(title)
             field.editingFinished.connect(self.draw)
             box = self.boxes[key] = QtWidgets.QWidget()
-            box.setLayout(theme.column(theme.label(title, "h3", wrap=False), field, spacing=4))
+            self.titles[key] = theme.label(title, "h3", wrap=False)
+            box.setLayout(theme.column(self.titles[key], field, spacing=4))
             line.addWidget(box, 1)
         self.save_button = theme.button("Save this plot", self.save)
         line.addWidget(self.save_button, 0, QtCore.Qt.AlignBottom)
@@ -84,12 +99,63 @@ class PlotsTab(QtWidgets.QWidget):
         self.nothing = theme.label("There is no result yet. Run the project first.")
         layout = theme.column(self.kinds, line, self.error, self.nothing, self.holder, self.saved, spacing=10)
         layout.setStretch(4, 1)
+        layout.addStretch(0)                 # takes the room while there is no plot
         self.setLayout(layout)
+        self._write_place()
 
-    def show_result(self, path, half, quick, folder, name, why=""):
-        """Plot the plotfile ``path`` (None: nothing, because of ``why``) of an area ``half`` metres to each side; pictures
-        go to ``folder``."""
+    def use(self, system):
+        """Name places this way: the axes, the titles and the two fields, which keep the place they hold."""
+        if system != self.system:
+            self._read_place()
+            self.system = system
+            self._write_place()
+            self.axes_chosen.emit(system)
+        n = self.systems.findData(system)
+        if n != self.systems.currentIndex():
+            self.systems.setCurrentIndex(n)
+        self.draw()
+
+    def _typed(self, keys=("x", "y")):
+        """The place (m) that the fields ``keys`` say, with what was last taken for the other; one that is no number is left out."""
+        texts = [self.fields[key].text() if key in keys else was for key, was in zip(("x", "y"), self._shown)]
+        values = [number(was if number(text) is None else text) for text, was in zip(texts, self._shown)]
+        if tuple(texts) == self._shown or None in values:         # not changed: the place itself, without the rounding
+            return self._place
+        return self.site.placed(self.system, *values)
+
+    def _outside(self, n, value):
+        return not abs(value) <= self.half[n] + axes.SLACK[self.system]
+
+    def _read_place(self, keys=("x", "y")):
+        """Take the place that the fields say when it is in the area; else the last one stays. What they say is returned."""
+        place = self._typed(keys)
+        if place is not self._place and not any(self._outside(n, v) for n, v in enumerate(place)):
+            self._place = place
+            self._shown = tuple(self.fields[key].text() if key in keys and number(self.fields[key].text()) is not None else was
+                                for key, was in zip(("x", "y"), self._shown))
+        return place
+
+    def _write_place(self):
+        """The two fields and their titles for the place, as the axes name it; empty where the site has no such name."""
+        for key, title in zip(("x", "y"), axes.TITLES[self.system]):
+            self.titles[key].setText(title)
+            self.fields[key].setAccessibleName(title)
+        try:
+            self._shown = _positions(self.system, *self._place, self.site)
+        except axes.PlaceError:
+            self._shown = "", ""
+        for key, text in zip(("x", "y"), self._shown):
+            self.fields[key].setText(text)
+
+    def show_result(self, path, half, quick, folder, name, why="", site=None):
+        """Plot the plotfile ``path`` (None: nothing, because of ``why``) of an area ``half`` = (x, y) metres to each side of
+        the ``site``'s centre; pictures go to ``folder``."""
         self.half, self.quick, self.folder, self.name = half, quick, folder, name
+        site = site or axes.Site()
+        if (site.origin, site.zone, site.south) != (self.site.origin, self.site.zone, self.site.south):
+            self._read_place()                         # the same distance from the centre, at the other site
+            self.site = site
+            self._write_place()
         self.saved.setText("")
         stamp = None if path is None else stamped(path)
         self.nothing.setText(why or "There is no result yet. Run the project first.")
@@ -110,7 +176,9 @@ class PlotsTab(QtWidgets.QWidget):
         """No result, and the fields as at the start."""
         for key, value in START.items():
             self.fields[key].setText("%g" % value)
-        self.show_result(None, 0.0, False, "", "")
+        self._place = START["x"], START["y"]
+        self._write_place()
+        self.show_result(None, (0.0, 0.0), False, "", "")
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -118,8 +186,8 @@ class PlotsTab(QtWidgets.QWidget):
 
     def set_point(self, x, y):
         """The point clicked on the map: the slices and lines go through it."""
-        for key, value in (("x", x), ("y", y)):
-            self.fields[key].setText("%.0f" % value)
+        self._place = float(x), float(y)
+        self._write_place()
         self.draw()
 
     def _load(self):
@@ -133,21 +201,37 @@ class PlotsTab(QtWidgets.QWidget):
         return self._run
 
     def _value(self, run, key):
-        """The number of a field, or a PlotError with its limits."""
+        """The number of a field of heights, or a PlotError with its limits."""
         title = FIELDS[key].rsplit(",", 1)[0]
         value = number(self.fields[key].text())
-        if key in ("x", "y"):
-            low, high, words = -self.half, self.half, "%s must be between %.0f and %.0f m from the centre of the site."
-        elif key == "height":          # between the lowest and the highest cell centre of every column
+        if key == "height":          # between the lowest and the highest cell centre of every column
             low, high = math.ceil(run.agl[:, :, 0].max()), math.floor(run.agl[:, :, -1].min())
             words = "%s must be between %g and %g m."
         else:
             low, high = math.ceil(3.0 * run.agl[:, :, 0].max()), math.ceil(run.z_hi.max() - run.ground.min())
             words = "%s must be between %g and %g m."
-        slack = 0.5 if key in ("x", "y") else 0.0             # a point of the map is written in whole metres
-        if value is None or not low - slack <= value <= high + slack:
+        if value is None or not low <= value <= high:
             raise PlotError(words % (title, low, high))
         return value
+
+    def _where(self, keys):
+        """{x, y: m from the centre} of the fields among ``keys``, or a PlotError with the limits of the first that is outside.
+        With latitude and longitude the other of the two counts as well: a parallel is not quite along x."""
+        self.site.check(self.system)
+        for key, title in zip(("x", "y"), axes.TITLES[self.system]):
+            if key in keys and number(self.fields[key].text()) is None:
+                raise PlotError("%s must be a number." % title.split(",")[0])
+        place = self._read_place(keys)
+        for n, key in enumerate(("x", "y")):
+            if key in keys and self._outside(n, place[n]):
+                other = self._place[1 - n]                    # the limits at the last place that was in the area
+                ends = [self.site.named(self.system, *((e, other) if n == 0 else (other, e)))[n]
+                        for e in (-self.half[n], self.half[n])]
+                title = axes.TITLES[self.system][n].split(",")[0]
+                shape = {"degrees": "%.4f", "centre": "%.0f m", "utm": "%.0f m"}[self.system]
+                raise PlotError(("%s must be between " + shape + " and " + shape + "%s.") % (
+                    title, *(e + 0.0 for e in ends), " from the centre" if self.system == "centre" else ""))
+        return {key: place[n] for n, key in enumerate(("x", "y")) if key in keys}
 
     def draw(self):
         """Draw the plot chosen; what is wrong with the fields is written above it, and no plot is left that is not theirs."""
@@ -156,7 +240,7 @@ class PlotsTab(QtWidgets.QWidget):
             box.setVisible(key in NEEDS[kind])
         have = self.path is not None
         self.save_button.setEnabled(False)
-        for w in (self.kinds, self.variable, *self.boxes.values()):
+        for w in (self.kinds, self.variable, self.systems, *self.boxes.values()):
             w.setEnabled(have)
         if not have or not self.isVisible():
             if self.figure is not None and not have:
@@ -176,12 +260,13 @@ class PlotsTab(QtWidgets.QWidget):
                 self._run = None
                 raise PlotError("Another run replaced this result. Go back to the projects and open this one again to see it.")
             run = self._load()
-            at = {key: self._value(run, key) for key in NEEDS[kind]}
+            at = self._where(NEEDS[kind]) if {"x", "y"} & set(NEEDS[kind]) else {}
+            at.update((key, self._value(run, key)) for key in NEEDS[kind] if key not in ("x", "y"))
             self._draw(steer_plot, run, kind, self.variable.currentData(), at)
-        except (PlotError, steer_plot.PlotError, OSError, ValueError, LookupError, TypeError) as err:
+        except (PlotError, axes.PlaceError, steer_plot.PlotError, OSError, ValueError, LookupError, TypeError) as err:
             self.figure.clear()
             self._drawn = None
-            self.error.show_text(str(err) if isinstance(err, PlotError) else "The result cannot be plotted: %s" % err)
+            self.error.show_text(str(err) if isinstance(err, (PlotError, axes.PlaceError)) else "The result cannot be plotted: %s" % err)
         else:
             self.error.show_text("")
             self.save_button.setEnabled(True)
@@ -189,32 +274,51 @@ class PlotsTab(QtWidgets.QWidget):
 
     def _draw(self, steer_plot, run, kind, var, at):
         ax, title = self.figure.add_subplot(), self.variable.currentText()
-        x, y = ("%.0f m %s" % (abs(at[k]), words[at[k] < 0.0]) if k in at else ""
-                for k, words in (("x", ("east", "west")), ("y", ("north", "south"))))
+        where = self._words(at) if {"x", "y"} & set(at) else ""
+        hx, hy = self.half
         if kind == "xy":
             _, _, values = steer_plot.plot_xy(run, var, height=at["height"], ax=ax, title="%s, %g m above the ground"
                                               % (title, at["height"]))
-            ax.set_xlim(-self.half, self.half)
-            ax.set_ylim(-self.half, self.half)
+            self._name(ax, "x", -hy)                     # the edges the two axes are drawn along
+            self._name(ax, "y", -hx)
         elif kind in ("xz", "yz"):
-            other, where = ("y", y) if kind == "xz" else ("x", x)
+            other = "y" if kind == "xz" else "x"
             ground = run.ground[:, run.index_y(at["y"])] if kind == "xz" else run.ground[run.index_x(at["x"])]
             top = min(float(ground.max()) + at["shown"], float(run.z_hi.min(axis=(0, 1))[-1]))
             _, _, values = steer_plot.plot_section(run, var, kind, at[other], ax=ax, zmax=top,
-                                                   title="%s, %s of the centre" % (title, where))
-            ax.set_xlim(-self.half, self.half)
+                                                   title="%s, %s" % (title, where))
+            self._name(ax, kind[0], at[other], "x")
             ax.set_ylabel("height above the lowest ground (m)")
         elif kind == "profile":
             _, _, values = steer_plot.plot_profile(run, var, at["x"], at["y"], ax=ax, zmax=at["shown"],
-                                                   title="%s, %s and %s of the centre" % (title, x, y))
+                                                   title="%s, %s" % (title, where))
         else:
-            other, where = ("y", y) if kind == "x" else ("x", x)
+            other = "y" if kind == "x" else "x"
             _, _, values = steer_plot.plot_line(run, var, kind, at[other], height=at["height"], ax=ax, title="%s, %g m above the "
-                                                "ground, %s of the centre" % (title, at["height"], where))
-            ax.set_xlim(-self.half, self.half)
+                                                "ground, %s" % (title, at["height"], where))
+            self._name(ax, kind, at[other], "x")
         if var == "direction" and kind in ("profile", "x", "y"):
             through_north(ax, kind == "profile")
         self._drawn = kind, var, at, values
+
+    def _words(self, at):
+        """The place of the plot. A slice is not quite along a parallel or a meridian: it is named by a point it goes through."""
+        if self.system == "degrees" and len({"x", "y"} & set(at)) == 1:
+            return "through " + self.site.words("degrees", *self._place)
+        return self.site.words(self.system, at.get("x"), at.get("y"))
+
+    def _name(self, ax, along, at, axis=None):
+        """Limit an axis of the plot to the area and write its places as chosen; ``at``: the line it is drawn along (m)."""
+        axis, half = axis or along, self.half["xy".index(along)]
+        ticks, texts = self.site.ticks(self.system, along, -half, half, at)
+        if axis == "x":
+            ax.set_xlim(-half, half)
+            ax.set_xticks(ticks, texts)
+            ax.set_xlabel(self.site.label(self.system, along))
+        else:
+            ax.set_ylim(-half, half)
+            ax.set_yticks(ticks, texts)
+            ax.set_ylabel(self.site.label(self.system, along))
 
     def save(self):
         """The plot as a picture in the project's export folder."""

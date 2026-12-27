@@ -24,10 +24,18 @@ def verdict(log):
 
 
 def run(case_dir, runs, steer, ranks, launcher, skip_finished=True, say=print):
+    """:func:`_run`, with a last line that names the runs that ended but are not steady, also when a later one fails."""
+    not_steady = []
+    ok = _run(case_dir, runs, steer, ranks, launcher, skip_finished, say, not_steady)
+    if not_steady:
+        say("warning: not steady: %s" % "; ".join(not_steady))
+    return ok
+
+
+def _run(case_dir, runs, steer, ranks, launcher, skip_finished, say, not_steady):
     """Run every step of the case in run.sh's order; ``say`` gets a line per step. True when all ended with status 0.
     The first step that does not ends the run, as in run.sh, unless a retry on smoother ground follows
     (terrain.smooth_retries); Ctrl+C ends the step that runs."""
-    not_steady = []
     process = step = None
     try:
         for step in steps(case_dir, runs, skip_finished, say):
@@ -53,7 +61,8 @@ def run(case_dir, runs, steer, ranks, launcher, skip_finished=True, say=print):
                 return False
             ended = verdict(step.log)
             say("%s: %s" % (step.label, ended or "ended with status 0"))
-            if "not steady" in ended or "diverged" in ended:
+            # the column only has to give its table: it stops at its iteration limit as a rule
+            if "diverged" in ended or "not steady" in ended and os.path.basename(step.cwd) != "column":
                 not_steady.append(step.label)
     except KeyboardInterrupt:                    # on Windows it can arrive after the wait: STEER gets the key press too
         if process is not None and process.poll() is None:
@@ -67,6 +76,4 @@ def run(case_dir, runs, steer, ranks, launcher, skip_finished=True, say=print):
     note = collect_library(case_dir)
     if note:
         say(note)
-    if not_steady:
-        say("warning: not steady: %s" % "; ".join(not_steady))
     return True

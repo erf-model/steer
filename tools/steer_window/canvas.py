@@ -6,11 +6,11 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from . import theme
 
-VIEW_PER_AREA = 1.45                    # the map's height over the area's width
+VIEW_PER_AREA = 1.45                    # the map's height over the area's length
 CONTOURS = 12
 STEPS = (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000)      # m between contours
-ARROWS = 6                              # each way
-KEY_STEP = 0.05                         # of the area's width, per press of an arrow key
+ARROWS = 6                              # along the longer side
+KEY_STEP = 0.05                         # of the area's size that way, per press of an arrow key
 MOST_CONTOURS = 100
 MOST_TREES = 4000
 
@@ -71,7 +71,7 @@ class SiteMap(QtWidgets.QWidget):
         self.setMinimumSize(360, 300)
         self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
         self.setAccessibleName("Map of the site with the chosen area outlined")
-        self.width_m, self.ground, self.trees = 4000.0, None, None
+        self.size_m, self.ground, self.trees = (4000.0, 4000.0), None, None     # along x and y
         self.wind = None                 # degrees the wind comes from, clockwise from the map's up, or None
         self.turn = 0.0                  # degrees: the map's up from true north
         self.field = None                # (x, y, value (nx, ny), u, v, low, high)
@@ -82,9 +82,9 @@ class SiteMap(QtWidgets.QWidget):
     def sizeHint(self):
         return QtCore.QSize(800, 640)
 
-    def set_width(self, width_m):
-        if width_m != self.width_m:
-            self.width_m, self._base = width_m, None
+    def set_size(self, x_m, y_m):
+        if (x_m, y_m) != self.size_m:
+            self.size_m, self._base = (x_m, y_m), None
             self.update()
 
     def set_ground(self, ground, trees=None):
@@ -117,7 +117,7 @@ class SiteMap(QtWidgets.QWidget):
     # ---- the two frames
     def _scale(self):
         """Pixels per m."""
-        return min(self.height() / VIEW_PER_AREA, self.width() / (1.05 * 1.12)) / self.width_m
+        return min(self.height() / (VIEW_PER_AREA * self.size_m[1]), self.width() / (1.05 * 1.12 * self.size_m[0]))
 
     def to_pixels(self, x, y):
         s = self._scale()
@@ -182,9 +182,9 @@ class SiteMap(QtWidgets.QWidget):
         if self._base is None or self._base[0] != key:
             self._base = (key, self._draw_ground())
         p.drawPixmap(0, 0, self._base[1])
-        half = 0.5 * self.width_m
-        west, north = self.to_pixels(-half, half)
-        east, south = self.to_pixels(half, -half)
+        hx, hy = (0.5 * size for size in self.size_m)
+        west, north = self.to_pixels(-hx, hy)
+        east, south = self.to_pixels(hx, -hy)
         area = QtCore.QRectF(west, north, east - west, south - north)
         if self.field is not None:
             self._draw_field(p, area)
@@ -215,10 +215,11 @@ class SiteMap(QtWidgets.QWidget):
         rgb[~np.isfinite(fine)] = _rgb("#C9D2D6")
         p.drawImage(self._cells(fx, fy), _image(rgb))
         p.setPen(QtGui.QPen(QtGui.QColor(theme.INK), 1.8, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
-        size = area.width() / 34.0
-        for i in range(ARROWS):
-            for j in range(ARROWS):
-                mx, my = ((n + 0.5) / ARROWS * self.width_m - 0.5 * self.width_m for n in (i, j))
+        size = max(area.width(), area.height()) / 34.0
+        counts = [max(1, int(round(ARROWS * side / max(self.size_m)))) for side in self.size_m]
+        for i in range(counts[0]):
+            for j in range(counts[1]):
+                mx, my = (((n + 0.5) / count - 0.5) * side for n, count, side in zip((i, j), counts, self.size_m))
                 a, b = int(np.abs(x - mx).argmin()), int(np.abs(y - my).argmin())
                 if math.hypot(u[a, b], v[a, b]) > 0.0:
                     p.save()
@@ -231,16 +232,17 @@ class SiteMap(QtWidgets.QWidget):
     def _draw_wind(self, p, area):
         """Three arrows on the side the wind comes from, blowing at the area."""
         p.save()
+        long = math.sqrt(area.width() * area.height())          # smaller beside a narrow area, so that they stay in view
         p.translate(area.center())
         p.rotate(self.wind + 180.0)
-        p.setPen(QtGui.QPen(QtGui.QColor(theme.ACCENT), max(3.0, area.width() / 70.0), QtCore.Qt.SolidLine,
+        p.setPen(QtGui.QPen(QtGui.QColor(theme.ACCENT), max(3.0, long / 70.0), QtCore.Qt.SolidLine,
                             QtCore.Qt.RoundCap, QtCore.Qt.RoundJoin))
-        size = area.width() / 14.0
-        turn = math.radians(self.wind)              # clear of the square, whose corner is farther out than its side
-        reach = 0.5 * area.width() * (abs(math.sin(turn)) + abs(math.cos(turn)))
+        size = long / 14.0
+        turn = math.radians(self.wind)              # clear of the area, whose corner is farther out than its side
+        reach = 0.5 * (area.width() * abs(math.sin(turn)) + area.height() * abs(math.cos(turn)))
         for side in (-0.16, 0.0, 0.16):
             p.save()
-            p.translate(side * area.width(), reach + 1.15 * size)
+            p.translate(side * long, reach + 1.15 * size)
             _arrow(p, size)
             p.restore()
         p.restore()
@@ -258,8 +260,15 @@ class SiteMap(QtWidgets.QWidget):
         font.setWeight(QtGui.QFont.DemiBold)
         p.setFont(font)
         p.setPen(QtGui.QColor(theme.INK))
-        below = QtCore.QRectF(area.left(), area.bottom() + 4, area.width(), 28)
-        p.drawText(below, int(QtCore.Qt.AlignCenter), "%g km" % (self.width_m / 1000.0))
+        middle = area.center()
+        below = QtCore.QRectF(middle.x() - 60, area.bottom() + 4, 120, 28)
+        p.drawText(below, int(QtCore.Qt.AlignCenter), "%g km" % (self.size_m[0] / 1000.0))
+        if self.size_m[0] != self.size_m[1]:                  # a square needs its size once
+            p.save()
+            p.translate(area.right() + 18, middle.y())
+            p.rotate(-90.0)
+            p.drawText(QtCore.QRectF(-60, -14, 120, 28), int(QtCore.Qt.AlignCenter), "%g km" % (self.size_m[1] / 1000.0))
+            p.restore()
         x = self.width() - 34.0
         p.drawText(QtCore.QRectF(x - 20, 60, 40, 24), int(QtCore.Qt.AlignCenter), "N")
         p.setPen(QtGui.QPen(QtGui.QColor(theme.INK), 2.5, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
@@ -268,7 +277,8 @@ class SiteMap(QtWidgets.QWidget):
         _arrow(p, 18)
         p.resetTransform()
         if self.message:
-            box = QtCore.QRectF(area.left() + 20, area.center().y() - 40, area.width() - 40, 80)
+            wide = max(area.width() - 40.0, min(280.0, self.width() - 40.0))        # a narrow area leaves no room inside it
+            box = QtCore.QRectF(middle.x() - 0.5 * wide, middle.y() - 40, wide, 80)
             p.setPen(QtCore.Qt.NoPen)
             p.setBrush(QtGui.QColor(255, 255, 255, 225))
             p.drawRoundedRect(box, 6, 6)
@@ -279,8 +289,7 @@ class SiteMap(QtWidgets.QWidget):
 
     # ---- choosing a point
     def _pick(self, x, y):
-        half = 0.5 * self.width_m
-        if self.field is not None and abs(x) <= half and abs(y) <= half:
+        if self.field is not None and abs(x) <= 0.5 * self.size_m[0] and abs(y) <= 0.5 * self.size_m[1]:
             self.picked.emit(x, y)
             return True
         return False
@@ -297,7 +306,7 @@ class SiteMap(QtWidgets.QWidget):
             return
         x, y = self.point or (0.0, 0.0)
         if self.point is not None:
-            x, y = x + move[0] * KEY_STEP * self.width_m, y + move[1] * KEY_STEP * self.width_m
+            x, y = x + move[0] * KEY_STEP * self.size_m[0], y + move[1] * KEY_STEP * self.size_m[1]
         self._pick(x, y)
 
 

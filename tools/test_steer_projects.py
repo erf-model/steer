@@ -25,7 +25,7 @@ import yaml  # noqa: E402
 import test_steer_dem as dem_tests  # noqa: E402
 import test_steer_library as library_tests  # noqa: E402
 from steer_case import CaseError, geo, nlcd, validate  # noqa: E402
-from steer_window import places, prepare, project, results, settings, windfile  # noqa: E402
+from steer_window import places, prepare, project, results, settings, stability, windfile  # noqa: E402
 
 LAT, LON = 43.4, -113.02               # UTM zone 12, 2.02 degrees west of its central meridian
 
@@ -107,6 +107,7 @@ class CheckTests(Folder):
                 (dict(lat=True), "place", "Choose a place"), (dict(lat=95.0, lon=200.0), "place", "not possible"),
                 (dict(width_km=1), "width_km", "between 2 and 20 km"), (dict(width_km=20.5), "width_km", "2 and 20"),
                 (dict(width_km="wide"), "width_km", "2 and 20"), (dict(width_km=None), "width_km", "2 and 20"),
+                (dict(length_km=1.9), "length_km", "between 2 and 20 km long"), (dict(length_km="long"), "length_km", "2 and 20"),
                 (dict(speed=0.4), "speed", "between 0.5 and 60 m/s"), (dict(speed=61), "speed", "0.5 and 60"),
                 (dict(speed=-8), "speed", "0.5 and 60"), (dict(speed="fast"), "speed", "must be a number"),
                 (dict(speed=""), "speed", "must be a number"), (dict(speed="inf"), "speed", "must be a number"),
@@ -161,7 +162,7 @@ class CheckTests(Folder):
             self.assertRaises(ValueError, settings.case_description, given(**changes), "t", {"terrain": "t"}, 1.0)
 
     def test_limits_are_accepted(self):
-        for changes in (dict(width_km=2), dict(width_km=20), dict(speed=0.5), dict(speed="60"), dict(height=2),
+        for changes in (dict(width_km=2), dict(width_km=20, length_km=2), dict(speed=0.5), dict(speed="60"), dict(height=2),
                         dict(height=200), dict(direction=0), dict(direction=360), dict(ground="other", z0=1.5, height=7.5),
                         dict(ground="other", z0=1.0e-4), dict(air="stable", speed=4.9, lat=-20.0, lon=20.0, ground="grass"),
                         dict(air="stable", speed=9.0, height=100.0, ground="grass"),
@@ -181,20 +182,22 @@ class CheckTests(Folder):
             with self.assertRaisesRegex(ValueError, words):
                 settings.complete(wrong)
         self.assertEqual(settings.complete({"speed": 5}), dict(settings.DEFAULTS, speed=5))
+        self.assertEqual(settings.complete({"width_km": 7})["length_km"], 7)          # a project of when the area was square
         got = settings.complete({"width_km": "4", "lat": "43.4", "lon": "-113", "speed": "fast"})
         self.assertEqual([got[k] for k in ("width_km", "lat", "lon", "speed")], [4.0, 43.4, -113.0, "fast"])
         self.assertIn("43.4, -113, 4 km by 4 km", settings.summary(dict(got, speed=8)))
 
     def test_the_night_of_the_arriving_wind(self):
-        """At the limit the friction velocity is 0.4 m/s: 0.4^3 x 300 / (0.41 x 9.81 x 100) x 1200 = 57 W/m2 of cooling."""
+        """At the limit the ground cools by 0.048 K m/s, 58 W/m2: u* = (0.048 x 0.41 x 9.81 x 100 / 300)^(1/3) = 0.4007 m/s."""
         from steer_case import gryning
-        f = 2.0 * 7.2921e-5 * math.sin(math.radians(45.0))
+        f = stability.coriolis(45.0)
         for z0, height in ((0.1, 10.0), (0.7, 10.0), (0.001, 40.0)):
             low, high = 0.5, 30.0
             for _ in range(60):
                 mid = 0.5 * (low + high)
-                low, high = (low, mid) if settings.night_refusal(mid, height, z0, 45.0) else (mid, high)
-            self.assertAlmostEqual(gryning.solve(low, height, z0, obukhov=100.0, f=f).ustar, 0.4, places=6)
+                why = stability.refusal("stable", "length", 100.0, mid, height, z0, 45.0)
+                low, high = (low, mid) if why else (mid, high)
+            self.assertAlmostEqual(gryning.solve(low, height, z0, obukhov=100.0, f=f).ustar, 0.400735, places=6)
 
     def test_the_words(self):
         self.assertEqual([settings.direction_name(d) for d in (0, 22, 23, 90, 240, 337, 338, 360)],
@@ -209,7 +212,7 @@ class CaseTests(unittest.TestCase):
 
     def test_the_domain(self):
         """The area is the domain less a rim of 4 % and a blend of 8 % on each side: 4 km of 5.263 km."""
-        self.assertAlmostEqual(settings.domain_width(given()), 4000.0 / 0.76, places=9)
+        np.testing.assert_allclose(settings.domain_size(given()), [4000.0 / 0.76] * 2, rtol=1e-12)
         self.assertEqual([settings.domain_top(r) for r in (0.0, 250.0, 251.0, 750.0)], [1000.0, 1000.0, 1100.0, 3000.0])
 
     def test_a_neutral_case(self):
@@ -232,9 +235,11 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(got["canopy"], {"height_file": "data/h.xyz", "lai_file": "data/a.xyz", "cd": 0.2})
 
     def test_stable_quick_and_one_roughness(self):
-        got = settings.case_description(given(air="stable", speed=4.0, ground="water"), "t", self.FILES, 100.0)
+        got = settings.case_description(given(air="stable", speed=4.0, ground="water", temperature="frozen"), "t", self.FILES, 100.0)
         self.assertEqual((got["wind"]["profile"], got["wind"]["obukhov_length"]), ("gryning", 100.0))
-        self.assertEqual(got["atmosphere"]["sounding"], {"heights": [0.0, 2000.0], "theta": [300.0, 320.0]})   # 0.01 K/m
+        heights, theta = (got["atmosphere"]["sounding"][k] for k in ("heights", "theta"))
+        self.assertEqual(heights, [0.0, 100.0, 1000.0, 2000.0])
+        self.assertAlmostEqual((theta[2] - theta[1]) / 900.0, 0.01, places=9)
         self.assertEqual(got["surface"], {"roughness": 0.001})
         got = settings.case_description(given(method="quick"), "t", self.FILES, 100.0)
         self.assertEqual(got["solver"], {"mode": "mass_consistent"})
@@ -358,11 +363,12 @@ class WindFileTests(Folder):
         files = dict(CaseTests.FILES, wind="data/wind_table.dat")
         got = settings.case_description(given(wind_from="file", wind_file=path), "t", files, 100.0, 0.27, base=50.0,
                                         convergence=-1.4)
+        held = settings.case_description(given(wind_from="file", wind_file=path, temperature="frozen"), "t", files, 100.0, 0.27)
         self.assertEqual({k: got["wind"][k] for k in ("profile", "table", "upstream_roughness")},
                          {"profile": "table", "table": "data/wind_table.dat", "upstream_roughness": 0.27})
         self.assertAlmostEqual(got["wind"]["direction"], 241.4, places=9)        # the middle, 240, from grid north
         self.assertNotIn("speed", got["wind"])
-        self.assertEqual(got["atmosphere"]["theta"], "frozen")
+        self.assertEqual((got["atmosphere"]["theta"], held["atmosphere"]["theta"]), ("capped", "frozen"))      # solved by default
         self.assertEqual(got["atmosphere"]["sounding"]["heights"][:3], [0.0, 60.0, 160.0])
         got = settings.case_description(given(wind_from="column"), "t", self.files_of(files), 100.0)
         self.assertEqual((got["wind"]["drive"], got["wind"]["speed"]), ("geostrophic_inflow", 8.0))
@@ -646,7 +652,9 @@ def hill(path, zone=12, half=6000.0, height=400.0, slope=0.0, hole=None):
     return path
 
 
-class PrepareTests(Folder):
+class PrepareBase(Folder):
+    """A project over a hill, with a land cover server of the test."""
+
     def setUp(self):
         super().setUp()
         self.p = project.create(self.dir, "ridge", "steady")
@@ -680,6 +688,8 @@ class PrepareTests(Folder):
             self.prepare(**changes)
         return False
 
+
+class PrepareTests(PrepareBase):
     def test_the_land_cover_case(self):
         got = self.prepare(direction=270)
         self.assertFalse(got.result.errors)
@@ -707,7 +717,7 @@ class PrepareTests(Folder):
         """On a slope of 0.1 up to the east the ground outside the area is 200 to 263 m below or above the centre's."""
         s = given(detail="coarse", terrain_file=self.dir + "/slope.asc", direction=270.0)
         hill(s["terrain_file"], height=0.0, slope=0.1)
-        half = 0.5 * settings.domain_width(s)
+        half = 0.5 * settings.domain_size(s)[0]
         middle = 0.1 * 0.5 * (2000.0 + half)
         for direction, level in ((270.0, 1500.0 - middle), (90.0, 1500.0 + middle), (0.0, 1500.0),
                                  (225.0, 1500.0 - 0.5 * middle)):
@@ -774,7 +784,7 @@ class PrepareTests(Folder):
         for n in range(1, 5):
             a, b = (np.interp(z, t[:, 0], t[:, n]) for t in tables)
             np.testing.assert_allclose(a, b, rtol=2e-3)
-        self.assertAlmostEqual(float(decks[1]["bc.zhi_theta_grad"]), 0.01, places=9)
+        self.assertAlmostEqual(float(decks[1]["bc.zhi_theta_grad"]), 0.0033, places=9)
         self.assertAlmostEqual(float(decks[0]["bc.inflow_z0"]) / float(decks[1]["bc.inflow_z0"]), 1.0, delta=0.005)
         file = self.write("mast.txt", "10 6 230 300\n200 12 250 303\n")
         self.assertFalse(self.prepare(wind_from="file", wind_file=file, temperature="solved").result.errors)
@@ -908,7 +918,7 @@ class PrepareTests(Folder):
         self.assertEqual(self.deck()["steady.max_iterations"], "12000")
 
 
-class ResultTests(Folder):
+class ResultBase(Folder):
     """A wind from 240 degrees of the grid, 0.8 m/s per metre above the ground: 8 m/s at 10 m, 32 at 40."""
 
     def setUp(self):
@@ -926,9 +936,11 @@ class ResultTests(Folder):
         self.done(0.0015 * half)
 
     def done(self, width, method="full"):
-        self.p.ran = dict(self.p.settings, width_km=width, method=method)
+        self.p.ran = dict(self.p.settings, width_km=width, length_km=width, method=method)
         self.p.settings, self.p.status, self.p.plotfile = dict(self.p.ran), "steady", "plt00010"
 
+
+class ResultTests(ResultBase):
     def test_the_fields(self):
         r = results.Results(self.p)
         np.testing.assert_allclose(r.at(10.0)["speed"], 8.0, rtol=1e-9)
@@ -948,8 +960,8 @@ class ResultTests(Folder):
     def test_the_area_only(self):
         r = results.Results(self.p)
         i, j = r.inside()
-        self.assertTrue(0 < r.x[i].size < r.x.size and np.all(np.abs(r.x[i]) <= r.half))
-        for x, y in ((r.half * 1.01, 0.0), (0.0, -r.half * 1.01), (math.nan, 0.0)):
+        self.assertTrue(0 < r.x[i].size < r.x.size and np.all(np.abs(r.x[i]) <= r.half[0]))
+        for x, y in ((r.half[0] * 1.01, 0.0), (0.0, -r.half[1] * 1.01), (math.nan, 0.0)):
             with self.assertRaisesRegex(results.ResultError, "outside the area"):
                 r.read(x, y, 10.0)
         self.assertEqual(r.span("turbulence", 10.0)[2], False)

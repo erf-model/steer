@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-line mutants of what the Windows package adds to the tools: each must make test_steer_package.py fail.
 
-    python3 tools/package_mutants.py          (needs PySide6 and matplotlib for P10 to P12, P24 and P32)
+    python3 tools/package_mutants.py          (needs PySide6 and matplotlib for the mutants of the window)
 
 It works on copies of the files in temporary folders, several at a time. Exit status 1 when a mutant survives or does not apply.
 """
@@ -40,14 +40,19 @@ MUTANTS = [
     ("P21 Ctrl+C leaves the step running", CONSOLE, "            process.terminate()\n", ""),
     ("P22 the launcher not named", CONSOLE, '"run.mpi_launcher" if ranks > 1 else "run.executable"', '"run.executable"'),
     ("P23 the packed steer started on several ranks", CASE, "    if refused:", "    if False:"),
-    ("P24 a result that is not drawn passes", GUI, "leave(0 if drawn else 3", "leave(0"),
+    ("P24 a result that is not drawn passes", GUI, "            leave(3, \"the result", "            leave(0, \"the result"),
     ("P25 the ERF licence left out", LICENSES, '"ERF.txt"', '"erf-licence.txt"'),
     ("P26 run.sh named in the package", "tools/steer_case/builder.py", 'if getattr(sys, "frozen", False):', "if False:"),
     ("P27 no retry on smoother ground", CONSOLE, "if step.may_fail and smooth_retry.failed(step.cwd, step.status):", "if False:"),
     ("P28 the step's status not passed on", CONSOLE, "step.status = 128 - code if code < 0 else code", "pass"),
     ("P29 a killed run is tried again", CONSOLE, "128 - code if code < 0 else code", "code"),
-    ("P30 a diverged run is not named", CONSOLE, ' or "diverged" in ended', ""),
+    ("P30 a diverged run is not named", CONSOLE, '"diverged" in ended or ', ""),
     ("P31 licence texts not looked for", LICENSES, 'WORDS = ("licen", ', 'WORDS = ('),
+    ("P33 a map without wind passes", GUI, "page.map.field is not None", "True"),
+    ("P34 the last result taken for that of a failed run", GUI, "if why or project.status", "if project.status"),
+    ("P35 a column at its limit is a warning", CONSOLE, ' and os.path.basename(step.cwd) != "column"', ""),
+    ("P36 the option without its folder", GUI, 'elif "--run-and-close" in argv:', "elif False:"),
+    ("P37 pictures that are not saved pass", GUI, "mapped and plotted and saved", "mapped and plotted"),
     ("P32 the plots not looked at", GUI, '        page.look("plots")\n', ""),
 ]
 

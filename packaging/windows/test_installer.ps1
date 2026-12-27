@@ -1,4 +1,5 @@
-# Installs the package, runs the example from the command line and from the window, checks the wind, and removes it.
+# Installs the package, runs the example from the command line and checks its wind, runs a project in the window (its wind
+# is not compared with numbers), and removes the package.
 #
 #   pwsh packaging/windows/test_installer.ps1 -Installer STEER-...-windows-x64.exe -Shots OUT_DIR
 #
@@ -126,7 +127,7 @@ $rows = foreach ($j in 80..0) {
 }
 @('ncols 81', 'nrows 81', 'xllcenter 498000', 'yllcenter 4425757', 'cellsize 50', 'NODATA_value -9999') + $rows |
   Set-Content -Encoding ascii "$project\ground.asc"
-$settings = @{ lat = 40.0; lon = -105.0; width_km = 2; terrain_file = "$project\ground.asc"; ground = 'grass'
+$settings = @{ lat = 40.0; lon = -105.0; width_km = 2; length_km = 2; terrain_file = "$project\ground.asc"; ground = 'grass'
                detail = 'coarse'; direction = 270.0 }
 @{ steer_project = 1; type = 'steady'; status = 'new'; settings = $settings } | ConvertTo-Json |
   Set-Content -Encoding utf8NoBOM "$project\steer_project.json"

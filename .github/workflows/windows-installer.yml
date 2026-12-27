@@ -21,7 +21,11 @@ on:
       - 'tools/steer_library/**'
       - 'tools/steer_plot.py'
       - 'tools/steer_window/**'
+      - 'tools/test_steer_case.py'
+      - 'tools/test_steer_dem.py'
+      - 'tools/test_steer_library.py'
       - 'tools/test_steer_package.py'
+      - 'tools/test_steer_projects.py'
       - 'tools/test_steer_window.py'
       - 'tools/tiff_to_xyz.py'
   pull_request:
@@ -41,7 +45,11 @@ on:
       - 'tools/steer_library/**'
       - 'tools/steer_plot.py'
       - 'tools/steer_window/**'
+      - 'tools/test_steer_case.py'
+      - 'tools/test_steer_dem.py'
+      - 'tools/test_steer_library.py'
       - 'tools/test_steer_package.py'
+      - 'tools/test_steer_projects.py'
       - 'tools/test_steer_window.py'
       - 'tools/tiff_to_xyz.py'
   workflow_dispatch:

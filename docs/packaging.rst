@@ -18,7 +18,8 @@ Install
 
 The Start menu gets **STEER** (the window, :doc:`case_setup`, which asks for a folder for your projects) and **STEER command
 prompt**. A small first case for the command line is copied to ``Documents\STEER\example``. Removing STEER from the
-Windows settings removes the programs. Files in ``Documents\STEER`` stay.
+Windows settings removes the programs. Files in ``Documents\STEER`` and your
+projects (``STEER projects`` in your user folder, unless you chose another) stay.
 
 Command line
 ------------
@@ -36,9 +37,9 @@ Command line
 ``run.executable``, ``run.ranks``, ``run.mpi_launcher`` and ``run.resume``, so a direction that finished with the same
 decks is skipped (``--set run.resume=false`` runs it again). When the case does not give ``run.executable``, the
 ``steer.exe`` of the package runs, on one rank; it refuses ``run.ranks`` above 1. The exit status is 0 when every step
-ended with status 0, 1 when the deck checker found an error, or a warning with ``--strict`` (nothing runs), 2 when the
+(with ``terrain.smooth_retries``, its last retry) ended with status 0, 1 when the deck checker found an error, or a warning with ``--strict`` (nothing runs), 2 when the
 case was refused, and 3 when a step failed or did not start. Status 0 does not say that the wind is steady: a run that
-stopped at ``solver.max_iterations`` or diverged is named in a last line, ``warning: not steady``. With
+stopped at ``solver.max_iterations`` or diverged is named in a last line, ``warning: not steady``, except a column run at its limit: only its table is used. With
 ``terrain.smooth_retries`` a failed run is tried again on smoother ground, as in ``run.sh`` (:doc:`case_setup`). The option
 works on every system.
 
@@ -78,7 +79,7 @@ How it is built
        installs, runs the example from the command line, compares the wind of both
        directions with a macOS build (0.02 m/s and 0.1 degrees at the centre, 0.05 m/s behind the hill) and the inflow
        profile with the log law (2 % at 10 m, 0.5 % at 50 m). Then the window opens a project over the same hill, runs it and draws the
-       map and a slice (``steer_gui.exe --run-and-close``). The package is then removed. The installer is offered
+       map and a slice (``steer_gui.exe --run-and-close``); the wind of that run is not compared with numbers. The package is then removed. The installer is offered
        for download only when this passes. Pictures of the window are kept with the run.
 
 The machines are Windows Server, and their user is an administrator. The test checks that the package is listed for the
