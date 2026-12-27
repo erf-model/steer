@@ -43,6 +43,11 @@ MUTANTS = [
     ("P24 a message box waits with --run-and-close", GUI, "window.unattended = True ", "window.unattended = False "),
     ("P25 the ERF licence left out", LICENSES, '"ERF.txt"', '"erf-licence.txt"'),
     ("P26 run.sh named in the package", "tools/steer_case/builder.py", 'if getattr(sys, "frozen", False):', "if False:"),
+    ("P27 no retry on smoother ground", CONSOLE, "if step.may_fail and smooth_retry.failed(step.cwd, step.status):", "if False:"),
+    ("P28 the step's status not passed on", CONSOLE, "step.status = 128 - code if code < 0 else code", "pass"),
+    ("P29 a killed run is tried again", CONSOLE, "128 - code if code < 0 else code", "code"),
+    ("P30 a diverged run is not named", CONSOLE, ' or "diverged" in ended', ""),
+    ("P31 licence texts not looked for", LICENSES, 'WORDS = ("licen", ', 'WORDS = ('),
 ]
 
 

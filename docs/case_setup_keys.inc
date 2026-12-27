@@ -112,6 +112,14 @@
      - m
      - auto
      - Width of the band of points kept outside the domain. auto: 4 cells. Accepts a number ≥ 0, or auto.
+   * - ``terrain.fill_voids``
+     - m
+     - 0
+     - Fill the raster's points without data that are at most this far from a point with data, from the ground around them (Laplace's equation). 0: a domain that holds such a point is refused. Accepts a number ≥ 0.
+   * - ``terrain.smooth_retries``
+     - –
+     - 0
+     - Runs again, on smoother ground each time, when a run fails: the mean over 3, 3 and 5 mesh cells, one after the other. 0: no retry. For a raster, one direction and no nests. Accepts an integer ≥ 0 and ≤ 3.
    * - ``terrain.idw_neighbors``
      - –
      - none

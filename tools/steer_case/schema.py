@@ -22,6 +22,7 @@ import textwrap
 
 import yaml
 
+from . import quantity
 from .errors import CaseError
 
 AUTO = "auto"
@@ -133,6 +134,12 @@ SPEC = {
                              unit="m", lo=0.0, lo_open=True, words=(AUTO,)),
         "margin": Key("number", AUTO, "Width of the band of points kept outside the domain. auto: 4 cells.",
                       unit="m", lo=0.0, words=(AUTO,)),
+        "fill_voids": Key("number", 0.0, "Fill the raster's points without data that are at most this far from a point with "
+                          "data, from the ground around them (Laplace's equation). 0: a domain that holds such a point is "
+                          "refused.", unit="m", lo=0.0),
+        "smooth_retries": Key("integer", 0, "Runs again, on smoother ground each time, when a run fails: the mean over 3, 3 "
+                              "and 5 mesh cells, one after the other. 0: no retry. For a raster, one direction and no "
+                              "nests.", lo=0, hi=3),
         "idw_neighbors": Key("integer", None, "terrain.idw_neighbors (STEER's default 6).", lo=1),
         "idw_power": Key("number", None, "terrain.idw_power (STEER's default 2).", lo=0.0, lo_open=True),
         "border": {
@@ -463,8 +470,9 @@ def apply_override(raw, assignment):
 # ---------------------------------------------------------------------------------------------------------------
 # Validation
 # ---------------------------------------------------------------------------------------------------------------
-def _number(value):
-    """A float from a YAML scalar, or None. Accepts the text PyYAML leaves for 1e-6."""
+def _number(value, unit=""):
+    """A float from a YAML scalar, or None. Accepts the text PyYAML leaves for 1e-6 and, for a key in m or m/s, a
+    number with a unit ('20 ft'; quantity.py)."""
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
@@ -473,7 +481,7 @@ def _number(value):
         try:
             return float(value)
         except ValueError:
-            return None
+            return quantity.value(value, unit) if unit in quantity.UNITS else None
     return None
 
 
@@ -492,7 +500,10 @@ def _in_range(key, x):
 def _check_value(name, key, value, problems):
     """The normalized value of one key; appends to ``problems`` when refused."""
     def refuse():
-        problems.append("%s = %s: must be %s" % (name, _show(value), key.range_text()))
+        text = any(isinstance(v, str) for v in (value if isinstance(value, (list, tuple)) else [value]))
+        units = " (in %s; a unit may follow: %s)" % (key.unit, quantity.choices(key.unit)) \
+            if text and key.kind in ("number", "numbers") and key.unit in quantity.UNITS else ""
+        problems.append("%s = %s: must be %s%s" % (name, _show(value), key.range_text(), units))
         return None
 
     kind = key.kind
@@ -501,7 +512,7 @@ def _check_value(name, key, value, problems):
     if kind in ("number", "integer"):
         if isinstance(value, str) and value in key.words:
             return value
-        x = _number(value)
+        x = _number(value, key.unit)
         if x is None or not _in_range(key, x):
             return refuse()
         if kind == "integer":
@@ -530,7 +541,7 @@ def _check_value(name, key, value, problems):
         return value
     if kind == "numbers":
         items = value if isinstance(value, (list, tuple)) else [value]
-        out = [_number(v) for v in items]
+        out = [_number(v, key.unit) for v in items]
         if not out or any(x is None or not _in_range(key, x) for x in out):
             return refuse()
         if key.length and len(out) != key.length:

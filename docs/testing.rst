@@ -4295,6 +4295,18 @@ Current tests
        The refused options, with no file written. Needs PyYAML and numpy. Label ``unit``.
        ``tools/north_mutants.py`` runs the test without a mutant first, then 63 mutants of one statement each, in a
        scratch copy; each fails it.
+   * - ``steer_conveniences_selftest``
+     - Numbers with a unit, ``terrain.fill_voids``, ``terrain.smooth_retries``, ``--station-kml``, ``--time-zone``, ``--formats
+       pdf`` and knots (:doc:`case_setup`; 39 tests). The factors of the units, in the case description, on the command line and in the
+       window's lists. The fill: a plane is filled exactly on oblong cells, a square hole and a single point against the
+       discrete Laplace equation solved by hand or directly, the distances against a search over every point, a patch with its parent's values.
+       The retry: the mean of a parabola, the height of a Gaussian hill after each smoothing against the product of its two
+       one-dimensional means, the datum and the border kept, ``run.sh`` (skipped on Windows) and the window's steps with a run that ends with an error,
+       diverges, is stopped (Ctrl-C) or is not steady, the failed try's output set aside, a plane kept to the domain's faces with a void
+       that crosses them. The KML's positions and directions from true north against the reports. The clock on both
+       days it changes. The PDF: its table of objects, the relief of three planes, one arrow's points on the page.
+       Needs PyYAML and numpy. Label ``unit``. ``tools/conveniences_mutants.py`` runs the test without a mutant first,
+       then 79 mutants of one statement each, in a scratch copy; each fails it.
    * - ``steer_gis_selftest``
      - ``tools/steer_library/geotiff.py``, ``shapefile.py`` and ``kmz.py``, the clip and resolution of
        ``grids.py``, ``utm_to_latlon`` of ``tools/steer_case/geo.py`` and the options ``--formats``,

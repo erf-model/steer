@@ -20,26 +20,30 @@ It prints u, v, w, the speed, the direction and k at --point (default the
 reference point), and with --out writes the fields at the height to a
 .npz file (u, v, w, k, x, y, ground).
 
+A height or a speed on the command line may carry a unit: --height 20ft,
+--speed 15mph (m, ft; m/s, mph, km/h, kts); without one it is m or m/s.
+
 query and ensemble also write WindNinja-format files at the height:
 --grids DIR: <prefix>_vel.asc and <prefix>_ang.asc (speed, and the direction
 the wind comes from), ESRI ASCII grids with a .prj (written when the case
 gave domain.center_lat_lon; --prj FILE copies a projection file instead);
 --points FILE: a CSV of the values at points ('x y [name]' per line, m, case
-frame) in DIR (or the current folder). --speed-units mps|mph|kph for the
+frame) in DIR (or the current folder). --speed-units mps|mph|kph|kts for the
 speed grids (default mps; the CSV stays in m/s). --prefix: the start of the
 file names. --prj, --speed-units and --prefix are refused without the
 options they apply to. Columns that are not square are resampled onto square
 cells (an ESRI ASCII grid has one cell size); the CSV is not resampled.
 
---formats asc tif shp kmz picks the files of --grids (default asc): tif, the
+--formats asc tif shp kmz pdf picks the files of --grids (default asc): tif, the
 same grids as GeoTIFF; shp, <prefix>.shp, a point shapefile of the wind with
 WindNinja's attributes; kmz, <prefix>.kmz, arrows for Google Earth in five
-speed classes with a legend (needs domain.center_lat_lon). --clip P leaves
+speed classes with a legend (needs domain.center_lat_lon); pdf, <prefix>.pdf, a
+one-page map of the same arrows over the shaded relief. --clip P leaves
 out P percent of the extent on each side (0 to below 50) and --resolution M
 sets the cell size, for every format; --vector-resolution M sets that of
 the shapefile and the KMZ (both above 0, 2 or more cells each way).
 --kmz-max-speed S (0.05 or more, in the speed units) fixes the top of the
-KMZ's colour scale so that runs compare.
+colour scale of the KMZ and the PDF so that runs compare.
 
 query also writes the fire-behaviour files FARSITE and FlamMap read, beside
 the grids: --atm writes <prefix>.atm, the atmosphere file naming the speed and
@@ -94,7 +98,7 @@ p<P>, pexceed_<T>, preversal; the vector mean's components are in --out and
 the CSV only; --out keeps the case frame and grid north).
 
     tools/make_steer_library.py fit CASE_DIR --stations FILE.csv [--station-time YYYY-MM-DDTHH:MM] [--max-gap MIN]
-        [--station-units mps|mph|kph|kts] [--report FILE.csv] [--height H] [query's output options]
+        [--station-units mps|mph|kph|kts] [--report FILE.csv] [--station-kml FILE.kml] [--height H] [query's output options]
 
 fit finds the one direction and speed whose wind is closest to weather
 stations (least squares on u and v; no new runs), prints the misfit at each
@@ -104,12 +108,13 @@ height (m above the ground, one the library holds), speed, direction (degrees
 from true north), lat and lon (or x and y, m, case frame) and optionally time.
 --station-time interpolates the reports to a time on the file's own clock,
 between reports at most --max-gap minutes apart (default 120). --report writes
-the station table to a CSV. --height is the height of the output (default the
+the station table to a CSV, --station-kml the stations with both winds to a KML
+for Google Earth. --height is the height of the output (default the
 library's first). A library run with a temperature that acts on the flow is
 refused: the fit scales the wind with the speed.
 
     tools/make_steer_library.py forecast CASE_DIR --model hrrr|rap|nam|gfs|nbm --cycle YYYY-MM-DDTHH
-        --hours FIRST [LAST [STEP]] --utc-offset H [--report FILE.csv] [--schedule FILE] [--grib-dir DIR]
+        --hours FIRST [LAST [STEP]] (--utc-offset H | --time-zone NAME) [--report FILE.csv] [--schedule FILE] [--grib-dir DIR]
         [--grids DIR --height H --speed-units mph|kph [--cloud-cover P] [--prefix TEXT] [--prj FILE]]
     tools/make_steer_library.py forecast CASE_DIR --model wrf --wrf-files FILE ... [--hours ...] --utc-offset H ...
 
@@ -118,7 +123,8 @@ finds for each hour the direction and speed of the library closest to it (no
 new runs) and prints them with the misfit. The model's wind at a point is
 compared with the library's mean over the model's grid cell. --cycle is the
 start of the forecast in UTC, --utc-offset the hours from UTC to local time
-(-7 for MST; one value for the whole forecast). --grids writes one .atm for
+(-7 for MST; one value for the whole forecast); --time-zone America/Denver
+takes the region's clock instead, with its summer and winter time. --grids writes one .atm for
 the hours and its grids, as atm does; --schedule writes the winds as the file
 that atm --schedule reads; --report the printed table as a CSV. The download
 needs herbie-data and eccodes; --grib-dir keeps the files, and an hour whose
@@ -139,8 +145,9 @@ import numpy as np
 import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from steer_case import quantity  # noqa: E402
 from steer_case.wind import from_grid_north, meteorological_from_towards  # noqa: E402
-from steer_library import Library, LibraryError, atm, build, ensemble, forecast, geographic, grids, hours, stations  # noqa: E402
+from steer_library import Library, LibraryError, atm, build, ensemble, forecast, geographic, grids, hours, localtime, station_kml, stations  # noqa: E402
 from steer_library.index import FOLDER  # noqa: E402
 from steer_library.sample import SampleError, at_point  # noqa: E402
 
@@ -150,7 +157,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="command", required=True)
     b = sub.add_parser("build", help="write CASE_DIR/wind_library/ from the sweep's runs")
     b.add_argument("case_dir")
-    b.add_argument("--heights", type=float, nargs="+", default=[10.0], metavar="H",
+    b.add_argument("--heights", type=quantity.length, nargs="+", default=[10.0], metavar="H",
                    help="heights above the ground, m (default 10)")
     b.add_argument("--reference-point", type=float, nargs=2, metavar=("X", "Y"),
                    help="where the reference speed is taken, m, case frame: from domain.center "
@@ -163,9 +170,9 @@ def main(argv=None):
     q.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
     q.add_argument("--direction", type=float, required=True, help="degrees the wind comes from, clockwise from north")
     _north_option(q, "--direction")
-    q.add_argument("--speed", type=float, required=True,
+    q.add_argument("--speed", type=quantity.speed, required=True,
                    help="m/s at the reference point and first height (the local speed there, not the inflow speed)")
-    q.add_argument("--height", type=float, required=True, help="m above the ground, one of the library's heights")
+    q.add_argument("--height", type=quantity.length, required=True, help="m above the ground, one of the library's heights")
     q.add_argument("--point", type=float, nargs=2, metavar=("X", "Y"),
                    help="m, case frame: from domain.center (default the reference point)")
     q.add_argument("--out", help="write the fields at the height to this .npz file")
@@ -185,7 +192,10 @@ def main(argv=None):
                    help="units of the file's speeds (default mps)")
     f.add_argument("--report", metavar="FILE.csv", help="write the station table to this CSV (m/s, degrees from "
                                                         "grid north)")
-    f.add_argument("--height", type=float,
+    f.add_argument("--station-kml", metavar="FILE.kml",
+                   help="write the stations to this KML for Google Earth, each with its measured and fitted wind (in "
+                        "--station-units, degrees from true north; needs domain.center_lat_lon)")
+    f.add_argument("--height", type=quantity.length,
                    help="height of the output, m above the ground, one of the library's (default its first)")
     f.add_argument("--point", type=float, nargs=2, metavar=("X", "Y"),
                    help="m, case frame: from domain.center (default the reference point)")
@@ -194,7 +204,7 @@ def main(argv=None):
     _point_option(f, "--point and --points")
     t = sub.add_parser("atm", help="one FARSITE/FlamMap atmosphere file for a schedule of winds")
     t.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
-    t.add_argument("--height", type=float, required=True,
+    t.add_argument("--height", type=quantity.length, required=True,
                    help="m above the ground, one of the library's heights: 6.096 (20 ft) with mph, 10 with kph")
     t.add_argument("--schedule", required=True, metavar="FILE",
                    help="one line per time: 'YYYY-MM-DDTHH:MM direction speed [cloud]'")
@@ -211,17 +221,17 @@ def main(argv=None):
     hours.add_outputs(c, "one of the library's heights")
     e = sub.add_parser("ensemble", help="statistics over a distribution of directions and speeds")
     e.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
-    e.add_argument("--height", type=float, required=True, help="m above the ground, one of the library's heights")
+    e.add_argument("--height", type=quantity.length, required=True, help="m above the ground, one of the library's heights")
     e.add_argument("--members", help="file of members, 'direction speed [weight]' per line")
     e.add_argument("--directions", type=float, nargs="+", metavar="D", help="degrees the wind comes from")
     _north_option(e, "--directions and the directions of --members")
     e.add_argument("--direction-weights", type=float, nargs="+", metavar="W", help="one per direction (default equal)")
-    e.add_argument("--speeds", type=float, nargs="+", metavar="S",
+    e.add_argument("--speeds", type=quantity.speed, nargs="+", metavar="S",
                    help="m/s at the reference point and first height")
     e.add_argument("--speed-weights", type=float, nargs="+", metavar="W", help="one per speed (default equal)")
     e.add_argument("--percentiles", type=float, nargs="*", default=[10.0, 50.0, 90.0], metavar="P",
                    help="weighted percentiles of the speed, each in (0, 100] (default 10 50 90)")
-    e.add_argument("--thresholds", type=float, nargs="*", default=[], metavar="T",
+    e.add_argument("--thresholds", type=quantity.speed, nargs="*", default=[], metavar="T",
                    help="m/s: the probability of a speed above each (default none)")
     e.add_argument("--out", help="write the statistics at the height to this .npz file")
     _output_options(e)
@@ -310,6 +320,8 @@ def _fit(lib, a):
     if a.atm:
         atm.units_keyword(a.speed_units, a.height)
     lib.level(a.height)
+    if a.station_kml is not None:
+        station_kml.check(grids.georeference(lib))
     note = stations.check_case(lib)
     when = None if a.station_time is None else atm.parse_time(a.station_time, "--station-time")
     reports = stations.read_stations(a.stations, a.station_units)
@@ -356,6 +368,10 @@ def _fit(lib, a):
     if a.report:
         for f in stations.write_report(a.report, rows):
             print("wrote %s" % f)
+    if a.station_kml:
+        title = "%s: stations%s" % (_case_name(lib), "" if when is None else " at %s" % when.strftime(atm.TIME_FORMAT))
+        for f in station_kml.write(a.station_kml, placed, best, grids.georeference(lib), a.station_units, title):
+            print("wrote %s" % f)
     return status
 
 
@@ -375,21 +391,21 @@ def _output_options(p):
                                                     "('x y [name]' per line, m, case frame)")
     p.add_argument("--prefix", help="the start of the output file names (default from the case and the options)")
     p.add_argument("--speed-units", choices=list(grids.SPEED_UNITS), default="mps",
-                   help="units of the speed grids: mps, mph or kph (default mps; the CSV is in m/s)")
+                   help="units of the speed grids: mps, mph, kph or kts (default mps; the CSV is in m/s)")
     p.add_argument("--formats", nargs="+", choices=list(grids.FORMATS), default=["asc"], metavar="F",
                    help="the files of --grids, one or more of: asc (ESRI ASCII grids, the default), tif (the "
                         "same grids as GeoTIFF), shp (a point shapefile of the wind), kmz (arrows for Google "
-                        "Earth)")
+                        "Earth), pdf (a one-page map: arrows over shaded relief)")
     p.add_argument("--resolution", type=float, metavar="M",
                    help="the cell size of the files of --grids in m, above 0 (default the library's columns)")
     p.add_argument("--vector-resolution", type=float, metavar="M",
-                   help="the cell size of the shapefile and the KMZ in m, above 0; only with --formats shp or "
-                        "kmz (default that of the grids)")
+                   help="the cell size of the shapefile, the KMZ and the PDF in m, above 0; only with --formats shp, "
+                        "kmz or pdf (default that of the grids; about 45 arrows along the longer side of a PDF)")
     p.add_argument("--clip", type=float, default=0.0, metavar="P",
                    help="percent of the extent left out on each side of the files of --grids, 0 to below 50 "
                         "(default 0)")
     p.add_argument("--kmz-max-speed", type=float, metavar="S",
-                   help="the top of the KMZ's colour scale, in the speed units, 0.05 or more (default the largest "
+                   help="the top of the colour scale of the KMZ and the PDF, in the speed units, 0.05 or more (default the largest "
                         "speed of the field); give one value to compare runs")
     p.add_argument("--output-north", choices=list(grids.NORTHS),
                    help="the north the directions written and printed are measured from: grid (the default) or true "
@@ -450,6 +466,11 @@ def _check_output_options(a):
             raise LibraryError("--report: %s is a folder, or its folder is not there" % a.report)
         if os.path.realpath(a.report) == os.path.realpath(a.stations):
             raise LibraryError("--report: %s is the station file; give another name" % a.report)
+    if a.command == "fit" and a.station_kml is not None:
+        hours.check_file("--station-kml", a.station_kml)
+        for option, other in (("--stations", a.stations), ("--report", a.report)):
+            if other is not None and os.path.realpath(a.station_kml) == os.path.realpath(other):
+                raise LibraryError("--station-kml: %s is the file of %s; give another name" % (a.station_kml, option))
     if a.command == "forecast":
         _check_forecast_options(a)
         return
@@ -489,8 +510,8 @@ def _check_output_options(a):
     if a.point_coordinates != "case" and not (a.points or getattr(a, "point", None)):
         raise LibraryError("--point-coordinates: only used with %s"
                            % ("--points" if a.command == "ensemble" else "--point or --points"))
-    if a.command == "ensemble" and a.output_north and not (a.points or (a.grids and a.formats != ["kmz"])):
-        raise LibraryError("--output-north: only used with --points, or --grids with a format other than kmz")
+    if a.command == "ensemble" and a.output_north and not (a.points or (a.grids and not set(a.formats) <= set(grids.PICTURES))):
+        raise LibraryError("--output-north: only used with --points, or --grids with a format other than kmz and pdf")
     if a.grid_coordinates == "geographic" and a.output_north is None:
         a.output_north = "true"                             # one north for all that a command writes and prints
     if not a.grids:
@@ -580,6 +601,8 @@ def _check_forecast_options(a):
     if a.report and a.schedule and os.path.realpath(a.report) == os.path.realpath(a.schedule):
         raise LibraryError("--report, --schedule: both name %s" % a.report)
     a.request = hours.check_request(a)
+    if a.grids or a.schedule:                                    # before the download: they hold local times only
+        localtime.check([a.request.cycle + datetime.timedelta(hours=h) for h in a.request.leads], a.zone)
 
 
 def _forecast(lib, a):
@@ -596,7 +619,6 @@ def _forecast(lib, a):
     print("forecast: %s, cycle %s UTC: reading %d hour%s" % (request.title, request.cycle.strftime(forecast.TIME),
                                                               len(request.leads), "s" * (len(request.leads) > 1)), flush=True)
     rows = forecast.fit_hours(site, request.load(site.site, site.reach))
-    shift = datetime.timedelta(hours=a.utc_offset)
     skipped = ["%g" % s["direction"] for s in lib.sectors if not s["converged"]]
     if skipped:
         print("forecast: sectors not used, as they did not reach STEER's steady verdict: %s degrees"
@@ -609,7 +631,7 @@ def _forecast(lib, a):
                                                                "library", "misfit", "from", "speed"))
     for r in rows:
         print("%-16s %4g %6d | %6.2f %6.2f %5.1f | %7.2f %6.2f | %5.1f %6.2f"
-              % ((r.valid + shift).strftime(forecast.TIME), r.lead, r.points, r.mean_speed, r.speed, r.direction,
+              % (localtime.local(r.valid, a.zone).strftime(forecast.TIME), r.lead, r.points, r.mean_speed, r.speed, r.direction,
                  r.library_speed, r.rms, r.fit_direction, r.fit_speed))
     if min(r.points for r in rows) == 1:
         print("forecast: note: fewer than %d of the model's points are in the domain: its wind at the centre is used, and "
@@ -621,7 +643,7 @@ def _forecast(lib, a):
     speeds = [s["reference_speed"] for s in lib.sectors if s["converged"]]
     print("forecast: the library's runs had %.4g to %.4g m/s at the reference point" % (min(speeds), max(speeds)))
     if a.grids:
-        files, geo, note = atm.export_series(lib, a.grids, prefix, a.height, forecast.schedule_of(rows, shift),
+        files, geo, note = atm.export_series(lib, a.grids, prefix, a.height, forecast.schedule_of(rows, a.zone),
                                              a.speed_units, a.prj, a.cloud_cover)
         print("atm: %d lines; corner and .prj from %s%s%s" % (len(rows), geo.source,
                                                              "; .prj copied from %s" % a.prj if a.prj else "",
@@ -629,11 +651,12 @@ def _forecast(lib, a):
         for f in files:
             print("wrote %s" % f)
     if a.schedule:
-        title = "%s, cycle %s UTC, local time UTC%+g h" % (request.title, request.cycle.strftime(forecast.TIME), a.utc_offset)
-        for f in forecast.write_schedule(a.schedule, rows, shift, title, lib.heights[0]):
+        title = "%s, cycle %s UTC, local time %s" % (request.title, request.cycle.strftime(forecast.TIME),
+                                                             localtime.text(a.zone))
+        for f in forecast.write_schedule(a.schedule, rows, a.zone, title, lib.heights[0]):
             print("wrote %s" % f)
     if a.report:
-        for f in grids.write_csv(a.report, forecast.COLUMNS, forecast.table(rows, shift)):
+        for f in grids.write_csv(a.report, forecast.COLUMNS, forecast.table(rows, a.zone)):
             print("wrote %s" % f)
     return 0
 

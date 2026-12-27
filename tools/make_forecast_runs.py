@@ -20,13 +20,12 @@ Exit status: 0 done; 2 refused (the message names the option, the key or the hou
 nothing.
 """
 import argparse
-import datetime
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from steer_library import LibraryError, forecast, grids, hourly, hours  # noqa: E402
+from steer_library import LibraryError, forecast, grids, hourly, hours, localtime  # noqa: E402
 
 
 def _parser():
@@ -80,7 +79,8 @@ def _g(x):
 def _collect(a):
     hours.check_outputs(a)
     got = hourly.collect(a.folder, a.height, a.skip_refused, not a.no_scale)
-    shift = datetime.timedelta(hours=a.utc_offset)
+    if a.grids:
+        localtime.check([h.valid for h in got.hours], a.zone)
     record = got.index
     print("collect: %s, start %s UTC. 10 m winds in m/s, degrees from grid north: the model's mean speed over its points, "
           "the speed\nand direction of its mean wind, the same of the run over the points' cells, and the rms misfit; %s"
@@ -92,7 +92,7 @@ def _collect(a):
           + ("" if a.no_scale else " | %6s %6s" % ("factor", "scaled")))
     for h in got.hours:
         print("%-16s %6.4g %-8s %5d %6d | %6.2f %6.2f %5.1f | %6.2f %5.1f %6.2f"
-              % tuple([(h.valid + shift).strftime(forecast.TIME), h.lead, h.status, h.iterations] + h.row[:7])
+              % tuple([localtime.local(h.valid, a.zone).strftime(forecast.TIME), h.lead, h.status, h.iterations] + h.row[:7])
               + ("" if a.no_scale else " | %6.3f %6.2f" % tuple(h.row[7:])))
     if min(h.row[0] for h in got.hours) == 1:
         print("collect: note: fewer than %d of the model's points are in the domain: the model's wind at the centre is "
@@ -109,7 +109,7 @@ def _collect(a):
     if a.grids:
         prefix = a.prefix or "%s_%s_%sm_agl%s" % (record["case"], record["tag"], _g(a.height),
                                                     "_unscaled" * a.no_scale)
-        files, geo, note = hourly.export(got, a.grids, prefix, a.speed_units, a.height, shift, a.prj, a.cloud_cover)
+        files, geo, note = hourly.export(got, a.grids, prefix, a.speed_units, a.height, a.zone, a.prj, a.cloud_cover)
         print("atm: %d lines, %s; corner and .prj from %s%s%s" % (len(got.hours), "the runs' wind as it is" if a.no_scale else
                                                                  "each hour's wind times its factor", geo.source,
                                                              "; .prj copied from %s" % a.prj if a.prj else "",
@@ -117,7 +117,7 @@ def _collect(a):
         for f in files:
             print("wrote %s" % f)
     if a.report:
-        for f in grids.write_csv(a.report, hourly.COLUMNS, hourly.table(got.hours, shift)):
+        for f in grids.write_csv(a.report, hourly.COLUMNS, hourly.table(got.hours, a.zone)):
             print("wrote %s" % f)
     return 0
 

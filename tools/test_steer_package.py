@@ -25,6 +25,7 @@ import yaml  # noqa: E402
 
 import make_steer_case  # noqa: E402
 from steer_window import console  # noqa: E402
+from test_steer_case import write_hill  # noqa: E402
 
 try:
     import PySide6  # noqa: F401
@@ -41,6 +42,15 @@ print("steer: level 1: loose stop after 5 iterations")
 if os.path.basename(os.getcwd()) == os.environ.get("STUB_FAILS"):
     sys.stderr.write("stand-in: failed\\n")
     sys.exit(7)
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "calls.txt")) as calls:
+    tries = len(calls.readlines())
+if tries <= int(os.environ.get("STUB_TRIES", 0)):
+    if os.environ["STUB_ENDS"] == "diverged":
+        print("steer: diverged after 3 iterations (3 over the run)")
+        sys.exit(0)
+    if os.environ["STUB_ENDS"].startswith("-"):
+        os.kill(os.getpid(), -int(os.environ["STUB_ENDS"]))
+    sys.exit(int(os.environ["STUB_ENDS"]))
 if os.path.basename(os.getcwd()) == os.environ.get("STUB_UNSTEADY"):
     print("steer: not steady after 12 iterations (12 over the run)")
     sys.exit(0)
@@ -140,6 +150,45 @@ class RunOptionTests(CaseFolder):
             code, out, _ = self.main("--run", "--quiet")
         self.assertEqual(code, 0)
         self.assertEqual(out.splitlines()[-1], "warning: not steady: wind from 285 degrees")
+
+    def retried(self, ends, tries, retries=2):
+        """--run of a raster case with terrain.smooth_retries whose first ``tries`` runs end with ``ends``."""
+        write_hill(os.path.join(self.dir, "hill.asc"))
+        self.raw["terrain"] = {"file": "hill.asc", "smooth_retries": retries}
+        self.raw["domain"] = {"center": [504050.0, 4004050.0], "half_width": 400.0, "top": 1000.0}
+        del self.raw["wind"]["directions"]
+        self.raw["wind"]["direction"] = 270.0
+        self.save()
+        with mock.patch.dict(os.environ, STUB_ENDS=ends, STUB_TRIES=str(tries)):
+            code, out, err = self.main("--run", "--quiet")
+        self.assertNotEqual(code, 2, err)
+        return code, out, [line.split()[-1] for line in self.calls()]
+
+    def test_failed_run_is_tried_on_smoother_ground(self):
+        code, out, decks = self.retried("7", 2)
+        self.assertEqual((code, decks), (0, ["inputs", "inputs_smooth1", "inputs_smooth2"]), out)
+        self.assertIn("again on smoother ground (terrain.smooth_retries)", out)
+        self.assertIn("retry 2: steer: steady after 12 iterations", out)
+
+    def test_diverged_run_is_tried_on_smoother_ground(self):
+        code, out, decks = self.retried("diverged", 1)
+        self.assertEqual((code, decks), (0, ["inputs", "inputs_smooth1"]), out)
+        self.assertNotIn("not steady", out)
+
+    def test_last_retry_that_fails_ends_the_run(self):
+        code, out, decks = self.retried("7", 9)
+        self.assertEqual((code, decks), (3, ["inputs", "inputs_smooth1", "inputs_smooth2"]), out)
+        self.assertIn("ended with status 7", out)
+
+    def test_last_retry_that_diverges_is_named(self):
+        code, out, decks = self.retried("diverged", 9, retries=1)
+        self.assertEqual((code, decks), (0, ["inputs", "inputs_smooth1"]), out)
+        self.assertIn("warning: not steady: ", out.splitlines()[-1])
+
+    @unittest.skipIf(sys.platform.startswith("win"), "no signals between programs")
+    def test_killed_run_is_not_tried_again(self):
+        code, out, decks = self.retried("-9", 9)
+        self.assertEqual((code, decks), (3, ["inputs"]), out)
 
     def test_ctrl_c_stops_the_step_and_the_run(self):
         with mock.patch.object(console.subprocess, "Popen") as popen:
@@ -255,6 +304,17 @@ class LicenseTests(unittest.TestCase):
             patch = mock.patch.object(self.tool, name, value)
             patch.start()
             self.addCleanup(patch.stop)
+        # a stand-in for an installed package: a system's own PyYAML may come without its licence text
+        self.package = os.path.join(self.dir, "site", "PyYAML-9.9.dist-info")
+        os.makedirs(os.path.join(self.package, "licenses"))
+        for rel, text in (("METADATA", "Metadata-Version: 2.1\nName: PyYAML\nVersion: 9.9\n"),
+                          ("licenses/LICENSE", "text of PyYAML\n"),
+                          ("RECORD", "PyYAML-9.9.dist-info/METADATA,,\nPyYAML-9.9.dist-info/licenses/LICENSE,,\n")):
+            with open(os.path.join(self.package, rel), "w", encoding="utf-8") as out:
+                out.write(text)
+        patch = mock.patch.object(sys, "path", [os.path.join(self.dir, "site")] + sys.path)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def collect(self):
         self.tool.main([self.out, "--fftw", os.path.join(self.dir, "fftw"), "--fftw-version", "3.3.10", "--version", "1.2.3",
@@ -271,9 +331,9 @@ class LicenseTests(unittest.TestCase):
         self.assertEqual(self.read("licenses/ERF.txt"), "text of extern_erf/LICENSE.md \u00a9\n")
         self.assertIn("GNU LESSER GENERAL PUBLIC LICENSE", self.read("licenses/LGPL-3.0.txt"))
         self.assertIn("GNU GENERAL PUBLIC LICENSE", self.read("licenses/GPL-3.0.txt"))
-        self.assertTrue([n for n in os.listdir(os.path.join(self.out, "licenses")) if n.startswith("PyYAML-")])
+        self.assertEqual(self.read("licenses/PyYAML-licenses-LICENSE"), "text of PyYAML\n")
         self.assertEqual(self.read("VERSION.txt").splitlines()[:3], ["STEER 1.2.3, test build", "commit abc", "FFTW 3.3.10"])
-        self.assertIn("PyYAML %s" % yaml.__version__, self.read("VERSION.txt"))
+        self.assertIn("PyYAML 9.9\n", self.read("VERSION.txt"))
 
     def test_license_page_has_a_byte_order_mark(self):
         """Inno Setup reads a text file without one in the system's code page, which spoils the copyright sign."""
@@ -282,9 +342,15 @@ class LicenseTests(unittest.TestCase):
             self.assertEqual(handle.read(), b"\xef\xbb\xbf" + "text of LICENSE \u00a9\n".encode("utf-8"))
 
     def test_missing_text_is_refused(self):
-        with mock.patch.object(self.tool, "license_files", lambda name: []):
-            with self.assertRaisesRegex(SystemExit, "PyYAML: no licence text"):
-                self.collect()
+        record = os.path.join(self.package, "RECORD")
+        with open(record, encoding="utf-8") as handle:
+            whole = handle.read()
+        with open(record, "w", encoding="utf-8") as out:
+            out.write(whole.splitlines()[0] + "\n")
+        with self.assertRaisesRegex(SystemExit, "PyYAML: no licence text"):
+            self.collect()
+        with open(record, "w", encoding="utf-8") as out:
+            out.write(whole)
         open(os.path.join(self.dir, "fftw"), "w").close()
         with self.assertRaisesRegex(SystemExit, "FFTW.txt: no licence text"):
             self.collect()

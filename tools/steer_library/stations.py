@@ -10,7 +10,7 @@
 
 fit, direction_ranges and leave_one_out also take winds = Winds(lib, stations), so that the library is sampled once.
 
-The station CSV has a header line naming its columns (any order): station, height (m above the ground), speed,
+The station CSV has a header line naming its columns (any order): station, height (m above the ground, or 20ft), speed,
 direction (degrees the wind comes from, clockwise from true north), and either lat and lon (degrees, WGS 84) or x
 and y (m, case frame); time (YYYY-MM-DDTHH:MM) is optional. Lines that start with # are comments. A blank speed is
 a missing report. A speed of 0 is a calm and may have a blank direction.
@@ -46,7 +46,8 @@ from .grids import direction_from, georeference, write_csv
 from .index import LibraryError
 from .query import _real
 from .sample import at_point
-from steer_case.geo import grid_convergence  # noqa: E402  (index.py puts tools/ on the path)
+from steer_case import quantity  # noqa: E402  (index.py puts tools/ on the path)
+from steer_case.geo import grid_convergence  # noqa: E402
 
 UNITS = {"mps": 1.0, "mph": 0.44704, "kph": 1.0 / 3.6, "kts": 1852.0 / 3600.0}      # to m/s
 COLUMNS = ("station", "time", "lat", "lon", "x", "y", "height", "speed", "direction")
@@ -159,7 +160,8 @@ def _number(text, what, where, hint=""):
     try:
         value = float(text)
     except ValueError:
-        value = math.nan
+        value = quantity.value(text, "m") if what == "height" else None
+        value = math.nan if value is None else value
     if not math.isfinite(value):
         raise LibraryError("%s: %s %r is not a finite number%s" % (where, what, text, hint))
     return value

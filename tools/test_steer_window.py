@@ -714,6 +714,29 @@ class RunPanelTests(unittest.TestCase):
         self.assertIn("ended with status 3", outcome[0][1])
         self.assertFalse(os.path.exists(os.path.join(self.dir, "nest_a", "args.txt")))
 
+    def test_a_failed_run_goes_on_with_smoother_ground(self):
+        os.environ["FAKE_STEER_FAIL"] = os.path.basename(self.dir)        # every try fails
+        self.runs[0].update(patches=[], smooth_retries=2)
+        panel, outcome = self.run_panel()
+        self.assertEqual(self.read("args.txt").split()[0], "inputs_smooth2")
+        self.assertTrue(all(os.path.exists(os.path.join(self.dir, "failed_try%d" % n, "log.txt")) for n in (1, 2)))
+        self.assertEqual(len(outcome), 1)
+        self.assertFalse(outcome[0][0])
+        self.assertIn("smoother ground, retry 2 ended with status 3", outcome[0][1])
+
+    def test_a_killed_run_is_not_tried_again(self):
+        self.runs[0].update(patches=[], smooth_retries=2)
+        for ending, status in (("sys.exit(137)", 137), ("os.kill(os.getpid(), 9)", 137), ("os.kill(os.getpid(), 15)", 143)):
+            with self.subTest(ending=ending):
+                with open(self.steer, "w", encoding="utf-8") as out:
+                    out.write("#!%s\nimport os, sys\nif os.path.basename(os.getcwd()) == 'column':\n"
+                              "    open('column_guess.dat', 'w').write('t')\n"
+                              "    print('  forcing.ug = 7.5\\n  forcing.vg = 1')\nelse:\n    %s\n" % (sys.executable, ending))
+                panel, outcome = self.run_panel()
+                self.assertEqual(outcome[0][0], False)
+                self.assertIn("wind from 240 degrees ended with status %d" % status, outcome[0][1])
+                self.assertFalse(os.path.exists(os.path.join(self.dir, "failed_try1")))
+
 
 @unittest.skipUnless(HAVE_QT, "PySide6 or pyqtgraph is not installed")
 class LibraryTabTests(unittest.TestCase):

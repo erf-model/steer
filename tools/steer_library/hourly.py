@@ -34,6 +34,7 @@ import numpy as np
 
 from . import forecast, grids, index, plotfile, sample
 from .index import LibraryError
+from .localtime import local
 
 FORMAT_VERSION = 1
 INDEX, WINDS = "forecast.json", "winds"
@@ -64,7 +65,7 @@ def _case_error(err, where):
 
 def _raw(case_file, assignments):
     """The case description with the assignments, its wind section ready for grids; and notes."""
-    from steer_case import CaseError, apply_override, load_yaml
+    from steer_case import CaseError, apply_override, load_yaml, quantity
     try:
         raw = load_yaml(case_file)
         for text in assignments:
@@ -80,7 +81,13 @@ def _raw(case_file, assignments):
         raise LibraryError("wind.%s: the model gives the wind; leave it out" % given[0])
     if raw.get("nests"):
         raise LibraryError("%s: nests: not with hourly runs (collect reads one mesh)" % case_file)
+    if isinstance(raw.get("terrain"), dict) and raw["terrain"].get("smooth_retries"):
+        raise LibraryError("%s: terrain.smooth_retries: not with hourly runs (the hours would stand on different ground)"
+                           % case_file)
     height = wind.setdefault("height", HEIGHT)
+    if isinstance(height, str):                                 # '10 m': a number with a unit
+        height = quantity.value(height, "m") or height
+        wind["height"] = HEIGHT if isinstance(height, float) and abs(height - HEIGHT) <= 1.0e-9 else height
     if isinstance(height, bool) or not isinstance(height, (int, float)) or abs(height - HEIGHT) > 1.0e-9:
         raise LibraryError("%s: wind.height = %s: the models give the wind at 10 m; set 10 or leave it out"
                            % (case_file, height))
@@ -423,13 +430,13 @@ def collect(folder, height, skip=False, scale=True):
     return Collected(record, first[0].x, first[0].y, first[0].folder, hours, skipped)
 
 
-def table(hours, shift):
-    """Lines of COLUMNS; shift is the timedelta from UTC to local time."""
-    return [[h.valid.strftime(forecast.TIME), (h.valid + shift).strftime(forecast.TIME), h.lead, h.status, h.iterations]
+def table(hours, zone):
+    """Lines of COLUMNS; the local times are on the clock of zone (localtime.py)."""
+    return [[h.valid.strftime(forecast.TIME), local(h.valid, zone).strftime(forecast.TIME), h.lead, h.status, h.iterations]
             + h.row for h in hours]
 
 
-def export(got, out_dir, prefix, units, height, shift, prj=None, cloud=None):
+def export(got, out_dir, prefix, units, height, zone, prj=None, cloud=None):
     """One .atm of the hours in ``out_dir`` and the grids it names: (files, georeference, note)."""
     from . import atm
     keyword = atm.units_keyword(units, height)
@@ -441,7 +448,7 @@ def export(got, out_dir, prefix, units, height, shift, prj=None, cloud=None):
         made, geo, note = grids.export_grids(got, out_dir, "%s_%s" % (prefix, h.label), h.fields, ("speed", "u", "v"),
                                              units=units, prj=prj)
         files += made
-        rows.append((h.valid + shift, made[0], [f for f in made if f.endswith("_ang.asc")][0]))
+        rows.append((local(h.valid, zone), made[0], [f for f in made if f.endswith("_ang.asc")][0]))
     if cloud is not None:
         made = atm.write_cloud_grid(got, os.path.join(out_dir, prefix + "_cld.asc"), cloud, prj)
         files += made

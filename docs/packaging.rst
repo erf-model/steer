@@ -38,7 +38,9 @@ decks is skipped (``--set run.resume=false`` runs it again). When the case does 
 ``steer.exe`` of the package runs, on one rank; it refuses ``run.ranks`` above 1. The exit status is 0 when every step
 ended with status 0, 1 when the deck checker found an error, or a warning with ``--strict`` (nothing runs), 2 when the
 case was refused, and 3 when a step failed or did not start. Status 0 does not say that the wind is steady: a run that
-stopped at ``solver.max_iterations`` is named in a last line, ``warning: not steady``. The option works on every system.
+stopped at ``solver.max_iterations`` or diverged is named in a last line, ``warning: not steady``. With
+``terrain.smooth_retries`` a failed run is tried again on smoother ground, as in ``run.sh`` (:doc:`case_setup`). The option
+works on every system.
 
 ``make_steer_case``, ``make_steer_library``, ``check_steer_inputs``,
 ``fetch_terrain`` and ``steer`` take the same arguments as the scripts they are made from.
