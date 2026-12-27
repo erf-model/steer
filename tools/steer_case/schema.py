@@ -314,6 +314,24 @@ SPEC = {
             "format": Key("choice", "erf", "erf or xyz (buildings.format).", choices=("erf", "xyz")),
         },
     },
+    "slope_wind": {
+        "time": Key("any", None, "Local date and time, YYYY-MM-DD HH:MM: adds the wind the sun and the cooling ground drive up "
+                    "and down the slopes at that time, a layer on the finished wind (init.slope_wind_file): on the fast wind "
+                    "before its adjustment, or on a solved run's checkpoint in a second short run. Needs terrain.file, "
+                    "domain.center_lat_lon, wind.speed, wind.height and atmosphere.theta: neutral; not with nests, "
+                    "terrain.smooth_retries, a canopy or buildings. Absent: no slope wind."),
+        "utc_offset": Key("number", None, "Local time less UTC (-7 for MST, -6 for MDT). Required with time.", unit="h",
+                          lo=-12.0, hi=14.0),
+        "air_temperature": Key("number", None, "Air temperature near the ground. Required with time.", unit="degrees C",
+                               lo=-60.0, hi=60.0),
+        "cloud_cover": Key("number", 0.0, "Share of the sky covered by cloud.", lo=0.0, hi=1.0),
+        "albedo": Key("number", 0.25, "Share of the sunlight the ground reflects (WindNinja: grass and brush 0.25, trees "
+                      "0.1).", lo=0.0, hi=1.0),
+        "bowen_ratio": Key("number", 1.0, "Sensible over latent heat flux of the ground by day (WindNinja: 1).", lo=0.0,
+                           lo_open=True),
+        "ground_heat_fraction": Key("number", 0.15, "Share of the net radiation that goes into the soil by day (WindNinja: "
+                                    "0.15).", lo=0.0, hi=1.0, hi_open=True),
+    },
     "model": {
         "lee_setting": Key("choice", "recommended", "recommended: turb.realizability = 0.309, turb.nut_relax = 0.5 "
                            "and the convection blend (0.1 below blend_height). none: STEER's defaults.",
@@ -356,8 +374,8 @@ SPEC = {
         "ranks": Key("integer", 1, "MPI ranks of the run script (run.sh uses run.mpi_launcher even for 1; the "
                      "window runs steer alone).", lo=1),
         "executable": Key("string", "steer", "The STEER executable: a name on PATH or a path. run.sh runs it from "
-                          "each step's folder (column/, nest_*/ are one deeper), so give an absolute path there; the "
-                          "case set-up window and --run take a relative path from the case folder."),
+                          "each step's folder (column/, nest_*/ are one deeper), so give an absolute path there; "
+                          "make_steer_case.py --run takes a relative path from the case folder."),
         "mpi_launcher": Key("string", "mpiexec -n {ranks}", "The MPI command; {ranks} is replaced."),
         "resume": Key("flag", True, "Skip a wind direction whose runs reached STEER's steady verdict with the "
                       "current decks, data files and run.sh arguments and wrote a plotfile after it, so a stopped sweep "
@@ -388,6 +406,7 @@ SECTION_DOC = {
     "wind": "Speed, direction and what drives the flow.",
     "atmosphere": "Potential temperature, the Rayleigh layer and rotation.",
     "surface": "Roughness, canopy and buildings.",
+    "slope_wind": "Winds up and down the slopes, driven by the sun.",
     "model": "Closure settings.",
     "solver": "The steady iteration.",
     "output": "Plotfiles and checkpoints.",

@@ -1,6 +1,6 @@
 name: Windows installer
 
-# Builds the unsigned, per-user installer of the CPU solver, the Python tools and the set-up window, then installs
+# Builds the unsigned, per-user installer of the CPU solver, the Python tools and the window, then installs
 # and runs it on a second, new machine (docs/packaging.rst). It runs when what it packs from Python or the packaging
 # changes, and by hand. A change of the solver alone is built and tested on Windows by ci.yml.
 on:
@@ -19,6 +19,7 @@ on:
       - 'tools/steer_gui.*'
       - 'tools/steer_input_checker/**'
       - 'tools/steer_library/**'
+      - 'tools/steer_plot.py'
       - 'tools/steer_window/**'
       - 'tools/test_steer_package.py'
       - 'tools/test_steer_window.py'
@@ -38,6 +39,7 @@ on:
       - 'tools/steer_gui.*'
       - 'tools/steer_input_checker/**'
       - 'tools/steer_library/**'
+      - 'tools/steer_plot.py'
       - 'tools/steer_window/**'
       - 'tools/test_steer_package.py'
       - 'tools/test_steer_window.py'
@@ -114,10 +116,13 @@ jobs:
             -not (Test-Path "$env:SystemRoot\System32\$_") }
           if ($others) { throw "not part of Windows: $($others -join ', ')" }
 
-      - name: Test the set-up window and --run (PySide6)
+      # The page tests of test_steer_window start a stand-in for steer that Windows cannot run; the window's own run is in
+      # test_steer_package, and with the real steer in the test job.
+      - name: Test the window and --run (PySide6)
         working-directory: tools
         run: |
-          python -m unittest -v test_steer_window test_steer_package
+          python -m unittest -v test_steer_window.LogReaderTests test_steer_window.RunPlanTests test_steer_window.FrozenTests `
+            test_steer_package
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Pack the window and the tools (PyInstaller)

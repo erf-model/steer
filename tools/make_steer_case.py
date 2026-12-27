@@ -253,11 +253,11 @@ def main(argv=None):
 
 def run_written(result, raw):
     """--run: the steps of the case just written; True when all ended with status 0."""
-    from steer_window import console, runplan, values
+    from steer_window import console, runplan
     options = result.plan.case["run"]
     frozen_dir = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else None
     steer = runplan.find_steer(options["executable"], result.case_dir, frozen_dir,
-                               given=values.get_path(raw, "run.executable") is not None)
+                               given=(raw.get("run") or {}).get("executable") is not None)
     if steer is None:
         sys.stderr.write("make_steer_case.py --run: run.executable = %s is not a file (a relative path starts at %s) or "
                          "on PATH%s; the case is written, not run\n"

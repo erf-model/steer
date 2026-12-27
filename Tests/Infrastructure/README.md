@@ -15,6 +15,7 @@ archives, case set-up from YAML, wind libraries and the Kestrel scripts.
 | `Canopy_Field` | `canopy_*`, `abort_canopy_*` | The forest canopy's drag field: column integrals against a closed form, restart and refusals. |
 | `Reference_Archive` | `refavg_*`, `abort_refavg_*` | `steer_refavg` end to end on copies of the smoke plotfile. |
 | `Case_Setup` | `rt_case_setup_*` | YAML case descriptions written by `tools/make_steer_case.py`, run through `run.sh` and checked against closed forms. |
+| `Slope_Wind` | `rt_slope_wind`, `slope_wind_file_*`, `abort_slope_wind_file_*` | Slope winds driven by the sun on a ridge with straight sides, added to the fast wind and to a solved run's checkpoint. |
 | `Library_Hill` | `rt_library_hill` | A hill sweep run through `run.sh`; wind libraries built from it are blended between directions and checked against the run in between. |
 | `Library_Ensemble` | `rt_library_ensemble` | Ensemble statistics and WindNinja-format output of a wind library, against the same statistics from the runs' plotfiles. |
 | `Kestrel_Dryrun` | `kestrel_*` | A dry run of the Kestrel submit and archive scripts with stub `module`/`sbatch`/`srun`. |

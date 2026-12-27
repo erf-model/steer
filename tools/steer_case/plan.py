@@ -9,7 +9,7 @@ import math
 import os
 import re
 
-from . import atmosphere, fetch, geo, grid, gryning, jet, landscape, presets, wind, wind_grid
+from . import atmosphere, fetch, geo, grid, gryning, jet, landscape, presets, slope_wind, wind, wind_grid
 from .errors import CaseError
 from .terrain import Frame
 
@@ -784,6 +784,7 @@ def resolve(case, given, base_dir):
                                (plan.wind_grid, "wind.speed_grid (its wind is fitted to the first ground)")):
             if given_too:
                 problems.append("terrain.smooth_retries: not with %s" % why)
+    slope_wind.check(case, given, problems, plan)
     widest = b["flat_width"] + b["slope_width"]
     if widest >= 0.5 * min(frame.x_hi - frame.x_lo, frame.y_hi - frame.y_lo) and widest > 0.0:
         problems.append("terrain.border: flat_width + slope_width = %g m reaches the middle of the domain" % widest)

@@ -25,7 +25,7 @@ for the steady state, so a wind field takes seconds to minutes of computing, wit
       :link: case_setup
       :link-type: doc
 
-      One short YAML file, or a window, writes and checks the whole case.
+      One short YAML file writes and checks the whole case; a window does it from a place and a wind.
 
    .. grid-item-card:: Limitations
       :link: limitations

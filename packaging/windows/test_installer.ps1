@@ -99,13 +99,12 @@ foreach ($at in @(10, 0.02), @(50, 0.005)) {
 & "$app\make_steer_library.exe" query hill_run --direction 275 --speed 8 --height 10 --grids "$Shots\grids"
 Check 'make_steer_library query --grids' ($LASTEXITCODE -eq 0 -and @(Get-ChildItem "$Shots\grids" -Filter *.asc).Count -ge 2) "$LASTEXITCODE"
 
-# ---- the window: open the example, press Run, close with the run's outcome
-Remove-Item -Recurse -Force "$documents\hill_run"
+# ---- the window: it starts; then it opens a project, runs it, draws the result and closes with the outcome
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$window = Start-Process "$app\steer_gui.exe" -ArgumentList 'hill.yaml' -WorkingDirectory $documents -PassThru
+$window = Start-Process "$app\steer_gui.exe" -WorkingDirectory $documents -PassThru
 $null = $window.Handle
 for ($i = 0; $i -lt 60 -and $window.MainWindowTitle -eq '' -and -not $window.HasExited; $i++) { Start-Sleep 1; $window.Refresh() }
-Check 'window title' ($window.MainWindowTitle -eq 'STEER case set-up - hill.yaml') $window.MainWindowTitle
+Check 'window title' ($window.MainWindowTitle -eq 'STEER') $window.MainWindowTitle
 Start-Sleep 3
 try {                                    # a record to look at, not a check
   $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -114,10 +113,28 @@ try {                                    # a record to look at, not a check
   $image.Save("$Shots\window.png")
 } catch { Write-Warning "no picture of the window: $_" }
 if (-not $window.HasExited) { $window.Kill($true); $window.WaitForExit() }
-$code = Invoke-Timed "$app\steer_gui.exe" @('hill.yaml', '--run-and-close') 600
-Check 'window: Run ends with status 0' ($code -eq 0) "$code"
-foreach ($d in '270', '285') {
-  Check "window: wind from ${d}: steady" (Test-Steady "hill_run\dir_$d\log.txt")
+# A project as the window writes it, over its own ground: the example's hill on ground at 1500 m, in UTM zone 13. No network.
+$project = "$documents\projects\hill"
+New-Item -ItemType Directory -Force $project | Out-Null
+$rows = foreach ($j in 80..0) {
+  $row = foreach ($i in 0..80) {
+    $dx = -1950 + 50 * $i; $dy = -2050 + 50 * $j                       # from the top, at (-50, 50) m
+    $a = ($dx * [Math]::Sqrt(3) + $dy) / 2; $b = (-$dx + $dy * [Math]::Sqrt(3)) / 2
+    "$([Math]::Round(1500 + 100 * [Math]::Exp(-[Math]::Pow($a / 220, 2) / 2 - [Math]::Pow($b / 130, 2) / 2), 1))"
+  }
+  $row -join ' '
+}
+@('ncols 81', 'nrows 81', 'xllcenter 498000', 'yllcenter 4425757', 'cellsize 50', 'NODATA_value -9999') + $rows |
+  Set-Content -Encoding ascii "$project\ground.asc"
+$settings = @{ lat = 40.0; lon = -105.0; width_km = 2; terrain_file = "$project\ground.asc"; ground = 'grass'
+               detail = 'coarse'; direction = 270.0 }
+@{ steer_project = 1; type = 'steady'; status = 'new'; settings = $settings } | ConvertTo-Json |
+  Set-Content -Encoding utf8NoBOM "$project\steer_project.json"
+$code = Invoke-Timed "$app\steer_gui.exe" @('--run-and-close', "`"$project`"") 900
+Check 'window: the run gives a result and the window draws it' ($code -eq 0) "$code"
+Check 'window: steady' (Test-Steady "$project\run\log.txt")
+foreach ($name in 'window_map.png', 'window_plots.png', 'steer_project.json', 'run\log.txt') {
+  Copy-Item "$project\$name" "$Shots\project_$(Split-Path -Leaf $name)" -ErrorAction SilentlyContinue
 }
 
 # ---- remove: the programs go, the user's files stay

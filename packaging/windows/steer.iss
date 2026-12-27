@@ -51,9 +51,9 @@ Source: "{#Package}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cr
 Source: "example\*"; DestDir: "{userdocs}\STEER\example"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
-Name: "{group}\STEER case set-up"; Filename: "{app}\steer_gui.exe"; WorkingDir: "{userdocs}\STEER"
+Name: "{group}\STEER"; Filename: "{app}\steer_gui.exe"; WorkingDir: "{userdocs}\STEER"
 Name: "{group}\STEER command prompt"; Filename: "{cmd}"; Parameters: "/k ""set ""PATH={app};%PATH%"""""; WorkingDir: "{userdocs}\STEER"; Comment: "make_steer_case, make_steer_library, check_steer_inputs, fetch_terrain and steer"
 Name: "{group}\Third-party software"; Filename: "{app}\THIRD_PARTY.txt"
 
 [Run]
-Filename: "{app}\steer_gui.exe"; Parameters: """{userdocs}\STEER\example\hill.yaml"""; WorkingDir: "{userdocs}\STEER"; Description: "Open the example case"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\steer_gui.exe"; WorkingDir: "{userdocs}\STEER"; Description: "Start STEER"; Flags: nowait postinstall skipifsilent

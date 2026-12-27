@@ -1,19 +1,20 @@
-# PyInstaller spec of the case set-up window (tools/steer_gui.py) and the command-line tools beside it, as one folder.
+# PyInstaller spec of the STEER window (tools/steer_gui.py) and the command-line tools beside it, as one folder.
 #
 #     cd tools
 #     pyinstaller --noconfirm steer_gui.spec          # dist/steer_gui/steer_gui(.exe), make_steer_case(.exe), ...
 #
-# Put the CPU steer.exe (or steer) in dist/steer_gui/ beside steer_gui.exe: the window and make_steer_case --run look
-# for steer there first when run.executable is not given. rasterio is left out: GeoTIFF terrain goes through the
-# builder's own reader. So are eccodes and netCDF4 (forecast files). Tests/inputs_reference (the deck checker's key
-# table) is carried along. packaging/windows/ makes the Windows installer from this folder (docs/packaging.rst).
+# Put the CPU steer.exe (or steer) in dist/steer_gui/ beside steer_gui.exe: the window (when its solver settings name no
+# other) and make_steer_case --run (when run.executable is not given) look for steer there. rasterio is left out:
+# GeoTIFF terrain goes through the builder's own reader. So are eccodes and netCDF4 (forecast files). matplotlib is in
+# the window only, for its plots. Tests/inputs_reference (the deck checker's key table) is carried along.
+# packaging/windows/ makes the Windows installer from this folder (docs/packaging.rst).
 # -*- mode: python ; coding: utf-8 -*-
 import os
 
 HERE = os.path.abspath(SPECPATH)  # noqa: F821  (set by PyInstaller)
 PATHS = [HERE, os.path.join(HERE, "..", "extern_erf")]    # extern_erf: erf_plotfile, which steer_library imports
 DATAS = [(os.path.join(HERE, "..", "Tests", "inputs_reference"), "Tests")]
-LEFT_OUT = ["rasterio", "eccodes", "netCDF4", "scipy", "tkinter", "matplotlib", "PyQt5", "PyQt6", "PySide2"]
+LEFT_OUT = ["rasterio", "eccodes", "netCDF4", "scipy", "tkinter", "PyQt5", "PyQt6", "PySide2"]
 UTF8 = [("X utf8", None, "OPTION")]      # redirected output in UTF-8, not in the code page of the system
 CONSOLE_TOOLS = ("make_steer_case", "make_steer_library", "check_steer_inputs", "fetch_terrain")
 
@@ -23,9 +24,8 @@ window = Analysis(  # noqa: F821
     binaries=[],
     datas=DATAS,
     hiddenimports=["make_steer_case", "steer_case", "steer_input_checker", "steer_window", "steer_window.window",
-                   "steer_window.form", "steer_window.layout", "steer_window.mapview", "steer_window.runner",
-                   "steer_window.logparse", "steer_window.runplan", "steer_window.values", "steer_window.librarytab",
-                   "steer_library", "steer_library.ensemble", "steer_library.grids", "erf_plotfile", "yaml", "numpy"],
+                   "steer_library", "steer_library.grids", "erf_plotfile", "steer_plot", "yaml", "numpy",
+                   "matplotlib.backends.backend_qtagg"],
     hookspath=[],
     runtime_hooks=[],
     excludes=LEFT_OUT,
@@ -43,7 +43,7 @@ for tool in CONSOLE_TOOLS:
         hiddenimports=["steer_input_checker", "steer_window.console", "erf_plotfile"],
         hookspath=[],
         runtime_hooks=[],
-        excludes=LEFT_OUT + ["PySide6", "shiboken6", "pyqtgraph"],
+        excludes=LEFT_OUT + ["PySide6", "shiboken6", "matplotlib", "PIL"],
         noarchive=False,
     )
     parts += [EXE(PYZ(a.pure), a.scripts, UTF8, exclude_binaries=True, name=tool, console=True,  # noqa: F821

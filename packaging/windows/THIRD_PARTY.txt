@@ -9,8 +9,13 @@ AMReX                 linked into steer.exe    BSD 3-Clause                  htt
 ERF                   linked into steer.exe,   BSD 3-Clause with a clause on enhancements
                       reads plotfiles          https://github.com/erf-model/ERF
 Python                runs the tools           PSF licence                   https://www.python.org
-Qt and PySide6        the set-up window        GNU LGPL, version 3           https://www.qt.io, https://pyside.org
-pyqtgraph             the set-up window        MIT                           https://www.pyqtgraph.org
+Qt and PySide6        the window               GNU LGPL, version 3           https://www.qt.io, https://pyside.org
+matplotlib            the window's plots       matplotlib licence (PSF style) https://matplotlib.org
+contourpy, cycler,    used by matplotlib       BSD 3-Clause (contourpy, cycler, kiwisolver), MIT (fontTools,
+fontTools, kiwisolver,                         pyparsing, six), MIT-CMU (Pillow), Apache 2.0 or BSD (packaging,
+packaging, Pillow,                             python-dateutil)
+pyparsing, dateutil,
+six
 NumPy                 the tools                BSD 3-Clause                  https://numpy.org
 PyYAML                the tools                MIT                           https://pyyaml.org
 PyInstaller           starts the tools         GNU GPL with an exception for the programs it packs

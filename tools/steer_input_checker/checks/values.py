@@ -64,6 +64,7 @@ init.alpha_v real 1 >0
 init.z_agl_min real 1 >=0
 init.k_decay_height real 1 >=0
 init.obrien flag 1
+init.slope_wind_file str 1
 init.column_tol real 1 >0
 init.column_max_iterations int 1 >=1
 init.column_stability mol,heat_flux,surface_temperature,surface_cooling 1

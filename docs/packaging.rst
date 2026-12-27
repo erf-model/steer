@@ -1,7 +1,7 @@
 Windows installer
 =================
 
-A test build of STEER for Windows is made in GitHub Actions. It holds the CPU solver, the case set-up window and the
+A test build of STEER for Windows is made in GitHub Actions. It holds the CPU solver, the STEER window and the
 command-line tools, so no compiler and no Python are needed. It is not signed.
 
 Install
@@ -16,8 +16,8 @@ Install
 3. It installs for the current user, in ``%LOCALAPPDATA%\Programs\STEER``, and does not ask for administrator rights.
    It needs 64-bit Windows 10 or later.
 
-The Start menu gets **STEER case set-up** (the window, :doc:`case_setup`) and **STEER command prompt**. A small first case
-is copied to ``Documents\STEER\example``: open ``hill.yaml`` in the window and press **Run**. Removing STEER from the
+The Start menu gets **STEER** (the window, :doc:`case_setup`, which asks for a folder for your projects) and **STEER command
+prompt**. A small first case for the command line is copied to ``Documents\STEER\example``. Removing STEER from the
 Windows settings removes the programs. Files in ``Documents\STEER`` stay.
 
 Command line
@@ -51,7 +51,7 @@ Limits
 - One core per run: this build has no MPI. It has no GPU build either.
 - GeoTIFF terrain goes through the built-in reader (uncompressed or LZW strips). A LANDFIRE GeoTIFF and the forecast
   commands need packages that are left out; a FARSITE ``.lcp`` file works.
-- ``steer_plot.py``, ``make_forecast_runs.py`` and ``make_hrrr_case.py`` are not in the package.
+- ``steer_plot.py`` (the window draws its plots with it), ``make_forecast_runs.py`` and ``make_hrrr_case.py`` are not in the package as commands.
 - It has not been tried on a managed laptop, on Windows on Arm or without a network.
 
 How it is built
@@ -68,16 +68,18 @@ How it is built
      - What it does
    * - Build the installer
      - Builds ``steer.exe`` with MSVC, with FFTW and the C runtime linked in, and checks that it needs only Windows' own
-       libraries. Runs ``test_steer_window`` and
-       ``test_steer_package`` with PySide6. Packs the window and the tools with PyInstaller
+       libraries. Runs
+       ``test_steer_package`` and the tests of ``test_steer_window`` that need no window. The others start a stand-in for
+       steer that Windows cannot run. Packs the window and the tools with PyInstaller
        (``tools/steer_gui.spec``), adds the licence texts (``packaging/windows/collect_licenses.py``) and makes the
        installer with Inno Setup (``packaging/windows/steer.iss``).
    * - Install and run on a new machine
      - Runs ``packaging/windows/test_installer.ps1`` on another machine, with only Windows' own folders on ``PATH``:
-       installs, runs the example from the command line and from the window, compares the wind of both
+       installs, runs the example from the command line, compares the wind of both
        directions with a macOS build (0.02 m/s and 0.1 degrees at the centre, 0.05 m/s behind the hill) and the inflow
-       profile with the log law (2 % at 10 m, 0.5 % at 50 m), and removes the package. The installer is offered
-       for download only when this passes. A picture of the window is kept with the run.
+       profile with the log law (2 % at 10 m, 0.5 % at 50 m). Then the window opens a project over the same hill, runs it and draws the
+       map and a slice (``steer_gui.exe --run-and-close``). The package is then removed. The installer is offered
+       for download only when this passes. Pictures of the window are kept with the run.
 
 The machines are Windows Server, and their user is an administrator. The test checks that the package is listed for the
 user only.
@@ -87,5 +89,5 @@ Licences
 
 STEER is under the BSD 3-Clause licence. ``steer.exe`` holds `FFTW <https://www.fftw.org>`_ (GNU GPL, version 2 or later),
 so this binary is passed on under the GNU GPL. The window uses `Qt for Python <https://doc.qt.io/qtforpython-6/>`_ (GNU
-LGPL, version 3). The package lists all of its parts in ``THIRD_PARTY.txt`` and holds their licence texts. We thank their
+LGPL, version 3) and `matplotlib <https://matplotlib.org>`_. The package lists all of its parts in ``THIRD_PARTY.txt`` and holds their licence texts. We thank their
 authors.

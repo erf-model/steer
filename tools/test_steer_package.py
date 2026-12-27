@@ -24,12 +24,14 @@ sys.path.insert(0, HERE)
 import yaml  # noqa: E402
 
 import make_steer_case  # noqa: E402
-from steer_window import console  # noqa: E402
+import test_steer_library as library_tests  # noqa: E402
+import test_steer_projects as projects_tests  # noqa: E402
+from steer_window import console, project  # noqa: E402
 from test_steer_case import write_hill  # noqa: E402
 
 try:
     import PySide6  # noqa: F401
-    import pyqtgraph  # noqa: F401
+    import matplotlib  # noqa: F401
     HAVE_QT = True
 except ImportError:
     HAVE_QT = False
@@ -246,43 +248,81 @@ class RunOptionTests(CaseFolder):
         self.assertEqual(console.verdict(log), "")
 
 
-@unittest.skipUnless(HAVE_QT, "PySide6 or pyqtgraph is not installed")
-class RunAndCloseTests(CaseFolder):
-    def window(self, **env):
-        return subprocess.run([sys.executable, os.path.join(HERE, "steer_gui.py"), self.path, "--run-and-close"],
-                              cwd=self.dir, capture_output=True, text=True, timeout=30,
-                              env=dict(os.environ, QT_QPA_PLATFORM="offscreen", **env))
+PAGE_STUB = """\
+import os, shutil, sys
+print("steer: set-up: 5 s")
+if os.environ.get("STUB_FAILS"):
+    print("amrex::Abort::0::stand-in !!!")
+    sys.exit(6)
+shutil.copytree(os.path.join(os.path.dirname(os.path.abspath(__file__)), "field", "plt00010"), "plt00012")
+if os.environ.get("STUB_EMPTY"):
+    open(os.path.join("plt00012", "Header"), "w").close()
+print("steer: steady after 12 iterations (12 over the run)")
+print("steer: wrote plt00012")
+"""
 
-    def test_exit_status_is_the_runs(self):
+
+@unittest.skipUnless(HAVE_QT, "PySide6 or matplotlib is not installed")
+class RunAndCloseTests(unittest.TestCase):
+    """steer_gui.py --run-and-close in its own program, with a ``steer`` on PATH that copies a uniform wind."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = os.path.realpath(self._tmp.name)
+        self.bin = os.path.join(self.dir, "bin")
+        os.makedirs(self.bin)
+        stub = os.path.join(self.dir, "stub.py")
+        with open(stub, "w", encoding="utf-8") as out:
+            out.write(PAGE_STUB)
+        windows = sys.platform.startswith("win")
+        program = os.path.join(self.bin, "steer.bat" if windows else "steer")
+        with open(program, "w", encoding="utf-8") as out:
+            out.write('@"%s" "%s" %%*\n' % (sys.executable, stub) if windows
+                      else '#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, stub))
+        os.chmod(program, 0o755)
+        with mock.patch.object(library_tests, "ETA", (0.0, 8.0, 30.0, 120.0, 400.0, 1000.0)):     # as high as the window's domain
+            library_tests.uniform_run(os.path.join(self.dir, "field"), 240.0, 8.0, k=1.5)
+        ground = projects_tests.hill(os.path.join(self.dir, "hill.asc"))
+        self.p = project.create(self.dir, "ridge", "steady")
+        self.p.settings.update(projects_tests.given(terrain_file=ground, ground="grass", detail="coarse"))
+        self.p.save()
+
+    def window(self, *arguments, **env):
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PATH=self.bin + os.pathsep + os.environ["PATH"], **env)
+        return subprocess.run([sys.executable, os.path.join(HERE, "steer_gui.py")] + list(arguments or ("--run-and-close", self.p.folder)),
+                              cwd=self.dir, capture_output=True, text=True, timeout=60, env=env)
+
+    def test_the_result_is_drawn(self):
         ran = self.window()
         self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertEqual(self.calls(), ["dir_270 inputs", "dir_285 inputs"])
+        self.assertEqual(project.load(self.p.folder).status, "steady")
+        for name in ("window_map.png", "window_plots.png"):
+            self.assertGreater(os.path.getsize(os.path.join(self.p.folder, name)), 10000)
 
-    def test_failed_step(self):
-        self.assertEqual(self.window(STUB_FAILS="dir_285").returncode, 1)
+    def test_a_run_that_fails(self):
+        ran = self.window(STUB_FAILS="1")
+        self.assertEqual(ran.returncode, 1, ran.stderr)
+        self.assertIn("the run ended: failed amrex::Abort::0::stand-in", ran.stderr)
 
-    def test_refused_case(self):
-        self.raw["mesh"]["layers"] = -3
-        self.save()
-        self.assertEqual(self.window().returncode, 2)
-        self.assertEqual(self.calls(), [])
+    def test_a_result_that_cannot_be_read(self):
+        ran = self.window(STUB_EMPTY="1")
+        self.assertEqual(ran.returncode, 3, ran.stderr)
+        self.assertIn("the result was not drawn", ran.stderr)
 
-    def test_no_message_box_waits(self):
-        """A missing steer, a checker error and a folder that exists each open a box in the window."""
-        executable = self.raw["run"]["executable"]
-        self.raw["run"]["executable"] = "../no_such_steer"
-        self.save()
+    def test_no_run_starts(self):
+        self.p.settings["speed"] = 99.0
+        self.p.save()
         ran = self.window()
-        self.assertEqual(ran.returncode, 2)
-        self.assertIn("run.executable = ../no_such_steer is not a file", ran.stderr)
-        self.raw["run"]["executable"] = executable
-        self.save()
-        self.assertIn("two exists", self.window().stderr)
-        self.raw["case"]["name"] = "three"
-        self.raw["steer_inputs"] = {"turb.no_such_key": 1}
-        self.save()
-        self.assertIn("The deck checker found an error", self.window().stderr)
-        self.assertEqual(self.calls(), [])
+        self.assertEqual(ran.returncode, 2, ran.stderr)
+        self.assertRegex(ran.stderr, "no run started: .*between 0.5 and 60")
+        ran = self.window("--run-and-close", os.path.join(self.dir, "gone"))
+        self.assertEqual(ran.returncode, 2, ran.stderr)
+        self.assertIn("cannot be opened", ran.stderr)
+
+    def test_other_arguments_are_refused(self):
+        for arguments in (("case.yaml",), ("--run-and-close",)):
+            self.assertEqual(self.window(*arguments).returncode, 2)
 
 
 class LicenseTests(unittest.TestCase):

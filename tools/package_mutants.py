@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-line mutants of what the Windows package adds to the tools: each must make test_steer_package.py fail.
 
-    python3 tools/package_mutants.py          (needs PySide6 and pyqtgraph for P10 to P12)
+    python3 tools/package_mutants.py          (needs PySide6 and matplotlib for P10 to P12, P24 and P32)
 
 It works on copies of the files in temporary folders, several at a time. Exit status 1 when a mutant survives or does not apply.
 """
@@ -23,12 +23,12 @@ MUTANTS = [
     ("P5 run.resume ignored", CASE, 'options["resume"], lambda', "True, lambda"),
     ("P6 a failed run exits 0", CASE, "return 0 if run_written(result, raw) else 3", "return 0 if run_written(result, raw) else 0"),
     ("P7 runs without --run", CASE, "    if args.run:\n        return 0", "    if True:\n        return 0"),
-    ("P8 the packed steer wins over run.executable", CASE, 'given=values.get_path(raw, "run.executable") is not None',
+    ("P8 the packed steer wins over run.executable", CASE, 'given=(raw.get("run") or {}).get("executable") is not None',
      "given=False"),
     ("P9 the packed steer not looked for", CASE, "os.path.dirname(sys.executable) if getattr", "None if getattr"),
-    ("P10 the window exits 0 after a failed step", GUI, "app.exit(0 if ok else 1)", "app.exit(0)"),
-    ("P11 the window waits after a refusal", GUI, "            app.exit(2)", "            app.exit(0)"),
-    ("P12 the window does not press Run", GUI, "        window.run_case()\n", "        pass\n"),
+    ("P10 the window exits 0 after a failed run", GUI, "leave(1, ", "leave(0, "),
+    ("P11 the window waits after a refusal", GUI, "elif page._ground_task is None:", "elif False:"),
+    ("P12 the window does not press Run", GUI, "        page.start()  ", "        pass  "),
     ("P13 a package without a licence text passes", LICENSES, "        if not found:", "        if False:"),
     ("P14 an empty licence text passes", LICENSES, " or os.path.getsize(path) == 0", ""),
     ("P15 no byte-order mark", LICENSES, 'encoding="utf-8-sig"', 'encoding="utf-8"'),
@@ -40,7 +40,7 @@ MUTANTS = [
     ("P21 Ctrl+C leaves the step running", CONSOLE, "            process.terminate()\n", ""),
     ("P22 the launcher not named", CONSOLE, '"run.mpi_launcher" if ranks > 1 else "run.executable"', '"run.executable"'),
     ("P23 the packed steer started on several ranks", CASE, "    if refused:", "    if False:"),
-    ("P24 a message box waits with --run-and-close", GUI, "window.unattended = True ", "window.unattended = False "),
+    ("P24 a result that is not drawn passes", GUI, "leave(0 if drawn else 3", "leave(0"),
     ("P25 the ERF licence left out", LICENSES, '"ERF.txt"', '"erf-licence.txt"'),
     ("P26 run.sh named in the package", "tools/steer_case/builder.py", 'if getattr(sys, "frozen", False):', "if False:"),
     ("P27 no retry on smoother ground", CONSOLE, "if step.may_fail and smooth_retry.failed(step.cwd, step.status):", "if False:"),
@@ -48,6 +48,7 @@ MUTANTS = [
     ("P29 a killed run is tried again", CONSOLE, "128 - code if code < 0 else code", "code"),
     ("P30 a diverged run is not named", CONSOLE, ' or "diverged" in ended', ""),
     ("P31 licence texts not looked for", LICENSES, 'WORDS = ("licen", ', 'WORDS = ('),
+    ("P32 the plots not looked at", GUI, '        page.look("plots")\n', ""),
 ]
 
 

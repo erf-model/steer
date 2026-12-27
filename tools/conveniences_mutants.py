@@ -15,8 +15,7 @@ Q, V, R = (os.path.join("steer_case", n) for n in ("quantity.py", "voids.py", "s
 T, B, P, H = (os.path.join("steer_case", n) for n in ("terrain.py", "builder.py", "plan.py", "schema.py"))
 K, L, F, G, Z, S = (os.path.join("steer_library", n) for n in ("station_kml.py", "localtime.py", "pdfmap.py", "grids.py",
                                                               "kmz.py", "stations.py"))
-W, X, C, E = (os.path.join("steer_window", "runplan.py"), os.path.join("steer_window", "values.py"), "make_steer_library.py",
-              "make_steer_case.py")
+W, C, E = os.path.join("steer_window", "runplan.py"), "make_steer_library.py", "make_steer_case.py"
 M = [
  ("V1", Q, "the US survey foot", "FOOT = 0.3048 ", "FOOT = 1200.0 / 3937.0 "),
  ("V2", Q, "knots in statute miles", '"kts": 1852.0 / 3600.0', '"kts": 1609.344 / 3600.0'),
@@ -24,7 +23,6 @@ M = [
  ("V4", Q, "a unit of another kind accepted", "match.group(2) not in UNITS[kind]", 'match.group(2) not in {**UNITS["m"], **UNITS["m/s"]}'),
  ("V5", H, "the unit dropped in the case description", "return quantity.value(value, unit) if", 'return float(value.split()[0]) if'),
  ("V6", H, "no units in a list", "out = [_number(v, key.unit) for v in items]", "out = [_number(v) for v in items]"),
- ("V7", X, "a unit as its own list entry", "        text = joined(text) ", "        text = text "),
  ("V8", E, "--height without units", "(m, or 20ft)\", quantity.length)", "(m, or 20ft)\", float)"),
  ("V9", C, "--speed without units", 'q.add_argument("--speed", type=quantity.speed', 'q.add_argument("--speed", type=float'),
  ("V10", V, "square cells assumed in the fill", "wx, wy = 1.0, (dx / dy) ** 2", "wx, wy = 1.0, 1.0"),

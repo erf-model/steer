@@ -77,11 +77,12 @@ def _multifab(prefix, boxes, comps, single, nodal=False, ghost=0):
 
 
 def write_plotfile(path, u, v, w, k, z_nodes, boxes=BOXES, single=False):
-    """A STEER-like plotfile: u, v, w, p, theta, tke, z and Level_0/z_phys_nd."""
+    """A STEER-like plotfile: u, v, w, p, theta, tke, z, detJ and Level_0/z_phys_nd."""
     nx, ny, nz = u.shape
     z_cc = 0.125 * sum(z_nodes[i:i + nx, j:j + ny, m:m + nz] for i in (0, 1) for j in (0, 1) for m in (0, 1))
-    names = ["u", "v", "w", "p", "theta", "tke", "z"]
-    comps = [u, v, w, np.zeros_like(u), np.full_like(u, 300.0), k, z_cc]
+    thick = 0.25 * sum(np.diff(z_nodes[i:i + nx, j:j + ny], axis=2) for i in (0, 1) for j in (0, 1))
+    names = ["u", "v", "w", "p", "theta", "tke", "z", "detJ"]
+    comps = [u, v, w, np.zeros_like(u), np.full_like(u, 300.0), k, z_cc, thick / (1000.0 / nz)]
     os.makedirs(os.path.join(path, "Level_0"), exist_ok=True)
     with open(os.path.join(path, "Header"), "w") as fh:
         fh.write("HyperCLaw-V1.1\n%d\n%s\n3\n0\n0\n" % (len(names), "\n".join(names)))

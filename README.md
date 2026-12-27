@@ -60,7 +60,7 @@ unsteady flow and immersed terrain.
 ## Case set-up tools
 
 Python scripts in [`tools/`](tools/) set up and check a case without editing decks by hand
-(`pip install numpy pyyaml`; the window also needs `PySide6 pyqtgraph`):
+(`pip install numpy pyyaml`; the window also needs `PySide6`, and `matplotlib` for its plots):
 
 | Script | What it does |
 |---|---|
@@ -70,10 +70,10 @@ Python scripts in [`tools/`](tools/) set up and check a case without editing dec
 | `make_forecast_runs.py write CASE.yaml --model .. --hours ..` | sets up one run for each forecast hour, started from the model's 10 m wind over the domain; `collect` brings each run closest to the model's wind with one factor and writes one FARSITE/FlamMap atmosphere file of them |
 | `check_steer_inputs.py inputs` | checks a deck: unknown keys, ranges, settings that do not go together |
 | `fetch_terrain.py case.yaml` | downloads SRTM-based elevation tiles (AWS Terrain Tiles) for the case's domain |
-| `steer_gui.py [case.yaml]` | a window over the three: a form that starts with the basic settings (every key on request), a map of the domain and nests, the checker's findings, and a Run button that plots the residuals |
+| `steer_gui.py` | the STEER window: your projects, a site by name or coordinates with its terrain and land cover downloaded, a wind, a quick estimate or the full solution, and the wind on a map with GIS and Google Earth exports |
 
 ```bash
-python3 tools/steer_gui.py Tests/Infrastructure/Case_Setup/flat_nest.yaml
+python3 tools/steer_gui.py
 ```
 
 The [case set-up page](https://erf-model.github.io/steer/case_setup.html) describes the YAML keys, the window

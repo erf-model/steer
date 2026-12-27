@@ -399,7 +399,7 @@ std::vector<std::string> unknown_inputs (const std::vector<InputEntry>& entries,
                                     || std::any_of(std::begin(kContinuationInputKeys), std::end(kContinuationInputKeys), is_key);
                 msg.emplace_back("unknown input '" + e.name + "': not an input of namespace '" + ns + "' in this version"
                                  + ((ns == "bc" || ns == "solver")
-                                    ? " (read with init.first_guess = profile, column or nest, or steady.stage = simplec)" : "")
+                                    ? " (read with init.first_guess = profile, column or nest, steady.stage = simplec, or init.slope_wind_file with io.restart)" : "")
                                  + (newton ? " (the Newton-Krylov inputs are read with steady.stage = simplec_newton)" : ""));
             }
         } else if (!contains(amrex_namespaces(), ns)) {

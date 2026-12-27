@@ -67,6 +67,7 @@ add_executable(unit_tests
     Unit_Tests/test_MassInflowOutflow.cpp
     Unit_Tests/test_Closure.cpp
     Unit_Tests/test_Initializer.cpp
+    Unit_Tests/test_SlopeWind.cpp
     Unit_Tests/test_ColumnStability.cpp
     Unit_Tests/test_ColumnMarching.cpp
     Unit_Tests/test_ColumnCooling.cpp
@@ -285,6 +286,65 @@ steer_add_test(NAME smoke_restart NP 3 LABELS "regression;smoke" RUN_DIR ${SMOKE
 steer_add_test(NAME smoke_restart_matches NP 1 LABELS "regression;smoke" RUN_DIR ${SMOKE_DIR}
               FIXTURES_REQUIRED smoke_restart
               COMMAND ${FCOMPARE} --allow_diff_grids smoke_plt00000 restart_plt00000)
+
+# --- init.slope_wind_file (SlopeWind.H) ---------------------------------------
+# The refusals that need the whole deck, and a checkpoint that already holds a slope wind: the first run writes one
+# (its log names the layer), a run that adds another aborts, a plain copy of it keeps the record.
+set(SLOPE_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/slope_wind_file)
+set(SLOPE_DECK ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/Slope_Wind/inputs_slope_wind_file)
+set(SLOPE_BC bc.xlo=inflow bc.xhi=outflow bc.ylo=slip_wall bc.yhi=slip_wall bc.zlo=surface_layer bc.zhi=slip_wall
+             bc.surface_z0=0.05 bc.inflow_ustar=0.3 bc.inflow_z0=0.05)
+add_test(NAME slope_wind_file_make
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import shutil, os, struct, sys; d = sys.argv[1]; shutil.rmtree(d, ignore_errors=True); os.makedirs(d); [open(os.path.join(d, n), 'wb').write(struct.pack('<2i', nx, 8) + struct.pack('<%dd' % (24 * nx), *([20.0] * (8 * nx) + [1.0] * (16 * nx)))) for n, nx in (('slope.bin', 16), ('other.bin', 15))]"
+                 ${SLOPE_DIR})
+set_tests_properties(slope_wind_file_make PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP slope_file)
+steer_add_test(NAME slope_wind_file_first_guess NP 2 LABELS "regression;smoke" RUN_DIR ${SLOPE_DIR}
+              FIXTURES_REQUIRED slope_file FIXTURES_SETUP slope_chk
+              PREFIX ${EXPECT_ABORT} --success
+                     "init\\.slope_wind_file = slope\\.bin: a layer in 128 of 128 columns, up to 20 m deep and 1\\.414 m/s \\(horizontal\\), added to the first guess" --
+              COMMAND $<TARGET_FILE:steer> ${SLOPE_DECK} ${SLOPE_BC} init.first_guess=profile init.slope_wind_file=slope.bin
+                      io.plot_file=a_plt io.chk_file=a_chk ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME slope_wind_file_copy NP 1 LABELS "regression;smoke" RUN_DIR ${SLOPE_DIR}
+              FIXTURES_REQUIRED slope_chk FIXTURES_SETUP slope_copy
+              COMMAND $<TARGET_FILE:steer> ${SLOPE_DECK} io.restart=a_chk00000 io.plot_file=b_plt io.chk_file=b_chk
+                      ${STEER_TEST_AMREX_FLAGS})
+foreach(chk IN ITEMS a b)
+    steer_add_test(NAME abort_slope_wind_file_twice_${chk} NP 1 LABELS "regression;smoke" RUN_DIR ${SLOPE_DIR}
+                  FIXTURES_REQUIRED "slope_chk;slope_copy"
+                  PREFIX ${EXPECT_ABORT} "io\\.restart = ${chk}_chk00000 already holds a slope wind" --
+                  COMMAND $<TARGET_FILE:steer> ${SLOPE_DECK} ${SLOPE_BC} io.restart=${chk}_chk00000 init.slope_wind_file=slope.bin
+                          io.plot_file=x_plt io.chk_file=x_chk ${STEER_TEST_AMREX_FLAGS})
+endforeach()
+# A solve or a patch must start from the wind without the layer.
+steer_add_test(NAME abort_slope_wind_file_then_solve NP 1 LABELS "regression;smoke" RUN_DIR ${SLOPE_DIR}
+              FIXTURES_REQUIRED slope_chk
+              PREFIX ${EXPECT_ABORT} "io\\.restart = a_chk00000 holds a slope wind \\(init\\.slope_wind_file\\), which a solve would remove" --
+              COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/Pressure_Gradient_File/inputs_pressure_gradient_file
+                      io.restart=a_chk00000 bc.inflow_profile=log_law io.plot_file=x_plt io.chk_file=x_chk ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_slope_wind_file_nest_parent NP 1 LABELS "regression;smoke" RUN_DIR ${SLOPE_DIR}
+              FIXTURES_REQUIRED slope_chk
+              PREFIX ${EXPECT_ABORT} "bc\\.nest_parent = a_chk00000 holds a slope wind" --
+              COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/Slope_Wind/inputs_nest_parent
+                      io.plot_file=x_plt io.chk_file=x_chk ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_slope_wind_file_shape NP 1 LABELS "regression;smoke" RUN_DIR ${SLOPE_DIR}
+              FIXTURES_REQUIRED slope_file
+              PREFIX ${EXPECT_ABORT} "init\\.slope_wind_file = other\\.bin is for 15 x 8 columns; the mesh has 16 x 8" --
+              COMMAND $<TARGET_FILE:steer> ${SLOPE_DECK} ${SLOPE_BC} init.first_guess=profile init.slope_wind_file=other.bin
+                      io.plot_file=x_plt io.chk_file=x_chk ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_slope_wind_file_no_wind NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "init\\.slope_wind_file has no effect without a wind to add to" --
+              COMMAND $<TARGET_FILE:steer> ${SLOPE_DECK} init.slope_wind_file=slope.bin
+                      io.plot_file=x_plt io.chk_file=x_chk ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_slope_wind_file_solve NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "init\\.slope_wind_file needs steady\\.stage = none" --
+              COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/Pressure_Gradient_File/inputs_pressure_gradient_file
+                      init.first_guess=profile bc.inflow_profile=log_law init.slope_wind_file=slope.bin
+                      io.plot_file=x_plt io.chk_file=x_chk ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_slope_wind_file_column_inflow NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "init\\.slope_wind_file on a restart takes only the types of the lateral faces" --
+              COMMAND $<TARGET_FILE:steer> ${SLOPE_DECK} ${SLOPE_BC} io.restart=no_chk init.slope_wind_file=slope.bin
+                      bc.inflow_profile=column io.plot_file=x_plt io.chk_file=x_chk ${STEER_TEST_AMREX_FLAGS})
 
 # --- forcing.pressure_gradient_file (PressureGradientField.H) -----------------
 # A file with one force in every cell gives the constant force's plotfile to the last bit (fcompare's default
@@ -5113,6 +5173,11 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_presets
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_presets_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Slope winds driven by the sun (tools/steer_case/slope_wind.py, slope_wind in the case description).
+    add_test(NAME steer_slope_wind_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_slope_wind
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_slope_wind_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # The landscape file (tools/steer_case/lcp.py and landscape.py, surface.landscape) on files made in the test; its
     # GeoTIFF tests and the comparison with GDAL's driver skip without rasterio.
     add_test(NAME steer_landscape_selftest
@@ -5137,18 +5202,22 @@ if(_steer_case_python EQUAL 0)
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_package_selftest PROPERTIES LABELS unit
                          ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1;QT_QPA_PLATFORM=offscreen")
-    # The case set-up window (tools/steer_gui.py): its tests of the window itself skip without PySide6 and
-    # pyqtgraph (the rest runs); offscreen, so no display is needed.
+    # The STEER window (tools/steer_gui.py): what is behind its pages, and the pages, whose tests skip without PySide6
+    # (the rest runs); offscreen, so no display is needed.
+    add_test(NAME steer_projects_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_projects
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_projects_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     add_test(NAME steer_window_selftest
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_window
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_window_selftest PROPERTIES LABELS unit
                          ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1;QT_QPA_PLATFORM=offscreen")
-    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import PySide6, pyqtgraph"
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import PySide6"
                     RESULT_VARIABLE _steer_window_python OUTPUT_QUIET ERROR_QUIET)
     if(NOT _steer_window_python EQUAL 0)
-        message(STATUS "STEER: PySide6 or pyqtgraph not found for ${Python3_EXECUTABLE}; steer_window_selftest "
-                       "runs without its window tests (pip install PySide6 pyqtgraph)")
+        message(STATUS "STEER: PySide6 not found for ${Python3_EXECUTABLE}; steer_window_selftest "
+                       "runs without its window tests (pip install PySide6)")
     endif()
     # Cases written from YAML files and run through their run.sh (a bash
     # script: not on Windows); Tests/Infrastructure/Case_Setup/README.md.
@@ -5171,6 +5240,17 @@ if(_steer_case_python EQUAL 0)
             set_tests_properties(rt_case_setup_${case} PROPERTIES LABELS "regression;smoke" PROCESSORS 2
                                  ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
         endforeach()
+        # The slope wind on a ridge, added to the first guess and to a solved run's checkpoint;
+        # Tests/Infrastructure/Slope_Wind/README.md.
+        set(_case_dir ${CMAKE_CURRENT_BINARY_DIR}/run/rt_slope_wind)
+        file(MAKE_DIRECTORY ${_case_dir})
+        add_test(NAME rt_slope_wind
+                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/Slope_Wind/check_slope_wind.py
+                         --steer $<TARGET_FILE:steer> --mpi "${_case_launch}" --precision ${STEER_PRECISION}
+                         -- ${STEER_TEST_AMREX_FLAGS}
+                 WORKING_DIRECTORY ${_case_dir})
+        set_tests_properties(rt_slope_wind PROPERTIES LABELS "regression;smoke" PROCESSORS 2
+                             ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
         # A wind library from a hill sweep: the blend at 270 of the 260 and 280 runs against the 270 run;
         # Tests/Infrastructure/Library_Hill/README.md.
         set(_case_dir ${CMAKE_CURRENT_BINARY_DIR}/run/rt_library_hill)
@@ -5199,7 +5279,7 @@ if(_steer_case_python EQUAL 0)
     endif()
 else()
     message(STATUS "STEER: PyYAML or numpy not found for ${Python3_EXECUTABLE}; "
-                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_atm_selftest, steer_gis_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_landscape_selftest, steer_conveniences_selftest, steer_package_selftest, "
-                   "steer_dem_selftest, steer_window_selftest, rt_case_setup_*, rt_library_ensemble and "
+                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_atm_selftest, steer_gis_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_slope_wind_selftest, steer_landscape_selftest, steer_conveniences_selftest, steer_package_selftest, "
+                   "steer_dem_selftest, steer_projects_selftest, steer_window_selftest, rt_case_setup_*, rt_slope_wind, rt_library_ensemble and "
                    "rt_library_hill are not registered")
 endif()

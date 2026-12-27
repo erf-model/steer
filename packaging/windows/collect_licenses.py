@@ -15,7 +15,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
-WITH_TEXT = ("numpy", "PyYAML", "pyqtgraph", "pyinstaller")
+WITH_TEXT = ("numpy", "PyYAML", "matplotlib", "contourpy", "cycler", "fonttools", "kiwisolver", "packaging", "pillow",
+             "pyparsing", "python-dateutil", "six", "pyinstaller")
 WITHOUT_TEXT = ("PySide6_Essentials", "shiboken6")
 WORDS = ("licen", "copying", "notice")
 
