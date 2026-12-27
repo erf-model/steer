@@ -26,6 +26,8 @@ When to use it
      - Use
    * - Hills and mountains the mesh can follow
      - **The usual mesh** (``body_fitted``). It is the default and has every capability
+   * - Steep real terrain on cells of about 100 m or more
+     - **The usual mesh**. On five such cases the hybrid wind near the ground differed from it by 7 to 40 % rms (Limits)
    * - Slopes on which the usual mesh does not converge, or a narrow sharp feature
      - ``hybrid``. Compare it with a measurement or the usual mesh where you can (Limits)
    * - A flat mesh for its own sake
@@ -136,9 +138,12 @@ Limits
 - Neutral air, one mesh level, steady runs.
 - No buildings, panels, nests, water vapour, column first guess or Newton stage. A forest and a roughness map work.
 - The wind near the ground in a lee is slower than on the usual mesh. :doc:`../immersed_terrain` compares both with
-  measurements. Hybrid is closer behind the Bolund cliff and on a smooth ridge. It is further on Askervein, on two other
-  Bolund directions and on Big Southern Butte, where the wind on the summit is 10.8 m/s too low.
-  These runs predate the present defaults and have not been repeated.
+  measurements. Hybrid is closer behind the Bolund cliff and on two ridges. It is further on Askervein, on two other
+  Bolund directions and on Big Southern Butte, where the wind 100 m above the summit is 17.7 m/s against 19.8 m/s
+  on the usual mesh.
+- On steep terrain with cells of 128 to 137 m the two meshes differ by 7 to 40 % (rms, above the partly solid cells) at 10 m above the ground, and hybrid is mostly the
+  slower one (:ref:`where not to use it <hybrid-coarse-terrain>`). Only one of these five cases has
+  measurements, and they favour the usual mesh. Keep it there.
 
 Where next
 ----------

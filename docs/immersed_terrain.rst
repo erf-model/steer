@@ -645,7 +645,7 @@ thickness: with ``mesh.zlevels_file`` uniform up to above the largest gap, every
 have the same thickness, as on the flat mesh. This holds where the gap is small. On three of the four 128 m sites
 of ``Tests/Real_Terrain/Sites_128m``, where the default width leaves gaps of 220 to 320 m, levels uniform at 4 m to
 above the gap had not reached the steady verdict with ``lusgs`` (r stalled, swung or fell slowly), while the
-terrain-following decks' levels (2 m layers to 20 m, then stretched) converged in 204 to 327 iterations; on the
+terrain-following decks' levels (2 m layers to 20 m, then stretched) converged in 205 to 333 iterations; on the
 fourth, Altamont Pass, it is the other way round. No rule for the levels is given yet: the site's README lists the runs.
 
 **What.** The envelope is computed once, at start-up, on every rank from the whole surface (one value per domain
@@ -814,37 +814,194 @@ of :math:`U` against the tunnel):
      - Terrain-following → hybrid
      - Iterations (terrain-following / hybrid)
    * - Askervein 210°, lines A / AA / B
-     - 0.122 / 0.081 / 0.120 → 0.155 / 0.146 / 0.155
-     - 202 / 235
+     - 0.123 / 0.077 / 0.116 → 0.151 / 0.129 / 0.149
+     - 200 / 221
    * - Bolund 270°, line B
-     - 0.113 → 0.024
-     - 189 / 189
+     - 0.114 → 0.029
+     - 189 / 188
    * - Bolund 239°, line A
-     - 0.075 → 0.124
-     - 209 / 209
+     - 0.074 → 0.128
+     - 209 / 208
    * - Bolund 90°, line B
-     - 0.164 → 0.180
-     - 222 / 394
+     - 0.163 → 0.176
+     - 290 / 229
    * - Ishihara smooth ridge, :math:`U` (m/s)
-     - 0.27 → 0.17
-     - 537 / 619
+     - 0.26 → 0.16
+     - 546 / 653
    * - Ishihara rough ridge, :math:`U` (m/s)
-     - 0.57 → 0.55
-     - 655 / 664
+     - 0.58 → 0.55
+     - 651 / 659
    * - Big Southern Butte 222°, speed at the 40 sensors at 3 m (m/s)
-     - 3.20 → 5.94
-     - 410 / 1094
+     - 3.22 → 5.77
+     - 422 / 263
 
-The hybrid mesh is closer to the measurements behind the Bolund cliff and on the smooth ridge, and further from
-them on Askervein, the other two Bolund directions and Big Southern Butte. Most masts differ from terrain-following by more than
-0.25 m/s at these defaults, so the representation changes the answer on these sites.
+Both runs of a pair use ``turb.face_mean = logarithmic``. The hybrid mesh is closer to the measurements behind the
+Bolund cliff and on the two ridges. It is modestly further from them on Askervein and the other two Bolund
+directions, and clearly further on Big Southern Butte. The two runs differ by more than 0.25 m/s at 27 of the 53 masts of Bolund and Askervein, so the
+representation changes the answer on these sites.
 
-On Big Southern Butte (dx = 137 m) the default width gives a largest gap of 294 m on 780 m of relief (0.37), and
-the hybrid run is close to the flat immersed one (rms 6.14 m/s): the speed at the two sensors on the top is 10.8 m/s
-low, against 3.2 m/s for terrain-following. ``tools/hybrid_width.py`` reports that no width meets both rules on this
-mesh. The run reached :math:`r < 10^{-4}` after 570 iterations (terrain-following 260) and stopped on
-``steady.residual_tol`` after 1094, in 58 times the terrain-following run's time on 3 ranks (114 layers against 40; part of the run shared the
-machine with other jobs).
+On Big Southern Butte (dx = 137 m) the default width gives a largest gap of 290 m on 780 m of relief (0.37). At the
+summit the hybrid speed 100 m above the ground is 17.7 m/s, against 19.8 m/s for terrain-following. Below that the
+steep ground leaves several partly solid cells above one another, and their speed is not that of a resolved ground: the
+first whole cell's centre lies 44 m above the ground at the summit and 17 m at the median sensor. Read from the whole
+cells only, with the log law below them, the rms error at the sensors is 4.48 m/s instead of 5.77. An earlier run with
+114 layers and the defaults of that time gave 5.94 m/s.
+
+.. _hybrid-coarse-terrain:
+
+**Where not to use it.** This part compares the two meshes with each other. The four 128 m sites have no measurements
+here, so for them it shows how far the two differ, not which one is right; on Big Southern Butte 222° the sensors favour
+terrain-following. The table gives the rms over the columns of the hybrid minus the terrain-following speed, in
+per cent of the mean terrain-following speed at that height above the ground. The columns within four cells of a
+side face are left out. The third column has only the columns whose first whole cell (above every partly solid one) has
+its centre at 10 m or lower; their share is in brackets. The four 128 m sites are those of
+``Tests/Real_Terrain/Sites_128m``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 22 12 12 12
+
+   * - Case
+     - dx (m)
+     - 10 m, above the partly solid cells
+     - 10 m, all columns
+     - 40 m
+     - 100 m
+   * - Bolund 270° / 239° / 90°
+     - 3.1
+     - 0.9 / 1.7 / 2.3 (100 %)
+     - 0.9 / 1.7 / 2.3
+     - 0.1 / 0.1 / 0.1
+     - not computed
+   * - Askervein 210°
+     - 23
+     - 3.1 (100 %)
+     - 3.1
+     - 2.1
+     - 1.0
+   * - Ishihara rough ridge
+     - 4
+     - 1.3 (100 %)
+     - 1.3
+     - 1.0
+     - 0.1
+   * - Ishihara smooth ridge
+     - 4
+     - 6.6 (100 %)
+     - 6.6
+     - 5.2
+     - 0.7
+   * - Big Southern Butte 222°
+     - 137
+     - 6.7 (94 %)
+     - 13
+     - 8.5
+     - 6.8
+   * - Big Southern Butte, log law
+     - 128
+     - 9.1 (84 %)
+     - 22
+     - 16
+     - 14
+   * - Perdigão
+     - 128
+     - 15 (68 %)
+     - 23
+     - 12
+     - 8.6
+   * - Flatirons
+     - 128
+     - 35 (37 %)
+     - 42
+     - 32
+     - 27
+   * - Altamont Pass
+     - 128
+     - 40 (55 %)
+     - 45
+     - 21
+     - 9.5
+
+On the cells of 3 to 23 m the two agree within about 3 % at 10 m, except on the smooth ridge, where the hybrid run
+is the closer one to the tunnel. On the five steep cases with cells of 128 to 137 m they differ by 7 to 40 % at 10 m above
+the partly solid cells, and by 7 to 27 % at 100 m; near the ground the hybrid wind is on average the slower one. Coarse
+cells alone do not make the difference: on the two other 128 m sites of `Lee turn`_ the two agree within 0.08 m/s (rms at
+10 m). Above the partly solid cells the ratio of the hybrid to the terrain-following speed at 10 m falls with the gap
+:math:`\delta` on most cases:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 12 12 12 12 12 12
+
+   * - Mean speed at 10 m, hybrid / terrain-following
+     - :math:`\delta` < 5 m
+     - 5–10
+     - 10–20
+     - 20–40
+     - 40–80
+     - > 80
+   * - Askervein 210°
+     - 1.00
+     - 0.96
+     - 0.93
+     - 0.92
+     - –
+     - –
+   * - Big Southern Butte 222°
+     - 0.99
+     - 0.98
+     - 0.96
+     - 0.91
+     - 0.87
+     - –
+   * - Big Southern Butte, log law
+     - 0.99
+     - 0.99
+     - 0.96
+     - 0.93
+     - 0.85
+     - –
+   * - Perdigão
+     - 0.96
+     - 0.93
+     - 0.90
+     - 0.85
+     - 0.86
+     - –
+   * - Altamont Pass
+     - –
+     - 0.77
+     - 0.72
+     - 0.64
+     - 0.62
+     - 0.65
+   * - Flatirons
+     - –
+     - 1.07
+     - 0.80
+     - 0.77
+     - 0.72
+     - –
+
+A dash marks a gap that no column has, or one where at most 2 % of the columns have a whole cell at 10 m or lower.
+
+Altamont Pass is slow nearly everywhere (2.6 m/s on average at 10 m): its median gap is 45 m. Its hybrid run also has
+levels of its own (4 m layers to 352 m).
+Two possible causes of the deficit have not been tested: the steps that the ground makes from column to column, and
+the thicker layers at the ground where the gap is large (on the Butte a median of 17 to 19 m where the gap exceeds 80 m, against 2 to
+4 m at the smallest gaps). Layer thickness is not the whole cause: Altamont has layers of about 4 m throughout. The pairs of the
+four sites also differ in ``turb.shear_stencil`` (hybrid ``log_law``, terrain-following ``central``), whose effect was
+not separated; the Butte 222° pair has the same setting in both runs.
+
+- Use the terrain-following mesh over steep terrain on coarse cells (about 100 m or more), where the gap exceeds about
+  10 m over much of the ground: the one such case with measurements favours it. All five such cases above are steady
+  on it too. Fewer iterations of the hybrid mesh (205 to 358 at the four sites, against 669 to 6871 on the finest
+  terrain-following level) are not a reason to choose it there.
+- Run ``tools/hybrid_width.py`` first. It reports that no width meets both of its rules on each of these five
+  cases. The message is a caution, not a verdict: Bolund's largest gap is also above 0.2 of its height range, and its
+  two runs agree.
+- Where the terrain-following mesh does not reach a steady state, compare the hybrid run with measurements before using
+  its wind near the ground, first where the gap exceeds about 10 m.
 
 The 2-cell default comes from 2-D ridges with a half-width of at least 4 cells. A round hill has a larger gap for the
 same width (about 0.26 of the relief at a half-width of 8 cells, 0.58 at 4), and on narrow features the default
@@ -1093,7 +1250,8 @@ over :math:`|x| < 3` km.
 
 On the flat mesh the term removes about half of the 10 m difference on 50 m cells and a quarter on 25 m cells.
 The flat-mesh runs keep a deficit that does not shrink from 50 to 25 m cells (0.53 m/s in both), which the
-term does not address; the hybrid mesh is the recommended representation over terrain in any case.
+term does not address. Of the two immersed grounds the hybrid mesh is the recommended one over terrain; `Hybrid mesh`_ says
+where to keep the terrain-following mesh.
 
 On two 128 m real-terrain sites on the hybrid mesh (an AWAKEN-area site and a site at 40.66 N, 86.87 W), against
 the terrain-following run on the same levels, at 10 m above the ground:
@@ -1347,8 +1505,9 @@ All six runs with the map reach the steady verdict. With the map the three groun
 runs away from them (the mast behind the cliff, M8: measured -0.56, the three runs -0.46, -0.64 and -0.62). For
 239° the map changes each number by at most 0.004. The immersed run for 270° takes 360 iterations: its residual
 falls to 2e-4, rises to 9e-4 between iterations 240 and 270, and then falls to the verdict. The uniform rows are
-those of ``Tests/Real_Terrain/Immersed_Terrain_Cases/README.md`` and of `Hybrid mesh`_. The hybrid runs with the
-map were sampled with another script than those rows; it gives 0.032 (188 iterations) for the hybrid run for 270°
+from the runs before the present defaults, as the rows with the map are; `Hybrid mesh`_ has the present values for the
+uniform :math:`z_0` (hybrid: 0.029 for 270°, 0.128 for 239°). The hybrid runs with the
+map were sampled with another script than the uniform rows; it gives 0.032 (188 iterations) for the hybrid run for 270°
 with the uniform value, where the table has 0.024. The runs with the map are not a test of the
 repository: the Bolund terrain and masts are not redistributed (``Tests/Real_Terrain/WindNinja2019/README.md``
 names the data and its providers).
@@ -1419,6 +1578,6 @@ Limits
   cell starts large (308 at :math:`f = 0.99` against 2.6 at 0.5) and its drop is measured from there.
 - The column is verified with :math:`z_0` = 0.1 m on 15.6 m layers. With :math:`z_0` = 1 m the cells above the cut
   cell are 1.3 to 2.9 % below the log law at :math:`f = 0.7`.
-- Against the terrain-following mesh the wind over a ridge and a round hill is 2 to 5 % lower, and lower still in
-  the lee near the ground (`Verification`_); the cause is not isolated. Not run on an immersed ground: stretched
-  layers on a slope.
+- On the flat mesh the wind over a ridge and a round hill is 2 to 5 % lower than on the terrain-following mesh, and lower still in
+  the lee near the ground (`Verification`_); the cause is not isolated. The hybrid mesh has larger differences over
+  coarse terrain (:ref:`where not to use it <hybrid-coarse-terrain>`).
