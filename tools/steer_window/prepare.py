@@ -16,7 +16,7 @@ import threading
 import numpy as np
 import yaml
 
-from steer_case import CaseError, build, dem, fetch, geo, grid, gryning, nlcd, presets, validate, wind
+from steer_case import CaseError, build, dem, fetch, geo, gryning, nlcd, validate, wind
 from steer_case import terrain as terrain_mod
 from steer_case.builder import Builder
 from steer_case.plan import MARGIN_CELLS, _resolve_domain, resolve
@@ -25,7 +25,7 @@ from . import settings as settings_mod
 from . import windfile
 
 MAP_POINTS = 161                    # of the map's grid, each way
-MAP_PER_DOMAIN = 1.45               # the map's width over the domain's
+MAP_PER_DOMAIN = 1.45               # the map's width over the longer side of the domain
 MOST_RELIEF = 6000.0                # m
 GROUND = (-12000.0, 9000.0)         # m: the elevations a file may hold (the tiles hold the sea floor)
 HEADER = "# A STEER case description, written by the STEER window (tools/steer_gui.py) from steer_project.json.\n"
@@ -73,18 +73,24 @@ class Prepared:
 
 def _frame(s):
     """The builder's frame of the settings' domain, and its margin (m)."""
-    width = settings_mod.domain_width(s)
+    size = settings_mod.domain_size(s)
     case, given = validate({"case": {"name": "run"},
                             "domain": {"center_lat_lon": [float(s["lat"]), float(s["lon"])],
-                                       "half_width": 0.5 * width, "top": settings_mod.LEAST_TOP},
+                                       "half_width": [0.5 * side for side in size], "top": settings_mod.LEAST_TOP},
                             "mesh": {"preset": s["detail"]}, "surface": {"roughness": 0.1},
                             "wind": {"speed": 8.0, "height": 10.0, "direction": 0.0}})
     problems = []
     frame = _resolve_domain(case, given, problems)
     if problems:
         raise CaseError(problems)
-    cells = grid.horizontal_cells(width, presets.cell_size(s["detail"], width, width))
-    return frame, MARGIN_CELLS * width / cells
+    return frame, MARGIN_CELLS * settings_mod.spacing(s, s["detail"])
+
+
+def _square(s):
+    """The settings with the square area that holds theirs: the map and the download show the same ground around it when
+    only the shorter side changes."""
+    longer = max(s["width_km"], s["length_km"], key=float)
+    return dict(s, width_km=longer, length_km=longer)
 
 
 _LOCKS, _LOCKS_LOCK = {}, threading.Lock()
@@ -138,8 +144,9 @@ def terrain_file(s, data_dir, cache=None, opener=None, progress=None):
     """The elevation file of the settings: the user's own, or the download of the domain and the map around it."""
     if s["terrain_file"]:
         return s["terrain_file"]
-    frame, margin = _frame(dict(s, detail="coarse"))                 # one box for every detail
-    box = dem.box_for_frame(frame, max(margin, 0.5 * (MAP_PER_DOMAIN - 1.0) * settings_mod.domain_width(s)))
+    square = _square(s)
+    frame, margin = _frame(dict(square, detail="coarse"))            # one box for every detail
+    box = dem.box_for_frame(frame, max(margin, 0.5 * (MAP_PER_DOMAIN - 1.0) * settings_mod.mean_width(square)))
     out = os.path.join(data_dir, "terrain.asc")
     if _saved_box(out) != list(box):
         _forget_box(out)
@@ -155,7 +162,7 @@ def map_ground(s, path):
     """The Ground of an elevation file on the map's grid."""
     frame, _ = _frame(s)
     raster = terrain_mod.read_raster(path, terrain_mod.guess_format(path, "elevation file"), "elevation file")
-    half = 0.5 * MAP_PER_DOMAIN * settings_mod.domain_width(s)
+    half = 0.5 * MAP_PER_DOMAIN * settings_mod.mean_width(_square(s))
     x = np.linspace(-half, half, MAP_POINTS)
     gx, gy = np.meshgrid(x, x)
     px, py = gx + frame.origin[0], gy + frame.origin[1]
@@ -176,7 +183,7 @@ def terrain(s, data_dir, cache=None, opener=None, progress=None, cancelled=None)
     """The Ground of the settings' site. Only the checks of the place, the area and the elevation file have to pass.
     ``cancelled()``: asked when the files are free, so that a map nobody waits for any more is not fetched."""
     problems = settings_mod.check_site(s)
-    bad = [problems[k] for k in ("place", "width_km", "terrain_file") if k in problems]
+    bad = [problems[k] for k in ("place", "width_km", "length_km", "terrain_file") if k in problems]
     if bad:
         raise PrepareError(bad)
     try:
@@ -208,13 +215,12 @@ def rim_level(s, path):
     from, or up to, a rim at the height of the hills inside."""
     frame, margin = _frame(s)
     ground = terrain_mod.prepare(path, "auto", "auto", frame, margin, None, "none", 0.0, 0.0, "lowest", key="elevation file")
-    half, turn = 500.0 * float(s["width_km"]), math.radians(settings_mod.arriving_direction(s))
-    edge = 0.5 * settings_mod.domain_width(s)
+    turn, areas, sizes = math.radians(settings_mod.arriving_direction(s)), settings_mod.area(s), settings_mod.domain_size(s)
     total = weight = 0.0
-    for along, share in ((ground.x, math.sin(turn)), (ground.y, math.cos(turn))):
+    for along, share, area, size in zip((ground.x, ground.y), (math.sin(turn), math.cos(turn)), areas, sizes):
         if abs(share) > 1.0e-6:
             upwind = along * math.copysign(1.0, share)
-            total += abs(share) * float(np.mean(ground.z[(upwind > half) & (upwind <= edge)]))
+            total += abs(share) * float(np.mean(ground.z[(upwind > 0.5 * area) & (upwind <= 0.5 * size)]))
             weight += abs(share)
     return float("%.7g" % (total / weight))
 
@@ -222,7 +228,7 @@ def rim_level(s, path):
 def relief(s, path, rim):
     """(highest less lowest ground, the flat rim's height over the lowest) (m) of the domain as the builder prepares it."""
     frame, margin = _frame(s)
-    width = settings_mod.domain_width(s)
+    width = settings_mod.mean_width(s)
     ground = terrain_mod.prepare(path, "auto", "auto", frame, margin, None, "lowest",
                                  settings_mod.FLAT_RIM * width, settings_mod.SLOPE_RIM * width, rim,
                                  key="elevation file")
@@ -330,14 +336,18 @@ def _convergence(s):
 
 
 def write_wind(s, data_dir, z0, convergence, top, base):
-    """The inflow table (bc.inflow_file) of the project's wind file, or of the calm night whose temperature is solved. Its
-    heights are above the ground the wind arrives over, ``base`` metres above the case's zero, where the sounding starts:
-    the night's temperature takes that rise, so that the air that arrives is the sounding's at each altitude."""
+    """The inflow table (bc.inflow_file) of the project's wind file, of a calm night whose temperature is solved or of
+    unstable air. Its heights are above the ground the wind arrives over, ``base`` metres above the case's zero, where the
+    sounding of a solved temperature starts: the night's temperature takes that rise, so that the air that arrives is the
+    sounding's at each altitude."""
     out = os.path.join(data_dir, "wind_table.dat")
     if s["wind_from"] != "file":
         towards = wind.towards_from_meteorological(float(s["direction"]) - convergence)
-        theta = [settings_mod.SURFACE_THETA + settings_mod.STABLE_LAPSE * (base + z) for z in (0.0, top)]
-        gryning.write_table(out, settings_mod.arriving_night(s, z0), towards, top, 1.0, [0.0, top], theta, TKE_FLOOR)
+        air = settings_mod.arriving_air(s, z0)
+        rise = base if settings_mod.solves_theta(s) else 0.0
+        heights, theta = settings_mod.arriving_sounding(s, air, top, rise)
+        kept = [0.0] + [z - rise for z in heights if z > rise] if rise else heights
+        gryning.write_table(out, air, towards, top, 1.0, kept, list(np.interp(np.add(kept, rise), heights, theta)), TKE_FLOOR)
         return out
     got = windfile.read(s["wind_file"])
     rows = windfile.table(got, z0, convergence, top, settings_mod.SURFACE_THETA, got.stable_below(top - base))
@@ -350,7 +360,7 @@ def arriving_roughness(s, land_cover):
     """The roughness length (m) the builder gives the arriving wind from the land cover map upwind of the site
     (wind.upstream_roughness: auto). The ground is taken as flat here: only the map and the direction count."""
     direction = settings_mod.arriving_direction(s)
-    s = dict(s, terrain_file="", forest=False, air="neutral", method="full")
+    s = dict(s, terrain_file="", forest=False, air="neutral", theta_from="auto", method="full")
     if s["wind_from"] == "file":
         s.update(wind_from="described", speed=8.0, height=10.0, direction=direction)
     raw = settings_mod.case_description(s, "", {"terrain": "", "roughness": land_cover, "upstream": land_cover}, 0.0)
@@ -387,9 +397,7 @@ def arriving_refusal(s, z0):
     why = settings_mod.rough_ground_refusal(height, z0, "ground as rough as this (%.2g m upwind)" % z0)
     if why:
         return lead + why
-    if s["wind_from"] == "described" and s["air"] == "stable":
-        return settings_mod.night_refusal(float(s["speed"]), height, z0, float(s["lat"]))
-    return ""
+    return settings_mod.air_refusal(s, z0)
 
 
 def _check_arriving_wind(s, z0):
@@ -439,13 +447,17 @@ def prepare(project, run_keys=None, say=None, cancelled=None, cache=None, tile_o
             elif s["ground"] != "file":
                 arriving = settings_mod.ground_roughness(s)
             _check_arriving_wind(s, arriving)
+            air = settings_mod.arriving_air(s, arriving) if s["wind_from"] == "described" else None
+            why = settings_mod.rise_refusal(s, settings_mod.domain_top(high, s, base), base, air)
+            if why:
+                raise PrepareError(why)
             convergence = _convergence(s)
             if settings_mod.writes_wind(s):         # wind.upstream_roughness = auto is not for a table: the same as a number
-                files["wind"] = write_wind(s, project.data_dir, arriving, convergence, settings_mod.domain_top(high), base)
+                files["wind"] = write_wind(s, project.data_dir, arriving, convergence, settings_mod.domain_top(high, s, base), base)
                 upstream = arriving
             files = {k: _relative(v, project.folder) for k, v in files.items()}
             raw = settings_mod.case_description(s, project.name, files, high, upstream, run_keys, rim, iterations, base,
-                                                convergence)
+                                                convergence, air)
             case, given = validate(raw)
             with open(project.case_file + ".part", "w", encoding="utf-8") as out:
                 out.write(HEADER + yaml.safe_dump(raw, sort_keys=False, default_flow_style=None, allow_unicode=True))

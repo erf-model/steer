@@ -2513,7 +2513,7 @@ cannot be started yet. Their capabilities are available from a case description 
 
 **Steady flow** has four steps.
 
-- **Site.** A place name or a latitude and longitude, the width of the area, and what covers the ground: the NLCD land
+- **Site.** A place name or a latitude and longitude, the size of the area from west to east (X) and from south to north (Y), and what covers the ground: the NLCD land
   cover map with the roughness lengths of the US EPA for the season, one value for the site, or your own roughness map.
   The elevation downloads (as above), or comes from your own file. Forest needs a file of tree heights.
 - **Wind.** First how the wind is given, then only what that way needs (the table below). The page also shows the roughness
@@ -2534,7 +2534,9 @@ Beside the pages are three tabs.
 - **Slices and lines.** X–Y, X–Z and Y–Z slices, a profile with height, and lines along x and y of the wind speed, its three
   components, the direction and, with the full solution, the turbulent kinetic energy and the potential temperature
   (the same everywhere in neutral air). They are the plots of
-  ``tools/steer_plot.py`` (:doc:`plotting`), along the axes of the UTM grid. The slices and lines go through the point clicked on
+  ``tools/steer_plot.py`` (:doc:`plotting`), along the axes of the UTM grid. **Axes** names the places by latitude and longitude (the
+  default), by the distance from the centre of the site, or in UTM; the window remembers the choice. The slices stay along the UTM grid, up to 3° off the meridians, so a tick
+  of latitude or longitude stands where that parallel or meridian meets the line the axis is drawn along. The slices and lines go through the point clicked on
   the map, or the one typed. **Save this plot** writes a PNG to ``export/``. This tab and the curves of the next need matplotlib.
 - **Residuals.** Above, the residuals and :math:`r` on a log scale against the iterations; below, the rows steer prints. Both
   are drawn as the run goes, and show the last run when a project is opened again.
@@ -2550,7 +2552,7 @@ Beside the pages are three tabs.
      - What arrives at the site
    * - Speed, direction and shape
      - Speed, its height, direction, and the shape with height
-     - The log law in neutral air (windy or cloudy), or the profile of a clear, calm night in stable air
+     - The log law in neutral air (windy or cloudy), or the profile of Gryning et al. (2007) in stable air (a clear, calm night) or unstable air (a sunny day)
    * - From a file
      - The file
      - The wind of the file at each height (``wind.profile: table``). Between two heights it is linear in
@@ -2565,10 +2567,45 @@ Beside the pages are three tabs.
        first. It finds the wind aloft that gives the speed and direction asked for, and how the wind grows and turns with
        height. The rotation then acts over the site too. Not with the quick estimate
 
-In stable air the page also asks what to do with the **temperature**. *Hold it fixed* (``atmosphere.theta: frozen``, the default) keeps the potential
-temperature of the arriving air at each height above the ground. It weakens the turbulence, and puts no buoyancy force on the wind. *Solve it with
-the wind* (``atmosphere.theta: capped``) lets the wind carry it over the hills, with the buoyancy force; the ground neither heats nor cools the air. In
-neutral air the temperature has no effect and nothing is asked. A wind file whose temperature rises only above the domain's top is asked about too, as the
+**How stable or unstable** the air of a described wind is comes from the Obukhov length :math:`L` or from the heat flux at the ground :math:`Q`:
+
+.. math::
+
+   Q = -\frac{u_*^3\,\theta_0}{\kappa g L},
+
+where :math:`u_*` is the friction velocity of the arriving wind, :math:`\theta_0` the potential temperature at the ground, :math:`\kappa = 0.41` and
+:math:`g = 9.81` m/s². :math:`Q` is in K m/s and positive when the ground heats the air; 1 K m/s is about 1200 W/m². The page starts from 100 m or -0.02 K m/s in stable
+air, and from -100 m or 0.1 K m/s in unstable air. These values are a choice, not a forecast. The page shows what the value comes to over the ground upwind. It describes the
+air that arrives: the run has no heat flux at the ground of the site.
+
+The **temperature with height** is automatic, or given. Automatic neutral air has one potential temperature, 300 K. In stable and unstable air the temperature follows from
+the strength, with the functions of Dyer (1974) of the wall law and :math:`\theta_* = -Q/u_*`:
+
+.. math::
+
+   \frac{d\theta}{dz} = \frac{5\,\theta_*}{\kappa L} \ (L > 0,\ z \le L), \qquad
+   \theta = \theta_0 + \frac{\theta_*}{\kappa}\left[\ln\frac{z}{z_0} - \psi_h\!\left(\frac{z}{L}\right) + \psi_h\!\left(\frac{z_0}{L}\right)\right] \ (L < 0),
+
+.. math::
+
+   \psi_h(\zeta) = 2\ln\frac{1 + \sqrt{1 - 16\zeta}}{2}.
+
+The stable part leaves out the term in :math:`\ln z`. Above :math:`L` stable air rises by 0.01 K/m up to 1000 m above the ground it arrives over, and by 3.3 K/km, as in the standard atmosphere, higher up. Unstable air is constant above the top of its layer,
+:math:`0.1 u_*/|f|`, with :math:`f` the Coriolis parameter. *Give an inversion* asks for the temperature at the ground, the height above the ground at which an inversion
+starts, its width, its strength and the lapse rate of the potential temperature above it. Below the inversion the air keeps the temperature of the
+automatic choice; a layer that would reach higher ends at the inversion. It starts from 300 K, 1000 m, 200 m, 5 K and 3 K/km. The solver's cells grow with
+height by 10 to 20 % each, so at 1000 m they are 100 to 200 m high and at 5000 m 500 to 1000 m: an inversion thinner than a cell is spread over it. The domain is made high enough for the inversion to end below 0.7 of its height, as the
+air above is damped. A higher domain has more cells.
+
+In stable air, and in neutral air with an inversion, the page also asks what to do with the **temperature**. *Solve it with the wind*
+(``atmosphere.theta: capped``, the default) lets the wind carry the potential temperature over the hills, with the buoyancy force; the ground
+neither heats nor cools the air. *Hold it fixed* (``atmosphere.theta: frozen``) keeps that of the arriving air at each height above the
+ground. It weakens the turbulence, and puts no buoyancy force on the wind.
+Over the steep sides of Big Southern Butte, stable air of 4 m/s at 10 m became steady with the temperature solved, and did not with it held.
+A project saved while holding was the default keeps it.
+The temperature of
+unstable air is always held, and it does not keep the wind's profile: over 9 km of flat ground the wind at 10 m fell by 16 %, towards that of neutral air. With the heat flux at the ground the runs tried over Big Southern Butte did not become steady.
+In neutral air of one temperature nothing is asked. A wind file whose temperature rises only above the domain's top is asked about too, as the
 page does not know the top yet; its case is neutral.
 
 A wind file is text (``.txt``, ``.csv``, ``.dat``). Each line has the height above the ground (m), the speed (m/s), the direction
@@ -2602,8 +2639,8 @@ same checks run again before a run, so a value typed into ``steer_project.json``
      - −12000 to 9000 m
      - It must reach the whole site; a value that stands for no data must be named in the file
    * - Area
-     - 2 to 20 km wide
-     -
+     - 2 to 20 km along X, 2 to 20 km along Y
+     - A project saved before the two sizes were apart opens as a square; its result with stable air counts as changed, as the temperature with height is another now
    * - Roughness length
      - 0.0001 to 1.5 m
      - One value, or every point of your own map
@@ -2625,7 +2662,7 @@ same checks run again before a run, so a value typed into ``steer_project.json``
      - The lowest height must be at least 5 roughness lengths of the ground upwind. The potential temperature may not fall
        with height
    * - Temperature of stable air
-     - hold it fixed, solve it
+     - solve it (default), hold it fixed
      - To be solved, the temperature of a wind file must still rise at the top of the domain
    * - Column model
      - 20° or more from the equator
@@ -2636,9 +2673,16 @@ same checks run again before a run, so a value typed into ``steer_project.json``
      - x and y inside the area, heights inside the domain
      - The limits are named beside the plot
    * - Stable air
-     - 20° or more from the equator; a friction velocity of at most 0.4 m/s
-     - Over a roughness length of 0.1 m that is 4.9 m/s at 10 m. A wind too weak to reach its height is refused too.
-       Not with the quick estimate; nor is forest
+     - 20° or more from the equator; :math:`L` 10 to 10000 m, or :math:`Q` -0.048 to -0.001 K m/s
+     - :math:`Q` may not pass -0.048 K m/s with a given :math:`L` either: with 100 m over a roughness length of 0.1 m that is 4.9 m/s at 10 m. The temperature may rise by at most 0.2 K/m, which limits the wind at the shortest lengths (3.4 m/s at 10 m for :math:`L` = 10 m
+       over the same ground). A wind too weak for its height or its heat flux is refused too, with the least that is accepted. Not with the quick estimate; nor is forest
+   * - Unstable air
+     - 20° or more from the equator; :math:`L` -10000 to -50 m, or :math:`Q` 0.001 to 0.5 K m/s
+     - :math:`Q` may not pass 0.5 K m/s with a given :math:`L` either. Not with the quick estimate
+   * - Temperature with height, when given
+     - 230 to 330 K at the ground; an inversion from 50 to 5000 m, 10 to 2000 m wide, 0 to 30 K strong; 0 to 20 K/km above it
+     - The inversion rises by at most 0.2 K/m, and the whole by at most 60 K up to the domain's top; the second is checked again with the
+       height of the terrain. The temperature may not be the same at every height, and to be solved it needs a lapse rate above 0. Not with the quick estimate
    * - NLCD land cover
      - contiguous United States
      - Elsewhere, choose one value or your own map
@@ -2647,14 +2691,14 @@ same checks run again before a run, so a value typed into ``steer_project.json``
      - More than 1 needs a solver built with MPI; the log's rank count is checked
 
 **What the window sets.** The window adds a rim around the area: 4 % of the domain's width flat and 8 % blended to the
-ground, so 4 km of map is 5.26 km of domain. The map, the readings and the exports leave the rim out. The flat rim is at the mean
+ground, so 4 km of map is 5.26 km of domain. With two sizes the rim is that of their mean and alike on every side, and so is the cell size of the detail chosen. At coarse detail an area of 2 km by 13 km or longer has too few cells across
+to hold a temperature, and is refused. The map, the readings and the exports leave the rim out. The flat rim is at the mean
 elevation of the ground outside the area on the sides the wind enters. Where that ground is itself steep, a slope to the flat rim
 remains and the wind near that edge of the map is affected by it. The top is 4 times the
-relief, at least 1000 m. Neutral air has no buoyancy. The clear, calm night is an Obukhov length of 100 m
-(``wind.profile: gryning``) in air whose potential temperature rises 0.01 K/m, held fixed or solved. These two values are a choice, not a forecast. At that Obukhov length
-a friction velocity of 0.4 m/s takes 57 W/m² from the ground, about the most a clear night gives; with more wind the air is
+relief, at least 1000 m. Neutral air of one temperature has no buoyancy. The least heat flux of a clear night, -0.048 K m/s, is 58 W/m² taken from the ground, about the most such a night
+gives. With 300 K at the ground it is a friction velocity of 0.4 m/s at an Obukhov length of 100 m; with more wind the air is
 neutral on any night (Pasquill's stability classes, as in the EPA's *Meteorological Monitoring Guidance for Regulatory Modeling
-Applications*, EPA-454/R-99-005, 2000), so the window refuses the two together. Towards the equator the depth of the stable layer,
+Applications*, EPA-454/R-99-005, 2000), so the window refuses the two together. Towards the equator the depth of the layer whose wind is known,
 :math:`0.1 u_*/|f|`, has no limit, hence the limit on the latitude.
 With the land cover map the arriving wind takes the roughness of the ground upwind (``wind.upstream_roughness: auto`` with
 ``wind.fetch_length`` 1000 m); with your own map it takes the mean of :math:`\ln z_0` over the site. The trees have a drag coefficient of
