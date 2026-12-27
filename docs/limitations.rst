@@ -24,6 +24,8 @@ Terrain and mesh
 - Terrain-following cells get skewed on very steep ground. :doc:`terrain_coordinates` describes the mesh checks, and
   :doc:`walkthroughs/immersed` the alternative.
 - An immersed or hybrid ground is for neutral, steady runs on one mesh level (:doc:`immersed_terrain`, Limits).
+- On steep terrain with cells of 128 to 137 m the hybrid mesh's wind at 10 m differs by 7 to 40 % (rms, above the partly solid cells)
+  from the terrain-following mesh's and is mostly slower. Keep the terrain-following mesh there (:ref:`where not to use it <hybrid-coarse-terrain>`).
 - Nests in one run refine by two, in x and y only (:ref:`nests-one-run`). A separate patch takes 2, 4, 8 or 16.
 
 Weather models
