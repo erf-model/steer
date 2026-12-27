@@ -26,7 +26,7 @@ def _number(text):
 class Row:
     """One row of the iteration table."""
 
-    def __init__(self, level, iteration, cfl, solver, residuals, r, notes, x):
+    def __init__(self, level, iteration, cfl, solver, residuals, r, notes, x, text=""):
         self.level = level            # the grid-sequencing level (None: the finest)
         self.iteration = iteration
         self.cfl = cfl
@@ -35,6 +35,7 @@ class Row:
         self.r = r
         self.notes = notes
         self.x = x                    # iterations since the run started, across the levels
+        self.text = text              # the row as steer printed it
 
 
 def parse_row(line):
@@ -67,6 +68,8 @@ class LogReader:
     A row counts only after a header (so no other line of the log is read as a row). The x of a row runs on
     across the levels of grid sequencing: a new level starts where the previous one stopped."""
 
+    TITLES = ("  Iter        CFL  Line solver      u-res      v-res      w-res    tke-res  theta-res      p-res          r")
+
     def __init__(self):
         self._partial = ""
         self._seen_header = False
@@ -95,7 +98,7 @@ class LogReader:
                     self._offset += self._last
                 self._level = level
             self._last = iteration
-            row = Row(*parsed, x=self._offset + iteration)
+            row = Row(*parsed, x=self._offset + iteration, text=line)
             self.rows.append(row)
             new.append(row)
         return new

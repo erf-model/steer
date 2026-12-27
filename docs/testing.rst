@@ -4297,8 +4297,8 @@ Current tests
        scratch copy; each fails it.
    * - ``steer_conveniences_selftest``
      - Numbers with a unit, ``terrain.fill_voids``, ``terrain.smooth_retries``, ``--station-kml``, ``--time-zone``, ``--formats
-       pdf`` and knots (:doc:`case_setup`; 39 tests). The factors of the units, in the case description, on the command line and in the
-       window's lists. The fill: a plane is filled exactly on oblong cells, a square hole and a single point against the
+       pdf`` and knots (:doc:`case_setup`; 38 tests). The factors of the units, in the case description and on the command
+       line. The fill: a plane is filled exactly on oblong cells, a square hole and a single point against the
        discrete Laplace equation solved by hand or directly, the distances against a search over every point, a patch with its parent's values.
        The retry: the mean of a parabola, the height of a Gaussian hill after each smoothing against the product of its two
        one-dimensional means, the datum and the border kept, ``run.sh`` (skipped on Windows) and the window's steps with a run that ends with an error,
@@ -4306,7 +4306,7 @@ Current tests
        that crosses them. The KML's positions and directions from true north against the reports. The clock on both
        days it changes. The PDF: its table of objects, the relief of three planes, one arrow's points on the page.
        Needs PyYAML and numpy. Label ``unit``. ``tools/conveniences_mutants.py`` runs the test without a mutant first,
-       then 79 mutants of one statement each, in a scratch copy; each fails it.
+       then 78 mutants of one statement each, in a scratch copy; each fails it.
    * - ``steer_gis_selftest``
      - ``tools/steer_library/geotiff.py``, ``shapefile.py`` and ``kmz.py``, the clip and resolution of
        ``grids.py``, ``utm_to_latlon`` of ``tools/steer_case/geo.py`` and the options ``--formats``,
@@ -4346,13 +4346,19 @@ Current tests
        command line. All 95 are killed. One more (the archive's system byte left to the platform) is
        equivalent on Linux and macOS and is not in the table.
    * - ``steer_input_checker_selftest``, ``steer_case_selftest``, ``steer_dem_selftest``, ``steer_window_selftest``,
-       ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_forecast_selftest``,
+       ``steer_projects_selftest``, ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_forecast_selftest``,
        ``steer_hourly_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
        ``steer_gryning_selftest``, ``steer_jet_selftest``, ``steer_wind_grid_selftest``,
        ``steer_presets_selftest``, ``steer_slope_wind_selftest``, ``steer_landscape_selftest``
      - The Python unit tests of the deck checker (standard library only), the case set-up tool, the terrain
-       download (on tiles made in the test, no network), the case set-up window (offscreen; its window tests
-       skip without PySide6 and pyqtgraph) and the wind library (on plotfiles written in the test: several boxes,
+       download (on tiles made in the test, no network), the STEER window (offscreen; the tests of its pages
+       skip without PySide6: they type wrong values into every field, open project files with wrong types in every setting, run a stand-in for steer that settles, diverges,
+       aborts, is stopped or runs without MPI, read a result on the map, draw each slice and line of it with matplotlib,
+       refuse wrong places for them, and follow the residuals), what is behind the window without Qt
+       (every refusal of the settings and of a damaged project file, the land cover raster and EPA's roughness lengths, the case written for a
+       hill, the level of the rim, downloads at the same time, the limits of the calm night, wind files that are refused, the inflow table of a log-law file, the roughness
+       upwind as the page shows it and the case takes it, the direction from true north and the turbulence of a uniform wind;
+       ``tools/window_mutants.py`` runs both against 150 mutants of one statement each, all killed) and the wind library (on plotfiles written in the test: several boxes,
        single and double precision, ghost cells, a sloping ground; log lines, refused runs and library files), and
        resumable sweeps (``run.sh`` with a fake steer: finished directions skipped; unfinished, not steady, changed
        decks, data files or arguments, a missing patch plotfile and ``RESUME=0`` run again; the ``run.sh`` tests

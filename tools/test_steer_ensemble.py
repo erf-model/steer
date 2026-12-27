@@ -8,7 +8,6 @@ the answers are closed forms.
       percentiles, the exceedance and the reversal equal the closed form (test_two_point_distribution)
     - the ASCII grid header (cell size, corner, no data) and a round trip of the values
       (test_grid_header_and_round_trip)
-    - the library tab of the window: tools/test_steer_window.py (LibraryTabTests)
 
     cd tools && python3 -m unittest -v test_steer_ensemble
 """

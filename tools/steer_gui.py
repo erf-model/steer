@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""The case set-up window of STEER: a form over tools/make_steer_case.py and tools/check_steer_inputs.py.
+"""The STEER window: projects, their settings, the run and the wind over the site.
 
-    python tools/steer_gui.py                  a starter case
-    python tools/steer_gui.py case.yaml        open a case file
+    python tools/steer_gui.py
 
-It needs PySide6, pyqtgraph, numpy and PyYAML (pip install PySide6 pyqtgraph numpy pyyaml). The form has one
-field per key of the case description; Check draws the domain, Write case writes the case folder (as
-make_steer_case.py) and checks its decks, Run runs steer step by step and plots the residuals. docs/case_setup.rst
-describes the window. A frozen build (steer_gui.spec, PyInstaller) looks for steer beside its own exe first.
+It needs PySide6, numpy and PyYAML (pip install PySide6 numpy pyyaml), and matplotlib for its plots. A project is a
+folder in the working folder the window asks for; its case.yaml also runs without the window (tools/make_steer_case.py). docs/case_setup.rst describes
+the window. A frozen build (steer_gui.spec, PyInstaller) looks for steer beside its own exe first.
 """
 import os
 import sys
@@ -20,23 +18,37 @@ def _paths():
     return os.path.dirname(os.path.abspath(__file__)), None
 
 
+def say(text):
+    """To stderr, which a windowed frozen build does not have."""
+    if sys.stderr is not None:
+        sys.stderr.write(text)
+
+
 def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv:
+        asked = argv[0] in ("-h", "--help")
+        say(__doc__ if asked else "steer_gui.py takes no arguments (%s): it opens on your projects. A case file runs with "
+            "make_steer_case.py.\n" % " ".join(argv))
+        return 0 if asked else 2
     tools, frozen_dir = _paths()
     sys.path.insert(0, tools)
     try:
-        from PySide6 import QtWidgets
-        import pyqtgraph  # noqa: F401
+        from PySide6 import QtCore, QtWidgets
     except ImportError as err:
-        sys.stderr.write("steer_gui.py: %s; install PySide6 and pyqtgraph (pip install PySide6 pyqtgraph numpy "
-                         "pyyaml)\n" % err)
+        say("steer_gui.py: %s; install PySide6 (pip install PySide6 numpy pyyaml)\n" % err)
         return 2
     from steer_window.window import MainWindow
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv[:1])
-    app.setApplicationName("STEER case set-up")
-    window = MainWindow(argv[0] if argv else None, frozen_dir=frozen_dir)
+    app.setApplicationName("STEER")
+    window = MainWindow(frozen_dir=frozen_dir)
     window.show()
-    return app.exec()
+    code = app.exec()
+    # The window goes while Python still runs: a layout event left for Python's own shutdown can crash in Qt.
+    window.hide()
+    window.deleteLater()
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+    return code
 
 
 if __name__ == "__main__":

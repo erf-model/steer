@@ -5195,18 +5195,22 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_dem
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_dem_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
-    # The case set-up window (tools/steer_gui.py): its tests of the window itself skip without PySide6 and
-    # pyqtgraph (the rest runs); offscreen, so no display is needed.
+    # The STEER window (tools/steer_gui.py): what is behind its pages, and the pages, whose tests skip without PySide6
+    # (the rest runs); offscreen, so no display is needed.
+    add_test(NAME steer_projects_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_projects
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_projects_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     add_test(NAME steer_window_selftest
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_window
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_window_selftest PROPERTIES LABELS unit
                          ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1;QT_QPA_PLATFORM=offscreen")
-    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import PySide6, pyqtgraph"
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import PySide6"
                     RESULT_VARIABLE _steer_window_python OUTPUT_QUIET ERROR_QUIET)
     if(NOT _steer_window_python EQUAL 0)
-        message(STATUS "STEER: PySide6 or pyqtgraph not found for ${Python3_EXECUTABLE}; steer_window_selftest "
-                       "runs without its window tests (pip install PySide6 pyqtgraph)")
+        message(STATUS "STEER: PySide6 not found for ${Python3_EXECUTABLE}; steer_window_selftest "
+                       "runs without its window tests (pip install PySide6)")
     endif()
     # Cases written from YAML files and run through their run.sh (a bash
     # script: not on Windows); Tests/Infrastructure/Case_Setup/README.md.
@@ -5269,6 +5273,6 @@ if(_steer_case_python EQUAL 0)
 else()
     message(STATUS "STEER: PyYAML or numpy not found for ${Python3_EXECUTABLE}; "
                    "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_atm_selftest, steer_gis_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_slope_wind_selftest, steer_landscape_selftest, steer_conveniences_selftest, "
-                   "steer_dem_selftest, steer_window_selftest, rt_case_setup_*, rt_slope_wind, rt_library_ensemble and "
+                   "steer_dem_selftest, steer_projects_selftest, steer_window_selftest, rt_case_setup_*, rt_slope_wind, rt_library_ensemble and "
                    "rt_library_hill are not registered")
 endif()

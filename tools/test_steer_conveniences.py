@@ -31,7 +31,7 @@ import test_steer_ensemble as ens
 import test_steer_stations as sta
 from steer_case import CaseError, build, geo, quantity, resume, smooth_retry, terrain, validate, voids
 from steer_library import Library, LibraryError, grids, kmz, localtime, pdfmap, station_kml, stations
-from steer_window import runplan, values
+from steer_window import runplan
 from test_steer_case import base_case, changed, write_hill
 
 DENVER = (39.9, -105.2)
@@ -83,12 +83,6 @@ class QuantityTests(unittest.TestCase):
         for text in ("7 mph", "high"):
             with self.assertRaises(Exception):
                 quantity.length(text)
-
-    def test_the_windows_lists(self):
-        key = dict(values.field_names())["domain.half_width"]
-        self.assertEqual(values.from_text("domain.half_width", key, "800 ft, 1 m"), (True, ["800ft", "1m"]))
-        self.assertEqual(values.from_text("domain.half_width", key, "800 ft 900"), (True, ["800ft", 900]))
-        self.assertEqual(values.from_text("domain.half_width", key, "800 900"), (True, [800, 900]))
 
 
 class VoidTests(Folder):

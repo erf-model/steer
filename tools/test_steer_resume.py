@@ -1,4 +1,4 @@
-"""Resumable sweeps: run.sh and the set-up window skip a direction that holds its answer (steer_case/resume.py).
+"""Resumable sweeps: run.sh and the window (steer_window/runplan.py) skip a direction that holds its answer (steer_case/resume.py).
 
     python3 -m unittest -v test_steer_resume        (from tools/)
 
