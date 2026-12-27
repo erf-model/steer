@@ -2601,6 +2601,8 @@ In stable air, and in neutral air with an inversion, the page also asks what to 
 temperature of the arriving air at each height above the ground. It weakens the turbulence, and puts no buoyancy force on the wind. *Solve it with
 the wind* (``atmosphere.theta: capped``) lets the wind carry it over the hills, with the buoyancy force; the ground neither heats nor cools the air. The temperature of
 unstable air is always held, and it does not keep the wind's profile: over 9 km of flat ground the wind at 10 m fell by 16 %, towards that of neutral air. With the heat flux at the ground the runs tried over Big Southern Butte did not become steady.
+Over the steep sides of Big Southern Butte, stable air of 4 m/s at 10 m did not become steady with the
+temperature held, and did with it solved.
 In neutral air of one temperature nothing is asked. A wind file whose temperature rises only above the domain's top is asked about too, as the
 page does not know the top yet; its case is neutral.
 

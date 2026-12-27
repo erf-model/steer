@@ -99,6 +99,7 @@ class PlotsTab(QtWidgets.QWidget):
         self.nothing = theme.label("There is no result yet. Run the project first.")
         layout = theme.column(self.kinds, line, self.error, self.nothing, self.holder, self.saved, spacing=10)
         layout.setStretch(4, 1)
+        layout.addStretch(0)                 # takes the room while there is no plot
         self.setLayout(layout)
         self._write_place()
 

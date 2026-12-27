@@ -4360,7 +4360,7 @@ Current tests
        upwind as the page shows it and the case takes it, the direction from true north and the turbulence of a uniform wind;
        the arriving air, the area and the axes: the heat flux and the temperature against their closed forms, the
        limits of the wind, an inversion in the case held and solved, two sizes from the page to the exported grid, and places in three ways on both sides of
-       the equator and of 180°; ``tools/window_mutants.py`` runs the three against 203 mutants of one statement each, all killed) and the wind library (on plotfiles written in the test: several boxes,
+       the equator and of 180°; ``tools/window_mutants.py`` runs the three against 204 mutants of one statement each, all killed) and the wind library (on plotfiles written in the test: several boxes,
        single and double precision, ghost cells, a sloping ground; log lines, refused runs and library files), and
        resumable sweeps (``run.sh`` with a fake steer: finished directions skipped; unfinished, not steady, changed
        decks, data files or arguments, a missing patch plotfile and ``RESUME=0`` run again; the ``run.sh`` tests

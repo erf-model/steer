@@ -293,7 +293,8 @@ class SteadyPage(QtWidgets.QWidget):
             ("file", "From a file", "The wind at several heights."),
             ("column", "Column model", "The wind at one height; STEER solves its shape.")], 1, "How the wind is given")
         self.temperatures = self._choices("temperature", [
-            ("frozen", "Hold it fixed", "It stays as it arrives, at each height above the ground. It acts on the turbulence only."),
+            ("frozen", "Hold it fixed", "It stays as it arrives, at each height above the ground. It acts on the turbulence only. In a light wind over steep hills "
+                                                 "such a run may not become steady."),
             ("solved", "Solve it with the wind", "The wind carries it over the hills, and heavy cold air is slow to rise over them.")], 1, "Temperature")
         file_line, self.wind_name = self._file("wind_file", "Wind file", settings_mod.WIND_FILES)
         self.wind_text = theme.label("", "note")

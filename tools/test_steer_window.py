@@ -904,12 +904,20 @@ class PlotTests(QtTests):
                 if kind == "xy":
                     self.assertEqual((ax.get_xlabel(), ax.get_ylabel()), words[system][:2])
                     self.assertAlmostEqual(ax.get_xlim()[1], plots.half[0])
+                    edge = plots.site.ticks(system, "x", -plots.half[0], plots.half[0], -plots.half[1])[0]
+                    self.assertLess(max(abs(a - b) for a, b in zip(ax.get_xticks(), edge)), 1e-6)
                 elif kind in ("xz", "x"):
                     self.assertEqual(ax.get_xlabel(), words[system][0])
                     self.assertIn(words[system][2], ax.get_title())
                     self.assertTrue(ax.get_xticklabels()[0].get_text())
                 elif kind in ("yz", "y"):
                     self.assertEqual(ax.get_xlabel(), words[system][1])
+        plots.use("centre")
+        plots.fields["height"].setText("33")
+        plots.clear()                                                      # for another project
+        self.assertEqual([plots.fields[k].text() for k in ("x", "y", "height")], ["0", "0", "10"])
+        self.assertEqual(plots._place, (0.0, 0.0))
+        page._show_plots()
         plots.systems.setCurrentIndex(plots.systems.findData("utm"))
         self.typed(plots.fields["x"], "%.0f" % (east + 40.0))
         self.typed(plots.fields["y"], "%.0f" % (north + 10.0))
