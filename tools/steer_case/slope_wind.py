@@ -338,14 +338,22 @@ def heat_flux(sunlight, temperature, cloud, albedo, bowen, ground, speed, height
 
 
 def night_flux(absorbed, temperature, cloud, speed, height, z0):
-    """Qh (W/m2, negative) over ground that loses heat (cellDiurnal.cpp, after van Ulden and Holtslag, 1985)."""
-    wind = max(speed, LEAST_WIND)
+    """Qh (W/m2, negative) over ground that loses heat, for a wind of at least LEAST_WIND."""
+    try:
+        return night_state(absorbed, temperature, cloud, max(speed, LEAST_WIND), height, z0)[0]
+    except CaseError as err:
+        raise CaseError("%s: %s" % (KEY, "; ".join(err.problems)))
+
+
+def night_state(absorbed, temperature, cloud, speed, height, z0):
+    """(Qh, 1/L) over ground that loses heat (cellDiurnal.cpp, after van Ulden and Holtslag, 1985): the heat flux (W/m2,
+    negative) and the inverse of the Obukhov length (1/m, positive)."""
     log = np.log((height + z0) / z0)
     d3 = np.maximum(-absorbed + 96.0 - 60.0 * cloud, 0.0) / 2870.0
     shape = np.broadcast(absorbed, z0).shape
     z0, log, d3 = (np.broadcast_to(q, shape).ravel() for q in (z0, log, d3))
-    flux = np.zeros(z0.size)
-    left, ustar = np.arange(z0.size), KAPPA * wind / log
+    flux, inverse_length = np.zeros(z0.size), np.zeros(z0.size)
+    left, ustar = np.arange(z0.size), KAPPA * speed / log
     # From the neutral value down to the largest solution. Over very rough ground two solutions may be about to meet: the
     # steps are then small, and there are thousands. The columns that are done leave.
     for _ in range(200000):
@@ -354,16 +362,16 @@ def night_flux(absorbed, temperature, cloud, speed, height, z0):
         theta = temperature * (np.sqrt(a ** 2 + d3 * v ** 2 + 1.55 * v ** 3) - a)
         inv_l = KAPPA * G * theta / (temperature * ustar ** 2)
         psi = -17.0 * (np.exp(-0.29 * z0 * inv_l) - np.exp(-0.29 * (height + z0) * inv_l))
-        new = KAPPA * wind / (log - psi)
+        new = KAPPA * speed / (log - psi)
         done = np.abs(new - ustar) <= 1.0e-8 * ustar
         if done.any():
             flux[left[done]] = -heat_capacity(temperature) * new[done] * theta[done]
+            inverse_length[left[done]] = KAPPA * G * theta[done] / (temperature * new[done] ** 2)
             left, new, z0, log, d3 = (q[~done] for q in (left, new, z0, log, d3))
         ustar = new
         if left.size == 0:
-            return flux.reshape(shape)
-    raise CaseError("%s: the friction velocity over the cooling ground did not converge (wind %g m/s at %g m)"
-                    % (KEY, speed, height))
+            return flux.reshape(shape), inverse_length.reshape(shape)
+    raise CaseError("the friction velocity over the cooling ground did not converge (wind %g m/s at %g m)" % (speed, height))
 
 
 def slope_speed(flux, height, length, angle, temperature):

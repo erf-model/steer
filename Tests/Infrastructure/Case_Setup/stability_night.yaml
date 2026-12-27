@@ -1,0 +1,31 @@
+# The arriving air from the date, the time, the clouds and the wind (stability): a clear summer night, over 10 km of flat
+# ground. The tool gives wind.profile: gryning with the Obukhov length, and holds the temperature that goes with it.
+# check_case_setup.py: the wind and the temperature in the first column, and what is left of them 9 km further.
+case:
+  name: stability_night
+domain:
+  center_lat_lon: [40., -105.]
+  west: 5000.            # m from the centre
+  east: 5000.
+  south: 200.
+  north: 200.
+  top: 1000.             # m
+mesh:
+  cell_size: 100.        # m
+  max_grid_size: 64
+  hierarchy_levels: 2    # theta held needs a coarser level
+  layers: 40
+  first_layer: 4.        # m
+wind:
+  speed: 4.9             # m/s at wind.height
+  height: 10.            # m
+  direction: 270.        # degrees the wind comes from, clockwise from north
+  side_faces: periodic
+surface:
+  roughness: 0.03        # m
+stability:
+  time: 2026-07-15 02:00
+  utc_offset: -6         # MDT
+  air_temperature: 20.   # degrees C
+solver:
+  max_iterations: 1500

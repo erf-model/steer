@@ -457,6 +457,49 @@
      - erf
      - erf or xyz (buildings.format). Accepts erf, xyz.
 
+``stability``: Stable, neutral or unstable air from the date, the time, the clouds and the wind.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 14 48
+
+   * - Key
+     - Unit
+     - Default
+     - Meaning and accepted values
+   * - ``stability.time``
+     - –
+     - none
+     - Local date and time, YYYY-MM-DD HH:MM: the arriving air is made stable, neutral or unstable as the sun, the clouds and the wind at that time make it. The tool sets atmosphere.theta with the heat flux or the sounding and, in stable air, wind.profile and wind.obukhov_length. Not with atmosphere.theta, surface_heat_flux, lapse_rate, inversion, sounding or latitude, wind.obukhov_length, a wind.profile other than gryning, a geostrophic or couette drive, wind.speed_grid, wind.upstream_roughness: auto, slope_wind.time or solver.mode: mass_consistent. Needs domain.center_lat_lon (for stable air 5 degrees or more from the equator), wind.speed and wind.height. Absent: the air is what atmosphere says. Accepts see the text.
+   * - ``stability.utc_offset``
+     - h
+     - none
+     - Local time less UTC (-7 for MST, -6 for MDT). Required with time. Accepts a number ≥ -12 and ≤ 14.
+   * - ``stability.air_temperature``
+     - degrees C
+     - none
+     - Air temperature near the ground, for its radiation. Required with time. Accepts a number ≥ -60 and ≤ 60.
+   * - ``stability.cloud_cover``
+     - –
+     - 0
+     - Share of the sky covered by cloud. Accepts a number ≥ 0 and ≤ 1.
+   * - ``stability.albedo``
+     - –
+     - 0.25
+     - Share of the sunlight the ground reflects (WindNinja: grass and brush 0.25, trees 0.1). Accepts a number ≥ 0 and ≤ 1.
+   * - ``stability.bowen_ratio``
+     - –
+     - 1
+     - Sensible over latent heat flux of the ground by day (WindNinja: 1). Accepts a number > 0.
+   * - ``stability.ground_heat_fraction``
+     - –
+     - 0.15
+     - Share of the net radiation that goes into the soil by day (WindNinja: 0.15). Accepts a number ≥ 0 and < 1.
+   * - ``stability.very_stable``
+     - –
+     - refuse
+     - A calm night whose Obukhov length is below 10 m, where the data of the wind profile end. refuse: the case is not written. limit: 10 m is taken, and a note says so. Accepts refuse, limit.
+
 ``slope_wind``: Winds up and down the slopes, driven by the sun.
 
 .. list-table::

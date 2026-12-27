@@ -1,0 +1,30 @@
+# The arriving air from the date, the time, the clouds and the wind (stability): a sunny summer afternoon, over 10 km of
+# flat ground. The tool gives atmosphere.theta: surface_flux and the ground's heat flux. check_case_setup.py: the heat the
+# air has gained 8 km from the inflow face is that flux times 8 km.
+case:
+  name: stability
+domain:
+  center_lat_lon: [40., -105.]
+  west: 5000.            # m from the centre
+  east: 5000.
+  south: 200.
+  north: 200.
+  top: 1000.             # m
+mesh:
+  cell_size: 100.        # m
+  layers: 40
+  first_layer: 4.        # m
+wind:
+  speed: 4.              # m/s at wind.height
+  height: 10.            # m
+  direction: 270.        # degrees the wind comes from, clockwise from north
+  side_faces: periodic
+surface:
+  roughness: 0.03        # m
+stability:
+  time: 2026-07-15 14:00
+  utc_offset: -6         # MDT
+  air_temperature: 26.   # degrees C
+  cloud_cover: 0.3
+solver:
+  max_iterations: 1500

@@ -15,7 +15,7 @@ S, J, L, A, R = (os.path.join("..", "steer_window", n + ".py") for n in ("settin
 P, K, C, W, H = (os.path.join("..", "steer_window", n + ".py")
                  for n in ("steadypage", "work", "canvas", "window", "homepage"))
 F, V, G, T = (os.path.join("..", "steer_window", n + ".py") for n in ("windfile", "plots", "logparse", "theme"))
-N = "nlcd.py"
+N, Y = "nlcd.py", "surface_air.py"
 B, X = (os.path.join("..", "steer_window", n + ".py") for n in ("stability", "axes"))
 PROJECTS = [
  ("A20", A, "solved air from the case's zero", "rise = base if settings_mod.solves_theta(s) else 0.0", "rise = 0.0"),
@@ -116,26 +116,26 @@ SITE = [
  ("B2", B, "the calm night's limit alike at every L", " * gryning.GRAVITY * value / theta0) ** (1.0 / 3.0)\n", " * gryning.GRAVITY * 100.0 / theta0) ** (1.0 / 3.0)\n"),
  ("B3", B, "a night too calm for the height", "    except CaseError:\n        least", "    except ZeroDivisionError:\n        least"),
  ("B4", B, "more heat than the sun gives", '    if air == "unstable" and heat_flux(prof, theta0) > most', '    if False and heat_flux(prof, theta0) > most'),
- ("B5", B, "the sign of the heat flux", "return -prof.ustar ** 3 * theta0", "return prof.ustar ** 3 * theta0"),
+ ("B5", Y, "the sign of the heat flux", "return -prof.ustar ** 3 * theta0", "return prof.ustar ** 3 * theta0"),
  ("B6", B, "the least wind of a heat flux without its least L", '    if given == "flux":\n        nearest', '    if False:\n        nearest'),
- ("B7", B, "the slope of stable air without its 5", "return gryning.STABLE_B * -heat_flux", "return -heat_flux"),
- ("B8", B, "stable air with no rise above its layer", "if stable and foot < STABLE_DEPTH:", "if False:"),
- ("B9", B, "the ground that the air arrives over left out", "[0.0] + [base + z for z in heights]", "[0.0] + [z for z in heights]"),
- ("B10", B, "the night's temperature from the lowest ground", "low = STABLE_LAPSE * base if stable else 0.0", "low = 0.0"),
- ("B11", B, "16 for 9 in the unstable function", "1.0 - 16.0 * zeta", "1.0 - 9.0 * zeta"),
- ("B12", B, "the temperature ends at the domain's top", "heights.append(end + top)", "heights.append(end + 1.0)"),
- ("B13", B, "an inversion that jumps", "(start + width, strength)]", "(start + 1.0, strength)]"),
- ("B14", B, "the lapse rate from the inversion's foot", "lapse * max(0.0, z - at[-1])", "lapse * max(0.0, z - at[1])"),
+ ("B7", Y, "the slope of stable air without its 5", "return gryning.STABLE_B * -heat_flux", "return -heat_flux"),
+ ("B8", Y, "stable air with no rise above its layer", "if stable and foot < STABLE_DEPTH:", "if False:"),
+ ("B9", Y, "the ground that the air arrives over left out", "[0.0] + [base + z for z in heights]", "[0.0] + [z for z in heights]"),
+ ("B10", Y, "the night's temperature from the lowest ground", "low = STABLE_LAPSE * base if stable else 0.0", "low = 0.0"),
+ ("B11", Y, "16 for 9 in the unstable function", "1.0 - 16.0 * zeta", "1.0 - 9.0 * zeta"),
+ ("B12", Y, "the temperature ends at the domain's top", "heights.append(end + top)", "heights.append(end + 1.0)"),
+ ("B13", Y, "an inversion that jumps", "(start + width, strength)]", "(start + 1.0, strength)]"),
+ ("B14", Y, "the lapse rate from the inversion's foot", "lapse * max(0.0, z - at[-1])", "lapse * max(0.0, z - at[1])"),
  ("B15", B, "ln(z/z0) in the neutral profile", "math.log((height + z0) / z0), z0, math.inf", "math.log(height / z0), z0, math.inf"),
  ("B16", B, "unstable lengths among the stable", '"unstable": (-WEAKEST, gryning.UNSTABLE_L_MAX)', '"unstable": (-WEAKEST, WEAKEST)'),
  ("B17", B, "300 K at any ground", "f=coriolis(lat), theta0=theta0,", "f=coriolis(lat), theta0=THETA,"),
  ("B21", B, "stable air that warms too fast, by its length", "most_ustar = min(most_ustar, steepest_ustar)", "pass"),
- ("B22", B, "stable air that warms too fast, by its flux", 'if air == "stable" and given == "flux" and _steep', 'if False and _steep'),
+ ("B22", B, "stable air that warms too fast, by its flux", 'if air == "stable" and given == "flux" and steep', 'if False and steep'),
  ("B23", B, "a least wind that is refused", "        if value < 0.0:  ", "        if False:  "),
  ("S54", S, "a result out of date by a setting without effect", "if name not in unused}", "}"),
  ("S55", S, "a change of the inversion unseen", "        if not gives_theta(s):\n            unused", "        if True:\n            unused"),
- ("B18", B, "the slope above the domain at its top", "if z < end})", "if z < end + top})"),
- ("B19", B, "the unstable layer through the inversion", "np.interp(min(z, highest), layer, rise)", "np.interp(z, layer, rise)"),
+ ("B18", Y, "the slope above the domain at its top", "if z < end})", "if z < end + top})"),
+ ("B19", Y, "the unstable layer through the inversion", "np.interp(min(z, highest), layer, rise)", "np.interp(z, layer, rise)"),
  ("B20", B, "the calm night's limit at 300 K only", "* value / theta0) ** (1.0 / 3.0)\n", "* value / THETA) ** (1.0 / 3.0)\n"),
  ("S53", S, "the rise of stable air left out", "arriving_sounding(s, air or stability.log_law(1.0, 10.0, 0.1), top", "arriving_sounding(s, stability.log_law(1.0, 10.0, 0.1), top"),
  ("S14", S, "the strength near the equator", "if lat is not None and abs(lat) < stability.LATITUDE:", "if False:"),

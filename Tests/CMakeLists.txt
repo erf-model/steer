@@ -5190,6 +5190,11 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_slope_wind
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_slope_wind_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # The arriving air from the date, the time and the clouds (tools/steer_case/stability.py, stability in the case description).
+    add_test(NAME steer_stability_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_stability
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_stability_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # The landscape file (tools/steer_case/lcp.py and landscape.py, surface.landscape) on files made in the test; its
     # GeoTIFF tests and the comparison with GDAL's driver skip without rasterio.
     add_test(NAME steer_landscape_selftest
@@ -5245,7 +5250,7 @@ if(_steer_case_python EQUAL 0)
                    ${STEER_MPIEXEC_PREFLAGS})
         endif()
         foreach(case IN ITEMS flat_sweep flat_nest column_target column_axis hill upstream gryning jet
-                wind_grid wind_grid_uniform wind_grid_adjust fast landscape)
+                wind_grid wind_grid_uniform wind_grid_adjust fast landscape stability stability_night)
             set(_case_dir ${CMAKE_CURRENT_BINARY_DIR}/run/rt_case_setup_${case})
             file(MAKE_DIRECTORY ${_case_dir})
             add_test(NAME rt_case_setup_${case}
@@ -5295,7 +5300,7 @@ if(_steer_case_python EQUAL 0)
     endif()
 else()
     message(STATUS "STEER: PyYAML or numpy not found for ${Python3_EXECUTABLE}; "
-                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_atm_selftest, steer_gis_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_slope_wind_selftest, steer_landscape_selftest, steer_conveniences_selftest, steer_package_selftest, "
+                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_atm_selftest, steer_gis_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_slope_wind_selftest, steer_stability_selftest, steer_landscape_selftest, steer_conveniences_selftest, steer_package_selftest, "
                    "steer_dem_selftest, steer_projects_selftest, steer_site_selftest, steer_window_selftest, rt_case_setup_*, rt_slope_wind, rt_library_ensemble and "
                    "rt_library_hill are not registered")
 endif()

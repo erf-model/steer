@@ -12,6 +12,7 @@ import re
 import numpy as np
 
 from steer_case import CaseError, gryning, wind
+from steer_case.surface_air import FREE_LAPSE
 
 SPEEDS = (0.5, 100.0)              # m/s
 LOWEST = (1.0, 200.0)              # m: the lowest height of a file
@@ -22,7 +23,6 @@ TURN_NOTE = 10.0                   # degrees from which the page says so
 LENGTH_CAP = 100.0                 # m, turb.max_geom_lscale's default: the length of the arriving turbulence
 MOST_ROWS = 10000
 LEAST_RISE = 1.0e-3               # of a height over the one before it: the table is written with 8 digits
-FREE_LAPSE = 0.0033                # K/m, of the potential temperature above a stable file: the standard atmosphere's, g/cp - 0.0065
 LEVELS = 60                        # of the table between z0 and the domain's top
 
 

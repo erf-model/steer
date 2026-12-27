@@ -23,6 +23,8 @@ the case description (`docs/case_setup.rst`).
 | `fast.yaml` | `solver.mode: mass_consistent` (no solve) on `mesh.preset: coarse`: the hill of `hill.yaml` from 240 degrees, over a domain twice as long as wide. |
 | `fast_by_hand.inputs` | The same case as a hand-written deck, which reads the terrain of the `fast` folder. |
 | `landscape.yaml` | `surface.landscape` with `trees: canopy`: one landscape file (`.lcp`, 25 m cells) of grass west and forest with clearings east of the centre gives the terrain, the roughness and the canopy. |
+| `stability.yaml` | `stability` (the arriving air from the date, the time, the clouds and the wind): 4 m/s on a sunny July afternoon over 10 km of flat ground. |
+| `stability_night.yaml` | The same section on a clear summer night, 4.9 m/s. |
 | `check_case_setup.py` | Copies a YAML file to the run directory (writes `hill.asc` for `hill` and `fast`, `regional.xyz` for `upstream`, `land.lcp` for `landscape` and `speed.asc` and `direction.asc` for `wind_grid*`), writes the case, runs `run.sh` and checks the result. |
 
 ## Data and acknowledgements
@@ -96,6 +98,13 @@ ln(z + z0) between the cell centres around 10 m.
   next), and the wind of the lowest cell over that of the last cell below 20 m is the stable log law's
   (ln((z + z0)/z0) + 5 z/L) to 2 %; 9 km from the inflow face the largest wind is within 2 % and 25 m of the jet's, and
   the 10 m wind within 15 % of the first column's. Measured on 2 ranks: 17.99 m/s, 1.1 %; 18.11 m/s at 209 m, 7.9 %.
+- `stability`: STEER's steady verdict, and the heat the air gains between 1 and 8 km from the inflow face (the sum over a
+  column of u (theta - 300 K) dz) is the heat flux of the energy balance, 0.188 K m/s, to 5 %. Measured on 2 ranks:
+  0.13 %. Mutant: a soil share of 0.25 in place of 0.15 gives 12 %.
+- `stability_night`: STEER's steady verdict; below 20 m the first column's wind is the stable log law's with L = 63 m to 2 %;
+  its temperature at 15 m is Dyer's (0.01 K), and so is that of the column 9 km further; the wind there at 50 and 100 m is
+  within 10 % of the first column's. Measured on 2 ranks: 0.9 %, 0.0004 K, 1.6 % and 4.5 %. The 10 m wind is not checked: it
+  rises by 14 %. Mutant: a cloud cover of 0.4 in place of 0 gives a temperature 0.12 K off.
 - `wind_grid`: u = 8 + 0.001 x and v = 2 - 0.001 y (m/s, x and y in m) at 10 m. In the solved run's checkpoint, u on the
   west face and v on the south face are the log law of that wind at each point to 1e-5; the east and north faces are
   outflow faces; STEER's steady verdict. Measured on 1, 2 and 4 ranks: 4.8e-12.
@@ -124,7 +133,8 @@ ln(z + z0) between the cell centres around 10 m.
 ## CTest
 `rt_case_setup_flat_sweep`, `rt_case_setup_flat_nest`, `rt_case_setup_column_target`, `rt_case_setup_column_axis`,
 `rt_case_setup_hill`, `rt_case_setup_upstream`, `rt_case_setup_gryning`, `rt_case_setup_jet`, `rt_case_setup_wind_grid`,
-`rt_case_setup_wind_grid_uniform`, `rt_case_setup_wind_grid_adjust`, `rt_case_setup_fast`, `rt_case_setup_landscape`
+`rt_case_setup_wind_grid_uniform`, `rt_case_setup_wind_grid_adjust`, `rt_case_setup_fast`, `rt_case_setup_landscape`, `rt_case_setup_stability`,
+`rt_case_setup_stability_night`
 (labels `regression;smoke`; not on Windows, where `run.sh` cannot run). They and `steer_case_selftest` (the tool's
 unit tests, `tools/test_steer_case.py`) are registered only when the configure's Python has PyYAML and numpy.
 `steer_input_checker_selftest` runs the deck checker's unit tests (standard library only).
