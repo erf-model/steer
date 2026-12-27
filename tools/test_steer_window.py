@@ -692,8 +692,9 @@ class WindPageTests(QtTests):
         self.assertFalse(page.theta_box.isVisibleTo(page))
         page.airs.buttons["stable"].click()
         self.assertTrue(page.theta_box.isVisibleTo(page))
-        page.temperatures.buttons["solved"].click()
-        self.assertEqual(project.load(page.project.folder).settings["temperature"], "solved")
+        self.assertTrue(page.temperatures.buttons["solved"].isChecked())               # held air may not settle in a light wind
+        page.temperatures.buttons["frozen"].click()
+        self.assertEqual(project.load(page.project.folder).settings["temperature"], "frozen")
         path = os.path.join(self.dir, "mast.txt")
         for row, asked in (("300", False), ("303", True)):
             with open(path, "w") as out:

@@ -2597,12 +2597,14 @@ automatic choice; a layer that would reach higher ends at the inversion. It star
 height by 10 to 20 % each, so at 1000 m they are 100 to 200 m high and at 5000 m 500 to 1000 m: an inversion thinner than a cell is spread over it. The domain is made high enough for the inversion to end below 0.7 of its height, as the
 air above is damped. A higher domain has more cells.
 
-In stable air, and in neutral air with an inversion, the page also asks what to do with the **temperature**. *Hold it fixed* (``atmosphere.theta: frozen``, the default) keeps the potential
-temperature of the arriving air at each height above the ground. It weakens the turbulence, and puts no buoyancy force on the wind. *Solve it with
-the wind* (``atmosphere.theta: capped``) lets the wind carry it over the hills, with the buoyancy force; the ground neither heats nor cools the air. The temperature of
+In stable air, and in neutral air with an inversion, the page also asks what to do with the **temperature**. *Solve it with the wind*
+(``atmosphere.theta: capped``, the default) lets the wind carry the potential temperature over the hills, with the buoyancy force; the ground
+neither heats nor cools the air. *Hold it fixed* (``atmosphere.theta: frozen``) keeps that of the arriving air at each height above the
+ground. It weakens the turbulence, and puts no buoyancy force on the wind.
+Over the steep sides of Big Southern Butte, stable air of 4 m/s at 10 m became steady with the temperature solved, and did not with it held.
+A project saved while holding was the default keeps it.
+The temperature of
 unstable air is always held, and it does not keep the wind's profile: over 9 km of flat ground the wind at 10 m fell by 16 %, towards that of neutral air. With the heat flux at the ground the runs tried over Big Southern Butte did not become steady.
-Over the steep sides of Big Southern Butte, stable air of 4 m/s at 10 m did not become steady with the
-temperature held, and did with it solved.
 In neutral air of one temperature nothing is asked. A wind file whose temperature rises only above the domain's top is asked about too, as the
 page does not know the top yet; its case is neutral.
 
@@ -2660,7 +2662,7 @@ same checks run again before a run, so a value typed into ``steer_project.json``
      - The lowest height must be at least 5 roughness lengths of the ground upwind. The potential temperature may not fall
        with height
    * - Temperature of stable air
-     - hold it fixed, solve it
+     - solve it (default), hold it fixed
      - To be solved, the temperature of a wind file must still rise at the top of the domain
    * - Column model
      - 20° or more from the equator

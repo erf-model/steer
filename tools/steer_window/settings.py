@@ -28,7 +28,7 @@ DEFAULTS = {
     # the temperature over the layer the ground sets: automatic, or an inversion and the lapse rate (K/km) over it
     "theta_from": "auto", "ground_theta": 300.0, "inversion_base": 1000.0, "inversion_width": 200.0, "inversion_strength": 5.0,
     "lapse_rate": 3.0,
-    "temperature": "frozen",
+    "temperature": "solved",
     "method": "full", "detail": "medium",
 }
 
@@ -58,7 +58,7 @@ PROFILE = {"ground_theta": ((230.0, 330.0), "The temperature at the ground", "K"
            "inversion_width": ((10.0, 2000.0), "The width of the inversion", "m"),
            "inversion_strength": ((0.0, 30.0), "The strength of the inversion", "K"),
            "lapse_rate": ((0.0, 20.0), "The lapse rate", "K per km")}
-TEMPERATURES = ("frozen", "solved")  # of air that is not all of one temperature: abl.theta frozen (held as it arrives) or capped (solved with the wind)
+TEMPERATURES = ("solved", "frozen")  # of air that is not all of one temperature: abl.theta frozen (held as it arrives) or capped (solved with the wind)
 THETA_KEYS = {"frozen": "frozen", "solved": "capped"}
 WIND_FILES = (".txt", ".csv", ".dat")
 METHODS = ("quick", "full")

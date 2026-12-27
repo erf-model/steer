@@ -235,7 +235,7 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(got["canopy"], {"height_file": "data/h.xyz", "lai_file": "data/a.xyz", "cd": 0.2})
 
     def test_stable_quick_and_one_roughness(self):
-        got = settings.case_description(given(air="stable", speed=4.0, ground="water"), "t", self.FILES, 100.0)
+        got = settings.case_description(given(air="stable", speed=4.0, ground="water", temperature="frozen"), "t", self.FILES, 100.0)
         self.assertEqual((got["wind"]["profile"], got["wind"]["obukhov_length"]), ("gryning", 100.0))
         heights, theta = (got["atmosphere"]["sounding"][k] for k in ("heights", "theta"))
         self.assertEqual(heights, [0.0, 100.0, 1000.0, 2000.0])
@@ -363,11 +363,12 @@ class WindFileTests(Folder):
         files = dict(CaseTests.FILES, wind="data/wind_table.dat")
         got = settings.case_description(given(wind_from="file", wind_file=path), "t", files, 100.0, 0.27, base=50.0,
                                         convergence=-1.4)
+        held = settings.case_description(given(wind_from="file", wind_file=path, temperature="frozen"), "t", files, 100.0, 0.27)
         self.assertEqual({k: got["wind"][k] for k in ("profile", "table", "upstream_roughness")},
                          {"profile": "table", "table": "data/wind_table.dat", "upstream_roughness": 0.27})
         self.assertAlmostEqual(got["wind"]["direction"], 241.4, places=9)        # the middle, 240, from grid north
         self.assertNotIn("speed", got["wind"])
-        self.assertEqual(got["atmosphere"]["theta"], "frozen")
+        self.assertEqual((got["atmosphere"]["theta"], held["atmosphere"]["theta"]), ("capped", "frozen"))      # solved by default
         self.assertEqual(got["atmosphere"]["sounding"]["heights"][:3], [0.0, 60.0, 160.0])
         got = settings.case_description(given(wind_from="column"), "t", self.files_of(files), 100.0)
         self.assertEqual((got["wind"]["drive"], got["wind"]["speed"]), ("geostrophic_inflow", 8.0))

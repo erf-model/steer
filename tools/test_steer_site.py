@@ -165,15 +165,15 @@ class AirTests(unittest.TestCase):
     def test_settings_without_effect(self):
         """A look at another air, its strength or an inversion that is not used leaves the result as it is; one that is used does not."""
         s = given(speed=4.0)
-        for changes, same in ((dict(obukhov_length=-100.0, heat_flux=0.1, strength_from="flux", temperature="solved", lapse_rate=9.0), True),
+        for changes, same in ((dict(obukhov_length=-100.0, heat_flux=0.1, strength_from="flux", temperature="frozen", lapse_rate=9.0), True),
                               (dict(air="stable"), False), (dict(theta_from="given"), False), (dict(wind_file="a.txt"), True),
                               (dict(wind_from="column"), False), (dict(speed=5.0), False), (dict(length_km=9.0), False)):
             self.assertEqual(settings.in_effect(dict(s, **changes)) == settings.in_effect(s), same, changes)
         for base, changes, same in (
                 (dict(air="stable"), dict(heat_flux=-0.03), True), (dict(air="stable"), dict(obukhov_length=90.0), False),
-                (dict(air="stable", strength_from="flux"), dict(heat_flux=-0.03), False), (dict(air="stable"), dict(temperature="solved"), False),
-                (dict(air="unstable"), dict(temperature="solved"), True), (dict(theta_from="given"), dict(ground_theta=280.0), False),
-                (dict(theta_from="given"), dict(temperature="solved"), False), (dict(wind_from="column"), dict(air="stable"), True),
+                (dict(air="stable", strength_from="flux"), dict(heat_flux=-0.03), False), (dict(air="stable"), dict(temperature="frozen"), False),
+                (dict(air="unstable"), dict(temperature="frozen"), True), (dict(theta_from="given"), dict(ground_theta=280.0), False),
+                (dict(theta_from="given"), dict(temperature="frozen"), False), (dict(wind_from="column"), dict(air="stable"), True),
                 (dict(wind_from="file", wind_file="a.txt"), dict(speed=9.0), True),
                 (dict(wind_from="file", wind_file="a.txt"), dict(wind_file="b.txt"), False)):
             s = given(**base)
@@ -220,8 +220,8 @@ class ProfileTests(projects_tests.PrepareBase):
                 (dict(inversion_strength=-1.0), "inversion_strength", "between 0 and 30 K"),
                 (dict(lapse_rate=-6.5), "lapse_rate", "between 0 and 20 K per km"),
                 (dict(inversion_strength=6.0, inversion_width=29.0), "inversion_width", "at least 30 m wide"),
-                (dict(lapse_rate=0.0, temperature="solved"), "lapse_rate", "To be solved"),
-                (dict(lapse_rate=0.0, inversion_strength=0.0), "inversion_strength", "the same at every height"),
+                (dict(lapse_rate=0.0), "lapse_rate", "To be solved"),
+                (dict(lapse_rate=0.0, inversion_strength=0.0, temperature="frozen"), "inversion_strength", "the same at every height"),
                 (dict(lapse_rate=20.0, inversion_base=5000.0), "lapse_rate", "would rise by 64 K"),
                 (dict(theta_from="guess"), "theta_from", "choose one of"), (dict(temperature="melted"), "temperature", "choose one of"),
                 (dict(method="quick"), "method", "an inversion")):
@@ -230,7 +230,7 @@ class ProfileTests(projects_tests.PrepareBase):
             found = settings.check(given(**dict(self.GIVEN, **changes)))
             self.assertEqual(list(found), [name], (changes, found))
             self.assertIn(words, found[name])
-        for changes in (dict(inversion_width=30.0), dict(lapse_rate=0.0), dict(inversion_strength=0.0), dict(temperature="solved"),
+        for changes in (dict(inversion_width=30.0), dict(lapse_rate=0.0, temperature="frozen"), dict(inversion_strength=0.0), dict(temperature="frozen"),
                         dict(theta_from="auto", lapse_rate="?"), dict(wind_from="column", lapse_rate="?")):
             self.assertEqual(settings.check(given(**dict(self.GIVEN, **changes))), {}, changes)
         self.assertEqual(settings.check(given(theta_from="given")), {})                          # the values it starts from
@@ -249,7 +249,7 @@ class ProfileTests(projects_tests.PrepareBase):
 
     def test_the_domain_holds_the_inversion(self):
         """Its upper 30 % is damped: 1000 m of inversion top over a relief of 200 m needs 1715 m; solved, over a rim at 100 m, 1572 m."""
-        s = given(**self.GIVEN)
+        s = given(**dict(self.GIVEN, temperature="frozen"))
         self.assertEqual([settings.domain_top(200.0), settings.domain_top(200.0, s), settings.domain_top(900.0, s)], [1000.0, 1800.0, 3600.0])
         self.assertEqual(settings.domain_top(200.0, dict(s, temperature="solved"), 100.0), 1600.0)
 
@@ -284,7 +284,7 @@ class AirCaseTests(projects_tests.PrepareBase):
 
     def test_a_night_given_by_its_heat_flux(self):
         """The case takes the length that the flux has over the ground upwind, and the table has that profile."""
-        self.assertFalse(self.prepare(air="stable", speed=4.0, strength_from="flux", heat_flux=-0.02).result.errors)
+        self.assertFalse(self.prepare(air="stable", speed=4.0, strength_from="flux", heat_flux=-0.02, temperature="frozen").result.errors)
         deck = self.deck()
         z0 = float(deck["bc.inflow_z0"])
         prof = gryning.solve(4.0, 10.0, z0, heat_flux=-0.02, f=gryning.wind.coriolis_parameter(LAT))
@@ -374,15 +374,16 @@ class AreaTests(projects_tests.PrepareBase):
 
     def test_an_area_too_narrow_for_the_detail(self):
         """20 km by 2 km at coarse detail is 24 cells across. Held air needs a coarser grid of 16 or more before it: the page says so."""
-        for air, refused in ((dict(air="unstable", obukhov_length=-100.0), True), (dict(air="stable"), True), (dict(theta_from="given"), True),
-                             (dict(), False), (dict(air="stable", temperature="solved"), False)):
+        for air, refused in ((dict(air="unstable", obukhov_length=-100.0), True), (dict(air="stable", temperature="frozen"), True),
+                             (dict(theta_from="given", temperature="frozen"), True), (dict(), False), (dict(air="stable"), False),
+                             (dict(theta_from="given"), False)):
             for sizes in (dict(width_km=20, length_km=2), dict(width_km=2, length_km=20)):
                 found = settings.check(given(speed=4.0, ground="grass", detail="coarse", **dict(air, **sizes)))
                 self.assertEqual(list(found), ["detail"] if refused else [], air)
                 self.assertIn("only 24 cells across", found.get("detail", "only 24 cells across"))
                 self.assertEqual(settings.check(given(speed=4.0, ground="grass", detail="medium", **dict(air, **sizes))), {})
-        self.assertEqual(settings.check(given(speed=4.0, ground="grass", detail="coarse", air="stable", width_km=12, length_km=2)), {})
-        self.assertFalse(self.prepare(speed=4.0, air="stable", width_km=8, length_km=2).result.errors)
+        self.assertEqual(settings.check(given(speed=4.0, ground="grass", detail="coarse", air="stable", temperature="frozen", width_km=12, length_km=2)), {})
+        self.assertFalse(self.prepare(speed=4.0, air="stable", temperature="frozen", width_km=8, length_km=2).result.errors)
 
     def test_the_rim_of_each_side(self):
         """On a slope up to the east the ground between the area and the domain's west face is that of the X sizes."""

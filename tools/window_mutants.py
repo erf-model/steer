@@ -101,6 +101,7 @@ PROJECTS = [
  ("S34", S, "an inversion above the domain taken for stable air", 'windfile.read(s["wind_file"]).stable_below(top - base):', "True:"),
  ("F15", F, "neutral air above a stable file", "above = FREE_LAPSE * np", "above = 0.0 * np"),
  ("S35", S, "a held temperature written as solved", '"solved": "capped"}', '"solved": "frozen"}'),
+ ("S71", S, "the temperature held by default", '"temperature": "solved",', '"temperature": "frozen",'),
  ("S36", S, "a temperature that cannot be solved", 'if s["temperature"] == "solved" and not theta[-1] > theta[-2]:', "if False:"),
  ("S37", S, "the calm night's direction from true north", '"direction": (float(s["direction"]) - convergence) % 360.0}', '"direction": float(s["direction"])}'),
  ("A19", A, "the calm night's table from true north", 'float(s["direction"]) - convergence)\n', 'float(s["direction"]))\n'),
