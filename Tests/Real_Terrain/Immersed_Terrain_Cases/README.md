@@ -5,7 +5,9 @@ The measured cases of `../WindNinja2019` and `../IshiharaZhou` run twice in the 
 terrain-following mesh (`body_fitted`) and with the ground immersed in a flat mesh
 (`terrain.representation = immersed_forcing`, [docs](../../../docs/immersed_terrain.rst)). The pair differs in the
 ground's representation only, so it shows what the immersed ground costs in cells and iterations and how far its
-winds are from the terrain-following run and from the measurements.
+winds are from the terrain-following run and from the measurements. A third deck per case puts the ground in a mesh
+that follows its lower envelope (`terrain.representation = hybrid`); it is the body-fitted deck with that one line
+added, on the same cells and layers.
 
 | Case | Wind | Body-fitted cells | Immersed cells | Layers of the immersed mesh |
 |---|---|---|---|---|
@@ -25,6 +27,7 @@ ground, since the ground can cut any of them. The Butte decks have half the hori
 | File | Role |
 |---|---|
 | `inputs_<case>_body_fitted`, `inputs_<case>_immersed` | The pairs. |
+| `inputs_<case>_hybrid` | The body-fitted deck on the hybrid mesh. |
 | `zlevels_bolund.txt`, `zlevels_askervein.txt`, `zlevels_ridge.txt`, `zlevels_butte.txt` | The layers of the immersed meshes. |
 | `sample_masts.py` | Speed-up at the masts and along the lines from either kind of plotfile. |
 | `compare_masts.py` | Bolund and Askervein: both runs against the masts; sections of speed and k. |
@@ -62,7 +65,12 @@ mkdir bolund_270_immersed && cd bolund_270_immersed
 cp ../inputs_bolund_270_immersed deck && cp ../zlevels_bolund.txt zlevels.txt
 mpirun -np 4 <build>/steer deck terrain.file=<data>/bolund.xyz mesh.zlevels_file=zlevels.txt > log
 ```
-Then, with `<data>` the folder the `prepare` step wrote:
+A hybrid deck needs no levels file. From this folder:
+```bash
+mkdir bolund_270_hybrid && cd bolund_270_hybrid && cp ../inputs_bolund_270_hybrid deck
+mpirun -np 4 <build>/steer deck terrain.file=<data>/bolund.xyz > log
+```
+Then, for a body-fitted and an immersed run, with `<data>` the folder the `prepare` step wrote:
 ```bash
 python3 compare_masts.py bolund_270 <body-fitted folder> <immersed folder> bolund_270.png <data>
 python3 compare_ridge.py smooth <body-fitted folder> <immersed folder> ridge_smooth.png <data>
@@ -76,7 +84,7 @@ python3 compare_fields.py --body-fitted <body-fitted folder> --immersed <immerse
 The full-size runs take minutes (Bolund, the ridge) to hours (Askervein, the Butte) on four ranks.
 
 ## Expected Results
-The numbers of this section predate three changes and have not been rerun: the wall stress on an open side face now
+The numbers of this section, except those under Hybrid mesh, predate three changes and have not been rerun: the wall stress on an open side face now
 comes from the edge column (it was half there), the default `turb.face_mean` of an immersed ground is `logarithmic`
 (it was `arithmetic`, also in the body-fitted decks), and `terrain.small_volfrac = 0.1`, which the immersed decks set,
 was found to raise the error of `immersed_forcing` on a 100 m ridge (rms of the wind at 20 m from 4.8 % to 12.2 %,
@@ -116,6 +124,33 @@ The rows above were run before wall cells lost their tolerance (docs, Immersed t
 rule, Askervein (2 m layers) and the two ridges have the same wall cells, and a rerun of Askervein changes `u` by at
 most 0.002 m/s (364 iterations). Bolund gains 29 wall cells (34199 to 34228) and the Butte 1058 (25759 to 26817);
 those rows have not been rerun.
+
+### Hybrid mesh
+The `inputs_<case>_hybrid` decks against the body-fitted decks, on 4 ranks (2026-12-27). Both runs use `turb.face_mean = logarithmic`.
+All 14 runs reached the steady verdict.
+
+| Case | Measure | Body-fitted | Hybrid | Iterations (body-fitted / hybrid) | rms difference at 10 m |
+|---|---|---|---|---|---|
+| Bolund 270 | rms speed-up error at 5 m, line B | 0.114 | 0.029 | 189 / 188 | 0.9 % |
+| Bolund 239 | rms speed-up error at 5 m, line A | 0.074 | 0.128 | 209 / 208 | 1.7 % |
+| Bolund 90 | rms speed-up error at 5 m, line B | 0.163 | 0.176 | 290 / 229 | 2.3 % |
+| Askervein 210 | rms speed-up error at 10 m, line A | 0.123 | 0.151 | 200 / 221 | 3.1 % |
+| | line AA | 0.077 | 0.129 | | |
+| | line B | 0.116 | 0.149 | | |
+| Ridge, smooth | rms U error (198 points) | 0.263 m/s | 0.163 m/s | 546 / 653 | 6.6 % |
+| Ridge, rough | rms U error (187 points) | 0.577 m/s | 0.546 m/s | 651 / 659 | 1.3 % |
+| Butte 222 | rms speed error at 3 m (40 sensors) | 3.22 m/s | 5.77 m/s | 422 / 263 | 12.9 % (6.7 %) |
+
+The last column is the rms over the columns of the hybrid minus the body-fitted speed at 10 m above the ground, in
+per cent of the mean body-fitted speed, without the four cells next to the side faces. The number in
+brackets has only the columns whose first whole cell lies at 10 m or lower (94 % of them; all of them in the other
+cases). On the Butte the median sensor has its first whole cell at 17 m, so the 3 m value comes from partly solid
+cells; read from the whole cells only, with the log law below, the sensor error is 4.48 m/s. Keep the body-fitted mesh on such coarse, steep
+terrain (docs, Immersed terrain, Hybrid mesh).
+
+The scripts above read the flat levels of an immersed run and cannot read a hybrid
+one, so these runs were sampled with another script, which is not in the repository; on the body-fitted Bolund and Askervein runs it gives the values of
+`sample_masts.py` within 0.001.
 
 ## CTest
 | Name | Label | What it checks |

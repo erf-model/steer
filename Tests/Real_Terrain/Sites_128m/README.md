@@ -172,8 +172,9 @@ iteration counts can differ). On all four the last residual to reach its floor i
 | Perdigão | `zlevels_128m.txt` | **205** | 8.4e-6 | 4.99e-5 | 4253 |
 | Flatirons | `zlevels_128m.txt` | **217** | 5.7e-6 | 4.93e-5 | 7275 |
 
-This table is measured with the present defaults (2026-12-26). The level choices, the `zjacobi` runs and the speeds
-below are from 2026-11-23, with `turb.face_mean = arithmetic`, and were not repeated.
+The hybrid runs of this table have the present defaults (2026-12-26); the terrain-following totals are those of the first
+table (2026-11-23). The level choices and the `zjacobi`
+runs below are from 2026-11-23, with `turb.face_mean = arithmetic`, and were not repeated.
 
 `terrain.lee_turn = 0.25` keeps all four from a steady state (`docs/immersed_terrain.rst`, Lee turn): r stayed near 0.4
 at Altamont after 350 iterations, between 0.2 and 0.4 on the Butte after 120 and near 0.2 on the Flatirons after 190,
@@ -192,20 +193,36 @@ With `steady.sweep = zjacobi` (the sweep immersed grounds needed before), the fo
 0.17 after 260, Perdigão 0.17 after 150 and the Flatirons 0.017 after 440. Only Altamont is a like-for-like
 comparison with the LU-SGS runs above (359 iterations on the same levels).
 
-The speeds differ from the terrain-following runs near the ground. On the same 127 levels (the terrain-following
-Altamont deck run on `zlevels_128m_hybrid.txt` without sequencing: 405 iterations, and within 0.03 m/s of its
-56-level answer on average at 10 m), the hybrid Altamont is slower by 2.4 m/s on average at 10 m above the ground, 1.5 m/s at
-40 m and 0.2 m/s at 200 m; above 500 m the two agree within 0.3 m/s. The other three use the same levels in both runs:
+**Recommendation: keep the terrain-following decks on these sites.** The hybrid runs need fewer iterations, but their
+wind near the ground differs from the terrain-following one by 9 to 40 % (rms at 10 m, above the partly solid cells). These sites have no
+measurements here, so the comparison does not show which run is right; on `Immersed_Terrain_Cases/inputs_butte_222_*`,
+a similar mesh with measurements, the terrain-following run is closer. The runs of 2026-12-27 (4 ranks, both with
+`turb.face_mean = logarithmic`, which the terrain-following decks do not set) are compared column by column at equal
+height above the ground, without the four cells next to each side face:
 
-| Case | Mean difference at 10 m | 40 m | 200 m | 1000 m | Columns at 10 m with \|ΔS\| > 1 m/s |
-|---|---|---|---|---|---|
-| Butte | -0.22 m/s | -0.22 | -0.11 | +0.04 | 482 of 4353 |
-| Perdigão | -0.46 m/s | -0.48 | -0.30 | +0.04 | 636 of 5254 |
-| Flatirons | -0.76 m/s | -0.41 | -0.09 | +0.31 | 474 of 1177 |
+| Case | Mean difference at 10 m | 40 m | 200 m | 1000 m | rms at 10 m, all columns | rms at 10 m, above the partly solid cells (share of the columns) | rms at 40 m | Columns at 10 m with \|ΔS\| > 1 m/s |
+|---|---|---|---|---|---|---|---|---|
+| Altamont | -2.64 m/s | -1.51 | -0.19 | +0.09 | 45 % | 40 % (55 %) | 21 % | 2795 of 3136 |
+| Butte | -0.57 m/s | -0.25 | -0.11 | +0.04 | 22 % | 9.1 % (84 %) | 16 % | 1121 of 5184 |
+| Perdigão | -0.67 m/s | -0.49 | -0.30 | +0.04 | 23 % | 15 % (68 %) | 12 % | 1841 of 7744 |
+| Flatirons | -0.62 m/s | -0.41 | -0.11 | +0.31 | 42 % | 35 % (37 %) | 32 % | 1037 of 3136 |
 
-The speeds are compared column by column at equal height above the ground, from the cells with no solid part, away
-from the four cells next to each side face. The largest local differences reach 11 m/s on the Butte, up to 500 m
-above the ground. The cause of the differences has not been studied yet.
+The differences are hybrid minus terrain-following; the rms is in per cent of the mean terrain-following speed at that
+height. The terrain-following runs took 669, 6172, 4184 and 6871 iterations on the 128 m level (without the coarse
+levels), the hybrid runs the counts of the table above. The largest local difference is 13 m/s, on the Butte 500 m above
+the ground.
+
+- On the Butte the difference grows with the gap between the mesh's lower face and the ground: the hybrid speed at 10 m is
+  0.99 of the terrain-following one where the gap is below 5 m and 0.85 where it is 40 to 80 m, above the partly solid cells
+  (`docs/immersed_terrain.rst`, Hybrid mesh, has all sites).
+- Altamont is slow nearly everywhere; its median gap is 45 m. Its two runs have different levels (56 layers
+  terrain-following, 127 hybrid). In the runs of 2026-11-23 the terrain-following Altamont deck on the 127 levels
+  was within 0.03 m/s of its 56-level answer on average at 10 m, so the levels do not explain the difference.
+- `tools/hybrid_width.py` reports for each of the four sites that no width meets both of its rules.
+
+The cause has not been tested. The steps that the ground makes from column to column and, on the stretched levels, the
+thicker layers at the ground where the gap is large are possible ones. The pairs also differ in `turb.shear_stencil`
+(hybrid `log_law`, terrain-following `central`); its effect was not separated.
 
 ## CTest
 | Test | Ranks | Labels | What it checks |
