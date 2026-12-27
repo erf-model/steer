@@ -6,7 +6,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from steer_case import CaseError, geo, nlcd
 
-from . import places, plots, prepare, results, stability, theme, windfile
+from . import clock, places, plots, prepare, results, stability, theme, windfile
 from . import project as project_mod
 from . import settings as settings_mod
 from .canvas import SiteMap, picture
@@ -18,11 +18,15 @@ NAMES = {"site": "Site", "wind": "Wind", "run": "Run", "results": "Results"}
 STEP_OF = {name: step for step, names in {
     "site": ("place", "width_km", "length_km", "terrain_file", "season", "ground", "z0", "roughness_file", "forest", "tree_file", "density"),
     "wind": ("wind_from", "wind_file", "speed", "height", "direction", "air", "strength_from", "obukhov_length",
-             "heat_flux", "theta_from", *settings_mod.PROFILE, "temperature"), "run": ("method", "detail")}.items() for name in names}
+             "heat_flux", *clock.FIELDS, "theta_from", *settings_mod.PROFILE, "temperature"), "run": ("method", "detail")}.items() for name in names}
 SIZES = (("width_km", "X, west to east"), ("length_km", "Y, south to north"))
 PROFILE_TITLES = {"ground_theta": "Temperature at the ground (K)", "inversion_base": "Inversion starts at (m above the ground)",
                   "inversion_width": "Inversion width (m)", "inversion_strength": "Inversion strength (K)",
                   "lapse_rate": "Lapse rate above it (K per km)"}
+CLOCK_TITLES = (("local_time", "Local date and time", ""),
+                ("utc_offset", "Local time less UTC (hours)", "-7 for Mountain Standard Time, -6 for Mountain Daylight Time."),
+                ("air_temperature", "Air temperature (°C)", ""),
+                ("cloud_cover", "Cloud cover (0 to 1)", "0 is a clear sky, 1 is overcast."))
 COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 DETAIL_NOTES = {"coarse": "For a first look.", "medium": "Good for most sites.", "fine": "Takes the longest."}
 TERRAIN_WAIT_MS = 600                    # after the last change of the area, before the ground is fetched
@@ -158,7 +162,8 @@ class SteadyPage(QtWidgets.QWidget):
     def _field(self, name, title):
         field = QtWidgets.QLineEdit()
         field.setAccessibleName(title)
-        field.textEdited.connect(lambda text: self._edit(name, self._typed(text)))
+        read = self._typed if name in settings_mod.NUMBERS else str.strip
+        field.textEdited.connect(lambda text: self._edit(name, read(text)))
         return field
 
     @staticmethod
@@ -273,7 +278,9 @@ class SteadyPage(QtWidgets.QWidget):
                                            "the logarithm of the height."),
                                           ("stable", "Clear, calm night (stable air)", "The speed grows faster with height."),
                                           ("unstable", "Sunny day (unstable air)", "The speed grows more slowly with height. The "
-                                           "temperature is held as it arrives.")],
+                                           "temperature is held as it arrives."),
+                                          (clock.AIR, "From the date, time and clouds", "STEER works out whether the ground "
+                                           "warms or cools the air, and how much.")],
                                   1, "Shape with height")
         self.givens = self._choices("strength_from", [("length", "Obukhov length", ""), ("flux", "Surface heat flux", "")], 2,
                                     "How stable or unstable", centred=True)
@@ -288,6 +295,16 @@ class SteadyPage(QtWidgets.QWidget):
         self.strength_box = QtWidgets.QWidget()
         self.strength_box.setLayout(theme.column(theme.label("How stable or unstable?", "h3"), self.givens,
                                                  self._error("strength_from"), strength, self.strength_note, self.air_text, spacing=8))
+        self.clock_fields, asked = {}, theme.column(spacing=8)
+        for name, title, note in CLOCK_TITLES:
+            field = self.clock_fields[name] = self._field(name, title)
+            asked.addLayout(theme.column(theme.label(title, "h3"), field, self._error(name),
+                                         *([theme.label(note, "note")] if note else [])))
+        self.clock_fields["local_time"].setPlaceholderText(clock.FORM)
+        self.clock_text, self.clock_warning = theme.label("", "note"), theme.Message("warning")
+        self.clock_box = QtWidgets.QWidget()
+        self.clock_box.setLayout(theme.column(theme.label("When, and what weather?", "h3"), asked, self.clock_text,
+                                              self.clock_warning, spacing=8))
         self.sources = self._choices("wind_from", [
             ("described", "Speed, direction and shape", "The wind at one height."),
             ("file", "From a file", "The wind at several heights."),
@@ -335,7 +352,7 @@ class SteadyPage(QtWidgets.QWidget):
         return theme.column(
             theme.label("What is the wind?", "h1"),
             theme.column(theme.label("How is the wind given?", "h3"), self.sources, self._error("wind_from"), spacing=8),
-            self.file_box, self.point_box, self.shape_box, self.strength_box, self.above_box, self.theta_box, self.column_text,
+            self.file_box, self.point_box, self.shape_box, self.clock_box, self.strength_box, self.above_box, self.theta_box, self.column_text,
             theme.column(theme.label("Roughness upwind", "h3"), self.upwind_text, self.upwind_error, self.upwind_retry, self.open_wind),
             spacing=20)
 
@@ -536,6 +553,10 @@ class SteadyPage(QtWidgets.QWidget):
                             *((f, k) for k, f in self.profile_fields.items())):
             if not field.hasFocus() or self._typed(field.text()) != s[name]:
                 field.setText(_number_text(s[name]))
+        for name, field in self.clock_fields.items():
+            shown = field.text().strip() if name == "local_time" else self._typed(field.text())
+            if not field.hasFocus() or shown != s[name]:
+                field.setText(_number_text(s[name]))
         for name, slider in self.sizes.items():
             self._show_on_slider(slider, s[name], 1)
         self._show_on_slider(self.direction, s["direction"], 5)
@@ -569,6 +590,7 @@ class SteadyPage(QtWidgets.QWidget):
                 self.strength_boxes[name].setVisible(s["strength_from"] == given)
             self.strength_note.setText("From %g to %g%s" % (low, high, " m." if s["strength_from"] == "length" else (
                 " K m/s; 0.1 K m/s is about %g W/m²." % (0.1 * stability.WATTS))))
+        self.clock_box.setVisible("local_time" in needed)
         self.above_box.setVisible("theta_from" in needed)
         self.profile_box.setVisible(settings_mod.gives_theta(s))
         self.theta_box.setVisible(settings_mod.asks_temperature(s))
@@ -591,7 +613,7 @@ class SteadyPage(QtWidgets.QWidget):
         for w in (self.place, self.find, self.suggest_box, self.terrain_link, *self.sizes.values(),
                   *self.size_fields.values(), self.seasons, self.from_map, self.grounds,
                   self.z0, self.roughness_link, self.forest, self.forest_box, self.speed, self.height_field, self.direction,
-                  self.direction_field, self.compass, self.airs, self.strength_box, self.above_box, self.temperatures, self.sources, self.file_box, self.methods, self.details):
+                  self.direction_field, self.compass, self.airs, self.clock_box, self.strength_box, self.above_box, self.temperatures, self.sources, self.file_box, self.methods, self.details):
             w.setEnabled(not busy and (w is not self.find or self._place_task is None))
         self.seasons.setEnabled(not busy and s["ground"] not in ("other", "file"))      # it changes nothing there
         if sized:
@@ -706,17 +728,21 @@ class SteadyPage(QtWidgets.QWidget):
             self._ground_caption()
 
     def _say_air(self, s, problems):
-        """What the strength given comes to with this wind over the ground upwind: L from Q, or Q from L."""
-        known = (settings_mod.has_layers(s) and self._upwind_z0 is not None and not self._upwind[1]
+        """What the strength given comes to with this wind over the ground upwind, L from Q or Q from L; or the air of the time."""
+        timed = clock.used(s)
+        known = ((timed or settings_mod.has_layers(s)) and self._upwind_z0 is not None and not self._upwind[1]
                  and not self._wind_problems(problems) and "place" not in problems)
-        text = ""
+        text = warning = ""
         if known:
             try:
                 text = "With this wind: " + settings_mod.air_words(s, self._upwind_z0)
+                warning = clock.warning(s, self._upwind_z0) if timed else ""
             except CaseError:                      # refused beside the roughness upwind
                 pass
-        self.air_text.setText(text)
-        self.air_text.setVisible(bool(text))
+        for label, own in ((self.air_text, not timed), (self.clock_text, timed)):
+            label.setText(text if own else "")
+            label.setVisible(own and bool(text))
+        self.clock_warning.show_text(warning)
 
     @staticmethod
     def _upwind_settings(s):
