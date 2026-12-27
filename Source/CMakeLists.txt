@@ -28,6 +28,7 @@ set(STEER_SOURCES
     LogShear.cpp
     HybridTerrain.cpp
     ImmersedTerrain.cpp
+    SlopeWind.cpp
     MassFlux.cpp
     Forcing.cpp
     Residual.cpp

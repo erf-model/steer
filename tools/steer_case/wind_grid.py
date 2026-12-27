@@ -7,7 +7,7 @@ read from there. The case tool makes that parent in three steps:
    parent's own wind, and :meth:`WindGrid.write` saves them as wind_grid.npy;
 2. wind_grid/inputs (:func:`parent_deck`) is a run without a solve: it writes a checkpoint that holds the case's
    profile, REFERENCE_SPEED at wind.height from the south-west, over the case's ground;
-3. :func:`fill` (between the two runs, from run.sh or the set-up window) multiplies every column of that checkpoint:
+3. :func:`fill` (between the two runs, from run.sh or the window) multiplies every column of that checkpoint:
    u and v by the factors of step 1 and k by the square of the speed's factor, and sets w to 0. The profile's shape stays STEER's own.
 
 The parent has cells twice the case's and reaches PARENT_MARGIN of its cells beyond the domain on every side.

@@ -83,6 +83,14 @@ def _pgf(nx, ny, nz):
     return struct.pack("<3i", nx, ny, nz) + bytes(16 * nx * ny * nz)
 
 
+SLOPE = "steady.stage = none\ninit.slope_wind_file = s.bin\n"
+
+
+def _slope(nx, ny):
+    """An init.slope_wind_file of zeros for nx x ny columns."""
+    return struct.pack("<2i", nx, ny) + bytes(24 * nx * ny)
+
+
 CASES = [
     # --- the bases themselves ---------------------------------------------------------------------------
     ("base_plain", "plain", "", ["W steady.stage"], ["E *"]),
@@ -129,6 +137,17 @@ CASES = [
      ["E turb.convective_fraction turbulence"], []),
     ("convective_theta_solved", "solve", "turb.convective_zi_file = zi.xyq\n", ["E turb.convective turbulence"], []),
     ("convective_off_ok", "solve", "turb.convective = none\n", [], ["E turb.convective"]),
+    # init.slope_wind_file: the file, and the wind it needs
+    ("slope_ok", "guess", SLOPE, [], ["E *", "W *"], {"files": {"s.bin": _slope(16, 16)}}),
+    ("slope_missing", "guess", SLOPE, ["E init.slope_wind_file files"], []),
+    ("slope_empty", "guess", "steady.stage = none\ninit.slope_wind_file = \"\"\n", ["E init.slope_wind_file files"], []),
+    ("slope_other_mesh", "guess", SLOPE, ["E init.slope_wind_file files"], [], {"files": {"s.bin": _slope(16, 15)}}),
+    ("slope_short", "guess", SLOPE, ["E init.slope_wind_file files"], [], {"files": {"s.bin": _slope(16, 16)[:-8]}}),
+    ("slope_no_header", "guess", SLOPE, ["E init.slope_wind_file files"], [], {"files": {"s.bin": b"\x10\x00"}}),
+    ("slope_no_wind", "plain", SLOPE, ["E init.slope_wind_file init"], [], {"files": {"s.bin": _slope(16, 16)}}),
+    ("slope_restart", "plain", SLOPE + "io.restart = old00010\ninit.alpha_v = 0.5\nbc.surface_z0 = 0.1\n", [],
+     ["E init.slope_wind_file", "E init.alpha_v", "E bc.surface_z0", "E io.restart"],
+     {"files": {"s.bin": _slope(16, 16), "old00010/Header": "steer checkpoint\n"}, "dirs": ("old00010",)}),
     # forcing.pressure_gradient_file: the file's header and size against the mesh, and what it refuses
     ("pgf_ok", "solve", PGF, [], ["E forcing.pressure_gradient_file"], {"files": {"pg.bin": _pgf(16, 16, 8)}}),
     ("pgf_missing", "solve", PGF, ["E forcing.pressure_gradient_file files"], []),

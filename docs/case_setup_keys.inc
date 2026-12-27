@@ -457,6 +457,45 @@
      - erf
      - erf or xyz (buildings.format). Accepts erf, xyz.
 
+``slope_wind``: Winds up and down the slopes, driven by the sun.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 14 48
+
+   * - Key
+     - Unit
+     - Default
+     - Meaning and accepted values
+   * - ``slope_wind.time``
+     - –
+     - none
+     - Local date and time, YYYY-MM-DD HH:MM: adds the wind the sun and the cooling ground drive up and down the slopes at that time, a layer on the finished wind (init.slope_wind_file): on the fast wind before its adjustment, or on a solved run's checkpoint in a second short run. Needs terrain.file, domain.center_lat_lon, wind.speed, wind.height and atmosphere.theta: neutral; not with nests, terrain.smooth_retries, a canopy or buildings. Absent: no slope wind. Accepts see the text.
+   * - ``slope_wind.utc_offset``
+     - h
+     - none
+     - Local time less UTC (-7 for MST, -6 for MDT). Required with time. Accepts a number ≥ -12 and ≤ 14.
+   * - ``slope_wind.air_temperature``
+     - degrees C
+     - none
+     - Air temperature near the ground. Required with time. Accepts a number ≥ -60 and ≤ 60.
+   * - ``slope_wind.cloud_cover``
+     - –
+     - 0
+     - Share of the sky covered by cloud. Accepts a number ≥ 0 and ≤ 1.
+   * - ``slope_wind.albedo``
+     - –
+     - 0.25
+     - Share of the sunlight the ground reflects (WindNinja: grass and brush 0.25, trees 0.1). Accepts a number ≥ 0 and ≤ 1.
+   * - ``slope_wind.bowen_ratio``
+     - –
+     - 1
+     - Sensible over latent heat flux of the ground by day (WindNinja: 1). Accepts a number > 0.
+   * - ``slope_wind.ground_heat_fraction``
+     - –
+     - 0.15
+     - Share of the net radiation that goes into the soil by day (WindNinja: 0.15). Accepts a number ≥ 0 and < 1.
+
 ``model``: Closure settings.
 
 .. list-table::
@@ -571,7 +610,7 @@
    * - ``run.executable``
      - –
      - steer
-     - The STEER executable: a name on PATH or a path. run.sh runs it from each step's folder (column/, nest_*/ are one deeper), so give an absolute path there; the case set-up window takes a relative path from the case file's folder. Accepts text.
+     - The STEER executable: a name on PATH or a path. run.sh runs it from each step's folder (column/, nest_*/ are one deeper), so give an absolute path. Accepts text.
    * - ``run.mpi_launcher``
      - –
      - mpiexec -n {ranks}

@@ -24,7 +24,7 @@ const char* const kKeys[] = {"first_guess", "z_agl_min", "alpha_h", "alpha_v", "
                              "column_rib_max", "column_rib_min", "column_time", "column_dt", "column_wall_k",
                              "column_z0", "column_cooling_rate", "column_finish", "column_low_latitude_cutoff",
                              "column_velocity_sponge_height", "column_velocity_sponge_timescale",
-                             "column_stop_theta"};
+                             "column_stop_theta", "slope_wind_file"};
 
 //! A profile component at every point (ghosts included) of a field of type
 //! T, at the point's height above its column's ground floored at h_min.
@@ -123,6 +123,7 @@ InitOptions read_init_options ()
     pp.query("obrien", ob);
     if (ob != 0 && ob != 1) { amrex::Abort("steer: init.obrien must be 0 or 1"); }
     opt.obrien = (ob == 1);
+    pp.query("slope_wind_file", opt.slope_wind_file);
     const auto err = check_init_options(opt);
     if (!err.empty()) {
         std::string all = "steer: invalid inputs:";
@@ -207,6 +208,8 @@ std::vector<std::string> check_init_options (const InitOptions& opt)
     }
     if (opt.first_guess == InitOptions::FirstGuess::none) {
         for (const auto& k : opt.given) {
+            // init.slope_wind_file adjusts a checkpoint's wind too (SlopeWind.H check_slope_wind).
+            if (!opt.slope_wind_file.empty() && (k == "slope_wind_file" || k == "alpha_h" || k == "alpha_v" || k == "projection")) { continue; }
             if (k != "first_guess") { err.emplace_back("init." + k + " has no effect without init.first_guess = profile, column or nest"); }
         }
     } else {

@@ -104,11 +104,11 @@ Prefer a window?
 
 .. code-block:: bash
 
-   PATH=$REPO/build-rel:$PATH python3 $REPO/tools/steer_gui.py hill_neutral.yaml
+   PATH=$REPO/build-rel:$PATH python3 $REPO/tools/steer_gui.py
 
-This opens the same YAML file as a form with a map, the checker's findings and a Run button. Run it from
-``runs/first``. It also needs ``PySide6`` and ``pyqtgraph``. The Run button looks for
-``steer`` on ``PATH``, or takes the full path from ``run.executable``.
+This asks for a folder for your projects, then for a site and a wind, runs steer and shows the wind on a map. It also
+needs ``PySide6``, and ``matplotlib`` for its plots. It looks for ``steer`` on ``PATH``; **Solver settings** names another. :doc:`case_setup`
+describes it.
 
 Next steps
 ----------

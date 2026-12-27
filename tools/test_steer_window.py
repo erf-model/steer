@@ -1,23 +1,18 @@
-"""Tests of the case set-up window, tools/steer_gui.py and tools/steer_window/ (CTest steer_window_selftest).
-
-The parts with no Qt (field text, the log reader, the run steps) always run. The window's own tests need PySide6
-and pyqtgraph and are skipped without them; they run with QT_QPA_PLATFORM=offscreen (set here when unset).
-
-    - the form has one widget per key of the schema (test_one_widget_per_key)
-    - a YAML file read into the form and saved again is unchanged (test_yaml_round_trip_*)
-    - a refused key marks its own field (test_refused_key_marks_*)
-    - the Library tab: one wind and a distribution drawn and exported; skipped without PySide6
-      (LibraryTabTests)
+"""Tests of the STEER window, tools/steer_gui.py and tools/steer_window/ (CTest steer_window_selftest): the log reader,
+the run steps, and the pages driven offscreen (skipped without PySide6). What is behind the pages without Qt is in
+test_steer_projects.py.
 
     cd tools && python3 -m unittest -v test_steer_window
 """
 import copy
 import glob
+import importlib.util
 import os
 import stat
 import sys
 import tempfile
 import textwrap
+import threading
 import time
 import unittest
 from unittest import mock
@@ -30,18 +25,19 @@ import numpy as np  # noqa: E402
 import yaml  # noqa: E402
 
 import make_steer_case  # noqa: E402
+import test_steer_library as library_tests  # noqa: E402
+import test_steer_projects as projects_tests  # noqa: E402
 from steer_case import CaseError, load_yaml, resume, validate  # noqa: E402
 from steer_case.schema import SPEC  # noqa: E402
-from steer_window import logparse, runplan, values  # noqa: E402
+from steer_window import logparse, project, results, runplan, settings  # noqa: E402
 
 try:
-    from PySide6 import QtCore, QtWidgets
-    import pyqtgraph  # noqa: F401
+    from PySide6 import QtCore, QtGui, QtWidgets
+    from steer_window import startpage, steadypage, work
     HAVE_QT = True
 except ImportError:
     HAVE_QT = False
-
-CASE_FILES = sorted(glob.glob(os.path.join(HERE, "..", "Tests", "Infrastructure", "Case_Setup", "*.yaml")))
+HAVE_PLOTS = importlib.util.find_spec("matplotlib") is not None
 
 # lines 18-24 of the log of Tests/Infrastructure/Case_Setup/flat_nest.yaml (steer at 02058da)
 LOG = """\
@@ -53,92 +49,6 @@ steer: SIMPLEC stage: 2 lusgs sweeps (ghosts lagged, overlap 0, sequential order
     10  4.149e+00  lusgs        6.260e-04  3.599e-04  1.535e-05  1.384e-01  1.776e-07  1.636e-08  2.423e-01
     20  8.775e+00  lusgs        2.060e-05  1.137e-05  6.525e-06  3.655e-03  2.002e-08  2.594e-09  1.030e-01
 """
-
-
-def every_key_case():
-    """A case description that gives every key (nests: two patches), each with a value of its kind."""
-    def sample(key):
-        if key.kind in ("number", "integer"):
-            if key.words:
-                return key.words[0]
-            lo = key.lo if key.lo is not None else (key.hi - 2 if key.hi is not None else 1)
-            hi = key.hi if key.hi is not None else lo + 3
-            return int(lo) + 1 if key.kind == "integer" else lo + 0.5 * (hi - lo)
-        if key.kind == "flag":
-            return True
-        if key.kind == "string":
-            return "text 1"
-        if key.kind == "path":
-            return "data/dem.asc"
-        if key.kind == "choice":
-            return key.choices[-1]
-        if key.kind == "numbers":
-            lo = key.lo if key.lo is not None else 0.0
-            return [lo + 1.0, lo + 2.5][:key.length or 2]
-        if key.kind == "strings":
-            return list(key.choices[:2]) if key.choices else ["a", "b"]
-        if key.kind == "any":
-            return {"steady.cfl0": 2.0, "turb.tke_floor": None, "io.plot_file": "out_plt"}
-        raise AssertionError(key.kind)
-    raw = {}
-    for name, key in values.field_names():
-        values.set_path(raw, name, sample(key))
-    raw["nests"] = [{n: sample(k) for n, k in values.nest_spec().items()} for _ in range(2)]
-    raw["nests"][1]["name"] = "second"
-    return raw
-
-
-# ---------------------------------------------------------------------------------------------------------------
-# No Qt
-# ---------------------------------------------------------------------------------------------------------------
-class ValueTextTests(unittest.TestCase):
-    def test_text_round_trip_by_kind(self):
-        for name, key in list(values.field_names()) + [("nests[0]." + n, k) for n, k in values.nest_spec().items()]:
-            raw = every_key_case()
-            value = values.get_path(raw, name) if not name.startswith("nests") else raw["nests"][0][name[9:]]
-            text = values.to_text(key, value)
-            self.assertNotIn("\n...", text, name)
-            self.assertEqual(values.from_text(name, key, text), (True, value), name)
-
-    def test_empty_text_is_not_given(self):
-        for name, key in values.field_names():
-            self.assertEqual(values.from_text(name, key, "  "), (False, None), name)
-
-    def test_texts_kept_as_typed(self):
-        key = SPEC["case"]["name"]
-        self.assertEqual(values.from_text("case.name", key, "012"), (True, "012"))      # not the number 12
-        key = SPEC["model"]["tke_floor"]
-        self.assertEqual(values.to_text(key, "1e-6"), "1e-6")                            # PyYAML's text for 1e-6
-        self.assertEqual(values.from_text("model.tke_floor", key, "1e-6"), (True, "1e-6"))
-        self.assertEqual(values.to_text(SPEC["solver"]["initial_blend"], [1.0, 0.5]), "1.0, 0.5")
-
-    def test_lists_without_brackets(self):
-        key = SPEC["domain"]["center_lat_lon"]
-        for text in ("57.2, -7.4", "57.2 -7.4", "57.2,-7.4", "[57.2, -7.4]", " 57.2 ,  -7.4 "):
-            self.assertEqual(values.from_text("domain.center_lat_lon", key, text), (True, [57.2, -7.4]), text)
-        key = SPEC["domain"]["half_width"]
-        self.assertEqual(values.from_text("domain.half_width", key, "3000"), (True, 3000))   # one number stays one
-        key = SPEC["atmosphere"]["damping"]["fields"]
-        self.assertEqual(values.from_text("atmosphere.damping.fields", key, "theta, u"), (True, ["theta", "u"]))
-
-    def test_bad_yaml_names_the_key(self):
-        with self.assertRaisesRegex(ValueError, r"^domain\.half_width = \[1,: not valid YAML"):
-            values.from_text("domain.half_width", SPEC["domain"]["half_width"], "[1,")
-
-    def test_problem_field(self):
-        names = {"mesh.layers", "terrain.border.flat_width", "nests[1].half_width", "steer_inputs", "wind.speed"}
-        pf = values.problem_field
-        self.assertEqual(pf("mesh.layers = 0: must be an integer ≥ 1", names), "mesh.layers")
-        self.assertEqual(pf("terrain.border.flat_width = -1: must be ...", names), "terrain.border.flat_width")
-        self.assertEqual(pf("nests[1].half_width: required", names), "nests[1].half_width")
-        self.assertEqual(pf("steer_inputs.steady.cfl0 = x: ...", names), "steer_inputs")
-        self.assertIsNone(pf("terrain.border: flat_width + slope_width = 900 m reaches the middle", names))
-        self.assertIsNone(pf("/tmp/case.yaml: not valid YAML", names))
-        self.assertEqual(pf("a.b.c = 1: ...", {"a", "a.b"}), "a.b")                 # the longest field
-
-    def test_unknown_parts(self):
-        raw = {"domain": {"top": 1.0, "bogus": 2}, "extra": [1], "nests": [{"name": "a"}], "case": "scalar"}
-        self.assertEqual(values.unknown_parts(raw), {"domain": {"bogus": 2}, "extra": [1], "case": "scalar"})
 
 
 class LogReaderTests(unittest.TestCase):
@@ -309,550 +219,998 @@ class FrozenTests(unittest.TestCase):
                 mock.patch.object(sys, "_MEIPASS", "/bundle", create=True):
             self.assertEqual(reference.default_reference_path(), os.path.join("/bundle", "Tests", "inputs_reference"))
         with open(os.path.join(HERE, "steer_gui.spec"), encoding="utf-8") as spec:
-            self.assertIn('os.path.join(HERE, "..", "Tests", "inputs_reference"), "Tests"', spec.read())
-
-
-# ---------------------------------------------------------------------------------------------------------------
-# The window (PySide6 and pyqtgraph)
-# ---------------------------------------------------------------------------------------------------------------
-@unittest.skipUnless(HAVE_QT, "PySide6 or pyqtgraph is not installed")
-class FormTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-
-    def setUp(self):
-        from steer_window.form import CaseForm
-        self.form = CaseForm()
-
-    def tearDown(self):
-        self.form.deleteLater()
-
-    def keyed_widgets(self):
-        return [w for w in self.form.findChildren(QtWidgets.QWidget) if w.property("steer_key")]
-
-    def test_one_widget_per_key(self):
-        """One widget per key, named after it, of the key's kind; each patch has one per nest key."""
-        names = [n for n, _ in values.field_names()]
-        self.assertEqual(sorted(self.form.fields), sorted(names))
-        self.assertEqual(sorted(w.objectName() for w in self.keyed_widgets()), sorted(names))
-        kinds = {"flag": QtWidgets.QComboBox, "choice": QtWidgets.QComboBox, "any": QtWidgets.QPlainTextEdit}
-        for name, key in values.field_names():
-            field = self.form.fields[name]
-            if name == "domain.center_lat_lon":           # a pair: two lines in one box
-                self.assertEqual([type(e) for e in field.edits], [QtWidgets.QLineEdit] * 2)
-                continue
-            self.assertIsInstance(field.widget, kinds.get(key.kind, QtWidgets.QLineEdit), name)
-            self.assertIn(key.range_text(), self.form.fields[name].widget.toolTip(), name)
-        self.form.add_nest()
-        self.form.add_nest()
-        nest = ["nests[%d].%s" % (i, n) for i in range(2) for n in values.nest_spec()]
-        self.assertEqual(sorted(w.objectName() for w in self.keyed_widgets()), sorted(names + nest))
-        self.form.remove_nest(self.form.nests[0])
-        self.assertEqual(sorted(self.form.all_fields()), sorted(names + nest[:len(values.nest_spec())]))
-
-    def round_trip(self, raw):
-        from steer_window.window import save_yaml
-        self.form.set_raw(copy.deepcopy(raw))
-        self.assertEqual(self.form.raw(), raw)
-        known = [k for k in SPEC if k in raw]
-        self.assertEqual(list(self.form.raw()), known + [k for k in raw if k not in SPEC])   # the schema's order
-        for section in known:                             # and inside each section, whatever the form's groups
-            if isinstance(SPEC[section], dict) and isinstance(raw[section], dict):
-                order = [k for k in SPEC[section] if k in raw[section]]
-                self.assertEqual([k for k in self.form.raw()[section] if k in SPEC[section]], order, section)
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "case.yaml")
-            save_yaml(path, self.form.raw())
-            self.assertEqual(load_yaml(path), raw)
-
-    def test_yaml_round_trip_case_files(self):
-        """The repository's case files, read into the form and saved, read back unchanged."""
-        self.assertGreaterEqual(len(CASE_FILES), 4)
-        for path in CASE_FILES:
-            with self.subTest(path=os.path.basename(path)):
-                self.round_trip(load_yaml(path))
-        self.round_trip(yaml.safe_load(make_steer_case.EXAMPLE))
-
-    def test_yaml_round_trip_every_key(self):
-        """Every key given (two patches, steer_inputs with a null), and keys the schema does not know."""
-        raw = every_key_case()
-        validate(raw)                                     # every sample value is one the schema accepts
-        self.round_trip(raw)
-        raw["domain"]["not_a_key"] = 4
-        raw["nests"][0]["not_a_key"] = [1, 2]
-        raw["another_section"] = {"a": 1}
-        self.round_trip(raw)
-        raw = yaml.safe_load(make_steer_case.EXAMPLE)
-        raw["case"]["name"] = True                        # name: yes, refused: the round trip must not change that
-        raw["mesh"]["layers"] = "40"
-        self.round_trip(raw)
-        self.assertRaisesRegex(CaseError, "case.name", validate, self.form.raw())
-
-    def test_placeholders_show_the_format_and_default(self):
-        fields = self.form.fields
-        hint = lambda name: fields[name].widget.placeholderText()          # noqa: E731
-        self.assertEqual(hint("domain.center"), "easting, northing")
-        self.assertEqual([e.placeholderText() for e in fields["domain.center_lat_lon"].edits],
-                         ["latitude (-90 to 90)", "longitude (-180 to 180)"])
-        self.assertEqual(hint("mesh.cell_size"), "number > 0")
-        self.assertEqual(hint("terrain.margin"), "number ≥ 0, or auto; default auto")
-        self.assertEqual(hint("mesh.layers"), "whole number ≥ 1")
-        self.assertEqual(hint("domain.utm_zone"), "1 to 60; empty: from the longitude")
-        self.assertEqual(hint("domain.half_width"), "one number, or east-west, north-south")
-        self.assertEqual(hint("atmosphere.reference_temperature"), "number > 0; default 300.0")
-        self.assertEqual(hint("solver.initial_blend"), "2 numbers > 0; default 1.0, 0.5")
-        self.assertEqual(hint("surface.roughness_map.classes"), "YAML (see the tooltip); default esa_cci")
-        self.assertEqual(fields["terrain.format"].widget.lineEdit().placeholderText(),
-                         "one of: auto, geotiff, esri_ascii, lcp, xyz; default auto")
-        for name, field in fields.items():
-            if field.edits is not None:
-                continue
-            text = field.widget.lineEdit().placeholderText() if isinstance(field.widget, QtWidgets.QComboBox) \
-                else field.widget.placeholderText()
-            self.assertTrue(text and "not given" not in text, name)
-        default = hint("solver.initial_blend").split("; default ")[1]
-        self.assertEqual(values.from_text("solver.initial_blend", SPEC["solver"]["initial_blend"], default),
-                         (True, [1.0, 0.5]))       # the default as shown is one the field takes
-
-    def shown(self, name):
-        field = self.form.all_fields()[name]
-        for form, index, f in self.form.rows.rows:
-            if f is field:
-                return form.isRowVisible(index)
-        return True
-
-    def test_basic_mode_shows_what_a_case_needs(self):
-        from steer_window import layout
-        self.form.set_raw({})
-        for name in self.form.fields:
-            self.assertEqual(self.shown(name), name in layout.BASIC, name)
-        visible = {self.form.tabText(i) for i in range(self.form.count()) if self.form.isTabVisible(i)}
-        self.assertEqual(visible, {"case", "domain", "terrain", "mesh", "wind", "surface", "solver", "run"})
-        self.form.set_advanced(True)
-        self.assertTrue(all(self.shown(n) for n in self.form.fields))
-        self.assertTrue(all(self.form.isTabVisible(i) for i in range(self.form.count())))
-        self.form.set_advanced(False)
-        self.assertFalse(self.shown("solver.cfl_max"))
-
-    def test_basic_mode_never_hides_a_value_or_a_refusal(self):
-        raw = yaml.safe_load(make_steer_case.EXAMPLE)
-        raw.setdefault("solver", {})["cfl_max"] = 8.0
-        self.form.set_raw(raw)
-        self.assertTrue(self.shown("solver.cfl_max"))
-        self.assertFalse(self.shown("solver.sweep"))
-        self.assertTrue(any(self.form.tabText(i) == "solver" and self.form.isTabVisible(i)
-                            for i in range(self.form.count())))
-        self.form.mark(["model.tke_floor = -1: must be 0, or >= 2.22e-16"])
-        self.assertTrue(self.shown("model.tke_floor"))
-        self.form.show_field("output.prefix")             # a finding on a hidden field shows every setting
-        self.assertTrue(self.form.advanced)
-
-    def test_latitude_and_longitude_boxes(self):
-        field = self.form.fields["domain.center_lat_lon"]
-        field.set_value([57.18855, -7.37267])
-        self.assertEqual([e.text() for e in field.edits], ["57.18855", "-7.37267"])
-        field.edits[0].setText("45.5")
-        self.assertEqual(field.value(), (True, [45.5, -7.37267]))
-        field.edits[0].setText("")
-        field.edits[1].setText("")
-        self.assertEqual(field.value(), (False, None))
-        field.edits[0].setText("45.5")                     # one box only: a list of one, refused by the builder
-        self.assertEqual(field.value(), (True, [45.5]))
-        field.set_value("north")                           # not a pair: kept whole
-        self.assertEqual(field.value(), (True, "north"))
-        field.set_value([1.0, 2.0, 3.0])                   # three entries: kept whole, not cut to two
-        self.assertEqual([e.text() for e in field.edits], ["1.0, 2.0, 3.0", ""])
-        self.assertEqual(field.value(), (True, [1.0, 2.0, 3.0]))
-
-    def test_paths_have_a_browse_button(self):
-        from steer_window.form import _relative
-        for name, key in values.field_names():
-            self.assertEqual(hasattr(self.form.fields[name], "browse_button"), key.kind == "path", name)
-        with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(_relative(os.path.join(tmp, "terrain", "dem.asc"), tmp), "terrain/dem.asc")
-            self.assertEqual(_relative(os.path.dirname(tmp), tmp), os.path.dirname(tmp))   # outside: absolute
-        field = self.form.fields["case.output_dir"]
-        with mock.patch.object(QtWidgets.QFileDialog, "getExistingDirectory", return_value=os.getcwd()):
-            field.browse_button.click()
-        self.assertEqual(field.text(), ".")
-
-    def test_refused_key_marks_its_field(self):
-        """The field the refusal names is marked, and no other."""
-        raw = yaml.safe_load(make_steer_case.EXAMPLE)
-        raw["mesh"]["layers"] = 0
-        raw["nests"] = [{"name": "a", "half_width": [200.0]}, {"name": "b"}]
-        self.form.set_raw(raw)
-        with self.assertRaises(CaseError) as err:
-            validate(self.form.raw())
-        marked = self.form.mark(err.exception.problems)
-        self.assertEqual(sorted(n for _, n in marked), ["mesh.layers", "nests[1].half_width"])
-        self.assertEqual(sorted(n for n, f in self.form.all_fields().items() if f.marked),
-                         ["mesh.layers", "nests[1].half_width"])
-        self.assertIn("mesh.layers = 0", self.form.fields["mesh.layers"].widget.toolTip())
-        self.form.mark([])
-        self.assertFalse(any(f.marked for f in self.form.all_fields().values()))
-
-    def test_refused_key_marks_text_that_is_not_yaml(self):
-        """A field whose text is not YAML is refused by name and marked."""
-        self.form.set_raw(yaml.safe_load(make_steer_case.EXAMPLE))
-        self.form.fields["domain.half_width"].set_text("[2000,")
-        with self.assertRaises(CaseError) as err:
-            self.form.raw()
-        self.form.mark(err.exception.problems)
-        self.assertEqual([n for n, f in self.form.all_fields().items() if f.marked], ["domain.half_width"])
-
-
-@unittest.skipUnless(HAVE_QT, "PySide6 or pyqtgraph is not installed")
-class WindowTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.dir = self._tmp.name
-
-    def tearDown(self):
-        self._tmp.cleanup()
-
-    def window(self, raw):
-        from steer_window.window import MainWindow, save_yaml
-        path = os.path.join(self.dir, "case.yaml")
-        save_yaml(path, raw)
-        w = MainWindow(path)
-        self.addCleanup(w.deleteLater)
-        return w
-
-    def test_refused_key_marks_the_field_from_check(self):
-        """Through the window: a refusal of the builder (two keys related) marks the key it names."""
-        raw = yaml.safe_load(make_steer_case.EXAMPLE)
-        raw["nests"] = [{"name": "a", "center": [0.0, 0.0], "half_width": 300.0, "blend_width": 100.0}]
-        w = self.window(raw)
-        self.assertIsNone(w.check())
-        self.assertEqual([n for n, f in w.form.all_fields().items() if f.marked], ["nests[0].blend_width"])
-        self.assertEqual(w.findings.item(0, 2).text(), "nests[0].blend_width")
-        self.assertIs(w.tabs.currentWidget(), w.findings)
-
-    def test_check_draws_and_write_fills_the_findings(self):
-        w = self.window(yaml.safe_load(make_steer_case.EXAMPLE))
-        result = w.check()
-        self.assertIsNotNone(result)
-        self.assertEqual((result.plan.nx, result.plan.ny, result.plan.layers), (80, 80, 32))
-        self.assertIn("80 x 80 x 32 cells", w.plan_view.caption.text())
-        w.form.fields["solver.cfl_max"].set_text("400")   # the deck checker has something to say about this
-        written = w.write_case()
-        self.assertTrue(os.path.isfile(os.path.join(self.dir, "flat_west", "inputs")))
-        self.assertEqual(load_yaml(w.path)["solver"]["cfl_max"], 400)        # Write saved the case file first
-        found = [(w.findings.item(i, 0).text(), w.findings.item(i, 1).text()) for i in range(w.findings.rowCount())]
-        expect = [(f.severity.name, rel) for rel, report in written.reports for f in report.sorted()]
-        self.assertEqual(found, expect)
-
-    def test_presets_menu_sets_the_fields(self):
-        """One click each: the fast run, a mesh preset over a cell size and layers, and back to the solve."""
-        w = self.window(yaml.safe_load(make_steer_case.EXAMPLE))
-        w.preset_actions["fast"].trigger()
-        w.preset_actions["coarse"].trigger()
-        raw = w.form.raw()
-        self.assertEqual(raw["solver"]["mode"], "mass_consistent")
-        self.assertEqual(raw["mesh"], {"preset": "coarse"})
-        plan = w.check().plan
-        self.assertEqual((plan.nx, plan.ny, plan.mass_consistent), (64, 64, True))
-        w.form.fields["mesh.cell_size"].set_text("50")
-        self.assertIsNone(w.check())
-        self.assertTrue(w.form.fields["mesh.preset"].marked)
-        w.preset_actions["fine"].trigger()
-        self.assertFalse(w.form.fields["mesh.preset"].marked)
-        w.preset_actions["steady"].trigger()
-        plan = w.check().plan
-        self.assertEqual((plan.nx, plan.ny, plan.mass_consistent), (144, 144, False))
-        self.assertNotIn("mode", w.form.raw().get("solver", {}))
-        bar = [a.text() for a in w.findChild(QtWidgets.QToolBar).actions()]
-        self.assertIn("Fast wind", bar)
-
-    def test_download_worker_ends_on_any_error(self):
-        from steer_window.window import DownloadWorker
-        worker = DownloadWorker((57.0, 57.1, -7.5, -7.4), os.path.join(self.dir, "d.asc"), self.dir, "zero")
-        got = []
-        worker.done.connect(lambda result, error: got.append((result, error)))
-        with mock.patch("steer_window.window.dem.download", side_effect=RuntimeError("socket closed")):
-            worker.run()
-        self.assertEqual(len(got), 1)
-        self.assertIsNone(got[0][0])
-        self.assertEqual(got[0][1].problems, ["terrain download: RuntimeError: socket closed"])
-
-    def test_terrain_image_keeps_the_east_column(self):
-        # here x0 + 35 * size falls an ulp short of x1: the last bin edge must reach x1 or that column is lost
-        import types
-        from steer_window.mapview import terrain_image
-        x0, x1 = -23990.255, -7191.023
-        X, Y = np.meshgrid(np.linspace(x0, x1, 101), np.linspace(-100.0, -100.0 + 0.3 * (x1 - x0), 31))
-        z = np.where(X == x1, 1.0, 0.0)
-        image, rect = terrain_image(types.SimpleNamespace(x=X.ravel(), y=Y.ravel(), z=z.ravel()), 35)
-        self.assertEqual(image.shape[1], 35)
-        self.assertGreater(np.nanmax(image[:, -1]), 0.0)
-        self.assertGreaterEqual(rect[2], x1 - x0)          # the image is drawn over every point
-
-    def test_layer_faces(self):
-        from steer_window.mapview import layer_faces
-
-        class P:
-            layers, top, dz0, stretch_ratio = 4, 15.0, 1.0, 2.0
-        self.assertEqual(list(layer_faces(P)), [0.0, 1.0, 3.0, 7.0, 15.0])
-        P.dz0 = None
-        self.assertEqual(list(layer_faces(P)), [0.0, 3.75, 7.5, 11.25, 15.0])
+            text = spec.read()
+        self.assertIn('os.path.join(HERE, "..", "Tests", "inputs_reference"), "Tests"', text)
+        self.assertIn('pathex=[HERE, os.path.join(HERE, "..", "extern_erf")]', text)       # steer_library reads plotfiles with it
+        self.assertIn('"erf_plotfile"', text)
 
 
 FAKE_STEER = '''#!{python}
-"""A stand-in for steer: prints an iteration table, writes what run.sh expects, and records its arguments."""
-import os, sys
-here = os.path.basename(os.getcwd())
+"""A stand-in for steer: records its arguments, prints an iteration table and ends as FAKE_STEER says."""
+import os, sys, time
+how = os.environ.get("FAKE_STEER", "steady")
 with open("args.txt", "w") as out:
     out.write(" ".join(sys.argv[1:]))
-if here == "column":
-    open("column_guess.dat", "w").write("table")
-    print("  forcing.ug = 7.5")
-    print("  forcing.vg = -1.25")
+print("MPI initialized with 1 MPI processes")
+print("steer: set-up: 5 s")
 print("  Iter        CFL  Line solver      u-res      v-res      w-res    tke-res  theta-res      p-res          r")
 for i in range(1, 4):
-    print("%6d  1.000e+00  lusgs        %9.3e  1.0e-03  1.0e-03  1.0e-03  1.0e-03  1.0e-03  1.000e+00" % (i, 10.0 ** -i))
+    print("%6d  1.000e+00  lusgs        %9.3e  1.0e-03  1.0e-03  1.0e-03  1.0e-03  1.0e-03  1.000e-0%d" % (i, 10.0 ** -i, i))
 sys.stdout.flush()
-if os.environ.get("FAKE_STEER_SLEEP") == here:
-    import time
+if how == "sleep":
     time.sleep(60)
-if here not in ("column",) and not here.startswith("nest_"):
+if how == "abort":
+    print("amrex::Abort::0::mesh.dz0 is not possible !!!")
+    sys.exit(6)
+if how == "diverged":
+    print("steer: diverged after 3 iterations: r = 1e+09")
+    sys.exit(1)
+if how != "nothing":
+    os.makedirs("plt00003", exist_ok=True)
+    open(os.path.join("plt00003", "Header"), "w").close()
     os.makedirs("chk00003", exist_ok=True)
-sys.exit(3 if os.environ.get("FAKE_STEER_FAIL") == here else 0)
+    open(os.path.join("chk00003", "Header"), "w").close()
+    print("steer: %s after 3 iterations: r = 9.0e-05" % how)
+    print("steer: wrote plt00003")
 '''
 
 
-@unittest.skipUnless(HAVE_QT, "PySide6 or pyqtgraph is not installed")
-@unittest.skipIf(sys.platform.startswith("win"), "the stand-in steer is a script with a #! line")
-class RunPanelTests(unittest.TestCase):
+class NoNetwork:
+    """An opener that serves nothing, and counts."""
+
+    def __init__(self):
+        self.asked = 0
+
+    def __call__(self, *args, **kw):
+        self.asked += 1
+        raise OSError("no network in the tests")
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
+class QtTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.dir = self._tmp.name
-        for sub in ("column", "nest_a"):
-            os.makedirs(os.path.join(self.dir, sub))
-        for rel in ("inputs", "column/inputs", "nest_a/inputs", resume.DATA):   # the resume record's files
-            with open(os.path.join(self.dir, rel), "w", encoding="utf-8") as out:
-                out.write("# deck\n")
-        self.steer = os.path.join(self.dir, "fake_steer")
+        self.dir = os.path.realpath(self._tmp.name)
+        self.root = os.path.join(self.dir, "projects")
+        os.makedirs(self.root)
+        self.steer = os.path.join(self.dir, "steer")
         with open(self.steer, "w", encoding="utf-8") as out:
-            out.write(FAKE_STEER.format(python=sys.executable))
-        os.chmod(self.steer, os.stat(self.steer).st_mode | stat.S_IEXEC)
-        self.runs = [{"dir": ".", "label": "wind from 240 degrees", "column": True, "wind_from_column": True,
-                      "patches": ["a"], "chk": "chk"}]
+            out.write(FAKE_STEER.replace("{python}", sys.executable))
+        os.chmod(self.steer, os.stat(self.steer).st_mode | stat.S_IXUSR)
+        self.store = QtCore.QSettings(os.path.join(self.dir, "s.ini"), QtCore.QSettings.IniFormat)
+        self.store.setValue("folder", self.root)
+        self.store.setValue("solver/executable", self.steer)
+        self.net, self.places = NoNetwork(), NoNetwork()
+        self.w = None
+        self.addCleanup(os.environ.pop, "FAKE_STEER", None)
 
     def tearDown(self):
-        os.environ.pop("FAKE_STEER_FAIL", None)
-        os.environ.pop("FAKE_STEER_SLEEP", None)
+        if self.w is not None:
+            self.w.run.stop_now()
+            self.w.close()
+            self.w.deleteLater()
+        from steer_window.work import Task
+        Task.drop_all(5000)
+        self.app.processEvents()
         self._tmp.cleanup()
 
-    def run_panel(self, stop_when=None):
-        """Runs the panel to its end; with stop_when (a file a step writes as it starts), presses Stop once the
-        file is there, however long the steps before it take."""
-        from steer_window.runner import RunPanel
-        panel = RunPanel()
-        self.addCleanup(panel.deleteLater)
-        outcome = []
-        loop = QtCore.QEventLoop()
-        panel.finished.connect(lambda ok, message: (outcome.append((ok, message)), loop.quit()))
-        QtCore.QTimer.singleShot(60000, loop.quit)
-        if stop_when is not None:
-            watch = QtCore.QTimer()
-
-            def press():
-                if os.path.exists(stop_when):
-                    watch.stop()
-                    self.stopped_at = time.time()
-                    panel.stop()
-            watch.timeout.connect(press)
-            watch.start(50)
-        panel.start(self.dir, self.runs, self.steer, 1, "mpiexec -n {ranks}")
-        if not outcome:
-            loop.exec()
-        return panel, outcome
-
-    def read(self, rel):
-        with open(os.path.join(self.dir, rel), encoding="utf-8") as handle:
-            return handle.read()
-
-    def test_steps_run_in_order_with_what_they_need(self):
-        panel, outcome = self.run_panel()
-        self.assertEqual(outcome, [(True, "All steps ended with status 0.")])
-        self.assertEqual(self.read("column/args.txt"), "inputs")
-        self.assertEqual(self.read("args.txt"), "inputs forcing.ug=7.5 forcing.vg=-1.25")
-        self.assertEqual(self.read("nest_a/args.txt"), "inputs bc.nest_parent=../chk00003 forcing.ug=7.5 forcing.vg=-1.25")
-        self.assertIn("lusgs", self.read("nest_a/log.txt"))
-        xs, ys = panel._data["u"]                         # the last step's residuals, as plotted
-        self.assertEqual(xs, [1, 2, 3])
-        self.assertEqual(ys, [0.1, 0.01, 0.001])
-
-    def test_stop_ends_the_step_and_says_so(self):
-        os.environ["FAKE_STEER_SLEEP"] = os.path.basename(self.dir)
-        panel, outcome = self.run_panel(stop_when=os.path.join(self.dir, "args.txt"))
-        self.assertLess(time.time() - self.stopped_at, 5.0)       # terminate, not the kill after STOP_GRACE_MS
-        self.assertEqual(outcome, [(False, "wind from 240 degrees stopped (Stop)")])
-        self.assertFalse(panel.running())
-        self.assertFalse(os.path.exists(os.path.join(self.dir, "nest_a", "args.txt")))
-
-    def test_a_step_that_cannot_start_names_the_program(self):
-        self.steer = os.path.join(self.dir, "no_such_steer")
-        panel, outcome = self.run_panel()
-        self.assertEqual(outcome, [(False, "wind from 240 degrees: column did not start: %s" % self.steer)])
-
-    def test_a_failed_step_stops_the_run(self):
-        os.environ["FAKE_STEER_FAIL"] = os.path.basename(self.dir)
-        panel, outcome = self.run_panel()
-        self.assertEqual(len(outcome), 1)
-        self.assertFalse(outcome[0][0])
-        self.assertIn("ended with status 3", outcome[0][1])
-        self.assertFalse(os.path.exists(os.path.join(self.dir, "nest_a", "args.txt")))
-
-    def test_a_failed_run_goes_on_with_smoother_ground(self):
-        os.environ["FAKE_STEER_FAIL"] = os.path.basename(self.dir)        # every try fails
-        self.runs[0].update(patches=[], smooth_retries=2)
-        panel, outcome = self.run_panel()
-        self.assertEqual(self.read("args.txt").split()[0], "inputs_smooth2")
-        self.assertTrue(all(os.path.exists(os.path.join(self.dir, "failed_try%d" % n, "log.txt")) for n in (1, 2)))
-        self.assertEqual(len(outcome), 1)
-        self.assertFalse(outcome[0][0])
-        self.assertIn("smoother ground, retry 2 ended with status 3", outcome[0][1])
-
-    def test_a_killed_run_is_not_tried_again(self):
-        self.runs[0].update(patches=[], smooth_retries=2)
-        for ending, status in (("sys.exit(137)", 137), ("os.kill(os.getpid(), 9)", 137), ("os.kill(os.getpid(), 15)", 143)):
-            with self.subTest(ending=ending):
-                with open(self.steer, "w", encoding="utf-8") as out:
-                    out.write("#!%s\nimport os, sys\nif os.path.basename(os.getcwd()) == 'column':\n"
-                              "    open('column_guess.dat', 'w').write('t')\n"
-                              "    print('  forcing.ug = 7.5\\n  forcing.vg = 1')\nelse:\n    %s\n" % (sys.executable, ending))
-                panel, outcome = self.run_panel()
-                self.assertEqual(outcome[0][0], False)
-                self.assertIn("wind from 240 degrees ended with status %d" % status, outcome[0][1])
-                self.assertFalse(os.path.exists(os.path.join(self.dir, "failed_try1")))
-
-
-@unittest.skipUnless(HAVE_QT, "PySide6 or pyqtgraph is not installed")
-class LibraryTabTests(unittest.TestCase):
-    """the Library tab on a hand-written two-sector library (tools/test_steer_ensemble.py)."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-
-    def setUp(self):
-        import test_steer_ensemble as ens
-        self.ens = ens
-        self._tmp = tempfile.TemporaryDirectory()
-        self.case = os.path.join(self._tmp.name, "case")
-        ens.write_library(self.case, ens.domain(center_lat_lon=[43.40, -113.03]))
-        from steer_window.librarytab import LibraryTab
-        self.tab = LibraryTab()
-        self.addCleanup(self.tab.deleteLater)
-
-    def tearDown(self):
-        self._tmp.cleanup()
-
-    def test_tab_in_the_window(self):
+    def window(self):
         from steer_window.window import MainWindow
-        w = MainWindow()
-        self.addCleanup(w.deleteLater)
-        self.assertEqual([w.tabs.tabText(i) for i in range(w.tabs.count())],
-                         ["Map", "Findings", "Summary", "Run", "Library"])
-        self.assertIs(w.tabs.widget(4), w.library)
+        self.w = MainWindow(store=self.store, cache=os.path.join(self.dir, "cache"),
+                            openers={"tiles": self.net, "places": self.places})
+        self.w.show()
+        return self.w
 
-    def test_one_wind_shows_and_exports(self):
-        tab = self.tab
-        self.assertFalse(tab.show_button.isEnabled())
-        tab.set_folder(self.case)
-        self.assertEqual([tab.height.itemText(i) for i in range(tab.height.count())], ["10", "40"])
-        tab.direction.setValue(90.0)
-        tab.speed.setValue(10.0)
-        fields = tab.compute()
-        self.assertEqual(list(fields), ["speed", "direction", "u", "v", "w", "k"])
-        w = tab.lib.wind(90.0, 10.0, 10.0)
-        np.testing.assert_allclose(fields["speed"], np.hypot(w["u"], w["v"]), rtol=1e-14)
-        self.assertEqual(fields["direction"][0, 0], 90.0)
-        self.assertEqual(fields["direction"][self.ens.REVERSED], 270.0)
-        self.assertTrue(tab.grids_button.isEnabled())
-        out = os.path.join(self._tmp.name, "out")
-        tab.units.setCurrentText("kph")
-        files = tab.export_grids(out)
-        self.assertEqual(sorted(os.path.basename(f) for f in files),
-                         ["twosector_90deg_10mps_10m_agl_%s" % s for s in ("ang.asc", "ang.prj", "vel.asc", "vel.prj")])
-        from steer_library import grids
-        _, vel, _, _ = grids.read_grid(os.path.join(out, "twosector_90deg_10mps_10m_agl_vel.asc"))
-        np.testing.assert_allclose(vel, 3.6 * fields["speed"], rtol=1e-8)
+    def until(self, what, seconds=30.0):
+        end = time.time() + seconds
+        while not what():
+            self.app.processEvents(QtCore.QEventLoop.AllEvents, 20)
+            self.assertLess(time.time(), end, "waited too long")
 
-    def test_distribution_and_refusal_in_the_caption(self):
-        tab = self.tab
-        tab.set_folder(self.case)
-        tab.mode.setCurrentText("Distribution")
-        self.assertTrue(tab.members.isVisibleTo(tab) and not tab.direction.isVisibleTo(tab))
-        tab.members.setPlainText("0 6 1\n90 10 3\n")
-        tab.thresholds.setText("6.5")
-        fields = tab.compute()
-        self.assertEqual(list(fields), ["mean_speed", "std_speed", "mean_u", "mean_v", "mean_direction", "p10", "p50", "p90",
-                                        "pexceed_6p5", "preversal"])
-        expect = self.ens.ensemble.ensemble(tab.lib, [(0.0, 6.0, 1.0), (90.0, 10.0, 3.0)], 10.0, (10, 50, 90), (6.5,))
-        for name in fields:
-            np.testing.assert_array_equal(fields[name], expect[name])
-        points = os.path.join(self._tmp.name, "pts.txt")
-        with open(points, "w") as fh:
-            fh.write("12.5 12.5 mast\n")
-        tab.export_points(points, self._tmp.name)
-        self.assertTrue(os.path.isfile(os.path.join(self._tmp.name, "twosector_ensemble_10m_agl_points.csv")))
-        tab.members.setPlainText("0 6 -1\n")
-        self.assertIsNone(tab.compute())
-        self.assertIn("weights must be 0 or more", tab.caption.text())
-        self.assertFalse(tab.grids_button.isEnabled())
+    def project(self, name="ridge", **settings):
+        """A project that can run without the network: its own elevation file, one roughness."""
+        path = os.path.join(self.dir, "hill.asc")
+        if not os.path.isfile(path):
+            projects_tests.hill(path)
+        p = project.create(self.root, name, "steady")
+        p.settings.update(projects_tests.given(terrain_file=path, ground="grass", detail="coarse", **settings))
+        p.save()
+        return p
 
-    def test_folder_without_a_library(self):
-        self.tab.set_folder(self._tmp.name)
-        self.assertIn("build the library first", self.tab.caption.text())
-        self.assertFalse(self.tab.show_button.isEnabled())
+    def open(self, p, step="run"):
+        w = self.w or self.window()
+        w.open_project(p, step)
+        return w.steady_page
 
-    def test_default_units_are_mps(self):
-        self.assertEqual(self.tab.units.currentText(), "mps")
+    def go(self, page, how="steady", seconds=30.0):
+        os.environ["FAKE_STEER"] = how
+        with mock.patch.object(steadypage.results, "Results", side_effect=results.ResultError("no fields in this test")):
+            page.start()
+            self.until(lambda: not self.w.run.running() and page._ground_task is None, seconds)
+            self.app.processEvents()
+        return page.project
 
-    def test_export_is_the_wind_shown(self):
-        """Boxes changed after Show: the files are named and sampled from the wind shown, not the boxes."""
-        tab = self.tab
-        tab.set_folder(self.case)
-        tab.direction.setValue(90.0)
-        tab.speed.setValue(10.0)
-        fields = tab.compute()
-        tab.direction.setValue(0.0)
-        tab.speed.setValue(5.0)
-        out = os.path.join(self._tmp.name, "out")
-        tab.export_grids(out)
-        from steer_library import grids
-        _, vel, _, _ = grids.read_grid(os.path.join(out, "twosector_90deg_10mps_10m_agl_vel.asc"))
-        np.testing.assert_allclose(vel, fields["speed"], rtol=1e-8)
-        points = os.path.join(self._tmp.name, "pts.txt")
-        with open(points, "w") as fh:
-            fh.write("12.5 12.5 mast\n")
-        tab.export_points(points, out)
-        with open(os.path.join(out, "twosector_90deg_10mps_10m_agl_points.csv")) as fh:
-            row = dict(zip(*[line.strip().split(",") for line in fh]))
-        w = tab.lib.wind(90.0, 10.0, 10.0)
-        i, j = list(self.ens.X).index(12.5), list(self.ens.Y).index(12.5)
-        self.assertAlmostEqual(float(row["speed"]), float(np.hypot(w["u"], w["v"])[i, j]), places=9)
 
-    def test_failed_load_drops_the_library_loaded_before(self):
-        tab = self.tab
-        tab.set_folder(self.case)
-        self.assertIsNotNone(tab.compute())
-        tab.set_folder(self._tmp.name)
-        self.assertIsNone(tab.lib)
-        self.assertFalse(tab.show_button.isEnabled())
-        self.assertFalse(tab.grids_button.isEnabled())
+class FolderPageTests(QtTests):
+    def test_the_first_start_asks_for_a_folder(self):
+        self.store.remove("folder")
+        w = self.window()
+        self.assertIs(w.pages.currentWidget(), w.folder_page)
+        for text, words in (("", "Choose a folder"), ("here", "whole path"), (self.steer, "a file")):
+            w.folder_page.field.setText(text)
+            w.folder_page.enter()
+            self.assertIn(words, w.folder_page.error.text())
+            self.assertIs(w.pages.currentWidget(), w.folder_page)
+        new = os.path.join(self.dir, "new")
+        w.folder_page.field.setText(new)
+        w.folder_page.enter()
+        self.assertIs(w.pages.currentWidget(), w.projects_page)
+        self.assertEqual(self.store.value("folder"), new)
+
+    def test_a_folder_that_is_gone(self):
+        self.store.setValue("folder", self.dir + "/gone")
+        w = self.window()
+        self.assertIs(w.pages.currentWidget(), w.folder_page)
+        self.assertIn("not there any more", w.folder_page.error.text())
+
+
+class ProjectsPageTests(QtTests):
+    def test_the_list(self):
+        self.project("ridge")
+        bad = self.project("bad")
+        with open(os.path.join(bad.folder, project.FILE), "w") as out:
+            out.write("{")
+        page = self.window().projects_page
+        self.assertEqual(sorted(p.name for p in page.projects), ["bad", "ridge"])
+        texts = " ".join(x.text() for x in page.findChildren(QtWidgets.QLabel) if x.isVisibleTo(page))
+        self.assertIn("Cannot be read", texts)
+
+    def test_a_damaged_project_does_not_open(self):
+        p = self.project()
+        w = self.window()
+        with open(os.path.join(p.folder, project.FILE), "w") as out:
+            out.write("{")
+        w.open_project(p, "site")                       # damaged after the list was made
+        self.assertIs(w.pages.currentWidget(), w.projects_page)
+
+
+class StartPageTests(QtTests):
+    def test_the_name(self):
+        self.project("ridge")
+        w = self.window()
+        w.new_project()
+        page = w.start_page
+        for name, words in (("", "Give the case a name"), ("two words", "without spaces"), ("RIDGE", "already a folder")):
+            page.name.setText(name)
+            page.create()
+            self.assertIn(words, page.error.text(), name)
+            self.assertEqual(os.listdir(self.root), ["ridge"])
+        page.name.setText("valley")
+        page.create()
+        self.assertIs(w.pages.currentWidget(), w.steady_page)
+        self.assertEqual((w.steady_page.project.name, w.steady_page.step), ("valley", "site"))
+
+    def test_the_kinds_without_pages_cannot_start(self):
+        w = self.window()
+        w.new_project()
+        self.assertEqual(sorted(startpage.KINDS), sorted(project.TYPES))
+        for kind, card in w.start_page.cards.items():
+            card.click()
+            self.assertEqual(w.start_page.start.isEnabled(), kind == "steady", kind)
+            w.start_page.name.setText("x")
+            if kind != "steady":
+                w.start_page.create()
+        self.assertEqual(os.listdir(self.root), [])
+
+
+class SitePageTests(QtTests):
+    def typed(self, field, text):
+        field.setText(text)
+        field.textEdited.emit(text)
+
+    def test_wrong_values_stay_and_are_refused(self):
+        """What was typed is kept as it is, refused beside its field, and Run is off until it is right."""
+        page = self.open(self.project(), "wind")
+        for text, words in (("fast", "must be a number"), ("99", "between 0.5 and 60"), ("", "must be a number"),
+                            ("8,5", "must be a number"), ("nan", "must be a number")):
+            self.typed(page.speed, text)
+            self.assertIn(words, page.errors["speed"].text(), text)
+            self.assertEqual(page.speed.text(), text)
+            page.go("run")
+            self.assertFalse(page.run_button.isEnabled())
+            self.assertIn(words, page.before.text())
+            page.before_go.click()
+            self.assertEqual(page.step, "wind")
+        self.assertIn(project.load(page.project.folder).settings["speed"], ("nan",))      # and is refused after a restart
+        self.assertIn("speed", settings.check(project.load(page.project.folder).settings))
+        self.typed(page.speed, "9.5")
+        self.assertEqual(page.errors["speed"].text(), "")
+        self.assertFalse(page.errors["speed"].isVisibleTo(page))
+        self.assertTrue(page.run_button.isEnabled())
+        self.assertEqual(project.load(page.project.folder).settings["speed"], 9.5)
+
+    def test_places(self):
+        page = self.open(self.project(), "site")
+        for text, words in (("95, 200", "not possible"), ("-105.23, 39.91", "Latitude comes first"), ("7", "two numbers")):
+            self.typed(page.place, text)
+            page.find_place()
+            self.assertIn(words, page.errors["place"].text())
+            self.assertIsNone(page.project.settings["lat"])
+        self.typed(page.place, "39.91, -105.23")
+        page.find_place()
+        self.assertEqual((page.project.settings["lat"], page.project.settings["lon"]), (39.91, -105.23))
+        self.typed(page.place, "39.91, -105.2")                          # not looked up yet: no point
+        self.assertIsNone(page.project.settings["lat"])
+        self.assertEqual(self.places.asked, 0)
+
+    def test_the_place_search(self):
+        page = self.open(self.project(), "site")
+        self.typed(page.place, "Butte")
+        self.assertEqual(self.places.asked, 0)                           # not while typing
+        page.find_place()
+        self.until(lambda: page._place_task is None)
+        self.assertIn("did not answer", page.errors["place"].text())
+        with mock.patch.object(steadypage.places, "find", return_value=[]):
+            page.find_place()
+            self.until(lambda: page._place_task is None)
+        self.assertIn("No place found", page.errors["place"].text())
+        two = [("Butte, Idaho", 43.4, -113.02), ("Butte, Montana", 46.0, -112.5)]
+        with mock.patch.object(steadypage.places, "find", return_value=two):
+            page.find_place()
+            self.until(lambda: page._place_task is None)
+        self.assertIsNone(page.project.settings["lat"])
+        page.suggest_list.itemAt(1).widget().click()
+        self.assertEqual([page.project.settings[k] for k in ("place", "lat", "lon")], list(two[1]))
+
+    def test_a_late_answer_is_not_taken(self):
+        page = self.open(self.project(), "site")
+        with mock.patch.object(steadypage.places, "find", side_effect=lambda *a: time.sleep(0.2) or [("Old", 40.0, -100.0)]):
+            self.typed(page.place, "Old")
+            page.find_place()
+            self.typed(page.place, "New")
+            end = time.time() + 0.5
+            self.until(lambda: time.time() > end)
+        self.assertEqual((page.project.settings["place"], page.project.settings["lat"]), ("New", None))
+
+    def test_a_failed_download_says_so(self):
+        page = self.open(self.project(), "site")
+        page._store({"terrain_file": ""})
+        self.until(lambda: self.net.asked and page._ground_task is None)
+        self.assertIn("elevation data did not download", page.terrain_error.text())
+        asked = self.net.asked
+        page.terrain_retry.click()
+        self.until(lambda: self.net.asked > asked and page._ground_task is None)
+        self.go(page)                                                   # the run's own download goes the same way
+        self.assertIn("elevation data did not download", page.project.message)
+
+    def test_quick_is_off_with_stable_air(self):
+        page = self.open(self.project(method="quick", speed=4.0), "wind")
+        page.airs.buttons["stable"].click()
+        self.assertFalse(page.methods.buttons["quick"].isEnabled())
+        self.assertFalse(page.run_button.isEnabled())
+        self.assertIn("not available", page.errors["method"].text())
+        page.methods.buttons["full"].click()
+        self.assertTrue(page.run_button.isEnabled())
+
+    def test_the_wheel_scrolls(self):
+        """The mouse wheel over a slider does not change the setting."""
+        page = self.open(self.project(), "site")
+        for slider in (page.width_slider, page.direction):
+            at = QtCore.QPointF(5, 5)
+            event = QtGui.QWheelEvent(at, slider.mapToGlobal(at), QtCore.QPoint(), QtCore.QPoint(0, 360), QtCore.Qt.NoButton,
+                                      QtCore.Qt.NoModifier, QtCore.Qt.NoScrollPhase, False)
+            QtWidgets.QApplication.sendEvent(slider, event)
+        self.assertEqual([page.project.settings[k] for k in ("width_km", "direction")], [4, 240.0])
+
+    def test_a_direction_between_the_sliders_steps(self):
+        page = self.open(self.project(), "wind")
+        self.typed(page.direction_field, "243")
+        self.assertEqual((page.project.settings["direction"], page.direction_field.text()), (243.0, "243"))
+        self.assertEqual(page.direction.value(), 49)
+        page.compass.buttons[45].click()
+        self.assertEqual((page.project.settings["direction"], page.direction_field.text()), (45, "45"))
+        self.typed(page.direction_field, "370")
+        self.assertIn("between 0 and 360", page.errors["direction"].text())
+
+    def test_two_returns(self):
+        """A second Return while a search runs does not start another, and an answer does not reach another project."""
+        page = self.open(self.project(), "site")
+        other = self.project("other")
+        with mock.patch.object(steadypage.places, "find", side_effect=lambda *a: time.sleep(0.2) or [("Old", 40.0, -100.0)]) as find:
+            self.typed(page.place, "Old")
+            page.find_place()
+            page.find_place()
+            self.w.open_project(other, "site")
+            end = time.time() + 0.6
+            self.until(lambda: time.time() > end)
+        self.assertEqual(find.call_count, 1)
+        self.assertEqual(page.project.settings["lat"], projects_tests.LAT)
+
+    def test_the_site_stays_where_it_is(self):
+        page = self.open(self.project(lat=43.401234, lon=-113.023456), "site")
+        page.find_place()
+        self.assertEqual([page.project.settings[k] for k in ("lat", "lon")], [43.401234, -113.023456])
+
+    def test_a_save_that_fails(self):
+        page = self.open(self.project(), "wind")
+        with mock.patch.object(page.project, "save", side_effect=project.ProjectError("cannot be saved")):
+            self.typed(page.speed, "9")
+            page.go("site")
+            self.assertIn("cannot be saved", page.save_error.text())
+            with mock.patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.No):
+                page.leave()
+            self.assertIs(self.w.pages.currentWidget(), page)
+        page.leave()                                                   # the disk is back: saved on the way out
+        self.assertEqual(project.load(os.path.join(self.root, "ridge")).settings["speed"], 9.0)
+
+    def test_hand_edited_projects(self):
+        """Whatever a project file holds, its page opens on every step, or the project is listed as unreadable."""
+        opened = 0
+        for name in settings.DEFAULTS:
+            for value in (None, True, 5, 5.5, 1e300, -1e300, 10 ** 400, "", "abc", "4", "1e300", "nan", [], {}):
+                p = project.Project(os.path.join(self.root, "x"))
+                os.makedirs(p.folder, exist_ok=True)
+                p.settings = projects_tests.given(ground="grass", terrain_file=self.dir + "/none.asc")
+                p.settings[name] = value
+                p.status, p.plotfile, p.ran = "steady", "plt1", dict(p.settings)
+                os.makedirs(os.path.join(p.run_dir, "plt1"), exist_ok=True)
+                open(os.path.join(p.run_dir, "plt1", "Header"), "w").close()
+                p.save()
+                got = project.load(p.folder)
+                if got.error:
+                    continue
+                opened += 1
+                page = self.open(got, "site")
+                for step in steadypage.STEPS:
+                    page.go(step)
+                page.close_project()
+        self.assertGreater(opened, 60)
+
+    def test_the_map_click(self):
+        page = self.open(self.project(), "site")
+        page._pick(0.0, 0.0)                                           # nothing to read: nothing happens
+        self.assertEqual(page.reading.text(), "")
+
+
+def maps_held(page):
+    """The locks of the project's land cover that are taken."""
+    lock = steadypage.prepare._lock(os.path.join(page.project.data_dir, "ground"))
+    return [lock] if lock.locked() else []
+
+
+class WindPageTests(QtTests):
+    def wind(self, **changes):
+        page = self.open(self.project(**changes), "wind")
+        return page
+
+    def test_only_what_the_way_chosen_needs_is_shown(self):
+        page = self.wind()
+        shown = lambda: [b.isVisibleTo(page) for b in (page.point_box, page.shape_box, page.file_box, page.column_text)]  # noqa: E731
+        self.assertEqual(shown(), [True, True, False, False])
+        page.sources.buttons["file"].click()
+        self.assertEqual(shown(), [False, False, True, False])
+        self.assertIn("Choose the wind file", page.errors["wind_file"].text())
+        page.sources.buttons["column"].click()
+        self.assertEqual(shown(), [True, False, False, True])
+        self.assertEqual(project.load(page.project.folder).settings["wind_from"], "column")
+        page.go("run")
+        self.assertFalse(page.methods.buttons["quick"].isEnabled())
+
+    def test_the_temperature_is_asked_for_in_stable_air_only(self):
+        page = self.wind()
+        self.assertFalse(page.theta_box.isVisibleTo(page))
+        page.airs.buttons["stable"].click()
+        self.assertTrue(page.theta_box.isVisibleTo(page))
+        page.temperatures.buttons["solved"].click()
+        self.assertEqual(project.load(page.project.folder).settings["temperature"], "solved")
+        path = os.path.join(self.dir, "mast.txt")
+        for row, asked in (("300", False), ("303", True)):
+            with open(path, "w") as out:
+                out.write("10 6 240 300\n200 12 240 %s\n%s" % (row, "" if asked else "\n"))
+            page._store({"wind_from": "file", "wind_file": path})
+            self.assertEqual(page.theta_box.isVisibleTo(page), asked)
+        page.sources.buttons["column"].click()
+        self.assertFalse(page.theta_box.isVisibleTo(page))
+
+    def test_a_wind_file(self):
+        page = self.wind(wind_from="file", speed="")
+        good, wrong = os.path.join(self.dir, "mast.txt"), os.path.join(self.dir, "wrong.txt")
+        for path, text in ((good, "10 6 170\n200 12 190\n"), (wrong, "10 6 230\n5 12 250\n")):
+            with open(path, "w") as out:
+                out.write(text)
+        page._store({"wind_file": wrong})
+        self.assertIn("must rise", page.errors["wind_file"].text())
+        self.assertFalse(page.wind_text.isVisibleTo(page))
+        page.go("run")
+        self.assertFalse(page.run_button.isEnabled())
+        page._store({"wind_file": good})
+        self.assertTrue(page.run_button.isEnabled())
+        self.assertIn("6 m/s from south (170°) at 10 m, 12 m/s at 200 m", page.wind_text.text())
+        self.assertIn("Above 200 m the wind stays", page.wind_text.text())
+        p = self.go(page)
+        self.assertEqual(p.status, "steady")
+        with open(os.path.join(p.run_dir, "inputs")) as handle:
+            self.assertIn("inflow_file", handle.read())
+
+    def test_the_roughness_upwind(self):
+        page = self.wind()
+        self.assertEqual(page.upwind_text.text(), "0.1 m, the site's one value.")
+        maps = projects_tests.MapServer()
+        page.openers["map"] = maps
+        page._store({"ground": "nlcd", "season": "summer", "direction": 270.0})
+        self.until(lambda: page.upwind_text.text().startswith("0.3 m, from the NLCD map"))
+        self.assertIn("Roughness upwind: 0.3 m", page.caption.text())
+        page._store({"direction": 90.0})
+        self.assertIn("Working it out", page.upwind_text.text())
+        self.until(lambda: "from the NLCD map" in page.upwind_text.text())
+        self.assertNotIn("0.3 m", page.upwind_text.text())
+        self.assertEqual(len(maps.asked), 1)
+        self.w.run.openers["map"] = maps
+        path = os.path.join(self.dir, "mast.txt")
+        for low, words in (("1", "too close"), ("10", "")):                 # the file corrected under its name
+            with open(path, "w") as out:
+                out.write("%s 6 270\n200 12 270\n" % low)
+            page._store({"wind_from": "file", "wind_file": path})
+            page.go("run")
+            page.go("wind")
+            self.until(lambda: "from the NLCD map" in page.upwind_text.text())
+            self.assertIn(words, page.upwind_error.text() or "")
+            self.assertEqual(bool(page.upwind_error.text()), bool(words))
+        page._store({"wind_from": "described"})
+        page._store({"speed": "fast"})
+        self.assertEqual(page.upwind_text.text(), "Known once the site and the wind are.")
+
+    def test_a_late_answer_is_not_shown(self):
+        """The map of the last settings arrives after the ground was changed to grass, and the run does not wait for it."""
+        gate, maps = threading.Event(), projects_tests.MapServer()
+        self.addCleanup(gate.set)
+
+        def slow(url, timeout):
+            gate.wait(30.0)
+            return maps(url, timeout)
+        page = self.wind()
+        page.openers["map"] = slow
+        page._store({"ground": "nlcd"})
+        self.until(lambda: page._upwind_task is not None)
+        task = page._upwind_task
+        page._store({"ground": "grass"})
+        self.assertTrue(task.dropped)
+        self.assertEqual(page.upwind_text.text(), "0.1 m, the site's one value.")
+        self.assertEqual(self.go(page).status, "steady")                      # with the server still silent
+        gate.set()
+        page.go("wind")
+        end = time.time() + 1.0
+        self.until(lambda: time.time() > end)
+        self.assertEqual(page.upwind_text.text(), "0.1 m, the site's one value.")
+
+    def test_stop_while_another_download_holds_the_file(self):
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+        page = self.wind()
+        page.openers["map"] = lambda url, timeout: gate.wait(30.0) and None
+        page._store({"ground": "nlcd"})
+        self.until(lambda: page._upwind_task is not None and len(maps_held(page)) == 1)
+        page.start()
+        self.until(lambda: self.w.run.running() and "land cover" in self.w.run.stage)
+        self.w.run.stop()
+        self.until(lambda: not self.w.run.running(), 5.0)
+        self.assertEqual(page.project.status, "stopped")
+
+    def test_a_project_that_another_window_runs(self):
+        page = self.wind()
+        page.openers["map"] = projects_tests.MapServer()
+        with mock.patch.object(steadypage, "runs_elsewhere", return_value=False):
+            page._store({"ground": "nlcd"})
+        with mock.patch.object(steadypage, "runs_elsewhere", return_value=True):
+            page._find_upwind()
+        self.assertIn("another window runs", page.upwind_text.text())
+        page.upwind_retry.click()
+        self.until(lambda: "from the NLCD map" in page.upwind_text.text())
+
+    def test_no_land_cover_map(self):
+        page = self.wind()
+        page.openers["map"] = NoNetwork()
+        page._store({"ground": "nlcd"})
+        self.until(lambda: page.upwind_retry.isVisibleTo(page))
+        self.assertEqual(page.upwind_text.text(), "Not known.")
+        self.assertTrue(page.upwind_error.text())
+        page.openers["map"].__class__ = projects_tests.MapServer
+        page.openers["map"].change, page.openers["map"].asked = None, []
+        page.upwind_retry.click()
+        self.until(lambda: "from the NLCD map" in page.upwind_text.text())
+        self.assertFalse(page.upwind_error.isVisibleTo(page))
+
+
+@unittest.skipUnless(HAVE_PLOTS, "matplotlib is not installed")
+class PlotTests(QtTests):
+    """The made-up result: from 240 degrees of the grid, 0.8 m/s for each metre above the ground."""
+
+    def result(self, method="full"):
+        p = self.project()
+        library_tests.uniform_run(p.run_dir, 240.0, 8.0, k=1.5, sloped=True)
+        half = 0.5 * library_tests.DX * library_tests.NX
+        case, _ = validate({"case": {"name": "run"}, "domain": {"center_lat_lon": [projects_tests.LAT, projects_tests.LON],
+                                                                "half_width": half, "top": 1000.0},
+                            "mesh": {"preset": "coarse"}, "surface": {"roughness": 0.1},
+                            "wind": {"speed": 8.0, "height": 10.0, "direction": 240.0}})
+        with open(os.path.join(p.run_dir, "case_resolved.yaml"), "w", encoding="utf-8") as out:
+            projects_tests.yaml.safe_dump(case, out)
+        p.settings.update(width_km=0.0015 * half, method=method)
+        p.ran, p.status, p.plotfile = dict(p.settings), "steady", "plt00010"
+        p.save()
+        with mock.patch.object(settings, "WIDTHS", (0.01, 20.0)):
+            page = self.open(p, "results")
+        self.assertIsNotNone(page._results, page.none.text())
+        page.plots.fields["shown"].setText("100")                  # this domain is 120 m high
+        page.look("plots")
+        return page, page.plots
+
+    def test_the_plots(self):
+        page, plots = self.result()
+        page.map.picked.emit(20.0, -30.0)
+        for kind in ("xy", "xz", "yz", "profile", "x", "y"):
+            plots.kinds.buttons[kind].click()
+            self.assertEqual(plots.error.text(), "", kind)
+            drawn, var, at, values = plots._drawn
+            self.assertEqual((drawn, var), (kind, "speed"))
+            if kind in ("x", "y"):
+                values = values[0][1]                                                # (the distance, the value)
+            values = projects_tests.np.ma.masked_invalid(projects_tests.np.asarray(values, dtype=float)).compressed()
+            if kind in ("xy", "x", "y"):
+                projects_tests.np.testing.assert_allclose(values, 8.0, rtol=1e-6)       # at 10 m everywhere
+            self.assertTrue(values.size)
+            if "x" in at:
+                self.assertEqual(at["x"], 20.0)
+            if "y" in at:
+                self.assertEqual(at["y"], -30.0)
+        plots.kinds.buttons["x"].click()
+        plots.variable.setCurrentIndex(plots.variable.findData("tke"))
+        plots.save()
+        files = [f for f in os.listdir(plots.folder) if f.endswith(".png")]
+        self.assertEqual(files, ["ridge_x_tke_y-30_height10.png"])
+        with open(os.path.join(plots.folder, files[0]), "rb") as handle:
+            self.assertEqual(handle.read(4), b"\x89PNG")
+
+    def test_wrong_fields(self):
+        page, plots = self.result()
+        for kind, key, text, words in (("xy", "height", "0", "Height above ground must be between"),
+                                       ("xy", "height", "high", "must be between"), ("xz", "y", "9999", "y must be between -"),
+                                       ("yz", "x", "nan", "x must be between -"), ("x", "height", "99999", "must be between"),
+                                       ("profile", "shown", "-1", "Show up to must be between"), ("y", "x", "", "x must be")):
+            plots.kinds.buttons[kind].click()
+            before = plots.fields[key].text()
+            plots.fields[key].setText(text)
+            plots.fields[key].editingFinished.emit()
+            self.assertIn(words, plots.error.text(), (kind, text))
+            self.assertFalse(plots.save_button.isEnabled())
+            self.assertFalse(plots.figure.axes)                  # no plot left that is not the fields'
+            plots.fields[key].setText(before)
+            plots.draw()
+            self.assertEqual(plots.error.text(), "")
+
+    def test_a_result_that_is_gone_or_damaged(self):
+        import steer_plot
+        page, plots = self.result()
+        with mock.patch.object(steer_plot, "plot_section", side_effect=ValueError("half drawn")):
+            plots.draw()
+        self.assertIn("half drawn", plots.error.text())
+        self.assertFalse(plots.figure.axes)
+        os.remove(os.path.join(page.project.plot_path(), "Level_0", "Cell_H"))
+        plots._run = None
+        plots.draw()
+        self.assertIn("cannot be plotted", plots.error.text())
+        page._store({"speed": 9.0})
+        self.assertIsNone(plots.path)
+        self.assertFalse(plots.kinds.isEnabled())
+        self.assertIn("changed after the last run", plots.nothing.text())
+
+    def test_a_direction_through_north(self):
+        from matplotlib.figure import Figure
+        from steer_window import plots
+        for across in (True, False):
+            ax = Figure().add_subplot()
+            values, other = [358.0, float("nan"), 359.0, 1.0, 3.0], [0, 1, 2, 3, 4]
+            ax.plot(*((values, other) if across else (other, values)))
+            plots.through_north(ax, across)
+            projects_tests.np.testing.assert_allclose(ax.lines[0].get_data()[0 if across else 1][[0, 2, 3, 4]], [358, 359, 361, 363])
+            axis = ax.xaxis if across else ax.yaxis
+            self.assertEqual([axis.get_major_formatter()(v, 0) for v in (359.0, 360.0, 361.0)], ["359", "0", "1"])
+            low, high = ax.get_xlim() if across else ax.get_ylim()
+            self.assertTrue(350.0 < low < high < 370.0)
+
+    def test_which_plots_unwrap_the_direction(self):
+        from steer_window import plots as module
+        _, plots = self.result()
+        for var, kind, wanted in (("direction", "profile", [True]), ("direction", "x", [False]), ("direction", "y", [False]),
+                                  ("direction", "xy", []), ("speed", "profile", [])):
+            with mock.patch.object(module, "through_north") as call:
+                plots.kinds.buttons[kind].click()
+                plots.variable.setCurrentIndex(plots.variable.findData(var))
+                call.reset_mock()
+                plots.draw()
+            self.assertEqual(plots.error.text(), "")
+            self.assertEqual([c.args[1] for c in call.call_args_list], wanted)
+
+    def test_the_temperature(self):
+        """300 K everywhere in the made-up result."""
+        _, plots = self.result()
+        plots.kinds.buttons["x"].click()
+        plots.variable.setCurrentIndex(plots.variable.findData("theta"))
+        self.assertEqual(plots.error.text(), "")
+        projects_tests.np.testing.assert_allclose(plots._drawn[3][0][1], 300.0)
+        for kind in ("xz", "xy", "profile"):
+            plots.kinds.buttons[kind].click()
+            self.assertEqual(plots.error.text(), "")
+
+    def test_a_result_replaced_by_another_window(self):
+        page, plots = self.result()
+        header = os.path.join(page.project.plot_path(), "Header")
+        os.utime(header, (1.0e9, 1.0e9))
+        plots.draw()
+        self.assertIn("Another run replaced this result", plots.error.text())
+        os.remove(header)
+        plots.show_result(page.project.plot_path(), 100.0, False, "", "")     # gone in between
+        self.assertIsNone(plots.path)
+
+    def test_the_results_page_need_not_have_been_open(self):
+        page, _ = self.result()
+        page.plots.fields["y"].setText("9000")
+        page = self.open(project.load(page.project.folder), "site")
+        self.assertEqual([page.plots.fields[k].text() for k in ("x", "y")], ["0", "0"])
+        page.plots.fields["shown"].setText("100")
+        with mock.patch.object(settings, "WIDTHS", (0.01, 20.0)):
+            page.look("plots")
+        self.assertIsNotNone(page.plots.path)
+        self.assertTrue(page.plots.kinds.isEnabled())
+        page.go("wind")
+        page._store({"speed": 9.0})                                             # still on the tab
+        self.assertIsNone(page.plots.path)
+
+    def test_without_matplotlib(self):
+        from steer_window import plots as plots_mod
+        with mock.patch.dict(sys.modules, {"matplotlib.backends.backend_qtagg": None}):
+            page, plots = self.result()
+            page.look("residuals")
+            rows = logparse.LogReader().feed(LOG)
+            for _ in range(3):
+                page.residuals.add(rows)
+                page.residuals.draw()
+                plots.draw()
+            self.assertEqual((page.residuals.plot.layout().count(), plots.holder.count()), (1, 1))
+            self.assertEqual(plots.canvas.text(), plots_mod.NO_MATPLOTLIB)
+            self.assertFalse(plots.nothing.isVisibleTo(page))
+
+    def test_no_turbulence_in_a_quick_estimate(self):
+        page, plots = self.result()
+        plots.variable.setCurrentIndex(plots.variable.findData("tke"))
+        plots.show_result(page.project.plot_path(), 100.0, True, "", "")
+        plots.path = None
+        plots.show_result(page.project.plot_path(), 100.0, True, "", "")
+        self.assertEqual((plots.variable.findData("tke"), plots.variable.findData("theta")), (-1, -1))
+        self.assertEqual(plots.variable.currentData(), "speed")
+
+
+class ResidualTests(QtTests):
+    def test_a_run_and_the_last_run(self):
+        page = self.open(self.project())
+        self.assertIn("no residuals", page.residuals.title.text())
+        os.environ["FAKE_STEER"] = "sleep"
+        page.start()
+        self.until(lambda: len(page.residuals.rows) == 3)
+        self.assertEqual(page.view.currentWidget(), page.residuals)
+        self.assertEqual(page.residuals.title.text(), "The wind over the site")
+        if HAVE_PLOTS:
+            self.until(lambda: page.residuals.figure is not None and page.residuals.figure.axes)       # drawn as it goes
+            self.assertEqual(len(page.residuals.figure.axes[0].lines), 8)
+        lines = page.residuals.text.toPlainText().split("\n")
+        self.assertEqual((lines[0].split()[0], len(lines), lines[3].split()[0]), ("Iter", 4, "3"))
+        self.open(self.project("other"))                                        # away and back while it runs
+        self.assertEqual(page.residuals.rows, [])
+        page = self.open(self.w.run.project)
+        self.assertEqual((page.residuals.title.text(), len(page.residuals.rows)), ("The wind over the site", 3))
+        self.w.run.stop()
+        self.until(lambda: not self.w.run.running())
+        page = self.open(self.project("another"))
+        self.assertEqual(page.residuals.rows, [])
+        page = self.open(project.load(os.path.join(self.root, "ridge")))
+        self.assertEqual((page.residuals.title.text(), len(page.residuals.rows)), ("The last run", 3))
+
+    @unittest.skipUnless(HAVE_PLOTS, "matplotlib is not installed")
+    def test_the_curves(self):
+        from matplotlib.figure import Figure
+        from steer_window import plots
+        ax = Figure().add_subplot()
+        rows = logparse.LogReader().feed(LOG.replace("1.435e+00", "      nan"))
+        plots.curves(ax, rows)
+        lines = {line.get_label(): line for line in ax.lines}
+        self.assertEqual(ax.get_yscale(), "log")
+        self.assertEqual(list(lines["u"].get_xdata()), [1, 2, 10, 20])
+        self.assertEqual(lines["u"].get_ydata()[3], 2.060e-05)
+        self.assertEqual(lines["r (has to fall below 0.0001)"].get_ydata()[2], 2.423e-01)
+        self.assertNotEqual(lines["k"].get_ydata()[0], lines["k"].get_ydata()[0])       # NaN: a gap, not a zero
+        many = [logparse.Row(None, n, 1.0, "lusgs", rows[0].residuals, 1.0 / n, "", n) for n in range(1, 10001)]
+        ax = Figure().add_subplot()
+        plots.curves(ax, many)
+        x = ax.lines[0].get_xdata()
+        self.assertLessEqual(len(x), plots.MOST_POINTS)
+        self.assertEqual((x[0], x[-1]), (1, 10000))
+
+
+class RunTests(QtTests):
+    def test_a_steady_run(self):
+        page = self.open(self.project())
+        p = self.go(page)
+        self.assertEqual((p.status, p.plotfile, p.iterations, page.step), ("steady", "plt00003", 3, "results"))
+        self.assertEqual(project.load(p.folder).status, "steady")
+        with open(os.path.join(p.run_dir, "args.txt")) as handle:
+            self.assertEqual(handle.read(), "inputs")
+        with open(os.path.join(p.run_dir, "log.txt")) as handle:
+            self.assertIn("steer: wrote plt00003", handle.read())
+        page._store({"speed": 9.0})
+        self.assertFalse(p.has_result())                                # the result was of another wind
+        self.assertIn("changed after the last run", page.none.text())
+
+    def test_how_runs_end(self):
+        page = self.open(self.project())
+        for how, status, words in (("abort", "failed", "mesh.dz0 is not possible"), ("diverged", "diverged", "diverged after 3"),
+                                   ("nothing", "failed", "wrote no result"), ("not steady", "not steady", "not steady after")):
+            p = self.go(page, how)
+            self.assertEqual(p.status, status, how)
+            self.assertIn(words, p.message)
+            self.assertEqual(p.has_result(), how == "not steady")
+        self.assertEqual(page.longer_button.text(), "Run again with 6 iterations")
+        self.assertTrue(page.longer_button.isVisibleTo(page.run_box))
+        os.environ["FAKE_STEER"] = "steady"
+        with mock.patch.object(steadypage.results, "Results", side_effect=results.ResultError("x")):
+            page.start(True)
+            self.until(lambda: not self.w.run.running())
+        self.assertEqual(p.status, "steady")
+        with open(os.path.join(p.run_dir, "inputs")) as handle:
+            self.assertRegex(handle.read(), r"steady.max_iterations *= 6\b")
+
+    def test_run_while_the_terrain_loads(self):
+        page = self.open(self.project())
+        with mock.patch.object(steadypage.prepare, "terrain", side_effect=lambda *a, **k: time.sleep(0.3) or 1 / 0):
+            page._ground_key = None
+            page._fetch_ground()
+            os.environ["FAKE_STEER"] = "steady"
+            with mock.patch.object(steadypage.results, "Results", side_effect=results.ResultError("x")):
+                page.start()
+                self.assertFalse(self.w.run.running())
+                self.until(lambda: page.project.status == "steady")
+
+    def test_a_refused_run_keeps_the_last_result(self):
+        page = self.open(self.project())
+        p = self.go(page)
+        path = os.path.join(self.dir, "hill.asc")
+        with open(path, "rb") as handle:
+            whole, stat = handle.read(), os.stat(path)
+        projects_tests.hill(path, half=1500.0)
+        self.go(page)
+        self.assertEqual((p.status, p.plotfile, p.iterations), ("steady", "plt00003", 3))
+        self.assertEqual(p.shown_status(), "changed")                              # its terrain is not that of the result
+        page.go("run")
+        self.assertIn("does not reach the whole site", page.solver_error.text())
+        with open(path, "wb") as handle:
+            handle.write(whole)
+        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        self.assertTrue(p.has_result())
+        self.assertEqual(self.w.run.why_not(self.project("other").folder), [])     # and says it on this project only
+
+    def test_a_full_disk(self):
+        page = self.open(self.project())
+        os.environ["FAKE_STEER"] = "sleep"
+        page.start()
+        self.until(lambda: "iteration 3" in page.stage.text())
+        self.w.run._log.close()
+
+        class Full:
+            def write(self, text):
+                raise OSError(28, "No space left on device")
+            close = flush = lambda self: self.write("")
+        self.w.run._log = Full()
+        with mock.patch.object(self.w.run, "_decoder", mock.Mock(decode=lambda data: "text")):
+            self.w.run._read()
+            self.until(lambda: not self.w.run.running())
+        self.assertEqual(page.project.status, "failed")
+        self.assertIn("No space left", page.project.message)
+
+    def test_stop(self):
+        page = self.open(self.project())
+        os.environ["FAKE_STEER"] = "sleep"
+        page.start()
+        self.until(lambda: "iteration 3" in page.stage.text())
+        self.assertFalse(page.speed.isEnabled())
+        page._edit("speed", 20.0)
+        page._choose_place("Elsewhere", 40.0, -100.0)
+        self.assertEqual((page.project.settings["speed"], page.project.settings["lat"]), (8.0, projects_tests.LAT))
+        self.assertEqual(page.save_error.text(), "")                    # and no other window is to blame
+        self.assertFalse(self.w.run.start(self.project("other")))
+        self.assertIn("ridge is running", self.w.run.problems[0])
+        start = time.time()
+        page.stop_button.click()
+        self.until(lambda: not self.w.run.running())
+        self.assertLess(time.time() - start, 4.0)
+        self.assertEqual(page.project.status, "stopped")
+        self.assertTrue(page.speed.isEnabled())
+
+    def test_closing_stops_the_run(self):
+        page = self.open(self.project())
+        os.environ["FAKE_STEER"] = "sleep"
+        page.start()
+        self.until(lambda: "iteration 3" in page.stage.text())
+        box = QtWidgets.QMessageBox
+        with mock.patch.object(box, "question", return_value=box.No):
+            self.assertFalse(self.w.close())
+        self.assertTrue(self.w.run.running())
+        folder = page.project.folder
+        with mock.patch.object(box, "question", return_value=box.Yes):
+            self.assertTrue(self.w.close())
+        self.assertEqual(project.load(folder).status, "stopped")
+
+    def test_two_windows(self):
+        p = self.project()
+        page = self.open(p)
+        lock = work.lock_of(p)
+        self.assertTrue(lock.tryLock(0))
+        try:
+            page.start()
+            self.assertIn("Another STEER window", page.solver_error.text())
+        finally:
+            lock.unlock()
+
+    def test_a_file_that_does_not_reach_the_site(self):
+        p = self.project()
+        projects_tests.hill(os.path.join(self.dir, "hill.asc"), half=1500.0)
+        page = self.open(p)
+        self.assertEqual(self.go(page).status, "failed")
+        self.assertIn("does not reach the whole site", page.outcome_log.text())
+
+
+class SolverTests(QtTests):
+    def test_a_missing_solver(self):
+        self.store.setValue("solver/executable", self.dir + "/none")
+        page = self.open(self.project())
+        page.start()
+        self.assertIn("is not at", page.solver_error.text())
+        self.assertTrue(page.solver_button.isVisibleTo(page.run_box))
+        self.assertEqual(page.project.status, "new")
+
+    def test_the_checks(self):
+        most = QtCore.QThread.idealThreadCount()
+        for args, words in (((self.steer, 1, "", self.steer), ""), (("", 1, "", None), "was not found"),
+                            ((self.steer, 0, "", self.steer), "between 1 and"), ((self.steer, "two", "", self.steer), "whole number"),
+                            ((self.steer, 1.5, "", self.steer), "whole number"), ((self.steer, most + 1, "", self.steer), "whole number"),
+                            ((self.steer, 2, "mpiexec -n 2", self.steer), "Write {ranks}, with its braces"),
+                            ((self.steer, 2, "nompi-here -n {ranks}", self.steer), "was not found"),
+                            ((self.steer, 2, "'mpiexec -n {ranks}", self.steer), "cannot be read")):
+            got = work.check_solver(*args)
+            self.assertTrue(words in got if words else got == "", (args, got))
+
+    def test_the_dialog(self):
+        from steer_window.window import SolverDialog
+        w = self.window()
+        dialog = SolverDialog(w.solver, w)
+        for path, processors, words in (("steer", "1", "whole path"), (self.dir + "/none", "1", "is not at"),
+                                        (self.dir, "1", "is not at"), (self.steer, "0", "whole number"),
+                                        (self.steer, "", "whole number")):
+            dialog.path.setText(path)
+            dialog.processors.setText(processors)
+            dialog.accept()
+            self.assertIn(words, dialog.error.text())
+            self.assertEqual(dialog.result(), 0)
+        dialog.path.setText(self.steer)
+        dialog.processors.setText("1")
+        dialog.accept()
+        self.assertEqual((dialog.result(), w.solver.executable, w.solver.processors), (1, self.steer, 1))
+
+    def test_a_solver_without_mpi(self):
+        """mpiexec starts a serial steer twice: two runs in one folder. The log's rank count shows it."""
+        run_twice = os.path.join(self.dir, "mpi")
+        with open(run_twice, "w") as out:
+            out.write('#!/bin/sh\nshift 2\nexec "$@"\n')
+        os.chmod(run_twice, 0o755)
+        self.store.setValue("solver/processors", 2)
+        self.store.setValue("solver/launcher", run_twice + " -n {ranks}")
+        page = self.open(self.project())
+        self.assertEqual(self.go(page, "sleep").status, "failed")
+        self.assertIn("runs on 1 processor only", page.project.message)
+
+
+    def test_the_ranks_end_with_mpiexec(self):
+        """A refused MPI run is asked to end, so that mpiexec ends its ranks; a kill would leave them running."""
+        said = os.path.join(self.dir, "ended")
+        run_all = os.path.join(self.dir, "mpi")
+        with open(run_all, "w") as out:
+            out.write('#!/bin/sh\nshift 2\n"$@" &\ntrap "kill $!; touch %s; exit 1" TERM\nwait\n' % said)
+        os.chmod(run_all, 0o755)
+        self.store.setValue("solver/processors", 2)
+        self.store.setValue("solver/launcher", run_all + " -n {ranks}")
+        page = self.open(self.project())
+        self.assertEqual(self.go(page, "sleep").status, "failed")
+        self.assertTrue(os.path.isfile(said))
+
+
+class OtherProjectTests(QtTests):
+    def test_a_kind_without_pages(self):
+        p = self.project()
+        p.kind = "solar"
+        p.save()
+        page = self.window().projects_page
+        self.assertFalse(page.action.isEnabled())
+        self.assertIn("no pages", page.text.text())
+
+    def test_a_project_another_window_runs(self):
+        page = self.open(self.project(), "wind")
+        lock = work.lock_of(page.project)
+        self.assertTrue(lock.tryLock(0))
+        try:
+            page._edit("speed", 20.0)
+            self.assertIn("Another STEER window", page.save_error.text())
+            self.assertEqual(page.project.settings["speed"], 8.0)
+        finally:
+            lock.unlock()
+
+    def test_closing_during_a_download(self):
+        """The program ends at once while a download hangs."""
+        import subprocess
+        code = ("import sys, time; sys.path.insert(0, %r)\n"
+                "from PySide6 import QtCore, QtWidgets\n"
+                "app = QtWidgets.QApplication([])\n"
+                "from steer_window.work import Task\n"
+                "Task(lambda task: time.sleep(30), print, print)\n"
+                "Task.drop_all(100)\n" % HERE)
+        start = time.time()
+        self.assertEqual(subprocess.run([sys.executable, "-c", code]).returncode, 0)
+        self.assertLess(time.time() - start, 15.0)
+
+
+class DrawingTests(QtTests):
+    def test_the_map_is_turned_to_grid_north(self):
+        """2.02 degrees west of the central meridian at 43.4 N grid north is 1.39 degrees west of true north."""
+        page = self.open(self.project(direction=240.0), "wind")
+        self.assertAlmostEqual(page.map.turn, -1.388, places=2)
+        self.assertAlmostEqual(page.map.wind, 241.388, places=2)
+
+    def test_contours_of_a_plane(self):
+        """The contour z = 30 of z = 10 x is the line x = 3."""
+        from steer_window import canvas
+        x = np.arange(6.0)
+        X, _ = np.meshgrid(x, x)
+        ends = np.asarray(canvas.contour_segments(x, x, 10.0 * X, 30.0)).reshape(-1, 2)
+        self.assertTrue(len(ends))
+        np.testing.assert_allclose(ends[:, 0], 3.0, atol=1e-9)
+        self.assertAlmostEqual(np.ptp(ends[:, 1]), 5.0)
+
+    def test_results_on_the_page(self):
+        """A run whose wind is 8 m/s at 10 m, on the page: scale, reading, exports, and nothing outside the area."""
+        p = self.project(direction=240.0)
+        library_tests.uniform_run(p.run_dir, 240.0, 8.0, k=1.5)
+        p.status, p.plotfile, p.last_run, p.ran = "steady", "plt00010", "2026-12-26T10:00:00", dict(p.settings)
+        half = 0.5 * library_tests.DX * library_tests.NX
+        case, _ = validate({"case": {"name": "run"}, "domain": {"center_lat_lon": [43.4, -113.02], "half_width": half,
+                                                                "top": 1000.0},
+                            "mesh": {"preset": "coarse"}, "surface": {"roughness": 0.1},
+                            "wind": {"speed": 8.0, "height": 10.0, "direction": 240.0}})
+        with open(os.path.join(p.run_dir, "case_resolved.yaml"), "w") as out:
+            yaml.safe_dump(case, out)
+        p.save()
+        page = self.open(p, "results")
+        self.assertEqual((page.low.text(), page.high.text()), ("8.0 m/s", "8.0 m/s"))
+        page.map.picked.emit(0.0, 0.0)
+        self.assertIn("8.0 m/s from southwest (239°), turbulence 12 %", page.reading.text())
+        page.map.picked.emit(99999.0, 0.0)
+        self.assertIn("outside the area", page.reading.text())
+        page.heights.buttons[40.0].click()
+        self.assertEqual(page.high.text(), "32.0 m/s")
+        for kind, name in (("picture", "ridge_40m_speed.png"), ("grid", "ridge_40m_vel.tif"), ("earth", "ridge_40m.kmz")):
+            page.export(kind)
+            self.assertEqual(page.export_note.text(), "")
+            self.assertTrue(os.path.getsize(os.path.join(p.folder, "export", name)) > 100, name)
 
 
 if __name__ == "__main__":

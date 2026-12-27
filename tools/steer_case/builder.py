@@ -10,6 +10,7 @@ Layout (one wind direction)::
         vegetation.xyz        when surface.landscape is given (+ canopy_height.xyz and canopy_lai.xyz; landscape.py)
         column/inputs         the column run of a geostrophic drive
         wind_grid/inputs      the parent run of a gridded wind (+ wind_grid.npy; wind_grid.py)
+        slope_wind.bin        when slope_wind.time is given (+ inputs_slope_wind beside a solved run's inputs; slope_wind.py)
         nest_<name>/inputs    one folder per nested patch (+ terrain_nest_<name>.xyz)
         run.sh                runs them in order
         case_resolved.yaml    the case description with every default filled in
@@ -38,6 +39,7 @@ from . import landscape
 from . import library
 from . import presets
 from . import resume
+from . import slope_wind
 from . import roughness as roughness_mod
 from . import smooth_retry
 from . import terrain as terrain_mod
@@ -93,6 +95,7 @@ class Builder:
         self.smooth_terrain = []       # the grounds of terrain.smooth_retries, in the retries' order
         self.profiles = {}             # direction -> gryning.Profile or jet.Profile (PROFILE_TABLES)
         self.wind_grid = None          # wind_grid.WindGrid (wind.speed_grid)
+        self.slope_wind = None         # slope_wind.SlopeWind (slope_wind.time)
         self.upstream = {}             # direction -> fetch.DirectionResult (wind.upstream_roughness = auto)
         self.notes = []
         self._noted = set()
@@ -162,6 +165,9 @@ class Builder:
         if p.wind_grid:
             self.wind_grid = wind_grid.prepare(p, self.case)
             self.notes += self.wind_grid.notes
+        if p.slope_wind:
+            self.slope_wind = slope_wind.prepare(p, self.case, self.terrain, self.roughness)
+            self.notes += self.slope_wind.notes
         if p.profile == "gryning":
             self._gryning_profiles()
         elif p.profile == "low_level_jet":
@@ -536,8 +542,11 @@ class Builder:
         if self.terrain is not None:
             deck.set("init.alpha_h", float(a_h))
             deck.set("init.alpha_v", float(a_v))
+        if p.slope_wind and p.mass_consistent:
+            deck.set("init.slope_wind_file", _rel(os.path.join(case_dir, slope_wind.DATA), run_dir),
+                     "added before the adjustment")
         self._solver(deck, p.grid_sequencing, self.case["solver"]["max_iterations"])
-        chk = self._output(deck, "", self.case["output"]["checkpoint"] or bool(p.patches))
+        chk = self._output(deck, "", self.case["output"]["checkpoint"] or bool(p.patches) or p.slope_wind_run)
         self._apply_steer_inputs(deck)
         return deck, chk
 
@@ -732,6 +741,8 @@ def _run_script(case, plan, runs):
         lines += ["TOOL=%s" % shlex.quote(_tool()), "TOOL=${STEER_CASE_TOOL:-$TOOL}", ""]
     if plan.smooth_retries:
         lines += smooth_retry.shell_function()
+    if plan.slope_wind_run:
+        lines += slope_wind.shell_function()
     for run in runs:
         lines.append("# ---- %s" % run["label"])
         lines.append("(")
@@ -739,6 +750,8 @@ def _run_script(case, plan, runs):
             lines.append("  cd %s" % run["dir"])
         decks = " ".join(resume.record_files(run))
         folders = " && ".join("steady_plotfile %s" % f for f in ["."] + ["nest_" + p for p in run["patches"]])
+        if run["slope_wind"]:
+            folders += " && slope_plotfile"
         lines.append('  if [ "$RESUME" = 1 ] && [ -f %s ] && { decks_and_args %s | cmp -s - %s; } 2>/dev/null && %s; then'
                      % (resume.RECORD, decks, resume.RECORD, folders))
         lines.append("    echo 'run.sh: %s: finished earlier with these decks, data files and arguments, skipped "
@@ -748,7 +761,8 @@ def _run_script(case, plan, runs):
         lines.append("  for f in %s; do [ -f \"$f\" ] || { echo \"run.sh: %s: $f is missing; write the case again\" >&2; "
                      "exit 1; }; done" % (decks, run["label"]))
         lines.append("  rm -f %s      # a direction stopped part-way never counts as finished"
-                     % " ".join(["log.txt"] + ["nest_%s/log.txt" % p for p in run["patches"]]))
+                     % " ".join(["log.txt"] + ["nest_%s/log.txt" % p for p in run["patches"]]
+                                + ([slope_wind.LOG] if run["slope_wind"] else [])))
         lines.append("  decks_and_args %s > %s" % (decks, resume.RECORD))
         extra = ""
         if run["wind_grid"]:
@@ -773,16 +787,21 @@ def _run_script(case, plan, runs):
                          % " ".join(run["own_output"]))
         if run["patches"]:
             lines.append("  touch .parent_start      # the patches take a checkpoint this run writes, not an older one")
+        elif run["slope_wind"]:
+            lines.append("  touch .parent_start      # the slope wind joins a checkpoint this run writes, not an older one")
         if run["smooth_retries"]:
             lines += smooth_retry.shell_loop(run["label"], run["smooth_retries"], extra)
         else:
             lines.append('  $MPI "$STEER" inputs%s "$@" > log.txt' % extra)
-        if run["patches"]:
+        if run["patches"] or run["slope_wind"]:
             # the highest step by number (chk100000 sorts before chk99999 as text)
             lines.append("  parent=$(find . -maxdepth 1 -type d -name '%s[0-9]*' -newer .parent_start | sed 's|^\\./||' | "
                          "awk -v L=%d '{n = substr($0, L + 1) + 0; if (f == \"\" || n > m) {m = n; f = $0}} END {print f}')"
                          % (run["chk"], len(run["chk"])))
             lines.append("  [ -n \"$parent\" ] || { echo 'run.sh: the parent run wrote no checkpoint (see log.txt)' >&2; exit 1; }")
+        if run["slope_wind"]:
+            lines.append("  # the slope wind, added to the solved wind (tools/steer_case/slope_wind.py)")
+            lines += slope_wind.shell_run()
         for patch in run["patches"]:
             lines.append('  ( cd nest_%s && $MPI "$STEER" inputs bc.nest_parent="../$parent"%s "$@" > log.txt )' % (patch, extra))
         lines.append(")")
@@ -844,7 +863,8 @@ def _check(path, overrides, result, rel):
             sys.path.pop(0)
     # Each run starts in its deck's folder (run.sh). The column's table and the parent's checkpoint are
     # written by an earlier step of run.sh, so they are not looked for.
-    made = [COLUMN_TABLE, wind_grid.PARENT] + [o.split("=", 1)[1] for o in overrides if o.startswith("bc.nest_parent=")]
+    made = [COLUMN_TABLE, wind_grid.PARENT] + [o.split("=", 1)[1] for o in overrides
+                                               if o.startswith(("bc.nest_parent=", "io.restart="))]
     report = check_deck(path, overrides=tuple(overrides),
                         options=Options(cwd=os.path.dirname(os.path.abspath(path)), made_by_run=tuple(made)))
     result.reports.append((rel, report))
@@ -906,6 +926,10 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
             smoother = copy.deepcopy(deck)
             smoother.replace("terrain.file", _rel(os.path.join(case_dir, smooth_retry.terrain_name(level)), run_dir))
             result.decks.append((prefix + smooth_retry.deck_name(level), smoother, "terrain", overrides))
+        if plan.slope_wind_run:
+            slope = slope_wind.slope_deck(deck, chk, case)
+            slope.set("init.slope_wind_file", _rel(os.path.join(case_dir, slope_wind.DATA), run_dir))
+            result.decks.append((prefix + slope_wind.DECK, slope, "slope wind", ["io.restart=%s00000" % chk]))
         if plan.wind_grid:
             result.decks.append((wind_grid.FOLDER + "/inputs",
                                  wind_grid.parent_deck(builder, os.path.join(run_dir, wind_grid.FOLDER), case_dir),
@@ -920,7 +944,7 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
                      "column": plan.geostrophic, "wind_grid": plan.wind_grid,
                      "wind_from_column": plan.geostrophic and plan.geostrophic_wind is None,
                      "patches": [patch.name for patch in plan.patches], "chk": chk,
-                     "smooth_retries": len(builder.smooth_terrain),
+                     "smooth_retries": len(builder.smooth_terrain), "slope_wind": plan.slope_wind_run,
                      "own_output": presets.own_output(deck) if plan.mass_consistent else []})
     result.notes = builder.notes
     result.runs = runs
@@ -951,6 +975,9 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
             result.files.append("roughness.xyz")
         if builder.vegetation is not None:
             result.files += builder.vegetation.write(case_dir)
+        if builder.slope_wind is not None:
+            builder.slope_wind.write(os.path.join(case_dir, slope_wind.DATA))
+            result.files.append(slope_wind.DATA)
         if builder.wind_grid is not None:
             builder.wind_grid.write(os.path.join(case_dir, wind_grid.DATA))
             result.files.append(wind_grid.DATA)

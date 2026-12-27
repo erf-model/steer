@@ -131,6 +131,9 @@ struct InitOptions
     amrex::Real alpha_v{1};
     amrex::Real k_decay_height{0};
     bool obrien{false};
+    //! init.slope_wind_file: a slope wind added to the first guess, or to a checkpoint's wind, before the
+    //! adjustment ("": none); SlopeWind.H.
+    std::string slope_wind_file;
     //! The init.* keys given.
     std::vector<std::string> given;
 };
