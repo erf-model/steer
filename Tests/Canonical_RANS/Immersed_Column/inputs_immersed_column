@@ -11,6 +11,8 @@
 # meets the stop rule, which needs them below 1e-14 here. The mesh of an immersed ground is always
 # flat, so the FFT-preconditioned solve applies. Two boxes in x (mesh.max_grid_size = 2 4): the
 # ground crosses a box seam.
+# turb.shear_stencil is given on the command line (the default over an immersed ground is log_law;
+# rt_immersed_column_* set central).
 # Tests/Canonical_RANS/Immersed_Column/check_immersed_column.py.
 mesh.n_cell        = 4 4 67
 mesh.prob_hi       = 2560. 2560. 1046.875

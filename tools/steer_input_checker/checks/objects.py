@@ -338,6 +338,8 @@ class ImmersedTerrainChecker(Checker):
             self.error(key, "STEER stops: terrain.representation = %s %s." % (rep, what), advice)
 
         lee = c.r("terrain.lee_turn")
+        if self.given("turb.face_mean") and c.s("turb.face_mean") == "arithmetic":
+            refuse("turb.face_mean", "does not support turb.face_mean = arithmetic", "Use logarithmic (the default here).")
         if self.given("terrain.lee_turn_ramp") and not (lee is not None and lee > 0):
             self.error("terrain.lee_turn_ramp", "STEER stops: terrain.lee_turn_ramp is given with terrain.lee_turn = 0 "
                                                 "(the lee turn is off).", "Give terrain.lee_turn > 0, or remove the ramp.")

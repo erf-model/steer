@@ -11,10 +11,12 @@
 #include "TransportTestHelpers.H"
 #include "WallDistance.H"
 
+#include <AMReX_Loop.H>
 #include <AMReX_ParmParse.H>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -522,3 +524,56 @@ TEST(SurfaceRoughness, InputsAreChecked)
 }
 
 } // namespace
+
+// image_ghost_columns on cell, x-, y- and z-face fields of two components and two ghost layers, on boxes of 4 and of
+// 2 cells: a point of the field keeps its value (the last face of an open side included), and a point beyond a side
+// takes the value of its periodic image or, beyond an open side, of the nearest column, corners included.
+TEST(SurfaceRoughness, GhostColumnsOfCellAndFaceFields)
+{
+    const int nx = 8, ny = 12, nz = 4;
+    const amrex::Box cells(amrex::IntVect(0), amrex::IntVect(nx - 1, ny - 1, nz - 1));
+    const amrex::RealBox rb({0., 0., 0.}, {8., 12., 4.});
+    auto value = [] (int i, int j, int k, int n) { return static_cast<amrex::Real>(i + 20 * j + 400 * k + 2000 * n); };
+    for (int px = 0; px < 2; ++px) {
+        for (int py = 0; py < 2; ++py) {
+            const amrex::Array<int, 3> per{px, py, 0};
+            const amrex::Geometry geom(cells, rb, 0, per);
+            for (int type = 0; type < 4; ++type) {
+                for (const int mgs : {4, 2}) {
+                    amrex::BoxArray ba(cells);
+                    ba.maxSize(mgs);
+                    const amrex::DistributionMapping dm(ba);
+                    if (type > 0) { ba.surroundingNodes(type - 1); }
+                    amrex::MultiFab mf(ba, dm, 2, 2, amrex::MFInfo().SetArena(amrex::The_Pinned_Arena()));
+                    // The column whose value a column holds: wrapped where periodic, else clamped to the field's points.
+                    auto from = [] (int i, int n, bool face, bool periodic) {
+                        return periodic ? ((i % n) + n) % n : std::min(std::max(i, 0), face ? n : n - 1);
+                    };
+                    mf.setVal(amrex::Real(-1));
+                    for (amrex::MFIter mfi(mf); mfi.isValid(); ++mfi) {
+                        const auto a = mf.array(mfi);
+                        amrex::LoopOnCpu(mfi.validbox(), 2, [&] (int i, int j, int k, int n) {
+                            a(i, j, k, n) = value(from(i, nx, type == 1, px == 1), from(j, ny, type == 2, py == 1), k, n);
+                        });
+                    }
+                    steer::image_ghost_columns(mf, geom);
+                    amrex::Gpu::streamSynchronize();
+                    amrex::Long wrong = 0, points = 0;
+                    for (amrex::MFIter mfi(mf); mfi.isValid(); ++mfi) {
+                        const auto a = mf.const_array(mfi);
+                        amrex::Box b = mfi.validbox();
+                        b.grow(0, 2).grow(1, 2);
+                        amrex::LoopOnCpu(b, 2, [&] (int i, int j, int k, int n) {
+                            ++points;
+                            if (a(i, j, k, n) != value(from(i, nx, type == 1, px == 1), from(j, ny, type == 2, py == 1), k, n)) { ++wrong; }
+                        });
+                    }
+                    amrex::ParallelDescriptor::ReduceLongSum(wrong);
+                    amrex::ParallelDescriptor::ReduceLongSum(points);
+                    EXPECT_GT(points, 0);
+                    EXPECT_EQ(wrong, 0) << "periodic " << px << " " << py << ", type " << type << ", boxes of " << mgs;
+                }
+            }
+        }
+    }
+}

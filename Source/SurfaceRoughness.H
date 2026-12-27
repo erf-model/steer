@@ -112,10 +112,11 @@ void read_roughness_map (const std::string& file, const std::string& key, int k,
 void average_roughness_map (const amrex::MultiFab& fine, const amrex::Geometry& geom, const amrex::BoxArray& cell_ba,
                             const amrex::DistributionMapping& dm, amrex::MultiFab& z0);
 
-//! The ghost columns of a cell-centred field with ghost cells in x and y:
+//! The ghost columns of a cell- or face-centred field with ghost cells in x and y:
 //! periodic images in a periodic direction (FillBoundary), else the nearest
-//! domain column at the same k. The roughness map and the canopy's drag field
-//! (Canopy.H) use it.
+//! domain column (of the field's own points) at the same k. The roughness map,
+//! the canopy's drag field (Canopy.H), the walls' stress rates (BuildingForcing.H)
+//! and the open parts of the faces (Mesh.H) use it.
 void image_ghost_columns (amrex::MultiFab& mf, const amrex::Geometry& geom);
 
 //! "min a, max b, geometric mean c m" over the valid columns (every rank).

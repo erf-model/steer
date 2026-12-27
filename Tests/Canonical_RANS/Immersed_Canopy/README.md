@@ -68,17 +68,17 @@ percent of the body-fitted run's largest value of the field:
   the body-fitted column's, in percent of C_d LAI. Limit 1e-6 %. (Cells that `terrain.small_volfrac` turns solid
   count here; their share, at most that fraction of one layer, acts on no flow.)
 
-With `turb.realizability=0.309 turb.nut_relax=0.5 turb.shear_stencil=log_law terrain.small_volfrac=0.1
-steady.max_iterations=30000` (the tests' setting), measured on macOS arm64 (AppleClang, double precision):
+With `turb.realizability=0.309 turb.nut_relax=0.5 turb.shear_stencil=log_law turb.face_mean=logarithmic
+terrain.small_volfrac=0.1 steady.max_iterations=30000` (the tests' setting), measured on macOS arm64 (AppleClang, double precision):
 
 | Case | Ground | iterations | du (%) | dk in (%) | dk above (%) | dk top (%) | drag (%) |
 |---|---|---|---|---|---|---|---|
-| homogeneous | body-fitted | 293 | | | | | |
-| | immersed, F = 0 | 293 | 0.00 | 0.00 | 0.00 | 0.00 | 8e-11 |
-| | immersed, F = 0.3 | 292 | 0.14 | 0.31 | 0.10 | 0.28 | 8e-11 |
-| | immersed, F = 0.7 | 292 | 0.23 | 0.50 | 0.15 | 0.46 | 8e-11 |
-| | hybrid, H = 0 | 293 | 0.00 | 0.00 | 0.00 | 0.00 | 0 |
-| | hybrid, H = 0.5 | 292 | 0.20 | 0.43 | 0.14 | 0.39 | 0 |
+| homogeneous | body-fitted | 294 | | | | | |
+| | immersed, F = 0 | 294 | 0.00 | 0.00 | 0.00 | 0.00 | 8e-11 |
+| | immersed, F = 0.3 | 294 | 0.14 | 0.32 | 0.15 | 0.31 | 8e-11 |
+| | immersed, F = 0.7 | 294 | 0.24 | 0.53 | 0.21 | 0.51 | 8e-11 |
+| | hybrid, H = 0 | 294 | 0.00 | 0.00 | 0.00 | 0.00 | 0 |
+| | hybrid, H = 0.5 | 294 | 0.20 | 0.46 | 0.19 | 0.44 | 0 |
 | edge | body-fitted | 7580 | | | | | |
 | | immersed, F = 0 | 7577 | 0.02 | 0.05 | 0.00 | 0.01 | 1e-10 |
 | | immersed, F = 0.3 | 7498 | 0.74 | 3.8 | 0.84 | 2.5 | 1e-10 |
@@ -107,10 +107,13 @@ top the fields agree within 5 %.
 A canopy measured from the mesh's lower face (a one-line change) gives, for the homogeneous case, a drag integral
 2.5 % low over the fluid cells, 5.0 % in u and 19 % in tke at F = 0.7.
 
+The homogeneous rows are measured with the present code. The edge and hill rows were measured
+with the arithmetic mean and were not repeated.
+
 **Limits of the case.**
 - The decks keep their own closure settings except the keys above; they do not use the convection blend of the
   recommended setting, which acts where the eddy-viscosity cap holds over terrain.
-- The homogeneous case starts from a profile here and stops at the verdict after 293 iterations; its own test
+- The homogeneous case starts from a profile here and stops at the verdict after 294 iterations; its own test
   starts from the column first guess. The wind at a quarter of the canopy height is 0.158 m/s, the balance
   √(F/f) of that case's README.
 - The hill has 2.3 m layers at the canopy top; a finer mesh was not run.

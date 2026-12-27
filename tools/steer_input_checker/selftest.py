@@ -306,6 +306,10 @@ CASES = [
     ("lee_turn_flat", "solve", IMMERSED + "terrain.lee_turn = 0.25\n", ["E terrain.lee_turn immersed_terrain"], []),
     ("lee_turn_ramp_off", "solve", IMMERSED + "terrain.type = agnesi\nterrain.hill_height = 100\nterrain.hill_half_width = 500\n"
      "terrain.lee_turn_ramp = 0.1\n", ["E terrain.lee_turn_ramp immersed_terrain"], []),
+    ("immersed_arithmetic_mean", "solve", IMMERSED + "turb.face_mean = arithmetic\n", ["E turb.face_mean immersed_terrain"], []),
+    ("hybrid_arithmetic_mean", "solve", IMMERSED.replace("immersed_forcing", "hybrid") + "turb.face_mean = arithmetic\n",
+     ["E turb.face_mean immersed_terrain"], []),
+    ("body_fitted_arithmetic_mean", "solve", "turb.face_mean = arithmetic\n", [], ["E turb.face_mean"]),
     ("lee_turn_hill", "solve", IMMERSED + "terrain.type = agnesi\nterrain.hill_height = 100\nterrain.hill_half_width = 500\n"
      "terrain.lee_turn = 0.25\nterrain.lee_turn_ramp = 0.1\n", [], ["E *"]),
     ("lee_turn_range", "solve", IMMERSED + "terrain.type = agnesi\nterrain.hill_height = 100\nterrain.hill_half_width = 500\n"

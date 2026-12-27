@@ -143,7 +143,9 @@ TEST (HybridTerrain, DefaultsAreOneFirstLayerAndTwoCells)
     };
     {
         auto in = make();
-        EXPECT_EQ(steer::apply_hybrid_defaults(in).size(), 2u);
+        EXPECT_EQ(steer::apply_hybrid_defaults(in).size(), 3u);
+        EXPECT_NEAR(static_cast<double>(in.terrain.small_volfrac), 0.1, 1e-7);
+        EXPECT_EQ(in.terrain.lee_turn, 0);   // off unless given
         EXPECT_NEAR(static_cast<double>(in.terrain.flat_height), 2.0, 1e-12);        // z_1 = dz0
         EXPECT_NEAR(static_cast<double>(in.terrain.hybrid_half_width), 80.0, 1e-12); // 2 dy
     }
@@ -161,16 +163,17 @@ TEST (HybridTerrain, DefaultsAreOneFirstLayerAndTwoCells)
         auto in = make();
         in.terrain.flat_height = 0;
         in.terrain.hybrid_half_width = 16;   // one node in x, none in y
-        in.terrain.given = {"flat_height", "hybrid_half_width"};
+        in.terrain.given = {"flat_height", "hybrid_half_width", "small_volfrac"};
         EXPECT_TRUE(steer::apply_hybrid_defaults(in).empty());
         EXPECT_EQ(in.terrain.flat_height, 0);
         EXPECT_EQ(in.terrain.hybrid_half_width, 16);
+        EXPECT_NEAR(static_cast<double>(in.terrain.small_volfrac), 0.005, 1e-9);   // given: kept
     }
     {
         // Warnings: a given width below one cell in both directions, and flat terrain.
         auto in = make();
         in.terrain.hybrid_half_width = 15.9;
-        in.terrain.given = {"flat_height", "hybrid_half_width"};
+        in.terrain.given = {"flat_height", "hybrid_half_width", "small_volfrac"};
         auto log = steer::apply_hybrid_defaults(in);
         ASSERT_EQ(log.size(), 1u);
         EXPECT_NE(log[0].find("below one cell"), std::string::npos) << log[0];
@@ -347,4 +350,48 @@ TEST (HybridTerrain, SolidPressureMakesTheSlopedGradientExact)
         EXPECT_LT(gradient_error(ps), 0.01 * a);
         EXPECT_GT(gradient_error(p), a) << "the field without the fill must show the slope term";
     }
+}
+
+// The closure takes
+// turb.face_mean = logarithmic and turb.shear_stencil = log_law with an immersed ground (immersed_forcing or hybrid);
+// a body-fitted mesh keeps its own defaults, and immersed_forcing its terrain.small_volfrac.
+TEST(HybridTerrain, ClosureDefaults)
+{
+    auto run = [] (const char* rep, steer::ClosureOptions o, std::size_t nlog, std::size_t nerr) {
+        steer::TerrainInputs t;
+        t.representation = rep;
+        std::vector<std::string> err;
+        EXPECT_EQ(steer::apply_immersed_closure_defaults(t, o, err).size(), nlog) << rep;
+        EXPECT_EQ(err.size(), nerr) << rep;
+        return o;
+    };
+    using FM = steer::FaceMean;
+    using SS = steer::ShearStencil;
+    auto o = run("body_fitted", {}, 0, 0);
+    EXPECT_EQ(o.face_mean, FM::arithmetic);
+    EXPECT_EQ(o.shear_stencil, SS::central);
+    for (const char* rep : {"immersed_forcing", "hybrid"}) {
+        o = run(rep, {}, 2, 0);
+        EXPECT_EQ(o.face_mean, FM::logarithmic);
+        EXPECT_EQ(o.shear_stencil, SS::log_law);
+    }
+    steer::ClosureOptions g;
+    g.given = {"shear_stencil"};   // central, given: kept
+    EXPECT_EQ(run("hybrid", g, 1, 0).shear_stencil, SS::central);
+    g.given = {"face_mean"};       // arithmetic, given: refused
+    run("hybrid", g, 1, 1);
+    g.given = {"wall_distance"};
+    g.wall_distance = steer::WallDistanceKind::tucker;
+    EXPECT_EQ(run("hybrid", g, 1, 0).shear_stencil, SS::central);
+
+    steer::Inputs in;
+    in.mesh.n_cell = amrex::IntVect(8, 8, 8);
+    in.mesh.prob_hi = {80, 80, 80};
+    in.terrain.representation = "hybrid";
+    steer::Inputs im = in;
+    im.terrain = {};
+    im.terrain.representation = "immersed_forcing";
+    im.terrain.type = "agnesi";
+    EXPECT_TRUE(steer::apply_hybrid_defaults(im).empty());
+    EXPECT_NEAR(static_cast<double>(im.terrain.small_volfrac), 0.005, 1e-9);
 }

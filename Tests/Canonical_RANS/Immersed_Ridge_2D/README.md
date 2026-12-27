@@ -19,7 +19,9 @@ columns of 80 m.
 
 Every deck uses the recommended turbulence setting (docs/turbulence_model.rst: `turb.realizability = 0.309`,
 `turb.nut_relax = 0.5`, `turb.max_geom_lscale = 100`, `convection.hybrid_sigma_max = 0.1`,
-`convection.hybrid_height = 250`) and the default face mean, so a pair differs in the ground's representation only.
+`convection.hybrid_height = 250`) and the closure defaults of an immersed ground,
+`turb.shear_stencil = log_law` and `turb.face_mean = logarithmic`, which the body-fitted decks name, so a pair
+differs in the ground's representation only.
 The immersed decks set `solver.poisson_backend = gmres_fft` (the multigrid backend is refused with an immersed
 ground). The stop rule is four orders of residual drop.
 
@@ -60,33 +62,33 @@ the mean of its nodes' heights. Differences are in percent of the body-fitted fa
 (the mean of the first sixteenth of the columns), except the crest speed, which is relative to the body-fitted
 crest speed.
 
-**Wind along the ridge** (limits: largest difference 2 %, rms 1.5 %). Iterations: body-fitted 5298, immersed 3962.
+**Wind along the ridge** (limits: largest difference 2 %, rms 1.5 %). Iterations: body-fitted 5676, immersed 5190.
 
 | d (m) | Far field bf / immersed (m/s) | Largest difference | rms |
 |---|---|---|---|
-| 20 | 4.526 / 4.580 | 1.32 % | 0.79 % |
-| 40 | 5.165 / 5.214 | 1.07 % | 0.62 % |
-| 80 | 5.861 / 5.904 | 0.79 % | 0.47 % |
-| 160 | 6.679 / 6.718 | 0.60 % | 0.36 % |
+| 20 | 4.561 / 4.567 | 1.19 % | 0.37 % |
+| 40 | 5.215 / 5.217 | 0.76 % | 0.28 % |
+| 80 | 5.938 / 5.940 | 0.60 % | 0.23 % |
+| 160 | 6.772 / 6.774 | 0.45 % | 0.20 % |
 
-The immersed far field is 0.6 to 1.2 % above the body-fitted one, where the ground is flat. The 1-D column shows
-the same offset with this turbulence setting (see below), so it is not an effect of the slope. On the ridge the
-largest speed at 20 m is 4.832 m/s body-fitted and 4.834 m/s immersed.
+The immersed far field, where the ground is flat, is within 0.2 % of the body-fitted one. On the ridge the largest
+speed at 20 m is 4.887 m/s in both runs.
 
-**Wind across the ridge** (limits: crest 4 %, lee minimum 16 %, rms 8 %). Iterations: body-fitted 6297, immersed
-4822 (re-measured on four ranks with the code of `rt_immersed_ridge_lusgs`; the table before gave immersed 4878 and
-speeds up to 0.04 m/s lower, from an earlier version of the code).
+**Wind across the ridge** (limits: crest 4 %, lee minimum 16 %, rms 8 %). Iterations: body-fitted 6246, immersed
+4795.
 
 | d (m) | Far field bf / immersed (m/s) | Crest bf / immersed (m/s) | Crest difference | Lee minimum bf / immersed (m/s) | Lee difference | rms |
 |---|---|---|---|---|---|---|
-| 20 | 4.863 / 4.664 | 7.411 / 7.298 | −1.5 % | 4.516 / 3.884 | −13.0 % | 6.4 % |
-| 40 | 5.569 / 5.365 | 8.004 / 7.868 | −1.7 % | 5.401 / 5.000 | −7.2 % | 4.4 % |
-| 80 | 6.399 / 6.203 | 8.529 / 8.357 | −2.0 % | 6.377 / 6.139 | −3.7 % | 2.9 % |
-| 160 | 7.486 / 7.327 | 9.142 / 8.992 | −1.6 % | 7.484 / 7.326 | −2.1 % | 1.9 % |
+| 20 | 4.867 / 4.728 | 7.449 / 7.458 | +0.1 % | 4.503 / 3.995 | −10.4 % | 4.8 % |
+| 40 | 5.595 / 5.456 | 8.050 / 7.985 | −0.8 % | 5.412 / 5.107 | −5.5 % | 3.1 % |
+| 80 | 6.439 / 6.303 | 8.577 / 8.454 | −1.4 % | 6.417 / 6.254 | −2.5 % | 2.0 % |
+| 160 | 7.539 / 7.430 | 9.188 / 9.079 | −1.2 % | 7.537 / 7.429 | −1.4 % | 1.3 % |
 
-The crest is in the same column in the two runs. The immersed run is 2 to 4 % slower in the far field and 1.5 to
-2 % at the crest, and the lee minimum at 20 m is deeper (3.88 against 4.52 m/s) and four columns (160 m) nearer
-the crest. The tables of the wind along the ridge and of the round hill were not re-measured.
+The crest is in the same column in the two runs. The immersed run is 1.4 to 2.9 % slower in the far field and within
+1.5 % at the crest, and the lee minimum at 20 m is deeper (4.00 against 4.50 m/s) and four columns (160 m) nearer
+the crest. With `turb.shear_stencil = central` and the arithmetic mean (the earlier defaults) the lee
+minimum at 20 m was −13.0 % and the rms 6.4 %. The table of the round hill below is from those defaults and was not
+re-measured.
 
 **The round hill** (limits: crest 5 %, lee minimum 27 %, rms 13 %), read along the row of columns just north of
 the hill's centre. Iterations: body-fitted 2441, immersed 2180.
@@ -101,21 +103,19 @@ the hill's centre. Iterations: body-fitted 2441, immersed 2180.
 **What the offsets are, and are not.** The geometry is exact for the piecewise-linear ground (unit tests
 `ImmersedSurface.*`), and the wall stress balances the force on the fluid (`rt_immersed_column_*`).
 
-- *Flat ground and the wind along the ridge (about 1 %).* The closure's central difference of a logarithmic
+- *Flat ground and the wind along the ridge, with the earlier defaults (about 1 %).* The closure's central difference of a logarithmic
   profile over-estimates the shear in the first cells above the wall cell, on a body-fitted mesh too; above a cut
-  cell the next cell lies closer to the ground and the error is larger (`Immersed_Column/README.md`; a
-  log-consistent shear is a separate change, not in these decks). With the setting of these decks the 1-D
+  cell the next cell lies closer to the ground and the error is larger (`Immersed_Column/README.md`).
+  `turb.shear_stencil = log_law`, now the default over an immersed ground, removes it. With `central` the 1-D
   force-driven column (ground 0.6 m above a cell face, as in the far field here) gives, against the log law of
   the exact friction velocity at the first full cell: body-fitted +0.4 %, immersed +1.8 %. With
-  `turb.face_mean = logarithmic` the two are +2.1 % and +4.9 %; the decks therefore keep the default face mean in
-  both runs. The geostrophic column of the `ridge` decks without the ridge differs by 0.5 % or less above the cut
+  `turb.face_mean = logarithmic` and `central` the two are +2.1 % and +4.9 %, so the two defaults belong together. The geostrophic column of the `ridge` decks without the ridge differs by 0.5 % or less above the cut
   cell.
-- *Flow over the ridge and the hill (1.5 to 4 % in the far field, more in the lee near the ground).* The immersed
+- *Flow over the ridge and the hill (1 to 4 % in the far field, more in the lee near the ground).* The immersed
   runs decelerate more in the lee. The slower far field is consistent with the periodic domain returning that
   flow upstream; this was not tested separately. The far field of the `ridge` decks is not flat either: the
   ridge's tail at the side of the domain is 3.7 m high (0.6 m in the `along` decks). The flat column (ground
-  0.6 m above a cell face) does not show the difference. Its cause is not isolated here. Not tested: the
-  log-consistent shear on a slope, the convection scheme at the cut faces, and finer layers (the lee minimum at
+  0.6 m above a cell face) does not show the difference. Its cause is not isolated here. Not tested: the convection scheme at the cut faces, and finer layers (the lee minimum at
   20 m lies below the first full cell of the immersed mesh in part of the lee). The limits of the tests are the
   measured values with a margin: they detect a change, they do not assert agreement.
 - A wall law along the ground's normal (distance along the normal, speed parallel to the ground) was also run on
@@ -125,9 +125,9 @@ the hill's centre. Iterations: body-fitted 2441, immersed 2180.
 ## CTest
 `rt_immersed_ridge_lee` (label `regression`, four ranks; about 8 min) runs `inputs_immersed_ridge_lee` and the
 body-fitted ridge. The lee turn (`docs/immersed_terrain.rst`, Lee turn) brings the immersed lee closer to the
-body-fitted run; the limits are crest 2 %, lee minimum 11 % and rms 5.5 % of the far-field speed. Measured on four
-ranks at 20 m: crest -1.07 %, lee minimum -9.65 %, rms 5.03 % (4809 iterations); without the lee turn
-(`inputs_immersed_ridge`) -1.52 %, -13.02 % and 6.36 % (4822 iterations), which fail the lee and rms limits.
+body-fitted run; the limits are crest 2 %, lee minimum 8.5 % and rms 4.2 % of the far-field speed. Measured on four
+ranks at 20 m: crest +0.55 %, lee minimum -6.76 %, rms 3.43 % (4779 iterations); without the lee turn
+(`inputs_immersed_ridge`) +0.12 %, -10.43 % and 4.84 % (4795 iterations), which fail the lee and rms limits.
 `rt_immersed_along_vertical`, `rt_immersed_ridge_vertical` (label `regression`, four ranks). Each test runs the
 immersed and the body-fitted deck in `<build>/Tests/run/rt_immersed_<pair>`. Double precision only.
 `rt_immersed_hill_vertical` (label `nightly`, four ranks; about 40 min).

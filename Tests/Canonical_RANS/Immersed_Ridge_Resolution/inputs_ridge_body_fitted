@@ -64,3 +64,4 @@ io.plot_file      = ridge_body_fitted_plt
 io.turb_plot_file = ridge_body_fitted_turb
 io.chk_file       = ridge_body_fitted_chk
 turb.shear_stencil = log_law
+turb.face_mean = logarithmic

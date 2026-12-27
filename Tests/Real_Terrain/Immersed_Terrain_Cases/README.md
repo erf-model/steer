@@ -76,6 +76,12 @@ python3 compare_fields.py --body-fitted <body-fitted folder> --immersed <immerse
 The full-size runs take minutes (Bolund, the ridge) to hours (Askervein, the Butte) on four ranks.
 
 ## Expected Results
+The numbers of this section predate three changes and have not been rerun: the wall stress on an open side face now
+comes from the edge column (it was half there), the default `turb.face_mean` of an immersed ground is `logarithmic`
+(it was `arithmetic`, also in the body-fitted decks), and `terrain.small_volfrac = 0.1`, which the immersed decks set,
+was found to raise the error of `immersed_forcing` on a 100 m ridge (rms of the wind at 20 m from 4.8 % to 12.2 %,
+docs, Default settings).
+
 Full-size runs, both representations with the same settings (one level, `zjacobi`,
 `turb.shear_stencil = log_law`, the recommended limiter set, `terrain.small_volfrac = 0.1`, no side walls on the
 ground, the fluid's mean height above the ground as the wall distance). Speed-up errors are against the measurements; the ridge is against

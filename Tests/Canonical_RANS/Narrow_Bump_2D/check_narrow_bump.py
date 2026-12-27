@@ -6,8 +6,8 @@
 DECK is inputs_narrow_bump. The script writes the bumps with narrow_bump.py and runs, each in its own directory
 (emptied first), the terrain-following run (tf) and the hybrid run (hy) of one height:
   a32  a = 32 m (81 deg): tf has no steady verdict within 1000 iterations (it diverges after 463, measured on
-       4 ranks); hy "steady" within 2500 (1428).
-  a64  a = 64 m (85 deg): tf no steady verdict within 600 (diverged after 216); hy "steady" within 3000 (1897).
+       4 ranks); hy "steady" within 2500 (944).
+  a64  a = 64 m (85 deg): tf no steady verdict within 600 (diverged after 216); hy "steady" within 3000 (1904).
 The terrain-following run passes with "diverged" or "not steady": a change that only stops the divergence still
 passes, one that makes the run steady fails and is to be reviewed and recorded in README.md. A steady run must
 also end with exit code 0 (amrex.abort_on_unused_inputs and any later abort count). The terrain-following run drops

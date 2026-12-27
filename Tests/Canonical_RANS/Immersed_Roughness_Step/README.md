@@ -63,19 +63,19 @@ ground (the body-fitted column interpolated in ln(z + z0), z0 the column's), in 
   body-fitted first cell, the columns at the step included.
 
 With `turb.shear_stencil=log_law terrain.small_volfrac=0.1` (the test's setting; the decks hold the realizability
-cap 0.309, `turb.nut_relax = 0.5` and the convection blend). The body-fitted run takes 121 iterations with the map
-and 119 with the uniform z0; the map changes u of the body-fitted run by up to 24.3 %.
+cap 0.309, `turb.nut_relax = 0.5` and the convection blend). The body-fitted run takes 120 iterations with the map
+and 119 with the uniform z0; the map changes u of the body-fitted run by up to 24.9 %.
 
 | Ground | iterations | du (%) | dk far (%) | dk near (%) | dk wall (%) |
 |---|---|---|---|---|---|
-| immersed, F = 0 | 120 | 0.07 | 0.62 | 0.47 | 0.21 |
-| immersed, F = 0.3 | 121 | 0.96 | 8.3 | 27.1 | 4.6 |
-| immersed, F = 0.7 | 126 | 2.81 | 14.0 | 51.6 | 10.2 |
-| hybrid, H = 0 | 121 | 0.00 | 0.00 | 0.00 | 0.00 |
-| hybrid, H = 0.5 | 125 | 2.04 | 12.5 | 40.8 | 5.9 |
+| immersed, F = 0 | 120 | 0.07 | 0.62 | 0.47 | 0.12 |
+| immersed, F = 0.3 | 123 | 0.58 | 7.6 | 25.4 | 4.8 |
+| immersed, F = 0.7 | 131 | 1.29 | 10.8 | 46.7 | 10.6 |
+| hybrid, H = 0 | 120 | 0.00 | 0.00 | 0.00 | 0.00 |
+| hybrid, H = 0.5 | 126 | 1.24 | 10.6 | 38.0 | 6.1 |
 
-The differences of the cut grounds are those of the cut cell on a uniform ground (`../Immersed_Open_Faces`: 1.4 %
-and 8.7 % at F = 0.5 in the outflow column), larger here where the flow is still adjusting to the new roughness.
+The differences of the cut grounds are those of the cut cell on a uniform ground (`../Immersed_Open_Faces`: 0.1 %
+and 0.8 % at F = 0.5 in the outflow column), larger here where the flow is still adjusting to the new roughness.
 A wall law that reads the first column's z0 in every box (a one-line change) gives `dk wall` = 64 % and
 `dk far` up to 25 %.
 

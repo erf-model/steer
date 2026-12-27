@@ -202,8 +202,8 @@ public:
     [[nodiscard]] bool wall_law () const { return m_wall_form != BuildingWallForm::drag; }
     //! The law on the sides as well as on roofs and undersides.
     [[nodiscard]] bool side_law () const { return m_wall_form == BuildingWallForm::fraction_stress; }
-    //! The rates at the cells (one ghost layer) from the last update: component c < 3 is the
-    //! rate on velocity component c, the sum over the cell's walls parallel to it; component
+    //! The rates at the cells (one ghost layer: beyond an open side the edge column's) from the last update:
+    //! component c < 3 is the rate on velocity component c, the sum over the cell's walls parallel to it; component
     //! kBuildingUstar2 is the largest u*^2 of the cell's walls; kBuildingHeatOwn and the three
     //! after it are the walls' heat exchange coefficients; kBuildingUstar2K is the u*^2 of the wall
     //! value of k with buildings.wall_k_speed = cell_mean, and kBuildingTowardsX and the two after it the

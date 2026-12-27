@@ -16,6 +16,7 @@
 // own square, so the mean of the minima is at most h there: h_s <= h everywhere. At a face that is not
 // periodic the square is cut at the face (both passes); across a periodic face it wraps.
 
+#include "Closure.H"
 #include "Inputs.H"
 
 #include <AMReX_Geometry.H>
@@ -34,11 +35,19 @@ namespace steer {
 //! wraps; else it is cut at the array's ends. px = py = 0 returns h.
 std::vector<double> lower_envelope (const std::vector<double>& h, int nx, int ny, int px, int py, bool perx, bool pery);
 
+//! The hybrid mesh's default of terrain.small_volfrac (docs/immersed_terrain.rst, Default settings).
+inline constexpr amrex::Real kHybridSmallVolfrac = amrex::Real(0.1);
+
+//! The closure's settings with an immersed ground (immersed_forcing or hybrid) and turb.closure = kl: turb.face_mean is logarithmic
+//! (arithmetic, when given, adds a message to err), and turb.shear_stencil is log_law unless it is given or
+//! turb.wall_distance = tucker (log_law refuses it). body_fitted: nothing. Returns one log line per setting made.
+std::vector<std::string> apply_immersed_closure_defaults (const TerrainInputs& t, ClosureOptions& opt, std::vector<std::string>& err);
+
 //! The defaults of terrain.representation = hybrid, set once the inputs have passed validate(): without
 //! terrain.flat_height, the ground lies one first-layer thickness (z_1 of make_zlevels) above the
 //! envelope; without terrain.hybrid_half_width, the half-width is 2 cells (twice the larger cell size of
-//! the lateral directions with more than one cell; 0 when neither has). Another representation, or a
-//! key given in the inputs, is left as it is. Returns one log line per default it set, and a warning line
+//! the lateral directions with more than one cell; 0 when neither has); without terrain.small_volfrac,
+//! kHybridSmallVolfrac. Another representation, or a key given in the inputs, is left as it is. Returns one log line per default it set, and a warning line
 //! when a given width is below one cell (no envelope) or the terrain is flat (the immersed_forcing mesh).
 std::vector<std::string> apply_hybrid_defaults (Inputs& in);
 

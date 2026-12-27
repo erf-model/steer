@@ -84,6 +84,26 @@ std::vector<double> lower_envelope (const std::vector<double>& h, int nx, int ny
     return e;
 }
 
+std::vector<std::string> apply_immersed_closure_defaults (const TerrainInputs& t, ClosureOptions& opt, std::vector<std::string>& err)
+{
+    std::vector<std::string> log;
+    if (!t.ground_immersed() || opt.kind != ClosureKind::kl) { return log; }
+    const std::string with = " with terrain.representation = " + t.representation;
+    auto given = [&opt] (const char* k) { return std::find(opt.given.begin(), opt.given.end(), k) != opt.given.end(); };
+    if (!given("face_mean")) {
+        opt.face_mean = FaceMean::logarithmic;
+        log.push_back("turb.face_mean = logarithmic (default" + with + ")");
+    } else if (opt.face_mean == FaceMean::arithmetic) {
+        err.push_back("turb.face_mean = arithmetic is not supported" + with + " (use logarithmic)");
+    }
+    // log_law reads the height above the ground, which turb.wall_distance = tucker replaces.
+    if (!given("shear_stencil") && opt.wall_distance == WallDistanceKind::terrain_height) {
+        opt.shear_stencil = ShearStencil::log_law;
+        log.push_back("turb.shear_stencil = log_law (default" + with + ")");
+    }
+    return log;
+}
+
 std::vector<std::string> apply_hybrid_defaults (Inputs& in)
 {
     std::vector<std::string> log;
@@ -101,6 +121,10 @@ std::vector<std::string> apply_hybrid_defaults (Inputs& in)
         if (in.mesh.n_cell[d] > 1) {
             steps.push_back((in.mesh.prob_hi[d] - in.mesh.prob_lo[d]) / static_cast<amrex::Real>(in.mesh.n_cell[d]));
         }
+    }
+    if (!given("small_volfrac")) {
+        t.small_volfrac = kHybridSmallVolfrac;
+        log.push_back("terrain.small_volfrac = " + metres(t.small_volfrac) + " (default with terrain.representation = hybrid)");
     }
     if (!given("flat_height")) {
         const amrex::Vector<amrex::Real> zl = make_zlevels(in.mesh, make_geometry(in.mesh));

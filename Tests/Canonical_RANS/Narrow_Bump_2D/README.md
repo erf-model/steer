@@ -18,8 +18,9 @@ narrow: its mesh stays flat and the whole bump is immersed in it.
 z0 = 0.01 m), outflow on xhi, the surface layer on the ground, a slip ceiling; truly neutral, no Coriolis. One grid
 level and no sequencing (the hybrid mesh needs one level). The recommended closure setting (`turb.realizability =
 0.309`, `turb.nut_relax = 0.5`, the near-ground blend with `convection.hybrid_height` = 2.5 a) and the steep-terrain
-solver setting (line LU-SGS, two sweeps, CFL cap 16, `simplec.w_vnn_cap = 16`). The hybrid runs add
-`terrain.small_volfrac = 0.1` and `turb.shear_stencil = log_law`, the settings of the immersed-terrain cases.
+solver setting (line LU-SGS, two sweeps, CFL cap 16, `simplec.w_vnn_cap = 16`). The hybrid runs also
+name `terrain.small_volfrac = 0.1` and `turb.shear_stencil = log_law`, which are defaults of a hybrid mesh, as is
+`turb.face_mean = logarithmic` (`docs/immersed_terrain.rst`, Default settings).
 
 ## Files
 | File | Role |
@@ -49,12 +50,17 @@ neighbouring node columns, in first layers.
 
 | a | Steepest slope (profile) | Ground step (first layers) | Terrain-following | Hybrid |
 |---|---|---|---|---|
-| 2 m | 21.4° | 0.5 | steady after 453 | steady after 461 |
-| 4 m | 38.1° | 1.0 | steady after 505 | steady after 522 |
-| 8 m | 57.5° | 2.0 | steady after 513 | steady after 596 |
-| 16 m | 72.3° | 4.1 | steady after 620 | steady after 718 |
-| 32 m | 81.0° | 8.3 | **diverged after 463** | steady after 1428 |
-| 64 m | 85.5° | 17.2 | **diverged after 216** | steady after 1897 |
+| 2 m | 21.4° | 0.5 | steady after 453 | steady after 2033 |
+| 4 m | 38.1° | 1.0 | steady after 505 | steady after 520 |
+| 8 m | 57.5° | 2.0 | steady after 513 | steady after 589 |
+| 16 m | 72.3° | 4.1 | steady after 620 | steady after 711 |
+| 32 m | 81.0° | 8.3 | **diverged after 463** | steady after 944 |
+| 64 m | 85.5° | 17.2 | **diverged after 216** | steady after 1904 |
+
+The hybrid column was measured on 2 ranks on 2026-12-26 with the defaults of a hybrid mesh. With
+`turb.face_mean = arithmetic` it was 461, 522, 596, 718, 1428 and 1897 on 4 ranks. At 2 m every residual is below 5e-5
+after 290 iterations; the count is set by the 3 orders asked of the v residual, which never exceeds
+3e-5 here, as the flow is 2-D.
 
 - **Terrain-following:** up to a = 16 m the run reaches the verdict in about as many iterations as on the lowest
   bump. At 32 and 64 m the residual grows from the first iterations, the CFL ramp cuts the step without a lower
@@ -78,7 +84,8 @@ neighbouring node columns, in first layers.
   first physical step grows the same way (inner residual 7e32 after 50 iterations); the following steps start from
   that field, their step shrinks, and a residual overflows in step 5 at t = 0.019 s. The inner loop is the same
   pseudo-time iteration, so this is not an independent test of smaller physical steps.
-- **Hybrid:** every height reaches the verdict. The count grows with the height of the immersed bump (461 to 1897).
+- **Hybrid:** every height reaches the verdict. From 4 m on the count grows with the height of the immersed bump (520 to 1904). The lengths and
+  the cost below and the two figures are from the runs with `turb.face_mean = arithmetic`.
   The lee reversal at the first open cell ends 334 m (10.4 a) behind the crest at a = 32 m and 726 m (11.3 a) at
   64 m, a plausible steady RANS wake behind a 2-D fence. The hybrid mesh holds the bump as a cut-cell fence two to
   four cells wide (above 0.85 a it is narrower than one cell), so its verdict is that of this body, not of a

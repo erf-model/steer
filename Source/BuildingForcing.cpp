@@ -42,7 +42,7 @@ void BuildingForcing::build (const Buildings& b, const BuildingsOptions& opt, co
     // The weight of each face in a cell's speed: 0 on a fixed row with buildings.wall_speed =
     // open_faces, else 1. A fixed row is a blocked face (fraction 1), but for w on the ground,
     // which is the boundary conditions' row (its value follows the slope). One ghost layer:
-    // periodic images, else 1 (outside a non-periodic side the ghosts are no fixed rows).
+    // periodic images, else the nearest domain column (an open side has the edge column's fixed rows).
     for (int d = 0; d < 3; ++d) {
         amrex::MultiFab& wt = m_weight[static_cast<std::size_t>(d)];
         wt.define(b.beta_face(d).boxArray(), b.beta_face(d).DistributionMap(), 1, 1);
@@ -57,7 +57,7 @@ void BuildingForcing::build (const Buildings& b, const BuildingsOptions& opt, co
                 a(i, j, k) = (f(i, j, k) == amrex::Real(1) && k != kg) ? amrex::Real(0) : amrex::Real(1);
             });
         }
-        wt.FillBoundary(geom.periodicity());
+        image_ghost_columns(wt, geom);
     }
     // The wall cells whose fluid centroid is within 10 z0 of a wall with the law: there the
     // law reads the speed as at 10 z0, so the stress does not follow the distance. An immersed
@@ -410,7 +410,10 @@ void BuildingForcing::update (const amrex::MultiFab& u, const amrex::MultiFab& v
     }
     if (m_k_cell_mean) { wall_k_ustar2(*m_b, m_weight, m_geom, u, v, w, z0, kappa, m_rate); }
     if (m_k_towards) { towards_wall_shares(*m_b, m_geom, u, v, w, m_rate); }
-    m_rate.FillBoundary(m_geom.periodicity());
+    // Outside a non-periodic side face the ground (or building) continues as the nearest domain column, as beta
+    // and the wall bits do. The u (v) point on an outflow face then takes the edge column's whole rate, not
+    // the mean of it and 0 (add_sink, add_to_implicit).
+    image_ghost_columns(m_rate, m_geom);
 }
 
 void BuildingForcing::add_sink (const amrex::MultiFab& u, const amrex::MultiFab& v, const amrex::MultiFab& w, amrex::MultiFab& Ru,

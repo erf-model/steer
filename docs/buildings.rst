@@ -620,8 +620,8 @@ A building on a hill has no tunnel measurements that we know of, so no such case
 Limits
 ------
 
-- A domain face is not a wall: outside a non-periodic side the fields take the nearest domain column. The log warns of a
-  building on such a side.
+- A domain face is not a wall: outside a non-periodic side the fields take the nearest domain column, the wall law's
+  rate, the faces' open fractions and the faces at rest among them. The log warns of a building on such a side.
 - :math:`d_1` uses the cell's :math:`\beta`. In a cell whose :math:`\beta` comes from another direction, such as an edge
   cell filled only partly in plan and in height, it is an estimate.
 - A building thinner than a cell has its opposite sides in one cell, so its faces carry no net wall, and whether it blocks

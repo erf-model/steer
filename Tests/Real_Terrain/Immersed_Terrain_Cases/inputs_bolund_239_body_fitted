@@ -70,5 +70,6 @@ steady.sweep = zjacobi
 steady.zline_sweeps = 16
 steady.cfl_max = 4
 turb.shear_stencil = log_law
+turb.face_mean = logarithmic
 turb.wall_distance = terrain_height
 solver.poisson_backend = gmres_fft

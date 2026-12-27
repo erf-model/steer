@@ -238,7 +238,8 @@ void check_immersed_terrain_restart (const std::string& dir, const std::string& 
                              "and its terrain.idw_neighbors and terrain.idw_power) "
                              "differ from the checkpoint's, or the checkpoint was written with a wall-law form since "
                              "removed (terrain.immersed_slope, terrain.immersed_side_walls or terrain.immersed_wall_distance) "
-                             "(SHA-256 " + hash + " here, " + rec + " there)");
+                             "(SHA-256 " + hash + " here, " + rec + " there). With terrain.representation = hybrid the default of "
+                             "terrain.small_volfrac was 0.005 before it became 0.1: give the value the run started with");
     }
 }
 

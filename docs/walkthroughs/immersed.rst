@@ -55,7 +55,7 @@ Two things differ in the YAML file: one mesh level, and the kind of terrain.
    :language: yaml
    :start-at: steer_inputs:
 
-The hybrid run is steady after 141 iterations (the usual mesh takes 158, after its coarse levels). It takes longer in
+The hybrid run is steady after 134 iterations (the usual mesh takes 158, after its coarse levels). It takes longer in
 time, about 75 s against 45 s, because it has no coarse levels to start from. Its log describes
 the cut:
 
@@ -78,22 +78,22 @@ Compare them
      - Hybrid
    * - Upwind (x = −600 m)
      - 7.27
-     - 7.24
+     - 7.20
    * - Hilltop
      - 10.14
-     - 10.11
+     - 9.85
    * - Behind the hill (x = 200 m)
      - 7.14
-     - 6.58
+     - 6.46
    * - Behind the hill (x = 300 m)
      - 6.01
-     - 5.16
+     - 4.98
    * - Behind the hill (x = 400 m)
      - 5.92
-     - 5.19
+     - 5.02
 
-The two agree within 0.5 % in front and on top. Behind the hill, near the ground, the hybrid wind is up to 14 % slower.
-At 50 m and above they agree within 2 %.
+The two agree within 1 % in front and 3 % on top. Behind the hill, near the ground, the hybrid wind is up to 17 % slower.
+At 50 m and above they agree within 1 %.
 
 .. important::
 
@@ -125,7 +125,8 @@ mesh. It is here because it is quick to run on both.
    * - ``terrain.hybrid_half_width``
      - What the tool suggests; 2 cells by default
    * - ``turb.shear_stencil``
-     - ``log_law``, for the turbulence next to the cut ground (:doc:`../immersed_terrain`)
+     - Leave it out: ``log_law`` is the default here, for the turbulence next to the cut ground
+       (:doc:`../immersed_terrain`)
    * - Cell size
      - Fine enough that the ground rises by no more than a few metres from one column to the next near the crest
 
@@ -137,6 +138,7 @@ Limits
 - The wind near the ground in a lee is slower than on the usual mesh. :doc:`../immersed_terrain` compares both with
   measurements. Hybrid is closer behind the Bolund cliff and on a smooth ridge. It is further on Askervein, on two other
   Bolund directions and on Big Southern Butte, where the wind on the summit is 10.8 m/s too low.
+  These runs predate the present defaults and have not been repeated.
 
 Where next
 ----------
