@@ -21,8 +21,8 @@ pixel-is-point); with it, any GeoTIFF that rasterio reads. A landscape GeoTIFF
 (``surface.landscape``) needs rasterio; an ``.lcp`` file does not. Latitude and longitude go to UTM through a built-in
 conversion (Karney's series, below 1 mm within a zone); pyproj is not needed. The deck checker needs only the
 standard library.
-The terrain download (``tools/fetch_terrain.py``) needs PyYAML, numpy and an internet connection. The case set-up window
-(``tools/steer_gui.py``) also needs PySide6 and pyqtgraph (``pip install PySide6 pyqtgraph numpy pyyaml``).
+The terrain download (``tools/fetch_terrain.py``) needs PyYAML, numpy and an internet connection. The STEER window
+(``tools/steer_gui.py``) also needs PySide6 and, for its plots, matplotlib (``pip install PySide6 numpy pyyaml matplotlib``).
 
 A first case
 ------------
@@ -270,7 +270,6 @@ A geostrophic drive runs a 1-D column for every direction before its 3-D run; ea
 wind :math:`G` that gives ``wind.speed`` at ``wind.height`` from that direction. The last step of ``run.sh`` reads
 what the columns left and writes ``library.json`` and a table at the end of ``case_summary.txt``
 (``tools/make_steer_case.py --collect <case folder>`` does the same by hand; a second collect replaces the table).
-The window (``steer_gui.py``) does the same after its last run.
 
 - ``run.sh`` removes ``library.json`` before its first run, and ``--overwrite`` removes it too, so a file left
   from earlier runs never stays beside new ones.
@@ -596,7 +595,7 @@ data around the whole of it, as far as the file has them. A void of a million po
 (``geotiff``, ``esri_ascii``, ``lcp``); the roughness and landscape files have their own rules.
 
 **Runs that fail** (``terrain.smooth_retries``, 0 to 3). With ``terrain.smooth_retries: 2`` the case folder holds two more decks,
-the same but for smoother ground. When the run fails, ``run.sh`` and the set-up window move its log and the output it names to
+the same but for smoother ground. When the run fails, ``run.sh`` moves its log and the output it names to
 ``failed_try1/`` and run the next deck, and so on; the last failure ends the run as before. A run fails when STEER ends with an error, such as a mesh
 with inverted cells, or when its verdict is ``diverged``. ``not steady`` is not a failure, and a run that is stopped (Ctrl-C, Stop) or killed is not
 tried again. Any other error (a key STEER refuses, a full disk) is tried again too, and fails again.
@@ -661,7 +660,7 @@ with :math:`h` the height above the ground, :math:`P` STEER's profile, :math:`k_
 **The runs.** ``run.sh`` runs ``wind_grid/`` first: STEER writes the profile over the terrain on cells twice as large,
 without a solve. ``make_steer_case.py --fill-wind`` then scales each column of its checkpoint, and the terrain run
 reads the wind from there (``init.first_guess = nest``, ``bc.nest_parent``; :doc:`boundary_conditions`). ``run.sh``
-needs Python with PyYAML and numpy for that step (``PYTHON=...``). The set-up window does the same.
+needs Python with PyYAML and numpy for that step (``PYTHON=...``).
 
 **The faces.** A face the wind leaves through at every point is an outflow face. The other faces hold the grids' wind
 (``nest``). So two uniform grids and a wind oblique to the faces give the faces of the run with one wind. Along an axis the two side
@@ -1924,7 +1923,6 @@ or before the first burn period. Where the wind is calm the direction grid holds
 numbers are written with nine digits and spaces, where WindNinja writes fixed decimals and tabs. The cloud grid is
 uniform. The wind at 20 ft is sampled from the run at 6.096 m above the ground with no correction for
 vegetation. The file does not hold the time zone. The GeoTIFF grids the FlamMap help also lists are not written.
-The set-up window does not write the ``.atm``.
 
 The grids are also available from Python (and the atmosphere file through ``steer_library.atm``):
 
@@ -2480,57 +2478,199 @@ server does not have (its address is named). Voids are written as the grid's no-
 download reports their number and the builder refuses a domain that holds one. Beside the grid,
 ``<name>.sources.txt`` records the tiles, the date and the attribution below.
 
-The case set-up window
-----------------------
+The STEER window
+----------------
 
-``tools/steer_gui.py`` is a window over the builder and the checker:
+``tools/steer_gui.py`` opens on your projects, takes a site and a wind, runs steer and shows the wind over the site:
 
 .. code-block:: bash
 
-   python3 tools/steer_gui.py                          # the starter case
-   python3 tools/steer_gui.py case.yaml                # a case file
+   python3 tools/steer_gui.py
 
-- **Basic mode.** The window opens with only the settings a case needs: the case name and folder, the centre in
-  latitude and longitude, the half-width and top, the elevation file, the cell size and layers, the wind speed,
-  height and direction, the roughness, the mesh preset, the kind of run and the MPI ranks. Every other key keeps its default. **Show all settings**
-  (toolbar and View menu) shows every key. A key that a file gives, or that a check refuses, shows in the basic mode
-  too, so no value is hidden.
-- **Form.** One tab per section of the case description and one field per key, with plain labels in groups (the
-  domain's position on the Earth, its position in the terrain file's own coordinates, its size; the horizontal and
-  vertical mesh). The field's tooltip names its YAML key and gives its unit, range and help. An empty field is a key
-  not given; it shows in grey what to type (``number > 0``, ``easting, northing``, ``one of: auto, xyz``) and the
-  default, if any. Latitude and longitude have one box each. Lists are typed with commas (``0, 500, 1000``);
-  ``[0, 500, 1000]`` is read too. File and folder keys have a **Browse** button; a choice inside the case file's
-  folder is written relative to it. Nested patches are added and removed on the ``nests`` tab. Keys the form does
-  not know are kept when the file is saved.
-- **Presets.** **Fast wind** (toolbar and Presets menu) sets ``solver.mode`` to ``mass_consistent``
-  (`Fast wind without a solve`_), and **Steady solve** clears it. **Coarse**, **Medium** and **Fine mesh** set
-  ``mesh.preset`` and empty the cell size and the layers (`Mesh presets`_). They change the form only; **Write case** or
-  **Run** uses it.
-- **Open and Save** read and write the same YAML as ``make_steer_case.py``; a file read and saved again holds the same
-  values.
-- **Check** resolves the case without writing it. A refused key marks its field in red (the refusal is in its
-  tooltip) and the refusals fill the Findings table. The Map tab draws the terrain, the domain, the flat border and
-  the end of the border blend, the nests with their blend, and the wind direction (the first one, when there are
-  several), with the vertical layers beside it.
-- **Write case** saves the file, writes the case folder and fills the Findings table with the deck checker's
-  findings for every deck written.
-- **Download terrain** runs the download above and sets ``terrain.file``.
-- **Run** writes the case and runs steer step by step in ``run.sh``'s order (the column, the run, each patch from
-  the run's newest checkpoint). The log streams into the Run tab and into each step's ``log.txt``, and the residual
-  columns of the iteration table are plotted as they come (from the aligned table of ``io.iteration_log = table``,
-  the default; with ``full`` nothing is plotted). steer is ``run.executable``, a relative path taken from the case
-  folder; ``run.ranks`` above 1 uses ``run.mpi_launcher``. **Stop** asks the step to end and ends it after 5 s if
-  it has not; the steps after it do not run. As ``run.sh``, it skips the directions that already hold their answer
-  (`Stopping and going on`_) unless ``run.resume = false``.
-- **Library** tab: the wind library of a case folder (filled in after **Write case**; **Browse** picks another).
-  Choose the height and either **One wind** (a direction and a speed at the reference point, as ``query``) or
-  **Distribution** (members typed as ``direction speed [weight]`` lines, percentiles and thresholds, as
-  ``ensemble``), then **Show** draws the chosen field on the case frame. **Export grids** writes the WindNinja-format
-  grids of `A wind library from a sweep`_ (in the speed units chosen) and **Export points** the CSV at the points of a
-  file. Both export what the last **Show** drew. A refusal shows above the map. The tab has no ``--prj``: for a
-  centre given as ``domain.center`` it writes no ``.prj`` (use ``make_steer_library.py --prj``). The tab reads a
-  library; ``make_steer_library.py build`` writes it.
+**Projects.** The first start asks for a working folder. Each project is a folder in it. The list shows how each run
+ended and what to do next. A folder without a ``steer_project.json`` is left out; one whose file cannot be read is
+listed with the reason and is not changed.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
+
+   * - In the project's folder
+     - What it holds
+   * - ``steer_project.json``
+     - The settings of the pages and how the last run ended
+   * - ``case.yaml``
+     - The case description of this page, written at each run: ``make_steer_case.py case.yaml --overwrite`` writes the run folder from it again, and ``run/run.sh`` runs that without the window
+   * - ``data/``
+     - The elevation, the land cover and the trees the case reads, with a ``.sources.txt`` beside each download
+   * - ``run/``
+     - The case folder: the deck, ``log.txt`` and the plotfiles. A new run replaces the last one's
+   * - ``export/``
+     - The pictures, grids and Google Earth files
+
+**Start page.** Six kinds of project are shown. **Steady flow** has its pages; the others say what they will need and
+cannot be started yet. Their capabilities are available from a case description or a deck.
+
+**Steady flow** has four steps.
+
+- **Site.** A place name or a latitude and longitude, the width of the area, and what covers the ground: the NLCD land
+  cover map with the roughness lengths of the US EPA for the season, one value for the site, or your own roughness map.
+  The elevation downloads (as above), or comes from your own file. Forest needs a file of tree heights.
+- **Wind.** First how the wind is given, then only what that way needs (the table below). The page also shows the roughness
+  length the wind arrives over: with the land cover map it is worked out from the ground upwind of the site and follows the
+  direction.
+- **Run.** A quick estimate (``solver.mode: mass_consistent``) or the full solution, and the detail (``mesh.preset``).
+  **Stop** ends the run. A run that reached its limit of iterations can be run again from the start with twice as many: the
+  solver does not restart a run over hills with the convection scheme the case uses.
+- **Results.** The wind speed and, with the full solution, the turbulence intensity
+  :math:`100 \sqrt{2k/3}/|\mathbf{u}|` at 10, 40, 80 and 120 m above the ground, where :math:`k` is the turbulent kinetic
+  energy and :math:`|\mathbf{u}|` the horizontal wind speed at that height. It is left blank below 0.5 m/s, and the
+  scale ends at the value that 98 % of the area is under. A click reads a point. The map exports as a picture, as ASCII and
+  GeoTIFF grids, and as a KMZ.
+
+Beside the pages are three tabs.
+
+- **Map.** The ground, the area and the wind; on the Results page the wind speed or the turbulence.
+- **Slices and lines.** X–Y, X–Z and Y–Z slices, a profile with height, and lines along x and y of the wind speed, its three
+  components, the direction and, with the full solution, the turbulent kinetic energy and the potential temperature
+  (the same everywhere in neutral air). They are the plots of
+  ``tools/steer_plot.py`` (:doc:`plotting`), along the axes of the UTM grid. The slices and lines go through the point clicked on
+  the map, or the one typed. **Save this plot** writes a PNG to ``export/``. This tab and the curves of the next need matplotlib.
+- **Residuals.** Above, the residuals and :math:`r` on a log scale against the iterations; below, the rows steer prints. Both
+  are drawn as the run goes, and show the last run when a project is opened again.
+
+**The wind** is given in one of three ways.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 30 48
+
+   * - Way
+     - What it needs
+     - What arrives at the site
+   * - Speed, direction and shape
+     - Speed, its height, direction, and the shape with height
+     - The log law in neutral air (windy or cloudy), or the profile of a clear, calm night in stable air
+   * - From a file
+     - The file
+     - The wind of the file at each height (``wind.profile: table``). Between two heights it is linear in
+       :math:`\ln(z + z_0)`; below the lowest it follows the log law over the roughness upwind; above the highest the wind
+       stays as it is there, and the temperature of stable air rises by 3.3 K/km, as in the standard atmosphere. Its turbulence is that of the log law through the lowest height, not of the
+       shear in the file; in stable air that is more than such air has. The air is stable when the file has a potential temperature
+       that rises below the domain's top, which is then held fixed, else neutral. Nothing holds a turning with height over the site, as the
+       Earth's rotation is not in the run: on flat ground 15° of it was half gone within 1.3 km
+   * - Column model
+     - Speed, its height, direction
+     - The wind of a column of neutral air with the Earth's rotation (``wind.drive: geostrophic_inflow``), which STEER solves
+       first. It finds the wind aloft that gives the speed and direction asked for, and how the wind grows and turns with
+       height. The rotation then acts over the site too. Not with the quick estimate
+
+In stable air the page also asks what to do with the **temperature**. *Hold it fixed* (``atmosphere.theta: frozen``, the default) keeps the potential
+temperature of the arriving air at each height above the ground. It weakens the turbulence, and puts no buoyancy force on the wind. *Solve it with
+the wind* (``atmosphere.theta: capped``) lets the wind carry it over the hills, with the buoyancy force; the ground neither heats nor cools the air. In
+neutral air the temperature has no effect and nothing is asked. A wind file whose temperature rises only above the domain's top is asked about too, as the
+page does not know the top yet; its case is neutral.
+
+A wind file is text (``.txt``, ``.csv``, ``.dat``). Each line has the height above the ground (m), the speed (m/s), the direction
+the wind comes from (degrees from true north) and, if wanted, the potential temperature (K), parted by spaces, commas or
+semicolons, with a point for decimals. One line of titles without numbers may come first, and ``#`` starts a comment:
+
+.. code-block:: text
+
+   height, speed, direction
+   10, 6.0, 230
+   80, 9.5, 236
+   200, 12.0, 245
+
+**What a value may be.** The window refuses a value outside these ranges beside its field, and never changes it. The
+same checks run again before a run, so a value typed into ``steer_project.json`` by hand is refused too.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 26 44
+
+   * - Setting
+     - Range
+     - Notes
+   * - Case name
+     - 1 to 60 characters
+     - Letters, digits, ``-``, ``_``, ``.``; not a name in the folder already, in any case; not a name Windows reserves
+   * - Latitude, longitude
+     - −80 to 84, −180 to 180
+     - Swapped numbers and a missing minus sign are pointed out
+   * - Elevation file
+     - −12000 to 9000 m
+     - It must reach the whole site; a value that stands for no data must be named in the file
+   * - Area
+     - 2 to 20 km wide
+     -
+   * - Roughness length
+     - 0.0001 to 1.5 m
+     - One value, or every point of your own map
+   * - Tree height
+     - 0 to 120 m
+     - The file must reach the whole site and hold at least one tree
+   * - Wind speed
+     - 0.5 to 60 m/s
+     -
+   * - Height of the wind
+     - 2 to 200 m
+     - At least 5 roughness lengths of the site's one value, or of the ground upwind on a map
+   * - Direction
+     - 0 to 360°
+     - From true north; the slider moves in steps of 5°, the field takes any value
+   * - Wind file
+     - 2 to 10000 heights that rise by 0.1 % or more, the lowest at 1 to 200 m, the highest at most 20000 m; 0.5 to 100 m/s; 0 to 360°, turning by at
+       most 45° in all; 200 to 500 K
+     - The lowest height must be at least 5 roughness lengths of the ground upwind. The potential temperature may not fall
+       with height
+   * - Temperature of stable air
+     - hold it fixed, solve it
+     - To be solved, the temperature of a wind file must still rise at the top of the domain
+   * - Column model
+     - 20° or more from the equator
+     - Nearer to it the layer the ground slows is over 3 km deep. It is about 2 km deep at 40° too, above the top of a domain with
+       low relief: with a top at 1000 m the wind of the column was within 0.01 m/s of that with a top at 6000 m up to 120 m above the ground,
+       and 0.17 m/s and 4.5° off at 900 m
+   * - Slices and lines
+     - x and y inside the area, heights inside the domain
+     - The limits are named beside the plot
+   * - Stable air
+     - 20° or more from the equator; a friction velocity of at most 0.4 m/s
+     - Over a roughness length of 0.1 m that is 4.9 m/s at 10 m. A wind too weak to reach its height is refused too.
+       Not with the quick estimate; nor is forest
+   * - NLCD land cover
+     - contiguous United States
+     - Elsewhere, choose one value or your own map
+   * - Processors
+     - 1 to those of the computer
+     - More than 1 needs a solver built with MPI; the log's rank count is checked
+
+**What the window sets.** The window adds a rim around the area: 4 % of the domain's width flat and 8 % blended to the
+ground, so 4 km of map is 5.26 km of domain. The map, the readings and the exports leave the rim out. The flat rim is at the mean
+elevation of the ground outside the area on the sides the wind enters. Where that ground is itself steep, a slope to the flat rim
+remains and the wind near that edge of the map is affected by it. The top is 4 times the
+relief, at least 1000 m. Neutral air has no buoyancy. The clear, calm night is an Obukhov length of 100 m
+(``wind.profile: gryning``) in air whose potential temperature rises 0.01 K/m, held fixed or solved. These two values are a choice, not a forecast. At that Obukhov length
+a friction velocity of 0.4 m/s takes 57 W/m² from the ground, about the most a clear night gives; with more wind the air is
+neutral on any night (Pasquill's stability classes, as in the EPA's *Meteorological Monitoring Guidance for Regulatory Modeling
+Applications*, EPA-454/R-99-005, 2000), so the window refuses the two together. Towards the equator the depth of the stable layer,
+:math:`0.1 u_*/|f|`, has no limit, hence the limit on the latitude.
+With the land cover map the arriving wind takes the roughness of the ground upwind (``wind.upstream_roughness: auto`` with
+``wind.fetch_length`` 1000 m); with your own map it takes the mean of :math:`\ln z_0` over the site. The trees have a drag coefficient of
+0.2 and a leaf area index of 1, 3 or 5. Where the land cover is forest and a tree file is given, the ground under
+the trees has the roughness of grass; one value or your own map must be that of the ground under the trees. The wind given
+is that of open ground before the forest. A run stops at 6000 iterations if it is not steady before. Every other key keeps the
+default of this page; change ``case.yaml`` and run it with ``make_steer_case.py`` for more.
+
+**Solver settings** names the solver, the processors and the MPI command. An empty name uses the steer beside a frozen
+window, else the one on ``PATH``. With more than one processor steer starts through the MPI command, ``mpiexec -n {ranks}``, where
+the window puts the number of processors for ``{ranks}``. One processor is the default; the full solution at medium detail can take over half
+an hour on one.
+
+**Limits.** The land cover classes are for ground without airports and outside arid regions, with no snow. Points of a tree
+or roughness file are longitude and latitude, or metres in the site's UTM zone. A place search sends the words
+typed to OpenStreetMap's Nominatim when **Find** or Return is pressed; nothing else is sent.
 
 On Windows, the window can be frozen into a folder with PyInstaller (``tools/steer_gui.spec``: one folder, no console
 window, rasterio left out):
@@ -2540,10 +2680,8 @@ window, rasterio left out):
    cd tools
    pyinstaller --noconfirm steer_gui.spec              # dist/steer_gui/steer_gui.exe
 
-Put the CPU ``steer.exe`` in ``dist/steer_gui/`` beside ``steer_gui.exe``. When the case does not give
-``run.executable``, the frozen window runs that steer; when it does, it runs the one named and falls back to the one
-beside it. The frozen window reads GeoTIFF terrain with its built-in reader only, and a landscape
-(``surface.landscape``) from an ``.lcp`` file only.
+Put the CPU ``steer.exe`` in ``dist/steer_gui/`` beside ``steer_gui.exe``. The frozen window runs the solver named in
+**Solver settings**, else the one beside it. It reads GeoTIFF terrain with its built-in reader only.
 
 Data and acknowledgements
 -------------------------
@@ -2560,6 +2698,15 @@ cache.
 The download follows FastWindTerrain's ``cases/casegen.py`` (the same tiles, a cache of raw tiles and no partial
 file left behind) and the tile layout used by massconsistent_amr's ``terrain_reader_srtm.py`` and by amrTerrain.
 No code is copied from them.
+
+The window's land cover is the National Land Cover Database (NLCD) 2021 of the U.S. Geological Survey (Dewitz, J., 2023,
+*National Land Cover Database (NLCD) 2021 Products*, U.S. Geological Survey data release,
+https://doi.org/10.5066/P9JZ7AO3), served by the `Multi-Resolution Land Characteristics Consortium <https://www.mrlc.gov>`_.
+It is in the public domain. Its roughness lengths are those of Table 6-6 of the *User's Guide for the AERSURFACE Tool* of the
+U.S. Environmental Protection Agency (EPA-454/B-26-007, 2026). Place names come from `OpenStreetMap
+<https://www.openstreetmap.org/copyright>`_ through its Nominatim service; the data are © OpenStreetMap contributors under the
+Open Database License. We thank the USGS, the MRLC Consortium, the EPA and the OpenStreetMap contributors. No land
+cover map and no place names are redistributed here; the window fetches them for the site.
 
 ``surface.landscape`` reads the products of `LANDFIRE <https://landfire.gov>`_, the Landscape Fire and Resource
 Management Planning Tools of the U.S. Department of the Interior and the U.S. Department of Agriculture Forest Service,

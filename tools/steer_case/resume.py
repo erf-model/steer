@@ -1,4 +1,4 @@
-"""Which runs of a written case already hold their answer, so run.sh and the set-up window skip them.
+"""Which runs of a written case already hold their answer, so run.sh and the window (steer_window/runplan.py) skip them.
 
 A wind direction (one ``run`` of the builder's Result.runs: its folder, the column run and the patches) is
 finished when

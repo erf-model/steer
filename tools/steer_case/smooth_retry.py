@@ -1,7 +1,7 @@
 """Run a failed direction again on smoother ground (``terrain.smooth_retries``), as WindNinja's momentum solver does.
 
 The case tool writes, beside the case's own deck and ground, one deck and one ground per retry: ``inputs_smooth1`` with
-``terrain_smooth1.xyz`` and so on. run.sh and the set-up window start the next one when a run fails: STEER ends with an
+``terrain_smooth1.xyz`` and so on. run.sh and the window start the next one when a run fails: STEER ends with an
 error (a mesh with inverted cells, a field that is not finite) or with the verdict ``diverged``. A run that is only
 ``not steady`` has not failed. The log of a failed try and the plotfiles and checkpoints it names go to the folder
 ``failed_try<N>``, so that the case folder holds the answer of the last try alone.

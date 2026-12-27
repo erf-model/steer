@@ -27,6 +27,7 @@ import gzip
 import http.client
 import math
 import os
+import threading
 import urllib.error
 import urllib.request
 import zlib
@@ -165,7 +166,7 @@ def fetch_tile(lat, lon, cache_dir, opener=None, timeout=300):
     if os.path.isfile(path) and os.path.getsize(path) > 0:
         return path                               # a damaged cached tile is refused by read_hgt, by its path
     url = tile_url(lat, lon)
-    part = path + ".part"
+    part = "%s.%d.%d.part" % (path, os.getpid(), threading.get_ident())     # two downloads may want the tile at once
     try:
         os.makedirs(cache_dir, exist_ok=True)
         response = (opener or _default_opener)(url, timeout)
