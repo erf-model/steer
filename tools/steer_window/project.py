@@ -86,7 +86,7 @@ class Project:
         """The key of STATUS now: a result whose settings changed, or whose plotfile is gone, is not one."""
         if self.status in ("unreadable", "running", "new"):
             return self.status
-        if self.ran != self.settings:
+        if self.ran is None or settings_mod.in_effect(self.ran) != settings_mod.in_effect(self.settings):
             return "changed"
         now = settings_mod.file_stamps(self.settings) if self.files else {}
         if any(now.get(name, stamp) != stamp for name, stamp in self.files.items()):      # a file that is gone changes nothing
@@ -156,6 +156,8 @@ def load(folder):
         data = _read(os.path.join(project.folder, FILE))
         project.settings = settings_mod.complete(data.get("settings"))
         project.ran = None if data.get("ran") is None else settings_mod.complete(data["ran"])
+        if project.ran and "strength_from" not in data["ran"] and settings_mod.has_layers(project.ran):
+            project.ran = None                # solved before the strength of stable air was asked, with another temperature
     except (OSError, ValueError, RecursionError) as err:
         project.status, project.error = "unreadable", "%s: %s" % (FILE, err)
         return project

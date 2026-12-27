@@ -3,9 +3,9 @@ import os
 
 from PySide6 import QtCore, QtWidgets
 
+from . import axes, theme
 from . import project as project_mod
 from . import settings as settings_mod
-from . import theme
 from .homepage import FolderPage, ProjectsPage
 from .startpage import StartPage
 from .steadypage import SteadyPage
@@ -97,12 +97,19 @@ class MainWindow(QtWidgets.QMainWindow):
         self.start_page.created.connect(lambda p: self.open_project(p, "site"))
         self.steady_page.left.connect(self.show_projects)
         self.steady_page.solver_settings.connect(self.solver_settings)
+        self.steady_page.plots.use(self._stored_axes())
+        self.steady_page.plots.axes_chosen.connect(lambda system: self.store.setValue("axes", system))
         self.run.ended.connect(self._run_ended)
         folder = str(self.store.value("folder", "") or "")
         if folder and os.path.isdir(folder):
             self.use_folder(folder)
         else:
             self.ask_folder(folder and "The working folder is not there any more: %s" % folder)
+
+    def _stored_axes(self):
+        """The axes of the plots chosen last, on this computer."""
+        system = str(self.store.value("axes", "") or "")
+        return system if system in dict(axes.SYSTEMS) else axes.DEFAULT
 
     def ask_folder(self, error=""):
         self.folder_page.show_folder(self.folder or DEFAULT_FOLDER, error)

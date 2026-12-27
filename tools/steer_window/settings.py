@@ -13,41 +13,52 @@ import re
 
 import numpy as np
 
-from steer_case import CaseError, gryning, nlcd, presets
-from steer_case import wind as wind_mod
+from steer_case import CaseError, nlcd, presets
 
-from . import windfile
+from . import stability, windfile
 
 DEFAULTS = {
     "place": "", "lat": None, "lon": None,          # what was typed; the point it stands for
-    "width_km": 4,
+    "width_km": 4, "length_km": 4,                    # the area's size along X (west to east) and Y (south to north)
     "terrain_file": "",                              # empty: downloaded
     "ground": "nlcd", "season": "summer", "z0": 0.05, "roughness_file": "",
     "forest": False, "tree_file": "", "density": "medium",
     "wind_from": "described", "speed": 8.0, "height": 10.0, "direction": 240.0, "air": "neutral", "wind_file": "",
+    "strength_from": "length", "obukhov_length": 100.0, "heat_flux": -0.02,         # of stable and unstable air
+    # the temperature over the layer the ground sets: automatic, or an inversion and the lapse rate (K/km) over it
+    "theta_from": "auto", "ground_theta": 300.0, "inversion_base": 1000.0, "inversion_width": 200.0, "inversion_strength": 5.0,
+    "lapse_rate": 3.0,
     "temperature": "frozen",
     "method": "full", "detail": "medium",
 }
 
-NUMBERS = ("lat", "lon", "width_km", "z0", "speed", "height", "direction")
-WIDTHS = (2, 20)                    # km
+NUMBERS = ("lat", "lon", "width_km", "length_km", "z0", "speed", "height", "direction", "obukhov_length", "heat_flux",
+           "ground_theta", "inversion_base", "inversion_width", "inversion_strength", "lapse_rate")
+WIDTHS = (2, 20)                    # km, each way
 SPEEDS = (0.5, 60.0)                # m/s
 HEIGHTS = (2.0, 200.0)              # m
 Z0 = (1.0e-4, 1.5)                  # m; below the first cell's centre, 2 m above the ground
 TREES = (0.0, 120.0)                # m
 HEIGHT_PER_Z0 = 5.0                 # the wind is given at least this many roughness lengths above the ground
 UTM_LATITUDES = (-80.0, 84.0)
-STABLE_LATITUDE = 20.0              # the calm night's boundary layer, 0.1 u*/|f|, is over 800 m nearer the equator
 SEASONS = nlcd.SEASONS
 DETAILS = tuple(presets.MESH)
-MAP_Z0 = 0.1                        # m: the ground of a map in the first check of a calm night
+MAP_Z0 = 0.1                        # m: the ground of a map in the first check of a calm night of a given L
 DENSITIES = {"sparse": 1.0, "medium": 3.0, "dense": 5.0}         # leaf area index
-AIRS = ("neutral", "stable")
+AIRS = stability.AIRS
 # how the arriving wind is given: a speed and a direction with the shape the air gives it (wind.profile), the wind at
 # several heights from a file (wind.profile: table), or a column run that finds it (wind.drive: geostrophic_inflow)
 WIND_SOURCES = ("described", "file", "column")
 COLUMN_LATITUDE = 20.0              # nearer the equator the layer the ground slows is over 3 km deep, far above the domain
-TEMPERATURES = ("frozen", "solved")  # of stable air: abl.theta frozen (held as it arrives) or capped (solved with the wind)
+THETA_SOURCES = ("auto", "given")
+STEEPEST = stability.STEEPEST       # K/m, of the inversion given
+MOST_RISE = 60.0                    # K: of the potential temperature from the ground to the domain's top
+PROFILE = {"ground_theta": ((230.0, 330.0), "The temperature at the ground", "K"),
+           "inversion_base": ((50.0, 5000.0), "The height of the inversion", "m"),
+           "inversion_width": ((10.0, 2000.0), "The width of the inversion", "m"),
+           "inversion_strength": ((0.0, 30.0), "The strength of the inversion", "K"),
+           "lapse_rate": ((0.0, 20.0), "The lapse rate", "K per km")}
+TEMPERATURES = ("frozen", "solved")  # of air that is not all of one temperature: abl.theta frozen (held as it arrives) or capped (solved with the wind)
 THETA_KEYS = {"frozen": "frozen", "solved": "capped"}
 WIND_FILES = (".txt", ".csv", ".dat")
 METHODS = ("quick", "full")
@@ -60,25 +71,25 @@ TERRAIN_FILES = (".tif", ".tiff", ".asc", ".grd")
 ROUGHNESS_FILES = (".xyz", ".txt", ".dat", ".csv")
 
 # what the case adds around the area asked for, as the terrain walkthrough's case: a flat rim at the domain's faces
-# and a band over which the ground goes from the rim to the data (fractions of the domain's width)
+# and a band over which the ground goes from the rim to the data (fractions of the domain's mean width, the same
+# distance on every side)
 FLAT_RIM, SLOPE_RIM = 0.04, 0.08
 DOMAIN_PER_AREA = 1.0 / (1.0 - 2.0 * (FLAT_RIM + SLOPE_RIM))
 TOP_PER_RELIEF = 4.0                # the domain's height over the relief (docs/walkthroughs/terrain.rst)
 LEAST_TOP = 1000.0                  # m
+CLEAR_OF_DAMPING = 0.7              # of the domain's height: the layer over it is damped, so an inversion ends below
 FETCH = 1000.0                      # m: wind.fetch_length, the ground upwind that sets the arriving wind
 MAX_ITERATIONS = 6000
 DRAG_COEFFICIENT = 0.2              # of the trees (docs/canopy.rst)
-STABLE_LENGTH = 100.0               # m: Obukhov length of "clear, calm night"
-STABLE_USTAR = 0.4                  # m/s: more keeps the air mixed; 5 m/s at 10 m over z0 = 0.1 m
-STABLE_LAPSE = 0.01                 # K/m: its potential temperature gradient
-SURFACE_THETA = 300.0               # K
+SURFACE_THETA = stability.THETA     # K
 
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 MAX_NAME = 60
 RESERVED = {"con", "prn", "aux", "nul"} | {"%s%d" % (p, n) for p in ("com", "lpt") for n in range(1, 10)}
 _NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)")
-_LABELS = {"width_km": "Area", "season": "Season", "ground": "Ground", "density": "Tree density", "air": "Air",
-           "method": "Solver", "detail": "Detail", "wind_from": "The wind", "temperature": "The temperature"}
+_LABELS = {"season": "Season", "ground": "Ground", "density": "Tree density", "air": "Air",
+           "method": "Solver", "detail": "Detail", "wind_from": "The wind", "temperature": "The temperature",
+           "strength_from": "The strength", "theta_from": "The temperature with height"}
 
 
 def check_name(name, taken=()):
@@ -197,9 +208,10 @@ def check_site(s):
         point = check_point(lat, lon)
         if point.error:
             problems["place"] = point.error
-    width = number(s["width_km"])
-    if width is None or not WIDTHS[0] <= width <= WIDTHS[1]:
-        problems["width_km"] = "The area must be between %d and %d km wide." % WIDTHS
+    for name, way in (("width_km", "wide (X)"), ("length_km", "long (Y)")):
+        size = number(s[name])
+        if size is None or not WIDTHS[0] <= size <= WIDTHS[1]:
+            problems[name] = "The area must be between %d and %d km %s." % (WIDTHS + (way,))
     if s["terrain_file"]:
         _file(s["terrain_file"], TERRAIN_FILES, "elevation file", problems, "terrain_file")
     _choice(s, "season", SEASONS, problems)
@@ -221,7 +233,22 @@ def check_site(s):
 def uses(s):
     """The settings of the wind that its source needs; the others have no effect and are not checked."""
     return {"file": ("wind_file",), "column": ("speed", "height", "direction")}.get(
-        s["wind_from"], ("speed", "height", "direction", "air"))
+        s["wind_from"], ("speed", "height", "direction", "air", "strength_from", "obukhov_length", "heat_flux", "theta_from", *PROFILE))
+
+
+def in_effect(s):
+    """The settings without those of the wind that have no effect: a result is that of these."""
+    unused = {"wind_file", *uses(dict(s, wind_from="described"))} - set(uses(s))
+    if s["wind_from"] == "described":
+        if not has_layers(s):
+            unused.update(("strength_from", *stability.GIVEN.values()))
+        elif s["strength_from"] in stability.GIVEN:
+            unused.update(name for given, name in stability.GIVEN.items() if given != s["strength_from"])
+        if not gives_theta(s):
+            unused.update(PROFILE)
+    if s["wind_from"] != "file" and not asks_temperature(s):
+        unused.add("temperature")
+    return {name: value for name, value in s.items() if name not in unused}
 
 
 def file_stamps(s):
@@ -255,6 +282,42 @@ def is_stable(s):
         got = wind_file(s)
         return got is not None and got.stable
     return s["wind_from"] == "described" and s["air"] == "stable"
+
+
+def gives_theta(s):
+    """Whether the user gives the temperature with height."""
+    return s["wind_from"] == "described" and s["theta_from"] == "given"
+
+
+def asks_temperature(s):
+    """Whether the temperature may be held or solved: that of unstable air is always held, and neutral air has none."""
+    return is_stable(s) or gives_theta(s) and s["air"] == "neutral"
+
+
+def solves_theta(s):
+    return asks_temperature(s) and s["temperature"] == "solved"
+
+
+def _surface_theta(s):
+    """The potential temperature (K) at the ground."""
+    return float(s["ground_theta"]) if gives_theta(s) else stability.THETA
+
+
+def _above(s):
+    """The inversion and the lapse rate given, as stability.sounding takes them, or None."""
+    if not gives_theta(s):
+        return None
+    return tuple(float(s[k]) for k in ("inversion_base", "inversion_width", "inversion_strength")) + (0.001 * float(s["lapse_rate"]),)
+
+
+def arriving_sounding(s, air, top, base):
+    """The temperature with height of the described wind's air; ``air``: its profile (arriving_air)."""
+    return stability.sounding(air, top, base, _surface_theta(s), _above(s))
+
+
+def has_layers(s):
+    """Whether the arriving air was chosen stable or unstable on the page."""
+    return s["wind_from"] == "described" and s["air"] in stability.START
 
 
 def arriving_direction(s):
@@ -293,8 +356,11 @@ def check_wind(s):
     described = s["wind_from"] != "column"
     if described:
         _choice(s, "air", AIRS, problems)
-        if is_stable(s):
+        _choice(s, "theta_from", THETA_SOURCES, problems)
+        if asks_temperature(s):
             _choice(s, "temperature", TEMPERATURES, problems)
+        if gives_theta(s):
+            _check_profile(s, problems)
     z0 = ground_roughness(s) if s["ground"] in GROUND_KINDS and s["season"] in SEASONS else None
     height = number(s["height"])
     if "height" not in problems and z0 is not None and rough_ground_refusal(height, z0):
@@ -304,13 +370,54 @@ def check_wind(s):
         if lat is not None and abs(lat) < COLUMN_LATITUDE:
             problems["wind_from"] = "The column model needs a place at least %g degrees from the equator." % COLUMN_LATITUDE
         return problems
-    if s["air"] == "stable" and lat is not None and abs(lat) < STABLE_LATITUDE:
-        problems["air"] = "The clear, calm night needs a place at least %g degrees from the equator." % STABLE_LATITUDE
-    if s["air"] == "stable" and lat is not None and not {"air", "speed", "height", "z0"} & set(problems):
-        why = night_refusal(number(s["speed"]), height, z0 or MAP_Z0, lat)
+    if not has_layers(s):
+        return problems
+    _choice(s, "strength_from", tuple(stability.GIVEN), problems)
+    if "strength_from" not in problems:
+        why = stability.value_refusal(s["air"], s["strength_from"], _strength(s))
+        if why:
+            problems[stability.GIVEN[s["strength_from"]]] = why
+    if lat is not None and abs(lat) < stability.LATITUDE:
+        problems["air"] = "Stable and unstable air need a place at least %g degrees from the equator." % stability.LATITUDE
+    if lat is not None and not {"air", "speed", "height", "z0", "strength_from", "obukhov_length", "heat_flux", "ground_theta"} & set(problems):
+        if z0 is None and s["air"] == "stable" and s["strength_from"] == "length":
+            z0 = MAP_Z0                      # a first look; the map's own roughness upwind decides (prepare.arriving_refusal)
+        why = "" if z0 is None else air_refusal(s, z0)
         if why:
             problems["air"] = why
     return problems
+
+
+def _check_profile(s, problems):
+    for name, (bounds, what, unit) in PROFILE.items():
+        _range(s, name, bounds, what, unit, problems)
+    if {"inversion_strength", "lapse_rate"} & set(problems):
+        return
+    if number(s["lapse_rate"]) == 0.0:
+        if solves_theta(s):
+            problems["lapse_rate"] = "To be solved, the temperature must rise above the inversion too: give a lapse rate above 0, or hold it fixed."
+        elif number(s["inversion_strength"]) == 0.0 and s["air"] == "neutral":
+            problems["inversion_strength"] = "This temperature is the same at every height. Give an inversion or a lapse rate, or choose automatic."
+    if set(PROFILE) & set(problems):
+        return
+    if number(s["inversion_strength"]) > STEEPEST * number(s["inversion_width"]) * (1.0 + 1.0e-9):
+        problems["inversion_width"] = "An inversion of %g K is at least %g m wide: %g K per metre is the most accepted." % (
+            number(s["inversion_strength"]), math.ceil(number(s["inversion_strength"]) / STEEPEST - 1.0e-9), STEEPEST)
+    elif rise_refusal(s, domain_top(0.0, s), 0.0):
+        problems["lapse_rate"] = rise_refusal(s, domain_top(0.0, s), 0.0)
+
+
+def rise_refusal(s, top, base, air=None):
+    """Why the temperature that the user gives cannot fill a domain ``top`` high whose air arrives ``base`` over its zero, or
+    ''. ``air``: its profile (arriving_air); without it the rise of stable air itself is left out."""
+    if not gives_theta(s):
+        return ""
+    heights, theta = arriving_sounding(s, air or stability.log_law(1.0, 10.0, 0.1), top, base if solves_theta(s) else 0.0)
+    rise = float(np.interp(top, heights, theta)) - theta[0]
+    if rise <= MOST_RISE:
+        return ""
+    return ("The temperature would rise by %.0f K up to the top of the domain, at %g m; at most %g K is accepted. Give a smaller "
+            "lapse rate or a weaker inversion." % (rise, top, MOST_RISE))
 
 
 def rough_ground_refusal(height, z0, what="this rough ground"):
@@ -320,47 +427,54 @@ def rough_ground_refusal(height, z0, what="this rough ground"):
     return "%g m is too close to %s. Give the wind at %g m or higher." % (height, what, math.ceil(HEIGHT_PER_Z0 * z0))
 
 
-def arriving_night(s, z0):
-    """The gryning.Profile of the clear, calm night over ground of roughness ``z0``, as the case tool makes it."""
-    return gryning.solve(float(s["speed"]), float(s["height"]), z0, obukhov=STABLE_LENGTH,
-                         f=wind_mod.coriolis_parameter(float(s["lat"])), theta0=SURFACE_THETA)
+def arriving_air(s, z0):
+    """The gryning.Profile of the described wind over ground of roughness ``z0``, as the case tool makes it."""
+    if not has_layers(s):
+        return stability.log_law(float(s["speed"]), float(s["height"]), z0)
+    return stability.profile(float(s["speed"]), float(s["height"]), z0, float(s["lat"]), s["strength_from"], _strength(s),
+                             _surface_theta(s))
+
+
+def _strength(s):
+    """The number that says how stable the air is: L (m) or Q (K m/s)."""
+    return number(s[stability.GIVEN[s["strength_from"]]])
+
+
+def air_refusal(s, z0):
+    """Why the chosen air cannot arrive with this wind over ground of roughness ``z0``, or ''."""
+    if not has_layers(s):
+        return ""
+    return stability.refusal(s["air"], s["strength_from"], _strength(s), float(s["speed"]), float(s["height"]), z0, float(s["lat"]),
+                             _surface_theta(s))
+
+
+def air_words(s, z0):
+    """What the strength given comes to over ground of roughness ``z0``."""
+    return stability.words(arriving_air(s, z0), _surface_theta(s))
+
+
+def change_air(s, air):
+    """The settings to change with the choice of the air: a strength of the other sign starts afresh."""
+    out = {"air": air}
+    for name, start in stability.START.get(air, {}).items():
+        value = number(s[name])
+        if value is None or value * start <= 0.0:
+            out[name] = start
+    return out
 
 
 def writes_wind(s):
-    """Whether the arriving wind goes into the case as a table that the window writes: a wind file, and the calm night when its
-    temperature is solved (the case tool's own profile of it is for a held temperature)."""
-    return s["wind_from"] == "file" or is_stable(s) and s["temperature"] == "solved"
-
-
-def _night(ustar, z0, f):
-    """The arriving wind of a calm night with a friction velocity, as steer_case.gryning writes it."""
-    inv_L = 1.0 / STABLE_LENGTH
-    return gryning.Profile(ustar, z0, gryning.HEIGHT_C * ustar / f, gryning.inverse_middle_length(ustar, z0, f, inv_L), inv_L)
-
-
-def night_refusal(speed, height, z0, lat):
-    """Why a clear, calm night cannot have this wind over ground of roughness ``z0``, or ''. A windier night keeps its air
-    mixed; in a calmer one the layer the wind is known in ends below ``height``."""
-    f = 2.0 * 7.2921e-5 * abs(math.sin(math.radians(lat)))
-    top = gryning.HEIGHT_C * STABLE_USTAR / f
-    if height >= top:
-        return "On a calm night this wind is known only up to about %d m. Give it at a lower height, such as 10 m." % top
-    most = _night(STABLE_USTAR, z0, f).speed(height)
-    if speed > most * (1.0 + 1.0e-9):
-        return ("A wind of %g m/s at %g m mixes the air, also on a clear night. Choose windy or cloudy, or give at most "
-                "%.1f m/s." % (speed, height, math.floor(10.0 * most + 1.0e-6) / 10.0))
-    try:
-        gryning.solve(speed, height, z0, obukhov=STABLE_LENGTH, f=f)
-    except CaseError:
-        least = _night(1.001 * height * f / gryning.HEIGHT_C, z0, f).speed(height)
-        return ("On a calm night a wind of %g m/s does not reach %g m. Give the wind at a lower height, such as 10 m, or at "
-                "least %.1f m/s." % (speed, height, math.ceil(10.0 * least) / 10.0))
-    return ""
+    """Whether the arriving wind goes into the case as a table that the window writes: a wind file, air whose
+    temperature is solved (it arrives over the rim, not over the case's zero) and unstable air (the case tool's own profile is
+    for stable air that is held)."""
+    return s["wind_from"] == "file" or solves_theta(s) or has_layers(s) and s["air"] == "unstable"
 
 
 def quick_refusal(s):
     """Why the quick estimate is not offered, or ''."""
     reasons = [what for on, what in ((s["forest"], "forest"), (is_stable(s), "stable air (it has no temperature in it)"),
+                                      (has_layers(s) and s["air"] == "unstable", "unstable air (it has no temperature in it)"),
+                                      (gives_theta(s) and s["air"] == "neutral", "an inversion (it has no temperature in it)"),
                                       (s["wind_from"] == "column", "the column model")) if on]
     return "Not available with %s." % " or ".join(reasons) if reasons else ""
 
@@ -369,6 +483,8 @@ def check_run(s):
     problems = {}
     _choice(s, "method", METHODS, problems)
     _choice(s, "detail", DETAILS, problems)
+    if not problems and not check_site(s) and narrow_refusal(s):
+        problems["detail"] = narrow_refusal(s)
     if s["method"] == "quick" and quick_refusal(s):
         problems["method"] = quick_refusal(s).replace("Not", "The quick estimate is not", 1)
     return problems
@@ -385,6 +501,8 @@ def complete(settings):
     if unknown:
         raise ValueError("unknown setting %s" % ", ".join(unknown))
     out = dict(DEFAULTS, **settings)
+    if "length_km" not in settings:                       # a project of when the area was square
+        out["length_km"] = out["width_km"]
     for name, value in out.items():
         if isinstance(value, (list, dict)):
             raise ValueError("%s is not one value" % name)
@@ -409,40 +527,73 @@ def check(settings):
     return problems
 
 
-def domain_width(settings):
-    """Width (m) of the square domain: the area asked for and the rim around it."""
-    return 1000.0 * float(settings["width_km"]) * DOMAIN_PER_AREA
+def area(settings):
+    """The size (m) along X and Y of the area asked for."""
+    return 1000.0 * float(settings["width_km"]), 1000.0 * float(settings["length_km"])
+
+
+def mean_width(settings):
+    """The mean of the domain's two sizes (m): the cell size and the rim are fractions of it."""
+    return 0.5 * sum(area(settings)) * DOMAIN_PER_AREA
+
+
+def domain_size(settings):
+    """The domain's size (m) along X and Y: the area asked for and the same rim on every side."""
+    rim = 2.0 * (FLAT_RIM + SLOPE_RIM) * mean_width(settings)
+    return tuple(side + rim for side in area(settings))
 
 
 def spacing(settings, detail):
-    """The distance (m) between two values on the ground."""
+    """The larger distance (m) between two values on the ground, of X and Y."""
     from steer_case import grid
-    width = domain_width(settings)
-    return width / grid.horizontal_cells(width, presets.cell_size(detail, width, width))
+    size = domain_size(settings)
+    cell = presets.cell_size(detail, *size)
+    return max(side / grid.horizontal_cells(side, cell) for side in size)
 
 
-def domain_top(relief):
-    """Height (m) of the domain: four times the relief in whole hundreds, at least LEAST_TOP."""
-    return max(LEAST_TOP, 100.0 * math.ceil(TOP_PER_RELIEF * relief / 100.0 - 1.0e-9))
+def narrow_refusal(s):
+    """Why the area is too narrow for its detail, or ''. The case tool solves a grid of half the cells first, with at least 16
+    cells to a side; STEER needs that for a temperature that is held."""
+    from steer_case import grid
+    held = asks_temperature(s) and s["temperature"] == "frozen" or has_layers(s) and s["air"] == "unstable"
+    if s["method"] == "quick" or not held:
+        return ""
+    size = domain_size(s)
+    cells = [grid.horizontal_cells(side, presets.cell_size(s["detail"], *size)) for side in size]
+    if grid.hierarchy_levels(*cells, 1024) > 1:
+        return ""
+    return "At this detail the area is only %d cells across, too few to hold the temperature. Choose more detail or an area less long." % min(cells)
+
+
+def domain_top(relief, settings=None, base=0.0):
+    """Height (m) of the domain: four times the relief in whole hundreds, at least LEAST_TOP and enough to hold the inversion
+    that the settings give, over ground up to the relief when it is held and ``base`` over the lowest when it is solved."""
+    high = TOP_PER_RELIEF * relief
+    if settings is not None and gives_theta(settings):
+        over = base if solves_theta(settings) else relief
+        high = max(high, (over + sum(_above(settings)[:2])) / CLEAR_OF_DAMPING)
+    return max(LEAST_TOP, 100.0 * math.ceil(high / 100.0 - 1.0e-9))
 
 
 def case_description(s, title, files, relief, upstream=None, solver=None, rim="mean", iterations=MAX_ITERATIONS, base=0.0,
-                     convergence=0.0):
+                     convergence=0.0, air=None):
     """The case description of checked settings.
 
     ``files``: terrain, and where the settings need them roughness (the ground of the domain), upstream (the map
     around it), trees and leaves. ``upstream``: one roughness length (m) for the arriving wind where the tool cannot
-    take it from the map. ``solver``: run.* keys. ``rim``: the elevation of the flat rim (m, the file's datum);
+    take it from the map. ``air``: the profile of stable or unstable air over the ground upwind (arriving_air); without it
+    the one over ``upstream`` or the site's one roughness. ``solver``: run.* keys. ``rim``: the elevation of the flat rim (m, the file's datum);
     ``base``: its height over the lowest ground. ``convergence``: the bearing of grid north from true north (degrees).
     With a wind file ``files`` also holds wind, the inflow table made from it, and ``upstream`` is needed."""
     problems = check(s)
     if problems:
         raise ValueError("; ".join(problems.values()))
-    width, top = domain_width(s), domain_top(relief)
+    size, width, top = domain_size(s), mean_width(s), domain_top(relief, s, base)
     stable, quick = is_stable(s), s["method"] == "quick"
     case = {
         "case": {"name": "run", "output_dir": ".", "description": title},
-        "domain": {"center_lat_lon": [float(s["lat"]), float(s["lon"])], "half_width": 0.5 * width, "top": top},
+        "domain": {"center_lat_lon": [float(s["lat"]), float(s["lon"])], "half_width": [0.5 * side for side in size],
+                   "top": top},
         "terrain": {"file": files["terrain"], "border": {
             "flat_width": FLAT_RIM * width, "slope_width": SLOPE_RIM * width, "level": rim}},
         "mesh": {"preset": s["detail"]},
@@ -479,11 +630,14 @@ def case_description(s, title, files, relief, upstream=None, solver=None, rim="m
             raise CaseError("the temperature of the wind file does not rise at the top of the domain, %g m above the ground the "
                             "wind arrives over, so it cannot be solved. Hold it fixed instead" % (top - base))
         case["atmosphere"] = {"theta": THETA_KEYS[s["temperature"]], "sounding": {"heights": heights, "theta": theta}}
-    elif stable and s["wind_from"] != "file":
-        if s["temperature"] == "frozen":
-            wind.update(profile="gryning", obukhov_length=STABLE_LENGTH)
-        case["atmosphere"] = {"theta": THETA_KEYS[s["temperature"]], "sounding": {
-            "heights": [0.0, 2.0 * top], "theta": [SURFACE_THETA, SURFACE_THETA + 2.0 * STABLE_LAPSE * top]}}
+    elif has_layers(s) or gives_theta(s):
+        air = air or arriving_air(s, upstream or ground_roughness(s) or MAP_Z0)
+        solved = solves_theta(s)                                     # held air is held by its height above the ground
+        if stable and not solved:
+            wind.update(profile="gryning", obukhov_length=float("%.6g" % (1.0 / air.inv_L)))
+        heights, theta = arriving_sounding(s, air, top, base if solved else 0.0)
+        case["atmosphere"] = {"theta": THETA_KEYS["solved" if solved else "frozen"], "sounding": {
+            "heights": heights, "theta": theta}}
     if quick:
         case["solver"]["mode"] = "mass_consistent"
         case["output"]["checkpoint"] = False
@@ -517,6 +671,17 @@ def direction_name(degrees):
     return POINTS[int(math.floor(float(degrees) / 45.0 + 0.5)) % 8]
 
 
+def _kind_of_air(s):
+    if s["wind_from"] == "column":
+        return ", by the column model"
+    out = ""
+    if has_layers(s):
+        out = ", %s air (%s)" % (s["air"], "L %g m" % _strength(s) if s["strength_from"] == "length" else "Q %g K m/s" % _strength(s))
+    if gives_theta(s):
+        out += ", inversion of %g K at %g m" % (float(s["inversion_strength"]), float(s["inversion_base"]))
+    return out
+
+
 def summary(s):
     """One sentence or two of what the project is."""
     if s["ground"] == "nlcd":
@@ -532,7 +697,7 @@ def summary(s):
         blows = "Wind from the file %s" % os.path.basename(s["wind_file"])
     else:
         blows = "Wind %g m/s from %s at %g m%s" % (float(s["speed"]), direction_name(s["direction"]), float(s["height"]),
-                                                   ", by the column model" if s["wind_from"] == "column" else "")
+                                                   _kind_of_air(s))
     return "%s, %g km by %g km. %s%s. %s." % (
-        s["place"] or "%.6g, %.6g" % (float(s["lat"]), float(s["lon"])), float(s["width_km"]), float(s["width_km"]), ground,
+        s["place"] or "%.6g, %.6g" % (float(s["lat"]), float(s["lon"])), float(s["width_km"]), float(s["length_km"]), ground,
         trees, blows)

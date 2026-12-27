@@ -5201,6 +5201,10 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_projects
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_projects_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    add_test(NAME steer_site_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_site
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_site_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     add_test(NAME steer_window_selftest
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_window
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
