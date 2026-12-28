@@ -1130,7 +1130,7 @@ foreach(np 1 2 4)
     steer_add_test(NAME pv_moment_short_np${np} NP ${np} LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short${np}
                   FIXTURES_REQUIRED pv_moment_clean FIXTURES_SETUP pv_moment_short_np${np}
                   PREFIX ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py exec --
-                  COMMAND $<TARGET_FILE:steer> ${PVM_CASE}/inputs_base ${PVM_SHORT} pv.table_wind_file=wind.csv
+                  COMMAND $<TARGET_FILE:steer> ${PVM_CASE}/inputs_base ${PVM_SHORT}
                           ${STEER_TEST_AMREX_FLAGS})
     steer_add_test(NAME pv_moment_short_np${np}_rows NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short${np}
                   FIXTURES_REQUIRED pv_moment_short_np${np} FIXTURES_SETUP pv_moment_short_np${np}_rows
@@ -1155,7 +1155,7 @@ foreach(case p25 m25)
                   FIXTURES_REQUIRED pv_moment_clean FIXTURES_SETUP pv_moment_${case}
                   PREFIX ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py exec --
                   COMMAND $<TARGET_FILE:steer> ${PVM_CASE}/inputs_base ${PVM_FULL_${case}} ${STEER_TEST_AMREX_FLAGS})
-    set_tests_properties(pv_moment_${case} PROPERTIES TIMEOUT 3600)
+    set_tests_properties(pv_moment_${case} PROPERTIES TIMEOUT 7200)
     steer_add_test(NAME pv_moment_${case}_rows NP 1 LABELS "nightly" RUN_DIR ${PVM_DIR}/${case}
                   FIXTURES_REQUIRED pv_moment_${case} FIXTURES_SETUP pv_moment_${case}_rows
                   COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py rows . ${case} --out rows.csv)

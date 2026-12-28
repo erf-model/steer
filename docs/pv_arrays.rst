@@ -323,12 +323,9 @@ stands in,
   array's :math:`u_n` is counted from the low edge, so at a negative angle it has the other sign.)
 
 ``un2`` is the reference wind of the moment table (:ref:`pv-moment-table`): a table's loads follow from it and the
-table's coefficients with ``tools/pv_moment_table.py``, which also handles a wind onto the back (``un2`` < 0). Two
-differences remain:
+table's coefficients with ``tools/pv_moment_table.py``, which also handles a wind onto the back (``un2`` < 0). The
+table's own runs take ``un2`` from this file. One difference remains:
 
-- The moment table's own runs count whole layers by their centres, not by their share of the slab. For its 25° case on
-  0.1 m layers ``un2`` is 2.7 % larger than that count at the first row and 6.0 % at the interior rows, and so are the
-  loads from it.
 - A porous array spreads the rows' resistance over its slab, so ``un2`` is lower than with resolved tables. In the
   ten-row comparison of :ref:`pv-porous` (the porous run on 2 m cells, the resolved run on 1 m cells) it is 67 % lower
   at the first row, 49 % at the second and 12 % to 29 % at the others. Loads from a porous run's ``un2`` and the
@@ -626,13 +623,14 @@ and any Poisson backend can be used: the slab closes no face. An array is resolv
 Moment table of a tracker table
 -------------------------------
 
-``Tests/Canonical_RANS/PV_Moment_Table`` holds resolved runs of an eight-row array of tracker tables at 18 angles and
+``Tests/Canonical_RANS/PV_Moment_Table`` holds resolved runs of an eight-row array of tracker tables at 19 angles and
 the table of moment and force coefficients they give, and ``tools/pv_moment_table.py`` reads that table. It is the
 first part of a simplified model of the tables' loading and movement: one torsion equation per table, driven by this
-table and the wind at each table of a farm run. On the runs' 1 m cells the table gives the first row's moment with
-steps of about 0.13 in :math:`C_M`; the slope between two neighbouring angles and the interior rows' moment at
-positive angles are not resolved (Results, Limits). The solver has no new input; the runs use ``pv.mount = tracker``
-and ``pv.force_file`` as they are.
+table and the wind at each table of a farm run. The runs have 0.25 m cells along x and 0.05 m layers. The first row's
+moment falls between 25° and 30°, either sign, because the cells close a narrower strip there, not because of the
+flow, and part of its fall between 45° and 55° has the same cause: do not take a slope across those pairs (Results,
+Limits). The solver has no new input;
+the runs use ``pv.mount = tracker``, ``pv.force_file`` and ``pv.table_wind_file`` as they are.
 
 **Coefficients.** For a table of chord :math:`c` and length :math:`L` at the angle :math:`\beta`
 (``pv.tracker_angle``),
@@ -649,7 +647,7 @@ and ``pv.force_file`` as they are.
 - :math:`F_x`, :math:`F_z`: the table's force along the rows' horizontal normal and upwards;
 - :math:`\overline{|U|u_n}`: the mean of the speed times the wind along the rows' normal over the slab the table
   stands in, from its low edge to its top edge (:math:`h_a \mp \tfrac{1}{2}c\,|\sin\beta|`, :math:`h_a` =
-  ``pv.axis_height``) and over its own pitch. This is the reference the porous array uses (:ref:`pv-porous`), so a
+  ``pv.axis_height``; at least 0.1 chords up from the low edge, reached below 5.7°) and over its own pitch. This is the reference the porous array uses (:ref:`pv-porous`), so a
   farm run gives it at every table (``un2`` of ``pv.table_wind_file``, with the differences of a porous run given
   there, :ref:`pv-table-wind`);
 - :math:`\beta > 0`: the table's low edge meets the wind.
@@ -667,20 +665,27 @@ mean of the two lines that meet at an angle of the file). An angle outside its r
 ``excluded`` range, is refused with the file's name and the angle; for a wind onto the back the mirrored angle is
 the one checked, so with an excluded range that is not symmetric an angle can be usable for one wind sense only.
 The reader does not know the array it is used for: its caller compares the geometry line with the array. A range is excluded where no steady run stands
-behind a line between its two ends: about the flat table, which was not run (Limits), and
-about a case of the set that did not reach one.
+behind a line between its two ends. The stored table has none: every angle was run and passes the rule below.
 
-**Results.** The runs are neutral, with the sweep's domain and inflow (:ref:`pv-array-sweep`: 1 m cells, 0.1 m
-layers to 3 m, :math:`u_*` = 0.3 m/s over :math:`z_0` = 0.03 m), chord 2 m, pitch 6 m and the axis 1.5 m above the
-ground. 17 of the 18 runs reach the steady state (3776 to 4831 iterations). The run at −10° does not: its residual
-cycles between 7.7 × 10⁻³ and 9.0 × 10⁻³ to the last of its 6000 iterations, so the table excludes −15° to 5°
-and holds −55° to −15° and 5° to 55°.
+**Results.** The runs are neutral: :math:`u_*` = 0.3 m/s over :math:`z_0` = 0.03 m, chord 2 m, pitch 6 m and the axis
+1.5 m above the ground, on 0.25 m cells along x, two cells along the rows (the array and the
+inflow do not vary along them) and 0.05 m layers
+to 3 m. The solver calls 16 of the 19 runs steady (2930 to 4078 iterations). At 15°, −15° and −55° the run stops
+changing with the k equation short of its bound: the scaled k residual stays at 6.9 × 10⁻⁴, 8.6 × 10⁻⁵ and 1.3 × 10⁻⁴
+(the bound is 5 × 10⁻⁵) to the last of 6000 iterations. The table takes a run when the solver calls it steady or when the
+residual norm :math:`r` stayed below 10⁻⁴ over its last 1000 iterations, as in these three. Repeated with half the
+largest pseudo-time step the three stall at about the same k residual, with loads within 0.003 % at the first row and
+0.05 % at every row; where the residual stays is not known. The table holds
+−55° to 55° with no excluded range. The runs at ±45° are at ±45.01°: at 45° the table passes through the centres of the
+cells, and round-off decides which faces it closes. The case's README and ``moment_table.txt`` have the angles left out
+here.
 
 .. list-table::
    :header-rows: 1
-   :widths: 14 14 14 14 14 14 16
+   :widths: 10 14 12 12 12 14 13 13
 
    * - Angle (°)
+     - Closed width (m)
      - :math:`C_M`, first
      - :math:`C_X`, first
      - :math:`C_Z`, first
@@ -688,98 +693,152 @@ and holds −55° to −15° and 5° to 55°.
      - :math:`C_X`, interior
      - :math:`C_Z`, interior
    * - −55
-     - −3.18
-     - 18.4
-     - 14.6
-     - −8.74
-     - 44.1
-     - 20.4
-   * - −35
-     - −1.84
-     - 9.93
-     - 9.85
-     - −4.44
-     - 27.0
-     - 16.2
-   * - −25
-     - −0.984
-     - 5.81
+     - 1.0
+     - −0.652
+     - 10.5
+     - 5.79
+     - −2.66
+     - 18.1
+     - 6.40
+   * - −45.01
+     - 1.5
+     - −1.20
+     - 8.02
      - 6.65
-     - −1.72
-     - 16.0
-     - 9.68
+     - −2.72
+     - 16.6
+     - 9.34
+   * - −30
+     - 1.5
+     - −0.641
+     - 4.67
+     - 4.98
+     - −1.18
+     - 9.97
+     - 6.34
+   * - −25
+     - 2.0
+     - −0.957
+     - 3.49
+     - 5.13
+     - −1.06
+     - 6.92
+     - 6.27
    * - −15
-     - −0.636
-     - 4.56
-     - 5.28
-     - −0.989
-     - 12.1
-     - 6.31
+     - 2.0
+     - −0.589
+     - 2.17
+     - 3.40
+     - −0.556
+     - 3.88
+     - 3.56
+   * - −5
+     - 2.0
+     - −0.259
+     - 0.689
+     - 1.31
+     - −0.237
+     - 1.10
+     - 1.15
+   * - 0
+     - 2.0
+     - 0.000
+     - 0.053
+     - 0.053
+     - 0.000
+     - 0.056
+     - 0.026
    * - 5
-     - −0.035
-     - 1.46
-     - −0.724
-     - −0.258
-     - 4.21
-     - −2.90
+     - 2.0
+     - 0.162
+     - 0.574
+     - −0.765
+     - 0.185
+     - 1.10
+     - −1.22
    * - 15
-     - 0.274
-     - 3.44
-     - −2.37
-     - 0.270
-     - 12.0
-     - −8.57
+     - 2.0
+     - 0.437
+     - 1.71
+     - −2.13
+     - 0.705
+     - 3.61
+     - −3.55
    * - 25
-     - 0.551
-     - 4.16
-     - −3.17
-     - 0.161
-     - 16.2
-     - −11.8
-   * - 35
-     - 1.16
-     - 6.29
-     - −4.37
-     - −1.43
-     - 27.6
-     - −18.4
+     - 2.0
+     - 0.743
+     - 2.68
+     - −3.31
+     - 1.09
+     - 6.36
+     - −5.95
+   * - 30
+     - 1.5
+     - 0.496
+     - 3.76
+     - −3.95
+     - 0.356
+     - 10.2
+     - −8.27
+   * - 45.01
+     - 1.5
+     - 0.905
+     - 5.86
+     - −4.63
+     - −0.238
+     - 17.3
+     - −10.8
    * - 55
-     - 2.07
-     - 10.6
-     - −4.77
-     - −5.97
-     - 48.7
-     - −23.6
+     - 1.0
+     - 0.499
+     - 8.10
+     - −4.35
+     - −1.39
+     - 19.6
+     - −9.22
 
-- **First row.** :math:`C_M` rises with the angle over the whole table: except at 5°, the wind's moment turns the
-  table further in the direction it is already turned.
-- **Steps.** A table blocks two horizontal faces per metre of span, 0.5 m either side of the axis, each at the face
-  nearest to the table. They carry most of the moment. 5° is a flat table with its vertical faces; 10° and 15°
-  share their horizontal faces, and so do 20° and 25°; 35° is 10⁻⁴ m from the next face. The first row's moment
-  is nearly equal in those pairs. The slope at the table's angles (the mean of the two lines that meet there) is
-  1.6 to 4.9 per radian, and a single line's is 0.10 (20° to 25°) to 5.2 (−35° to −30°): the slope between two
-  neighbouring angles follows the steps. Leaving one angle out and interpolating from its neighbours misses the
-  first row's :math:`C_M` by 0.10 to 0.16 between 10° and 25° (24 to 54 %) and by 1 to 13 % elsewhere,
-  :math:`C_X` and :math:`C_Z` by up to 17 %; the interior rows' :math:`C_M` by 28 to 99 % between 10° and 30°.
-- **Force direction.** The first row's force along the chord is 1.6 times its normal part at 5°, 0.5 at 25° and 0.2
-  at 55°: :math:`C_X` at small angles is mostly the stress and momentum flux on the cells' faces.
-- **Interior rows.** :math:`\overline{|U|u_n}` in the slab is 4 to 16 times smaller than at the first row, and the
-  moment itself is 1.6 times the first row's at 5° and 35 times smaller at 25°. The coefficients are larger because they are
-  taken on that weak wind. For positive angles above 25° the interior
-  moment changes sign, and :math:`C_M` is not monotonic between 5° and 25°. At positive angles rows 5 to 8 do not
-  agree (:math:`C_M` 0.09, 0.16, 0.23, 0.28 at 25°); at −25° their moments agree within 3 %.
-- **Wind speed.** At 25°, :math:`u_*` = 0.15 and 0.4 m/s give the coefficients of 0.3 m/s within 0.3 % in both
+- **Closed width.** A table closes a horizontal face where it cuts the line between the centres of the cells above and
+  below, so the strip it closes is a whole number of cells wide: 2.0 m to 25°, 1.5 m from 30° to 45° and 1.0 m at 55°.
+  The table's own width :math:`c\cos\beta` is 1.81 m at 25°, 1.73 m at 30°, 1.41 m at 45° and 1.15 m at 55°.
+  ``moment_results.csv`` holds the closed width; the table holds the runs' loads unscaled.
+- **25° to 30°.** The first row's moment falls by 42 % (37 % at the negative angles). The outer columns of cells open
+  there: the pressure on them gives 17.1 of the 29.7 m⁵/s² at 25° and none at 30°, while the other parts rise. The fall is
+  the cells', not the flow's.
+- **45° to 55°.** The moment falls by 52 % (48 %). Scaled by the square of the ratio of the table's own width to the
+  closed one it still falls, by 29 % (23 %). A plate's moment can fall at steep angles, so these runs do not give the
+  sign of the slope there.
+- **First row.** Apart from the fall at 25° to 30°, :math:`C_M` rises with the angle to 45°: the wind's moment turns the
+  table further in the direction it is already turned. The flat table's is zero to 3 × 10⁻⁴.
+- **Slope.** A single line's slope is 1.1 to 3.0 per radian, except −3.6 (−30° to −25°), −2.8 (25° to 30°), −3.2 (−55°
+  to −45°) and −2.3 (45° to 55°). The slope the reader returns at an angle is the mean of the two lines that meet there:
+  it is negative at 25°, 30°, 45° and 55°, either sign. The interior rows' lines go from −8.4 (25° to 30°) to 7.3 (−45° to
+  −35°). Leaving one angle out and interpolating from its neighbours misses the first row's :math:`C_M` by 0.3 to 9 % at
+  15°, 20° and 35°, 14 to 28 % at 5° and 10°, and 22 to 41 % at 25°, 30° and 45°; the interior rows' by 43 to 127 % from
+  25° to 45°.
+- **The slope is at a fixed** :math:`\overline{|U|u_n}`. The first row's falls from 4.56 m²/s² at 5° to 2.57 at 25° and
+  1.57 at 55°, as the slab changes with the angle. The reader's :math:`\partial M_\beta/\partial\beta` leaves that out: at
+  10° it is 1.8 times the change of the runs' own moment. A model that lets a table turn in a given wind needs
+  :math:`\overline{|U|u_n}` at each angle, or the slope of ``cm_ref`` in ``moment_results.csv`` (on the inflow's speed).
+- **Force direction.** :math:`C_X` at small angles is mostly the stress and the momentum flux on the cells' faces: the
+  pressure on the closed faces is 28 % of :math:`F_x` at 5° and 59 % at 25°.
+- **Interior rows.** :math:`\overline{|U|u_n}` in the slab is 2 to 10 times smaller than at the first row (1.2 times for
+  the flat table) and the moment 0.2 to 0.5 times the first row's to 25°. The coefficients are larger because they are
+  taken on that weak wind. At positive angles the interior moment is 0.09 and 0.06 of the first row's at 30° and 35°,
+  changes sign before 45° and is −0.3 of it at 55°. At 45° rows 5 to 8 do not agree (:math:`C_M` −0.41, −0.22, −0.09 and
+  0.06).
+- **Wind speed.** At 25°, :math:`u_*` = 0.15 and 0.4 m/s give the coefficients of 0.3 m/s within 0.1 % in both
   row classes: the table does not depend on the speed in a neutral run.
-- **Oblique wind.** At 25° with the inflow 30° and 60° off the rows' normal, the first row's :math:`C_M` is 0.67
-  and 0.28 times the head-on value and the interior rows' 0.04 and −0.28 times it: :math:`\overline{|U|u_n}` keeps the speed along the rows. The
-  first row's loads divided by the squared cosine of the inflow's angle are 0.95 (moment), 1.05 (:math:`F_x`) and
-  1.01 (:math:`F_z`) of the head-on ones at 30°, and 0.84, 1.33 and 0.96 at 60°. The interior rows' moment follows
-  neither (Limits).
-- **Cell size.** The table is not independent of the cells. On 0.5 m cells in x and y the run at −25° is steady:
-  the slab's wind is 23 % (first row) and 54 % (interior) larger than on 1 m cells and the moment 23 % and 19 %
-  larger, so :math:`C_M` is 1.00 and 0.78 of the table's, :math:`C_X` 0.75 and 0.63, :math:`C_Z` 0.86 and 0.78.
-  The run at 25° on 0.5 m cells does not reach the steady state (residual 1.1 × 10⁻² to 1.9 × 10⁻² to iteration
-  6000); its last iteration has the first row's moment 55 % larger.
+- **Oblique wind.** At 25° with the inflow 30° and 60° off the rows' normal, the first row's :math:`C_M` is 0.75 and
+  0.36 times the head-on value and the interior rows' 0.47 and 0.18 times it: :math:`\overline{|U|u_n}` keeps the speed
+  along the rows. The first row's loads divided by the squared cosine of the inflow's angle are 1.01 (moment), 1.04
+  (:math:`F_x`) and 1.01 (:math:`F_z`) of the head-on ones at 30°, and 1.03, 1.25 and 1.01 at 60°; the interior rows'
+  are 1.02 to 1.07 at 30° and 1.12 to 1.58 at 60°.
+- **Cell size.** The table is not independent of the cells. At 25°, on cells half as long (0.125 m), the
+  forces and :math:`\overline{|U|u_n}` change by 5 % or less, and the moment is 0.79 (first row) and 0.73 (interior
+  rows) times the table's. Most of the change is the closed width, 1.75 m instead of 2.0 m (the tilted chord spans
+  1.81 m): scaled by the square of the width, the moments are 1.03 and 0.95 times the table's. That run stopped at
+  12000 iterations with the residual norm at 4.4e-6 and the k residual at 8.0e-5, still falling. The README of the case
+  folder has the ratios for two coarser meshes too.
 
 The script ``pv_moment.py`` of the case folder runs the cases, collects ``moment_results.csv`` (every row of every
 case, with the coefficients on the inflow's speed at 10 m and the centre of pressure as well), writes the table and
@@ -831,26 +890,25 @@ Limits
 ------
 
 - The moment table (:ref:`pv-moment-table`) holds for the array it was made from (chord, pitch, axis height), a
-  neutral inflow normal to the rows on flat ground, and 1 m cells. The chord is two cells long, so the pressure's
-  distribution along it, which sets the moment, is coarsely resolved. On 0.5 m cells the first row's moment at −25° is
-  23 % larger and the force coefficients 14 to 25 % smaller, and the run at 25° is not steady.
+  neutral inflow normal to the rows on flat ground, and 0.25 m cells. At 25° its moment is 27 % (first
+  row) and 37 % (interior rows) above the one on 0.125 m cells, and its forces are within 5 %.
   The moment's size and the centre of pressure have not been compared with measurements at any angle.
-- The moment table has no entry between −15° and 5°: a flat table was not run and the run at −10° cycles. This is the
-  range of a stowed tracker. The line from 5° to 10° joins the flat faces to the first step.
-- The moment table's slope between two neighbouring angles follows the steps of a chord two cells long, and the
-  interior rows' moment at positive angles depends on the row. An interior load is as good as the slab wind it is
-  multiplied by matches the runs': the interior force changes little with the angle while the slab wind falls.
-- A table 7.8 m long blocks all 8 m of the periodic span on 1 m cells; the coefficients divide by 7.8 m and are
-  2.6 % high per metre of table.
+- The strip of cells a table closes narrows in whole cells as it tilts. Between 25° and 30°, either sign, the moment
+  table's slope has the wrong sign for that reason; between 45° and 55° its sign is not known.
+- The moment table is of steady flow with all rows at one angle: no damping by a table's motion, no gusts, no row that
+  turns alone. Its slope is at a fixed :math:`\overline{|U|u_n}`.
+- An interior load is as good as the slab wind it is multiplied by matches the runs': the interior force changes little
+  with the angle while the slab wind falls.
+- A table 7.8 m long blocks all 8 m of the periodic span; the coefficients divide by 7.8 m and are 2.6 % high per metre
+  of table.
 - The moment table's coefficients on :math:`\overline{|U|u_n}` do not carry to an oblique wind: at 30° off the
-  normal the first row's moment is 0.67 of what the table gives, at 60° 0.28. The first row's loads follow the
-  squared cosine within 5 % at 30°, and within 16 % (moment, :math:`F_z`) and 33 % (:math:`F_x`) at 60°; the
-  interior rows' moment does not. The mirror image is for a reversed wind, not for a slab wind that is negative in
-  a wake.
+  normal the first row's moment is 0.75 of what the table gives, at 60° 0.36. The first row's loads follow the squared
+  cosine within 4 % at 30°, and at 60° within 3 % (moment, :math:`F_z`) and 25 % (:math:`F_x`); the interior rows' within
+  7 % at 30° and 58 % at 60°. The mirror image is for a reversed wind, not for a slab wind that is negative in a wake.
 - The moment table's row classes are the first row and the mean of rows 5 to 7. Rows 2 to 4 belong to neither, and
-  their :math:`C_M` is not bounded by the two (at −55° row 3 has −14.3, the first row −3.18, the interior rows
-  −8.74; every row is in ``moment_results.csv``). The last row's :math:`C_M` is 0.6 to 0.7 of the interior
-  rows' at negative angles and 0.2 to 1.8 times it at positive angles.
+  their :math:`C_M` is not bounded by the two (at −55° row 3 has −3.61, the first row −0.65, the interior rows −2.66;
+  every row is in ``moment_results.csv``). The last row's :math:`C_M` is 0.7 to 0.8 of the interior rows' at negative
+  angles and 1.0 to 1.4 times it from 5° to 35°.
 - The porous array's coefficients hold for the array they were made from (the table's geometry line is checked)
   and were made at one inflow on flat ground with 1 m cells; their dependence on the inflow, the stability and the
   slope is not in the table. ``Tests/Canonical_RANS/PV_Array_Sweep`` reports how the resolved coefficients move

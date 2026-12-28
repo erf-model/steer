@@ -15,6 +15,7 @@ import tempfile
 
 CASE = os.path.join("Tests", "Canonical_RANS", "PV_Moment_Table")
 R, S = os.path.join("tools", "pv_moment_table.py"), os.path.join(CASE, "pv_moment.py")
+LEVELS = [os.path.join(CASE, f) for f in ("zlevels_coarse.txt", "zlevels.txt", "inputs_base")]
 M = [
  ("R1", R, "the nearest point in place of interpolation", "        t = (angle - a[0]) / (b[0] - a[0])", "        t = round((angle - a[0]) / (b[0] - a[0]))"),
  ("R2", R, "an angle below the range takes the first point", "        if angle < lo or angle > hi:", "        if angle > hi:"),
@@ -50,25 +51,22 @@ M = [
  ("R32", R, "the bounds of the first row class for every class", "        r = self._row(row)\n        return r[0][0], r[-1][0]", "        r = self._row(next(iter(self.rows)))\n        return r[0][0], r[-1][0]"),
  ("R33", R, "the command line prints F_x as F_z", "F_z {v['fz']:.9e} N", "F_z {v['fx']:.9e} N"),
  ("R34", R, "the listing prints C_X twice", "{p[2]:12.5e} {p[3]:12.5e} {t.coefficients", "{p[2]:12.5e} {p[2]:12.5e} {t.coefficients"),
- ("M1", S, "the slab from the axis, not the low edge", "    return AXIS - h, AXIS + h", "    return AXIS, AXIS + h"),
- ("M2", S, "the slab's half height by the cosine", "    h = 0.5 * CHORD * abs(math.sin(math.radians(angle)))", "    h = 0.5 * CHORD * abs(math.cos(math.radians(angle)))"),
- ("M3", S, "a negative angle's slab upside down", "    h = 0.5 * CHORD * abs(math.sin(math.radians(angle)))", "    h = 0.5 * CHORD * math.sin(math.radians(angle))"),
- ("M4", S, "the slab's |U| u without w", "                acc += dz * math.sqrt(u * u + v * v + w * w) * u", "                acc += dz * math.sqrt(u * u + v * v) * u"),
- ("M5", S, "the slab's speed squared, without the sign of u", "                acc += dz * math.sqrt(u * u + v * v + w * w) * u", "                acc += dz * (u * u + v * v + w * w)"),
- ("M6", S, "the slab over the next row's pitch", "    xr = FIRST_ROW_X + (row - 1) * PITCH\n    dx", "    xr = FIRST_ROW_X + row * PITCH\n    dx"),
- ("M7", S, "the slab's top edge included one layer more", "            if not lo <= z < top:", "            if not lo <= z < top + 0.1:"),
+ ("M1", S, "the tables in the file's order", "    rows.sort(key=lambda r: r[\"x\"])", "    pass"),
+ ("M2", S, "a file with a table missing accepted", "    if len(rows) != ROWS or column not in rows[0]:", "    if column not in rows[0]:"),
+ ("M3", S, "a file without the column accepted", "    if len(rows) != ROWS or column not in rows[0]:", "    if len(rows) != ROWS:"),
+ ("M4", S, "a table at another place accepted", "        if abs(rows[row - 1][\"x\"] - (FIRST_ROW_X + (row - 1) * PITCH)) > 1e-6:", "        if False:"),
+ ("M5", S, "the layers above 3 m growing by 1.2", "        dz *= 1.1", "        dz *= 1.2"),
  ("M8", S, "the moment with the file's sign", "    moment = -load[\"moment\"]", "    moment = load[\"moment\"]"),
  ("M9", S, "C_M with one chord", "                cm=moment / (q * CHORD), cx", "                cm=moment / q, cx"),
  ("M10", S, "the dynamic pressure without the half", "    q = 0.5 * un2 * CHORD * TABLE_LENGTH", "    q = un2 * CHORD * TABLE_LENGTH"),
  ("M11", S, "the normal force with the lift's sign wrong", "    normal = load[\"Fx\"] * math.sin(beta) - load[\"Fz\"] * math.cos(beta)", "    normal = load[\"Fx\"] * math.sin(beta) + load[\"Fz\"] * math.cos(beta)"),
  ("M12", S, "C_M by the reference speed from the slab's wind", "                cm_ref=moment / (0.5 * u_ref ** 2 * CHORD ** 2 * TABLE_LENGTH),", "                cm_ref=moment / (0.5 * un2 * CHORD ** 2 * TABLE_LENGTH),"),
- ("M13", S, "a case that is not steady in the table", "        if not all(r[\"converged\"] for r in mine.values()):", "        if False:"),
+ ("M13", S, "a case that is not steady in the table", "        if not all(steady(r) for r in mine.values()):", "        if False:"),
  ("M14", S, "a case at another wind speed in the table", "        if case not in CASES or not in_table(case):", "        if case not in CASES:"),
  ("M15", S, "the interior rows' C_M from the first of them", "        out[\"interior\"].append((angle,) + tuple(sum(mine[r][k] for r in INTERIOR) / len(INTERIOR)", "        out[\"interior\"].append((angle,) + tuple(sum(mine[INTERIOR[0]][k] for r in INTERIOR) / len(INTERIOR)"),
  ("M16", S, "the first row class from row 2", "        out[\"first\"].append((angle,) + tuple(mine[FIRST][k] for k in (\"cm\", \"cx\", \"cz\")))", "        out[\"first\"].append((angle,) + tuple(mine[FIRST + 1][k] for k in (\"cm\", \"cx\", \"cz\")))"),
  ("M17", S, "the table's angles in the order of the cases", "        pts.sort()", "        pass"),
- ("M18", S, "no excluded range about a flat table", "    if neg and pos:", "    if False:"),
- ("M31", S, "a case with an oblique wind in the table", "    return p[\"ustar\"] == USTAR and p[\"direction\"] == 0.0 and p[\"dx\"] == 1.0", "    return p[\"ustar\"] == USTAR and p[\"dx\"] == 1.0"),
+ ("M31", S, "a case with an oblique wind in the table", "    return p[\"ustar\"] == USTAR and p[\"direction\"] == 0.0 and p[\"mesh\"] == \"table\"", "    return p[\"ustar\"] == USTAR and p[\"mesh\"] == \"table\""),
  ("M32", S, "the residual from the column before the last", "                its, r = int(t[0]), float(t[-1])", "                its, r = int(t[0]), float(t[-2])"),
  ("M33", S, "every run counted steady", "            if line.startswith(\"steer: steady after \"):", "            if True:"),
  ("M34", S, "the first iteration line's count kept", "                its, r = int(t[0]), float(t[-1])", "                its, r = (its or int(t[0])), float(t[-1])"),
@@ -78,11 +76,28 @@ M = [
  ("M28", S, "a lone angle at the table's end kept", "    while merged and len(keep) > 1 and (merged[0][0] == keep[0] or merged[-1][1] == keep[-1]):", "    while False:"),
  ("M29", S, "a NaN difference replaced by the next number", "    return not math.isnan(worst) and (math.isnan(e) or e > worst)", "    return math.isnan(worst) or math.isnan(e) or e > worst"),
  ("M30", S, "a NaN difference not counted", "    return not math.isnan(worst) and (math.isnan(e) or e > worst)", "    return not math.isnan(worst) and e > worst"),
- ("M27", S, "a case on finer cells in the table", "    return p[\"ustar\"] == USTAR and p[\"direction\"] == 0.0 and p[\"dx\"] == 1.0", "    return p[\"ustar\"] == USTAR and p[\"direction\"] == 0.0"),
- ("M19", S, "the flat table's range from the widest angles", "        gaps.append((max(neg), min(pos), \"no run of a flat table\"))", "        gaps.append((min(neg), max(pos), \"no run of a flat table\"))"),
+ ("M27", S, "a case on another mesh in the table", "    return p[\"ustar\"] == USTAR and p[\"direction\"] == 0.0 and p[\"mesh\"] == \"table\"", "    return p[\"ustar\"] == USTAR and p[\"direction\"] == 0.0"),
  ("M20", S, "the geometry line with the pitch before the chord", "         f\"geometry {CHORD:g} {PITCH:g} {AXIS:g} {TABLE_LENGTH:g}\"]", "         f\"geometry {PITCH:g} {CHORD:g} {AXIS:g} {TABLE_LENGTH:g}\"]"),
  ("M21", S, "the reference value from the nearest cell below", "            return f[k] + t * (f[k + 1] - f[k])", "            return f[k]"),
- ("M22", S, "a column half inside the pitch counted whole", "        if wx <= 1e-9:", "        wx = 1.0 if wx > 1e-9 else 0.0\n        if wx <= 1e-9:"),
+ ("M35", S, "the solver's verdict alone", "    return bool(row[\"converged\"]) or row[\"residual_max\"] < R_STEADY", "    return bool(row[\"converged\"])"),
+ ("M36", S, "a held residual norm of twice the bound", "    return bool(row[\"converged\"]) or row[\"residual_max\"] < R_STEADY", "    return bool(row[\"converged\"]) or row[\"residual_max\"] < 2 * R_STEADY"),
+ ("M37", S, "the held residual norm over the whole run", "    last = [x for i, x in history if i > its - HOLD]", "    last = [x for i, x in history]"),
+ ("M38", S, "a short log's residual norm held", "    whole = any(i <= its - HOLD for i, _ in history) and", "    whole = its > HOLD and"),
+ ("M39", S, "a column of cells closed by its near edge", "if (i + 0.5) * dx <= half)", "if i * dx < half)"),
+ ("M40", S, "a NaN in the held residual norms passed over", " and not any(math.isnan(x) for x in last)", ""),
+ ("M41", S, "the residual norm held for half as long", "R_STEADY, HOLD = 1e-4, 1000", "R_STEADY, HOLD = 1e-4, 501"),
+ ("M42", S, "a missing case of the table accepted", "    if missing:", "    if False:"),
+ ("M43", S, "a wrong count of closed faces accepted", "    if not counts or [int(n) for n in counts[0][1:]] != [0, want]:", "    if not counts:"),
+ ("M53", S, "closed faces along the rows accepted", "    if not counts or [int(n) for n in counts[0][1:]] != [0, want]:", "    if not counts or int(counts[0][2]) != want:"),
+ ("M44", S, "the layers of the table's mesh on every mesh", "{len(levels(p['mesh'])) - 1}", "{len(levels()) - 1}"),
+ ("M45", S, "the angle's sign reversed in the keys", "f\"pv.tracker_angle={p['angle']:g}\"", "f\"pv.tracker_angle={-p['angle']:g}\""),
+ ("M46", S, "the pressure solve's limit left out on the finest cells", "    if p[\"mesh\"] == \"fine\":", "    if False:"),
+ ("M47", S, "every row with the first row's wind", "        un2 = wind[row - 1][\"un2\"]", "        un2 = wind[0][\"un2\"]"),
+ ("M48", S, "every row with the first row's load", "coefficients(p[\"angle\"], loads[row - 1], un2, u_ref)", "coefficients(p[\"angle\"], loads[0], un2, u_ref)"),
+ ("M49", S, "the reference speed at 9 m", "Z_REF = 10.0 ", "Z_REF = 9.0 "),
+ ("M50", S, "another axis height in the geometry line", "AXIS = 1.5 ", "AXIS = 1.6 "),
+ ("M51", S, "a table 0.4 m from its place accepted", "PITCH)) > 1e-6:", "PITCH)) > 0.4:"),
+ ("M52", S, "a lone angle at the high end kept", "(merged[0][0] == keep[0] or merged[-1][1] == keep[-1]):", "(merged[0][0] == keep[0]):"),
  ("M23", S, "the table's coefficients written with 3 digits", "        t += [f\"{p[0]:.10g} {p[1]:.9e} {p[2]:.9e} {p[3]:.9e}\" for p in pts[name]]", "        t += [f\"{p[0]:.10g} {p[1]:.2e} {p[2]:.2e} {p[3]:.2e}\" for p in pts[name]]"),
 ]
 
@@ -103,7 +118,7 @@ def run(selected):
             shutil.copytree(os.path.join(root, "extern_erf"), os.path.join(d, "extern_erf"))
             os.makedirs(os.path.join(d, CASE))
             os.makedirs(os.path.join(d, "tools"))
-            for other in (R, S, os.path.join("tools", "test_pv_moment_table.py")):
+            for other in [R, S, os.path.join("tools", "test_pv_moment_table.py")] + LEVELS:
                 shutil.copy(os.path.join(root, other), os.path.join(d, other))
             open(os.path.join(d, name), "w").write(src.replace(old, new))
             env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
