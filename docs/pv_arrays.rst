@@ -833,11 +833,13 @@ here.
   along the rows. The first row's loads divided by the squared cosine of the inflow's angle are 1.01 (moment), 1.04
   (:math:`F_x`) and 1.01 (:math:`F_z`) of the head-on ones at 30°, and 1.03, 1.25 and 1.01 at 60°; the interior rows'
   are 1.02 to 1.07 at 30° and 1.12 to 1.58 at 60°.
-- **Cell size.** The table is not independent of the cells. At 25°, on cells half as long (0.125 m), the
-  forces and :math:`\overline{|U|u_n}` change by 5 % or less, and the moment is 0.79 (first row) and 0.73 (interior
-  rows) times the table's. Most of the change is the closed width, 1.75 m instead of 2.0 m (the tilted chord spans
-  1.81 m): scaled by the square of the width, the moments are 1.03 and 0.95 times the table's. That run stopped at
-  12000 iterations with the residual norm at 4.4e-6 and the k residual at 8.0e-5, still falling. The README of the case
+- **Cell size.** The table is not independent of the cells. On cells half as long (0.125 m) the forces
+  and :math:`\overline{|U|u_n}` change by 5 % or less at 25° and 10 % or less at −25°. The moment is 0.79 (first row) and
+  0.73 (interior rows) times the table's at 25°, and 0.77 and 0.84 times it at −25°. The closed width
+  is 1.75 m there instead of 2.0 m (the tilted chord spans 1.81 m). Scaled by the square of the width, the moments are
+  1.03 and 0.95 times the table's at 25° and 1.01 and 1.10 times it at −25°, so the width accounts for most of the
+  change except in the interior rows at −25°. These two runs stopped at 12000 iterations with the residual norm at 4.4e-6 and 3.0e-6 and
+  the k residual at 8.0e-5 and 5.6e-5, still falling. The README of the case
   folder has the ratios for two coarser meshes too.
 
 The script ``pv_moment.py`` of the case folder runs the cases, collects ``moment_results.csv`` (every row of every
@@ -890,8 +892,8 @@ Limits
 ------
 
 - The moment table (:ref:`pv-moment-table`) holds for the array it was made from (chord, pitch, axis height), a
-  neutral inflow normal to the rows on flat ground, and 0.25 m cells. At 25° its moment is 27 % (first
-  row) and 37 % (interior rows) above the one on 0.125 m cells, and its forces are within 5 %.
+  neutral inflow normal to the rows on flat ground, and 0.25 m cells. At ±25° its moment is
+  19 to 37 % larger than on 0.125 m cells, and its forces are within 10 %.
   The moment's size and the centre of pressure have not been compared with measurements at any angle.
 - The strip of cells a table closes narrows in whole cells as it tilts. Between 25° and 30°, either sign, the moment
   table's slope has the wrong sign for that reason; between 45° and 55° its sign is not known.

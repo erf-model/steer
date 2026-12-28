@@ -82,7 +82,8 @@ The last line gives the loads of `p25`'s first row (`un2` = 2.566 m2/s2). A stea
 a time. The five cases that stop at 6000 take
 about 40. A case that finished is skipped the next time. `run` without
 case names runs all 29 cases; name the cases to run fewer. The two `fine` cases have twice the cells,
-run for up to 12000 iterations (`p25_fine` used them all: about 9 hours on 2 ranks) and need more iterations of the
+run for up to 12000 iterations (both used them all: about 9 hours on 2 ranks,
+5.5 on 8) and need more iterations of the
 pressure solve at the start (`solver.poisson_max_iter = 2000`, set by the script). `--jobs J` runs J cases at a time, each on `--np` ranks. Keep the run folder outside the source tree (a build
 directory, as above): the plotfiles are not for the repository. `same` does not compare the iteration count or
 the residuals.
@@ -195,16 +196,22 @@ inflow's angle, are 1.01 (moment), 1.04 (F_x) and 1.01 (F_z) of the head-on firs
 | | | | | interior | 0.73 | 0.88 | 0.88 | 1.02 | 0.84 | 1.20 |
 | `m25_layers` | 0.25 / 0.1 | yes | 2.0 | first | 1.04 | 1.05 | 1.05 | 0.96 | 1.00 | 1.01 |
 | | | | | interior | 1.07 | 1.07 | 1.07 | 0.98 | 1.03 | 0.99 |
+| `m25_fine` | 0.125 / 0.05 | by r | 1.75 | first | 1.10 | 0.77 | 1.01 | 1.02 | 0.94 | 0.71 |
+| | | | | interior | 1.07 | 0.84 | 1.10 | 0.99 | 0.90 | 0.78 |
 
 - Steady "no": the case stopped at 6000 iterations with r up to 1.4e-2 (`p25_coarse`) and 1.5e-3 (`p25_layers`) over its
-  last 1000, so its ratios carry that too. "By r": `p25_fine` stopped at 12000 iterations with r at 7.6e-6 or less over
-  the last 1000 and the k residual at 8.0e-5, still falling (the bound is 5e-5).
-- On cells half as long the forces and `un2` change by 5 % or less and the moment falls by 21 % at the first row and
-  27 % in the interior rows. Most of that is the closed width, 1.75 m instead of 2.0 m (the tilted chord spans 1.81 m).
+  last 1000, so its ratios carry that too. "By r": `p25_fine` and `m25_fine` stopped at 12000 iterations with r at
+  7.6e-6 and 5.5e-6 or less over the last 1000 and the k residual at 8.0e-5 and 5.6e-5, still falling (the bound is
+  5e-5).
+- On cells half as long the forces and `un2` change by 5 % or less at 25 degrees and 10 % or less at -25. The moment
+  falls by 21 and 23 % at the first row and by 27 and 16 % in the interior rows (25 and -25 degrees).
+  The closed width is 1.75 m there instead of 2.0 m (the tilted chord spans 1.81 m).
   "Moment at the table's width" multiplies the moment by (2.0 / closed width)^2, the scaling of a moment with the
-  width it acts on at a fixed pressure; it is then within 3 % and 5 % of the table's.
-- At 25 degrees the table's moment is thus 27 % (first row) and 37 % (interior rows) above the one on the finer cells.
-  One angle is behind this. `m25_fine` is not in `moment_results.csv` yet.
+  width it acts on at a fixed pressure; it is then within 3 % of the table's at the first row,
+  and 5 % below (25 degrees) and 10 % above it (-25) in the interior rows. The closed width thus accounts for most of
+  the fall, except in the interior rows at -25 degrees, where the scaling overshoots.
+- The table's moment is thus larger in size than on the finer cells by 27 % (first row) and 37 % (interior rows) at
+  25 degrees and by 29 and 19 % at -25. No other angle was run on the finer cells.
 
 **Limits.**
 - One array (chord, pitch, axis height), a neutral inflow normal to the rows, flat ground, 0.25 m cells.
@@ -212,7 +219,8 @@ inflow's angle, are 1.01 (moment), 1.04 (F_x) and 1.01 (F_z) of the head-on firs
   between 45 and 55 its sign is not known.
 - The table is of steady flow with all rows at one angle: no damping by the table's motion, no gusts, no row that turns
   alone.
-- The moment depends on the cells more than the forces do (27 to 37 % at 25 degrees against 5 %, above).
+- The moment depends on the cells more than the forces do (19 to 37 % at 25 degrees of either sign
+  against at most 10 %, above).
 - The moment's size and the centre of pressure have not been compared with measurements at any angle.
 - A table 7.8 m long blocks all 8 m of the periodic span, and the coefficients divide by 7.8 m: per metre of table
   they are 2.6 % high.
