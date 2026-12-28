@@ -44,7 +44,7 @@ def _parser():
                                                                "refuse all)")
     c = sub.add_parser("collect", help="the grids and one .atm of the runs")
     c.add_argument("folder", help="the folder write made")
-    hours.add_outputs(c, "in the runs' layers")
+    hours.add_outputs(c, "m above the ground, in the runs' layers")
     c.add_argument("--no-scale", action="store_true", help="the wind as the runs gave it (default: each hour times the one "
                                                            "factor that brings it closest to the model's 10 m wind)")
     c.add_argument("--skip-refused", action="store_true", help="leave out the hours that are not finished, not steady or "

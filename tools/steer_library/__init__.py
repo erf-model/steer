@@ -1,8 +1,9 @@
-"""A wind library from a STEER sweep: winds at heights above the ground for every direction.
+"""A wind library from a STEER sweep: winds at heights above the ground (or the vegetation) for every direction.
 
     index.py      build(case_dir, heights, reference_point, directions): <case_dir>/wind_library/
     query.py      Library(path).wind(direction, speed, height): the two neighbouring sectors blended
     sample.py     fields at heights above the ground and at a point
+    vegetation.py the vegetation's top in each column, for heights above it
     plotfile.py   STEER plotfiles (cell fields and node heights) as numpy arrays
     ensemble.py   statistics over a distribution of directions and speeds (no new runs)
     stations.py   the direction and speed closest to weather stations (no new runs)

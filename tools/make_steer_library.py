@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build and query a wind library from a sweep written by make_steer_case.py (steer_library/).
 
-    tools/make_steer_library.py build CASE_DIR [--heights 10 50] [--reference-point X Y] [--directions D ...]
+    tools/make_steer_library.py build CASE_DIR [--heights 10 50] [--heights-above ground|vegetation]
+        [--reference-point X Y] [--directions D ...]
     tools/make_steer_library.py query CASE_DIR --direction D --speed S --height H [--point X Y] [--out FILE.npz]
 
 build reads each dir_<DDD>/ run of the case folder (after run.sh) and writes
@@ -9,6 +10,9 @@ CASE_DIR/wind_library/: index.json, grid.npz and one sector_<DDD>.npz per
 direction. A build replaces the case's library only when every run is read.
 --heights: heights above the ground (m), each at or above the first cell
 centre and at or below the last in every column (default 10).
+--heights-above vegetation: the heights are above the top of the vegetation,
+WindNinja's convention: 1.5 roughness lengths above STEER's ground where the
+vegetation acts as roughness, the trees' height where they are a canopy.
 --reference-point: where the reference speed is taken, at the first height
 (m, case frame: x and y from domain.center; default the domain centre).
 --directions: a subset of the sweep (default all of it).
@@ -111,7 +115,7 @@ fit finds the one direction and speed whose wind is closest to weather
 stations (least squares on u and v; no new runs), prints the misfit at each
 station and the wind there from a fit to the other sites, then gives that
 wind as query does, with query's options. FILE.csv has the columns station,
-height (m above the ground, one the library holds), speed, direction (degrees
+height (m, one the library holds, measured as its are), speed, direction (degrees
 from true north), lat and lon (or x and y, m, case frame) and optionally time.
 --station-time interpolates the reports to a time on the file's own clock,
 between reports at most --max-gap minutes apart (default 120). --report writes
@@ -165,7 +169,10 @@ def main(argv=None):
     b = sub.add_parser("build", help="write CASE_DIR/wind_library/ from the sweep's runs")
     b.add_argument("case_dir")
     b.add_argument("--heights", type=quantity.length, nargs="+", default=[10.0], metavar="H",
-                   help="heights above the ground, m (default 10)")
+                   help="heights above the ground (or as --heights-above says), m (default 10)")
+    b.add_argument("--heights-above", choices=("ground", "vegetation"), default="ground",
+                   help="what the heights are measured from: the ground (default), or the top of the vegetation, "
+                        "WindNinja's convention: 1.5 roughness lengths above STEER's ground, or a canopy's height")
     b.add_argument("--reference-point", type=float, nargs=2, metavar=("X", "Y"),
                    help="where the reference speed is taken, m, case frame: from domain.center "
                         "(default the domain centre)")
@@ -179,7 +186,7 @@ def main(argv=None):
     _north_option(q, "--direction")
     q.add_argument("--speed", type=quantity.speed, required=True,
                    help="m/s at the reference point and first height (the local speed there, not the inflow speed)")
-    q.add_argument("--height", type=quantity.length, required=True, help="m above the ground, one of the library's heights")
+    q.add_argument("--height", type=quantity.length, required=True, help="m, one of the library's heights (above the ground, or the vegetation if built so)")
     q.add_argument("--point", type=float, nargs=2, metavar=("X", "Y"),
                    help="m, case frame: from domain.center (default the reference point)")
     q.add_argument("--out", help="write the fields at the height to this .npz file")
@@ -203,7 +210,7 @@ def main(argv=None):
                    help="write the stations to this KML for Google Earth, each with its measured and fitted wind (in "
                         "--station-units, degrees from true north; needs domain.center_lat_lon)")
     f.add_argument("--height", type=quantity.length,
-                   help="height of the output, m above the ground, one of the library's (default its first)")
+                   help="height of the output, m, one of the library's (default its first)")
     f.add_argument("--point", type=float, nargs=2, metavar=("X", "Y"),
                    help="m, case frame: from domain.center (default the reference point)")
     f.add_argument("--out", help="write the fields at the height to this .npz file")
@@ -212,23 +219,23 @@ def main(argv=None):
     t = sub.add_parser("atm", help="one FARSITE/FlamMap atmosphere file for a schedule of winds")
     t.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
     t.add_argument("--height", type=quantity.length, required=True,
-                   help="m above the ground, one of the library's heights: 6.096 (20 ft) with mph, 10 with kph")
+                   help="m, one of the library's heights: 6.096 (20 ft) with mph, 10 with kph")
     t.add_argument("--schedule", required=True, metavar="FILE",
                    help="one line per time: 'YYYY-MM-DDTHH:MM direction speed [cloud]'")
     _north_option(t, "the schedule's directions")
     t.add_argument("--grids", required=True, metavar="DIR", help="the folder of the .atm and its grids")
     t.add_argument("--speed-units", required=True, choices=list(atm.UNITS), help="mph (ENGLISH) or kph (METRIC)")
-    t.add_argument("--prefix", help="the start of the file names (default <case>_<H>m_agl)")
+    t.add_argument("--prefix", help="the start of the file names (default <case>_<H>m_agl, _veg for heights above the vegetation)")
     t.add_argument("--prj", metavar="FILE", help="copy this projection file beside each grid")
     _cloud_option(t)
     c = sub.add_parser("forecast", help="one .atm for a weather model's forecast hours")
     c.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
     hours.add_request(c)
     c.add_argument("--schedule", metavar="FILE", help="write the winds as the file that atm --schedule reads")
-    hours.add_outputs(c, "one of the library's heights")
+    hours.add_outputs(c, "m, one of the library's heights")
     e = sub.add_parser("ensemble", help="statistics over a distribution of directions and speeds")
     e.add_argument("case_dir", help="the case folder (or its wind_library/ folder)")
-    e.add_argument("--height", type=quantity.length, required=True, help="m above the ground, one of the library's heights")
+    e.add_argument("--height", type=quantity.length, required=True, help="m, one of the library's heights (above the ground, or the vegetation if built so)")
     e.add_argument("--members", help="file of members, 'direction speed [weight]' per line")
     e.add_argument("--directions", type=float, nargs="+", metavar="D", help="degrees the wind comes from")
     _north_option(e, "--directions and the directions of --members")
@@ -251,15 +258,20 @@ def main(argv=None):
                     raise LibraryError("--point-coordinates: only used with --reference-point")
                 a.reference_point = geographic.to_case(grids.case_georeference(a.case_dir), [("", *a.reference_point)],
                                                        "--reference-point")[0][1:]
-            index = build(a.case_dir, a.heights, a.reference_point, a.directions, quiet=a.quiet)
+            index = build(a.case_dir, a.heights, a.reference_point, a.directions, quiet=a.quiet,
+                          above=a.heights_above)
             if not a.quiet:
-                print("library: wrote %s (%d sectors, heights %s m)"
+                if a.heights_above == "vegetation":
+                    print("library: %.3g %% of the columns stand under trees that are a canopy"
+                          % (100.0 * index["sectors"][0]["canopy_share"]))
+                print("library: wrote %s (%d sectors, heights %s m%s)"
                       % (os.path.join(a.case_dir, FOLDER), len(index["sectors"]),
-                         ", ".join("%g" % h for h in index["heights"])))
+                         ", ".join("%g" % h for h in index["heights"]),
+                         " above the vegetation" if a.heights_above == "vegetation" else ""))
             return 0
         _check_output_options(a)
         lib = Library(a.case_dir)
-        a.turn = 0.0
+        a.turn, a.height_tag = 0.0, lib.height_tag
         if getattr(a, "direction_north", "grid") == "true":
             a.turn = geographic.library_turn(grids.georeference(lib), "--direction-north true")
             print("directions given from true north, less %.4g degrees to grid north" % a.turn)
@@ -308,8 +320,8 @@ def _query(lib, a):
         geographic.library_turn(geo, "--output-north true")
         frm, north = float(geographic.turned(frm, geographic.turn_at(geo, x, y))), " (true north)"
     print("blend: " + ", ".join("%g degrees x %.6g" % dw for dw in w["weights"]))
-    print("at (%g, %g) m, %g m above the ground: u %.6g  v %.6g  w %.6g m/s; speed %.6g m/s from %.4f degrees%s; "
-          "k %.6g m^2/s^2" % (x, y, a.height, vals["u"], vals["v"], vals["w"], sp, frm, north, vals["k"]))
+    print("at (%g, %g) m, %g m above the %s: u %.6g  v %.6g  w %.6g m/s; speed %.6g m/s from %.4f degrees%s; "
+          "k %.6g m^2/s^2" % (x, y, a.height, lib.above, vals["u"], vals["v"], vals["w"], sp, frm, north, vals["k"]))
     if a.out:
         out = a.out if a.out.endswith(".npz") else a.out + ".npz"   # numpy adds the suffix
         np.savez(out, **{f: w[f] for f in ("u", "v", "w", "k", "x", "y", "ground")})
@@ -364,9 +376,9 @@ def _fit(lib, a):
     for r in rows:
         print("%-16s %8g %7.2f %6.1f | %7.2f %6.1f %7.2f | %8.2f %6.1f %7.2f" % tuple([r[0]] + r[3:]))
     print("fit: %d stations; wind from %.4f degrees, %.6g m/s at the reference point (%g, %g) m and %g m above the "
-          "ground; rms misfit %.4g m/s"
+          "%s; rms misfit %.4g m/s"
           % ((len(placed), best.direction, best.speed) + tuple(lib.index["reference_point"])
-             + (lib.heights[0], best.rms)))
+             + (lib.heights[0], lib.above, best.rms)))
     speeds = [s["reference_speed"] for s in lib.sectors if s["converged"]]
     print("fit: the library's runs had %.4g to %.4g m/s there" % (min(speeds), max(speeds)))
     print("fit: directions whose rms misfit is within %g m/s of it: %s degrees"
@@ -389,7 +401,7 @@ def _fit(lib, a):
             print("wrote %s" % f)
     if a.station_kml:
         title = "%s: stations%s" % (_case_name(lib), "" if when is None else " at %s" % when.strftime(atm.TIME_FORMAT))
-        for f in station_kml.write(a.station_kml, placed, best, grids.georeference(lib), a.station_units, title):
+        for f in station_kml.write(a.station_kml, placed, best, grids.georeference(lib), a.station_units, title, lib.above):
             print("wrote %s" % f)
     return status
 
@@ -471,7 +483,7 @@ def _g(x):
 
 def _query_prefix(a, case):
     true = "_true" if getattr(a, "direction_north", "grid") == "true" else ""
-    return "%s_%sdeg%s_%smps_%sm_agl" % (case, _g(a.direction % 360.0), true, _g(a.speed), _g(a.height))
+    return "%s_%sdeg%s_%smps_%sm_%s" % (case, _g(a.direction % 360.0), true, _g(a.speed), _g(a.height), a.height_tag)
 
 
 def _case_from_true_north(lib):
@@ -617,7 +629,7 @@ def _write_outputs(lib, a, prefix, fields, wind, extra, speed_names, prepared):
 
 def _atm(lib, a):
     schedule = [(when, from_grid_north(d, a.turn), s, c) for when, d, s, c in atm.read_schedule(a.schedule)]
-    prefix = a.prefix or "%s_%sm_agl" % (_case_name(lib), _g(a.height))
+    prefix = a.prefix or "%s_%sm_%s" % (_case_name(lib), _g(a.height), a.height_tag)
     atm.check_names(prefix)
     files, geo, note = atm.export_series(lib, a.grids, prefix, a.height, schedule, a.speed_units, a.prj,
                                          a.cloud_cover)
@@ -646,10 +658,12 @@ def _forecast(lib, a):
     site = forecast.Site(lib)
     if a.grids:
         lib.level(a.height)
-        prefix = a.prefix or "%s_%s_%sm_agl" % (_case_name(lib), request.tag(), _g(a.height))
+        prefix = a.prefix or "%s_%s_%sm_%s" % (_case_name(lib), request.tag(), _g(a.height), a.height_tag)
         atm.check_names(prefix)
     if site.note:
         print("forecast: note: %s" % site.note)
+    if lib.above == "vegetation":
+        print("forecast: note: the model's 10 m wind is compared with the library's at 10 m above the vegetation")
     print("forecast: %s, cycle %s UTC: reading %d hour%s" % (request.title, request.cycle.strftime(forecast.TIME),
                                                               len(request.leads), "s" * (len(request.leads) > 1)), flush=True)
     rows = forecast.fit_hours(site, request.load(site.site, site.reach))
@@ -659,8 +673,8 @@ def _forecast(lib, a):
               % ", ".join(skipped))
     print("forecast: 10 m winds in m/s, degrees from grid north. 'model' is the model's mean speed over its points, 'vector' "
           "the speed of its mean wind,\n'library' that of the library over the same cells. The last two columns are the "
-          "library's direction and its speed at the\nreference point (%g, %g) m, %g m above the ground"
-          % (tuple(lib.index["reference_point"]) + (lib.heights[0],)))
+          "library's direction and its speed at the\nreference point (%g, %g) m, %g m above the %s"
+          % (tuple(lib.index["reference_point"]) + (lib.heights[0], lib.above)))
     print("%-16s %4s %6s | %6s %6s %5s | %7s %6s | %5s %6s" % ("local time", "hour", "points", "model", "vector", "from",
                                                                "library", "misfit", "from", "speed"))
     for r in rows:
@@ -687,7 +701,7 @@ def _forecast(lib, a):
     if a.schedule:
         title = "%s, cycle %s UTC, local time %s" % (request.title, request.cycle.strftime(forecast.TIME),
                                                              localtime.text(a.zone))
-        for f in forecast.write_schedule(a.schedule, rows, a.zone, title, lib.heights[0]):
+        for f in forecast.write_schedule(a.schedule, rows, a.zone, title, lib.heights[0], lib.above):
             print("wrote %s" % f)
     if a.report:
         for f in grids.write_csv(a.report, forecast.COLUMNS, forecast.table(rows, a.zone)):
@@ -713,16 +727,16 @@ def _ensemble(lib, a):
                                 stats, ("mean_speed", "mean_u", "mean_v"))
     x, y = lib.index["reference_point"]
     ref = ensemble.at_points(lib, members, a.height, [(x, y)], (), (), source)
-    print("ensemble: %d members, %d directions; at the reference point (%g, %g) m, %g m above the ground: mean speed "
+    print("ensemble: %d members, %d directions; at the reference point (%g, %g) m, %g m above the %s: mean speed "
           "%.6g m/s, standard deviation %.6g m/s, probability of a reversal %.4g"
-          % (len(members), len({m[0] for m in members}), x, y, a.height, ref["mean_speed"][0],
+          % (len(members), len({m[0] for m in members}), x, y, a.height, lib.above, ref["mean_speed"][0],
              ref["std_speed"][0], ref["preversal"][0]))
     if a.out:
         out = a.out if a.out.endswith(".npz") else a.out + ".npz"
         np.savez(out, **stats)
         print("wrote %s" % out)
     if a.grids or a.points:
-        prefix = a.prefix or "%s_ensemble_%sm_agl" % (_case_name(lib), _g(a.height))
+        prefix = a.prefix or "%s_ensemble_%sm_%s" % (_case_name(lib), _g(a.height), a.height_tag)
         extra = [n for n in stats if n not in ("mean_speed", "mean_direction", "mean_u", "mean_v", "x", "y")]
         _write_outputs(lib, a, prefix, stats, ("mean_speed", "mean_u", "mean_v"), extra,
                        ensemble.speed_names(a.percentiles), prepared)

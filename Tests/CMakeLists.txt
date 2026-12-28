@@ -5207,6 +5207,12 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_landscape
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_landscape_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Heights above the vegetation (tools/steer_case/displacement.py and tools/steer_library/vegetation.py;
+    # wind.height_above, build --heights-above) against closed forms, on plotfiles made in the test.
+    add_test(NAME steer_vegetation_heights_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_vegetation_heights
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_vegetation_heights_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # Units, void filling, the retry on smoother ground, the stations' KML, time zones and the PDF map
     # (tools/steer_case/quantity.py, voids.py, smooth_retry.py; tools/steer_library/station_kml.py, localtime.py, pdfmap.py).
     add_test(NAME steer_conveniences_selftest
@@ -5306,7 +5312,7 @@ if(_steer_case_python EQUAL 0)
     endif()
 else()
     message(STATUS "STEER: PyYAML or numpy not found for ${Python3_EXECUTABLE}; "
-                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_atm_selftest, steer_gis_selftest, steer_turbulence_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_slope_wind_selftest, steer_stability_selftest, steer_landscape_selftest, steer_conveniences_selftest, steer_package_selftest, "
+                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_atm_selftest, steer_gis_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_slope_wind_selftest, steer_stability_selftest, steer_landscape_selftest, steer_vegetation_heights_selftest, steer_conveniences_selftest, steer_package_selftest, "
                    "steer_dem_selftest, steer_projects_selftest, steer_site_selftest, steer_window_selftest, rt_case_setup_*, rt_slope_wind, rt_library_ensemble and "
                    "rt_library_hill are not registered")
 endif()

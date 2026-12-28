@@ -9,7 +9,7 @@ import math
 import os
 import re
 
-from . import atmosphere, fetch, geo, grid, gryning, jet, landscape, presets, slope_wind, stability, wind, wind_grid
+from . import atmosphere, displacement, fetch, geo, grid, gryning, jet, landscape, presets, slope_wind, stability, wind, wind_grid
 from .errors import CaseError
 from .terrain import Frame
 
@@ -746,8 +746,9 @@ def resolve(case, given, base_dir):
         raise CaseError(problems)
     plan.frame = frame
     _resolve_mesh(case, frame, problems, plan)
+    case, given = displacement.apply(case, given, problems, plan)      # before anything reads wind.height
     case, given = stability.apply(case, given, problems, plan)
-    plan.case = case                                     # with the keys that stability.time sets
+    plan.case = case                                     # with the height above STEER's ground and the keys that stability.time sets
     _resolve_wind(case, given, problems, plan, base_dir)
     _resolve_atmosphere(case, given, problems, plan)
     _resolve_surface(case, given, problems, plan, base_dir)
@@ -812,7 +813,7 @@ def resolve(case, given, base_dir):
                 if not isinstance(key, str) or key.count(".") != 1 or not all(key.split(".")):
                     problems.append("steer_inputs: '%s' is not a STEER key (namespace.key)" % key)
     if problems:
-        raise CaseError(problems)
+        raise CaseError(problems + plan.height_notes)      # a message may quote the converted height
     return plan
 
 

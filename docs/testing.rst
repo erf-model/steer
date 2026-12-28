@@ -4396,7 +4396,7 @@ Current tests
        ``steer_hourly_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
        ``steer_gryning_selftest``, ``steer_jet_selftest``, ``steer_wind_grid_selftest``,
        ``steer_presets_selftest``, ``steer_slope_wind_selftest``, ``steer_stability_selftest``,
-       ``steer_landscape_selftest``
+       ``steer_landscape_selftest``, ``steer_vegetation_heights_selftest``
      - The Python unit tests of the deck checker (standard library only), the case set-up tool, the terrain
        download (on tiles made in the test, no network), the STEER window (offscreen; the tests of its pages
        skip without PySide6: they type wrong values into every field, open project files with wrong types in every setting, run a stand-in for steer that settles, diverges,
@@ -4437,7 +4437,10 @@ Current tests
        test and against GDAL's driver, the heights by hand from the fuel tables, the order of the rules, the canopy,
        the averages, the units and the refusals; the landscape GeoTIFF tests and the comparison with GDAL skip
        without rasterio, which the CI jobs do not have; ``tools/landscape_mutants.py`` runs 82
-       one-line mutants, all killed). The last thirteen need PyYAML and numpy. Label
+       one-line mutants, all killed), and the heights above the vegetation (``wind.height_above``, ``build --heights-above``:
+       the friction velocity of WindNinja's law by hand, the interpolation against a search of every point, columns of grass, of trees
+       and of a canopy, the refusals, and the file names and the words of every command; ``tools/vegetation_heights_mutants.py`` runs 56 one-line
+       mutants, all killed). The last fourteen need PyYAML and numpy. Label
        ``unit``.
        ``steer_case_selftest`` also checks that ``Tests/inputs_yaml_reference`` is what
        ``tools/make_steer_case.py --write-yaml-reference`` writes and that, uncommented, it is YAML holding every key
