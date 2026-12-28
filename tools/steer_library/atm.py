@@ -24,7 +24,8 @@ has written two forms, and this module writes both:
 
 The file holds no year and no paths: the grids are named without their folder and stand beside the .atm, as
 FlamMap asks. ENGLISH means mph at 20 ft (6.096 m) and METRIC km/h at 10 m; like WindNinja, this module refuses
-any other pair of units and height. The library's heights are above the ground, WindNinja's above the vegetation.
+any other pair of units and height. WindNinja's heights are above the vegetation, as those
+of a library built with --heights-above vegetation are; the default library's are above the ground.
 A line with no time is written as 01 01 1200, WindNinja's line for a run with no date. The cloud grid is one
 value over the library's cells: the library holds no cloud field.
 """
@@ -48,7 +49,7 @@ MAX_SPAN = datetime.timedelta(days=365)              # the file holds no year
 
 
 def units_keyword(speed_units, height):
-    """The units line for speed grids in speed_units at height (m above the ground); refuses a pair the file
+    """The units line for speed grids in speed_units at height (m above the ground or the vegetation); refuses a pair the file
     cannot describe."""
     choices = "; ".join("--speed-units %s with --height %g" % (u, UNITS[u][1]) for u in UNITS)
     if speed_units not in UNITS:

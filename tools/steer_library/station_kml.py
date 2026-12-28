@@ -4,7 +4,7 @@
     read(path)                                           [dict name, lon, lat, and the placemark's data]
 
 A placemark stands on the ground at the station and holds, as its description and as KML data: the height of the
-measurement (m above the ground), the measured speed and the direction it comes from, and the library's from the fit.
+measurement (m above the ground, or the vegetation), the measured speed and the direction it comes from, and the library's from the fit.
 Speeds are in the units of the station file, directions in degrees clockwise from true north (the fit's are from grid
 north; the angle between the two is added at each station). A calm has no direction. A station left out of the fit is
 not in the file.
@@ -35,8 +35,9 @@ def _wind(u, v, factor, gamma):
     return speed * factor, "%.1f" % tenth
 
 
-def write(path, stations, result, geo, units, title=""):
-    """stations: [stations.Station]; result: the stations.Fit to them; units: one of stations.UNITS."""
+def write(path, stations, result, geo, units, title="", above="ground"):
+    """stations: [stations.Station]; result: the stations.Fit to them; units: one of stations.UNITS;
+    above: what the heights are above."""
     from .stations import UNITS
     check(geo)
     factor, unit = 1.0 / UNITS[units], UNIT_TEXT[units]
@@ -52,8 +53,8 @@ def write(path, stations, result, geo, units, title=""):
         def words(speed, direction):
             return "%.1f %s%s" % (speed, unit, " from %s degrees" % direction if direction else ", calm")
         out.append("<Placemark><name>%s</name><description>%s</description><ExtendedData>"
-                   % (_esc(s.name), _esc("%g m above the ground\nmeasured: %s\nSTEER, fitted: %s\n(directions from true north)"
-                                         % (s.height, words(measured, came_from), words(fitted, fitted_from)))))
+                   % (_esc(s.name), _esc("%g m above the %s\nmeasured: %s\nSTEER, fitted: %s\n(directions from true north)"
+                                         % (s.height, above, words(measured, came_from), words(fitted, fitted_from)))))
         for name, value in (("height_m", "%g" % s.height), ("units", unit), ("speed", "%.3f" % measured),
                             ("direction", came_from), ("fit_speed", "%.3f" % fitted), ("fit_direction", fitted_from)):
             out.append('<Data name="%s"><value>%s</value></Data>' % (name, value))

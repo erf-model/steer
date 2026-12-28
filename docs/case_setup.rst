@@ -1474,9 +1474,50 @@ results and does not enter the run. WindNinja's law at a height :math:`z_v` abov
 
    z = z_v + h - d - z_0 = z_v + 0.15\,h
 
-above STEER's ground: 13 m for 10 m above a 20 m forest. The same holds for ``wind.height`` when the ground upwind is
-a forest taken as roughness. With ``trees: canopy`` heights are above the ground, and 10 m
-above the trees is :math:`z = h + 10` m.
+above STEER's ground, which is 1.5 :math:`z_0` more: 13 m for 10 m above a 20 m forest, and 10.015 m above grass of
+:math:`z_0 = 0.01` m. With ``trees: canopy`` heights are above the ground, and 10 m above the trees is
+:math:`z = h + 10` m. The heights of STEER's tools are above its ground by default. Two options take them above the
+vegetation instead and apply this conversion; the solver and its wall law are the same with either.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 14 52
+
+   * - Option
+     - Default
+     - Effect
+   * - ``wind.height_above``
+     - ``ground``
+     - ``vegetation``: ``wind.height`` is above the vegetation upwind. The run takes
+       ``wind.height`` + 1.5 ``wind.upstream_roughness`` (``surface.roughness`` when that is not given). The summary gives
+       both heights, and ``case_resolved.yaml`` holds the converted one with ``height_above: ground``, so it is
+       not raised twice.
+   * - ``--heights-above`` (``make_steer_library.py build``)
+     - ``ground``
+     - ``vegetation``: the library's heights are above the vegetation of each column
+       (`A wind library from a sweep`_).
+
+For 8 m/s at 10 m above 20 m trees (:math:`z_0 = 2` m), :math:`u_* = 0.41 \times 8 / \ln(15/2) = 1.63` m/s, as from WindNinja's
+law; with the height above the ground it is :math:`0.41 \times 8 / \ln(12/2) = 1.83` m/s, 12 % more. Over grass of
+:math:`z_0 = 0.01` m the two differ by 0.02 %, and at :math:`z_0 = 0.18` m by 0.7 %.
+
+The conversion is exact for the neutral log law, WindNinja's neutral profile. With ``profile: gryning`` or ``power_law``,
+and for the target height of the geostrophic column, it is a shift of ``wind.height`` by the same amount; in unstable air over tall trees the
+Gryning profile then differs from one displaced by :math:`d` (by about 5 % for :math:`z_0 = 2` m and an Obukhov length of -50 m, less over lower
+vegetation). ``stability.time`` takes its class from the wind at 10 m above STEER's ground: with 5.5 m/s at 10 m above
+20 m trees that is 4.9 m/s.
+
+``height_above: vegetation`` is refused with ``wind.upstream_roughness: auto`` (each direction would have another
+height), with ``wind.speed_grid`` (the vegetation differs from cell to cell), with ``wind.profile: low_level_jet`` (the
+height is the jet's), without ``wind.height``, and with a canopy file when ``wind.upstream_roughness`` is not given
+(``surface.roughness`` is then that of the ground under the trees). ``tools/make_forecast_runs.py`` refuses it too: the
+model's 10 m wind is taken above the ground.
+
+The trees upwind count as roughness here, also when those inside the domain are a canopy: the inflow profile has no
+canopy. The two options then have different planes: with :math:`z_0 = 2` m upwind and a canopy of 20 m trees,
+``wind.height_above: vegetation`` puts the wind at 13 m above the ground, and a library reads 10 m above the
+trees at 30 m, where the inflow profile has 38 % more. Where a canopy reaches the inflow face, give ``wind.height`` above
+the ground instead (30 m here).
 
 The summary gives the share of points with trees, the range of :math:`z_0` and :math:`d`, the points that took
 ``default_height`` or had no canopy data, and the points where the centre of the first cell, over the
@@ -1510,7 +1551,8 @@ in between, blended from the two directions either side. It needs PyYAML and num
 
 .. code-block:: bash
 
-   tools/make_steer_library.py build CASE_DIR --heights 10 50 [--reference-point X Y] [--directions D ...]
+   tools/make_steer_library.py build CASE_DIR --heights 10 50 [--heights-above ground|vegetation]
+       [--reference-point X Y] [--directions D ...]
    tools/make_steer_library.py query CASE_DIR --direction 272 --speed 6 --height 10 [--point X Y] [--out wind.npz]
 
 ``build`` reads each ``dir_<deg>/`` run of the case folder and writes ``CASE_DIR/wind_library/``. It is not the
@@ -1532,8 +1574,11 @@ With ``--point-coordinates lat_lon`` the two options take a latitude and a longi
      - Effect
    * - ``--heights H ...``
      - 10
-     - Heights above the ground (m). Each must be at or above the first cell centre and at or below the last
-       in every column, and given once; otherwise refused.
+     - Heights above the ground (m), or above the vegetation with the next option. Each must be at or above the
+       first cell centre and at or below the last in every column, and given once; otherwise refused.
+   * - ``--heights-above``
+     - ``ground``
+     - ``vegetation``: the heights are above the top of the vegetation of each column, WindNinja's convention (below).
    * - ``--reference-point X Y``
      - domain centre
      - Where the reference speed is taken, at the first height (m, case frame). Refused outside the outermost
@@ -1563,6 +1608,28 @@ centre's height above the ground is :math:`h = z_c - z_g`. Between two cell cent
 :math:`h`. Below the first centre the profile depends on the wall law, so the library does not extrapolate there. Over the
 log layer, linear sampling between centres reads low: 0.5 to 0.7 % at 10 m on the test hill below.
 
+**Heights above the vegetation.** With ``--heights-above vegetation`` a height :math:`z_v` is read in each column at
+:math:`h = z_v + t`, where :math:`t` is the top of its vegetation as a height of STEER's:
+
+- vegetation that acts as roughness: :math:`t = 1.5\,z_0`, the conversion of `Fuels and canopy from a landscape file`_,
+  with :math:`z_0` the run's ``bc.surface_z0`` or ``bc.surface_z0_file``;
+- trees that act as a canopy (``canopy.type = map``): the canopy's height in the columns under trees, or
+  :math:`1.5\,z_0` where that is higher. The interpolation gives every column near a tree a little leaf area; a column
+  counts as under trees when points with leaves hold at least half of its interpolation weight. Trees that cover less are
+  read as open ground, and the height jumps by the trees' height at a forest's edge. ``build`` prints the share of
+  the columns under trees. A drag coefficient of 0 is not looked at.
+
+The points of a file are interpolated to the column centres as the solver does it (inverse distance, of
+:math:`\ln z_0` for the roughness, with the run's ``terrain.idw_neighbors`` and ``terrain.idw_power``). Refused: a run with canopy patches
+(``canopy.type = patches``), a run with no roughness in its deck, and runs whose vegetation differs. The heights'
+range is then checked above the vegetation: over tall trees the first cell can be used for a lower height than
+over grass, and the lowest height is set by the column with the least vegetation. ``index.json`` holds ``heights_above``
+(``ground`` or ``vegetation``; a library without it is above the ground), ``format_version`` 2 in place of 1, which
+earlier copies of the tool refuse, and ``canopy_share`` in each direction's entry; ``grid.npz`` holds the top :math:`t`,
+``vegetation_top``. ``query``, ``fit``, ``atm``, ``forecast`` and ``ensemble`` take the library's convention: all but ``atm``
+say it in what they print, and their default file names have ``_veg`` in place of ``_agl``; the ``.npz`` of ``--out`` does not hold it. ``--speed`` is then the speed above the
+vegetation of the reference point.
+
 **What is stored.** Let :math:`S_i` be the horizontal wind speed of run :math:`i` at the reference point and the
 first height (bilinear between column centres). The library stores
 
@@ -1574,7 +1641,7 @@ at each height, in the case frame (:math:`u` towards :math:`+x`, east; :math:`v`
 ``wind_library/`` holds ``index.json``, ``grid.npz`` (the column centres ``x``, ``y`` and the ``ground``) and one
 ``sector_<deg>.npz`` per direction (``u``, ``v``, ``w``, ``k``, each of shape (heights, nx, ny)).
 
-``index.json`` holds ``format_version`` (1), ``case``, ``heights``, ``reference_point``, ``reference_height`` (the
+``index.json`` holds ``format_version`` (1), ``case``, ``heights``, ``heights_above``, ``reference_point``, ``reference_height`` (the
 first height), ``grid``, ``frame``, ``stored`` and one entry per direction, sorted by direction:
 
 .. list-table::
@@ -1737,7 +1804,7 @@ output grids, for fire models and GIS:
    * - ``--prefix TEXT``
      - from the case
      - The start of the file names; by default ``<case>_<D>deg_<S>mps_<H>m_agl`` (``query``) or
-       ``<case>_ensemble_<H>m_agl``.
+       ``<case>_ensemble_<H>m_agl`` (``_veg`` for a library of heights above the vegetation).
    * - ``--speed-units``
      - ``mps``
      - The units of every speed grid: ``_vel``, and for ``ensemble`` also ``std_speed`` and ``p<P>``: ``mps``,
@@ -1977,7 +2044,8 @@ written here when a cloud cover is given, and only then, for a reader that still
 one file per run for runs with a given wind, and one file for all times of a weather-model run; ``atm`` writes
 the second kind. The units line is ``ENGLISH`` for mph at 20 ft (6.096 m) or ``METRIC`` for km/h at 10 m;
 as in WindNinja, any other pair of units and height is refused, so the library is built with that height
-(``build --heights 6.096 10``). The library's heights are above the ground; WindNinja's are above the vegetation.
+(``build --heights 6.096 10``). WindNinja's heights are above the vegetation; the library's are too when it is built with
+``--heights-above vegetation``, and above the ground otherwise.
 The file holds no year and no folders: the grids are named without their paths and stand beside it, which
 FlamMap requires, and all have the same cells. The times are written as given (WindNinja writes local time).
 
@@ -2018,7 +2086,7 @@ FlamMap requires, and all have the same cells. The times are written as given (W
      - required
      - 6.096 with ``mph``, 10 with ``kph``; one of the library's heights.
    * - ``--prefix TEXT`` (``atm``)
-     - ``<case>_<H>m_agl``
+     - ``<case>_<H>m_agl`` (``_veg`` above the vegetation)
      - The file is ``<prefix>.atm`` and each wind's grids ``<prefix>_<D>deg_<S>mps_vel.asc`` and ``_ang.asc``. A
        prefix with white space, a character outside ASCII or a folder in it is refused (also for ``query`` with
        ``--atm`` or ``--cloud-cover``; a case name outside ASCII then needs ``--prefix``).
@@ -2040,8 +2108,9 @@ extent, datum and projection of the landscape file; the grids here are on the li
 is to be set up on the landscape's cells or the grids resampled in a GIS. The first line of the file is to be at
 or before the first burn period. Where the wind is calm the direction grid holds the no-data value. The grids'
 numbers are written with nine digits and spaces, where WindNinja writes fixed decimals and tabs. The cloud grid is
-uniform. The wind at 20 ft is sampled from the run at 6.096 m above the ground with no correction for
-vegetation. The file does not hold the time zone. The GeoTIFF grids the FlamMap help also lists are not written.
+uniform. The wind at 20 ft is sampled at 6.096 m above the ground, or above the vegetation when the library is built
+so; the runs of `One run for each forecast hour`_ are sampled above the ground only. The file does not hold the time
+zone. The GeoTIFF grids the FlamMap help also lists are not written.
 
 The grids are also available from Python (and the atmosphere file through ``steer_library.atm``):
 
@@ -2082,7 +2151,8 @@ The station file is a CSV with a header line:
    * - ``station``
      - The name; one position and one height per name (give each sensor of a mast its own).
    * - ``height``
-     - The sensor's height above the ground (m, above 0). The library must hold it, within 0.01 m (``build --heights
+     - The sensor's height above the ground (m, above 0), or above the vegetation for a library built with
+       ``--heights-above vegetation``. The library must hold it, within 0.01 m (``build --heights
        6.096 10`` for 20 ft and 10 m stations): the wind is not moved between heights.
    * - ``speed``
      - 0 to 150 m/s, given in ``--station-units``. Blank: a missing report. Use the mean wind, not the gust.
@@ -2288,7 +2358,7 @@ command names it and stops before it writes any wind. A file that arrives damage
      - none
      - 6.096 with ``mph`` or 10 with ``kph``, as for ``atm``. The library must hold this height too.
    * - ``--prefix``, ``--prj``, ``--cloud-cover``
-     - ``<case>_<model>_<cycle>_<H>m_agl``; none; none
+     - ``<case>_<model>_<cycle>_<H>m_agl`` (``_veg`` above the vegetation); none; none
      - As for ``atm``. The cloud cover is yours; it is not read from the model.
    * - ``--schedule FILE``
      - none
@@ -2917,4 +2987,9 @@ Limits
 - A nested patch takes the roughness and canopy points of its parent, at the parent's spacing.
 - With ``surface.landscape`` and ``trees: roughness`` the displacement height is written to ``vegetation.xyz`` and does
   not enter the run (`Fuels and canopy from a landscape file`_).
+- ``forecast`` compares the model's 10 m wind with the library's at 10 m in the library's convention. Over forest taken as roughness (:math:`z_0 = 2` m)
+  a library of heights above the vegetation gives an 11 % lower wind than one above the ground; the tool prints a note.
+- Heights above the vegetation (``wind.height_above``, ``--heights-above``) take the displacement height as 0.75 and :math:`z_0` as 0.1 of the
+  vegetation's height everywhere, also where :math:`z_0` comes from a land-cover map or stands for something else than
+  plants, such as buildings. The STEER window has no control for either option.
 - A terrain file must cover the domain and its margin; gaps are refused unless ``terrain.fill_voids`` is given.

@@ -197,7 +197,11 @@
    * - ``wind.height``
      - m
      - none
-     - Reference height above the ground (the jet's height with profile: low_level_jet). Accepts a number > 0.
+     - Reference height above the ground, or as height_above says (the jet's height with profile: low_level_jet). Accepts a number > 0.
+   * - ``wind.height_above``
+     - –
+     - ground
+     - What wind.height is measured from: ground, or vegetation (the top of the vegetation upwind, WindNinja's convention). vegetation adds 1.5 times wind.upstream_roughness to wind.height, for vegetation 10 roughness lengths high with a displacement height of 0.75 of its height. Not with upstream_roughness: auto, speed_grid or profile: low_level_jet. Accepts ground, vegetation.
    * - ``wind.direction``
      - degrees
      - none

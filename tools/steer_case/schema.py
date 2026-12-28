@@ -170,7 +170,12 @@ SPEC = {
     },
     "wind": {
         "speed": Key("number", None, "Wind speed at the reference height (the jet's maximum with profile: low_level_jet).", unit="m/s", lo=0.0, lo_open=True),
-        "height": Key("number", None, "Reference height above the ground (the jet's height with profile: low_level_jet).", unit="m", lo=0.0, lo_open=True),
+        "height": Key("number", None, "Reference height above the ground, or as height_above says (the jet's height with profile: low_level_jet).", unit="m", lo=0.0, lo_open=True),
+        "height_above": Key("choice", "ground", "What wind.height is measured from: ground, or vegetation (the top of the "
+                            "vegetation upwind, WindNinja's convention). vegetation adds 1.5 times wind.upstream_roughness to "
+                            "wind.height, for vegetation 10 roughness lengths high with a displacement height of 0.75 of its "
+                            "height. Not with upstream_roughness: auto, speed_grid or profile: low_level_jet.",
+                            choices=("ground", "vegetation")),
         "direction": Key("number", None, "Direction the wind comes from, clockwise from north (270: from the west).",
                          unit="degrees", lo=0.0, hi=360.0),
         "directions": Key("any", None, "A sweep: a list of directions, or start, stop and step. One run folder per "

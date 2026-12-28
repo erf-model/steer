@@ -79,6 +79,9 @@ def _raw(case_file, assignments):
     given = [k for k in REFUSED if wind.get(k) is not None]
     if given:
         raise LibraryError("wind.%s: the model gives the wind; leave it out" % given[0])
+    if wind.get("height_above") not in (None, "ground"):
+        raise LibraryError("wind.height_above = %s: not with hourly runs (the model's 10 m wind is taken above the ground); "
+                           "leave it out" % wind["height_above"])
     if raw.get("nests"):
         raise LibraryError("%s: nests: not with hourly runs (collect reads one mesh)" % case_file)
     if isinstance(raw.get("terrain"), dict) and raw["terrain"].get("smooth_retries"):
