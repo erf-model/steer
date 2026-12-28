@@ -10,7 +10,8 @@
 
 fit, direction_ranges and leave_one_out also take winds = Winds(lib, stations), so that the library is sampled once.
 
-The station CSV has a header line naming its columns (any order): station, height (m above the ground, or 20ft), speed,
+The station CSV has a header line naming its columns (any order): station, height (m, or 20ft; above
+the ground, or the vegetation for a library of such heights), speed,
 direction (degrees the wind comes from, clockwise from true north), and either lat and lon (degrees, WGS 84) or x
 and y (m, case frame); time (YYYY-MM-DDTHH:MM) is optional. Lines that start with # are comments. A blank speed is
 a missing report. A speed of 0 is a calm and may have a blank direction.

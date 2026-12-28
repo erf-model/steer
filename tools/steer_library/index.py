@@ -1,6 +1,6 @@
 """Build a wind library from a sweep's case folder.
 
-    build(case_dir, heights, reference_point=None, directions=None)   writes <case_dir>/wind_library/
+    build(case_dir, heights, reference_point=None, directions=None, above="ground")   writes <case_dir>/wind_library/
 
 A case folder written by tools/make_steer_case.py with ``wind.directions``
 holds one ``dir_<DDD>/`` run per direction. For each, the library reads the
@@ -9,12 +9,15 @@ and its final plotfile, samples u, v, w and k at each height above the ground
 (sample.py), and stores them divided by the sector's reference speed (k by
 its square): the horizontal wind speed at the reference point and the first
 height. Fields are in the case frame (STEER's mesh coordinates); u is towards
-+x (east), v towards +y (north).
++x (east), v towards +y (north). With above = "vegetation" the heights are
+measured from the top of the vegetation of each column (vegetation.py), as
+WindNinja's are; grid.npz then also holds that top, vegetation_top (m, a height
+of STEER's).
 
 Written in <case_dir>/wind_library/ (built in wind_library.tmp/ and swapped in
 whole, so a refused build leaves the previous library as it was):
 
-    index.json             the heights, the reference point, the grid and one entry per sector
+    index.json             the heights and what they are above, the reference point, the grid and one entry per sector
     grid.npz               the column centres x, y and the ground under them
     sector_<DDD>.npz       u, v, w, k (len(heights), nx, ny) divided by the reference speed (k by its square)
 
@@ -33,13 +36,15 @@ import sys
 import numpy as np
 import yaml
 
-from . import plotfile, sample
+from . import plotfile, sample, vegetation
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from steer_case import wind  # noqa: E402
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 1                                  # heights above the ground
+VERSIONS = {"ground": 1, "vegetation": 2}           # 2: refused by the tools that know no heights above the vegetation
+ABOVE = {"ground": "agl", "vegetation": "veg"}      # what the heights are above, and its tag in file names
 FOLDER = "wind_library"
 INDEX = "index.json"
 # "gust: " is the prefix of logs written while the solver was called GUST (October to December 2026).
@@ -57,9 +62,9 @@ def deck_value(path, key, default=None):
     """The value of ``key`` in a STEER deck (a string), or default."""
     with open(path, encoding="utf-8") as fh:
         for line in fh:
-            parts = line.split("#")[0].split()
-            if len(parts) >= 3 and parts[0] == key and parts[1] == "=":
-                return " ".join(parts[2:])
+            name, _, value = line.split("#")[0].partition("=")      # with or without spaces, as AMReX reads it
+            if name.strip() == key and value.split():
+                return " ".join(value.split())
     return default
 
 
@@ -131,7 +136,7 @@ def read_log(folder):
     return status, iterations, last_r, plt
 
 
-def sector(folder, heights, reference_point):
+def sector(folder, heights, reference_point, above="ground"):
     """One sector's sampled fields and its entry (before the index is written)."""
     status, iterations, last_r, plt = read_log(folder)
     cells, hdr = plotfile.read_cells(plt, ["u", "v", "w", "tke", "z"])
@@ -143,17 +148,21 @@ def sector(folder, heights, reference_point):
         raise LibraryError("%s: %d x %d x %d cells; the library needs at least 2 in each direction" % (plt, nx, ny, nz))
     xc = hdr["prob_lo"][0] + (np.arange(nx) + 0.5) * dx[0]
     yc = hdr["prob_lo"][1] + (np.arange(ny) + 0.5) * dx[1]
+    top = None
+    if above == "vegetation":
+        top, trees = vegetation.top(folder, xc, yc, deck_value)
+        agl = agl - top[:, :, None]                     # each centre's height above the vegetation
     if reference_point is None:
         reference_point = (0.5 * (hdr["prob_lo"][0] + hdr["prob_hi"][0]), 0.5 * (hdr["prob_lo"][1] + hdr["prob_hi"][1]))
-    fields = {f: sample.at_heights(cells[f], agl, heights) for f in ("u", "v", "w", "tke")}
+    fields = {f: sample.at_heights(cells[f], agl, heights, above) for f in ("u", "v", "w", "tke")}
     if not all(np.isfinite(a).all() for a in fields.values()):
         raise LibraryError("%s: a sampled field is not finite" % plt)
     u_ref = float(sample.at_point(xc, yc, fields["u"][0], *reference_point))
     v_ref = float(sample.at_point(xc, yc, fields["v"][0], *reference_point))
     s_ref = math.hypot(u_ref, v_ref)
     if not s_ref > 0.0:
-        raise LibraryError("%s: no wind at the reference point (%g, %g) m, %g m above the ground"
-                           % (plt, reference_point[0], reference_point[1], heights[0]))
+        raise LibraryError("%s: no wind at the reference point (%g, %g) m, %g m above the %s"
+                           % (plt, reference_point[0], reference_point[1], heights[0], above))
     deck = os.path.join(folder, "inputs")
     z0, z0_in = deck_value(deck, "bc.surface_z0"), deck_value(deck, "bc.inflow_z0")
     entry = {"status": status, "converged": status == "steady", "iterations": iterations, "last_r": last_r,
@@ -165,14 +174,19 @@ def sector(folder, heights, reference_point):
     stored = {"u": fields["u"] / s_ref, "v": fields["v"] / s_ref, "w": fields["w"] / s_ref,
               "k": fields["tke"] / s_ref ** 2}
     grid = {"x": xc, "y": yc, "ground": sample.ground(z_nodes)}
+    if top is not None:
+        grid["vegetation_top"] = top
+        entry["canopy_share"] = float(trees.mean())
     return entry, stored, grid, reference_point
 
 
-def build(case_dir, heights=(10.0,), reference_point=None, directions=None, quiet=True):
+def build(case_dir, heights=(10.0,), reference_point=None, directions=None, quiet=True, above="ground"):
     """Write <case_dir>/wind_library/; returns the index (a dict). Every run is read before anything is written."""
     heights = [float(h) for h in heights]
     if not heights:
         raise LibraryError("--heights: give at least one height")
+    if above not in ABOVE:
+        raise LibraryError("--heights-above: %r; one of %s" % (above, ", ".join(ABOVE)))
     if reference_point is not None:
         reference_point = tuple(float(v) for v in reference_point)
         if len(reference_point) != 2 or not all(math.isfinite(v) for v in reference_point):
@@ -193,24 +207,26 @@ def build(case_dir, heights=(10.0,), reference_point=None, directions=None, quie
     sectors, grid0 = [], None
     for direction, folder, _ in sorted(runs, key=lambda r: r[0] % 360.0):
         try:
-            entry, stored, grid, reference_point = sector(os.path.join(case_dir, folder), heights, reference_point)
+            entry, stored, grid, reference_point = sector(os.path.join(case_dir, folder), heights, reference_point, above)
         except sample.SampleError as err:   # an option out of range: the same for every run (one mesh)
             raise LibraryError(str(err))
         except (ValueError, OSError) as err:   # LibraryError and the plotfile reader's
             raise LibraryError("%s: %s" % (folder, err))
         if grid0 is None:
             grid0 = grid
-        elif any(grid[k].shape != grid0[k].shape or np.abs(grid[k] - grid0[k]).max() > GRID_TOL for k in grid):
-            raise LibraryError("%s: the mesh differs from %s's; every sector needs the same mesh"
-                               % (folder, sectors[0][0]["folder"]))
+        for k in grid:                      # the mesh first: a vegetation top on another mesh has another shape
+            if grid[k].shape != grid0[k].shape or np.abs(grid[k] - grid0[k]).max() > GRID_TOL:
+                what = "vegetation" if k == "vegetation_top" else "mesh"
+                raise LibraryError("%s: the %s differs from %s's; every sector needs the same %s"
+                                   % (folder, what, sectors[0][0]["folder"], what))
         entry = dict({"direction": direction % 360.0, "folder": folder,
                       "file": "sector_%s.npz" % folder[len("dir_"):]}, **entry)
         sectors.append((entry, stored))
         if not quiet:
             print("library: %s  %s after %d iterations, reference wind %.4g m/s from %.3f degrees"
                   % (folder, entry["status"], entry["iterations"], entry["reference_speed"], entry["reference_direction"]))
-    index = {"format_version": FORMAT_VERSION, "case": name, "heights": heights,
-             "reference_point": list(reference_point), "reference_height": heights[0], "grid": "grid.npz",
+    index = {"format_version": VERSIONS[above], "case": name, "heights": heights,
+             "reference_point": list(reference_point), "reference_height": heights[0], "heights_above": above, "grid": "grid.npz",
              "frame": "case frame (STEER mesh coordinates, m); u towards +x (east), v towards +y (north)",
              "stored": "u, v, w divided by reference_speed, k by its square",
              "sectors": [e for e, _ in sectors]}

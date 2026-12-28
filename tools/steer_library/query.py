@@ -42,7 +42,7 @@ import os
 
 import numpy as np
 
-from .index import FOLDER, FORMAT_VERSION, INDEX, LibraryError
+from .index import ABOVE, FOLDER, INDEX, VERSIONS, LibraryError
 
 SAME_DIRECTION = 1.0e-6   # degrees
 HEIGHT_TOL = 1.0e-9       # m
@@ -58,9 +58,12 @@ class Library:
         try:
             with open(index, encoding="utf-8") as fh:
                 self.index = json.load(fh)
-            if self.index.get("format_version") != FORMAT_VERSION:
-                raise LibraryError("%s: format_version %r; this tool reads %d (build the library again)"
-                                   % (index, self.index.get("format_version"), FORMAT_VERSION))
+            if self.index.setdefault("heights_above", "ground") not in ABOVE:      # absent before the key existed
+                raise LibraryError("%s: heights_above %r; one of %s" % (index, self.index["heights_above"], ", ".join(ABOVE)))
+            version = VERSIONS[self.index["heights_above"]]
+            if self.index.get("format_version") != version:
+                raise LibraryError("%s: format_version %r; this tool reads %d for heights above the %s (build the library again)"
+                                   % (index, self.index.get("format_version"), version, self.index["heights_above"]))
             self.folder = folder
             self.sectors = sorted(self.index["sectors"], key=lambda s: s["direction"])
             with np.load(os.path.join(folder, self.index["grid"])) as grid:
@@ -77,6 +80,16 @@ class Library:
     @property
     def heights(self):
         return list(self.index["heights"])
+
+    @property
+    def above(self):
+        """What the heights are above: ground or vegetation."""
+        return self.index["heights_above"]
+
+    @property
+    def height_tag(self):
+        """The end of 10m_agl or 10m_veg in file names."""
+        return ABOVE[self.above]
 
     def _fields(self, s):
         if s["file"] not in self._cache:
@@ -124,7 +137,7 @@ class Library:
 
     def wind(self, direction, speed, height):
         """The wind for ``direction`` (degrees from) with ``speed`` (m/s) at the reference point and the first
-        height, at ``height`` (m above the ground, one of the library's): dict u, v, w, k (nx, ny), x, y,
+        height, at ``height`` (m above the ground or the vegetation, ``above``, one of the library's): dict u, v, w, k (nx, ny), x, y,
         ground and weights [(direction, weight)]."""
         if not (_real(speed) and math.isfinite(speed) and speed > 0.0):
             raise LibraryError("--speed: %r is not a finite speed above 0 m/s" % (speed,))

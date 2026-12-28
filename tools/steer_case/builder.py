@@ -116,7 +116,7 @@ class Builder:
 
     def prepare_data(self):
         p, t = self.plan, self.case["terrain"]
-        self.notes += presets.notes(p) + p.air_notes
+        self.notes += presets.notes(p) + p.height_notes + p.air_notes
         if p.terrain_file is not None:
             kept = {}                  # the raster, read and filled once
             self.terrain = terrain_mod.prepare(p.terrain_file, t["format"], t["coordinates"], p.frame, p.margin,
@@ -894,7 +894,7 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
     (the terrain file is still read, so its problems show).
     """
     plan = resolve(case, given, base_dir)
-    case = plan.case                   # with the keys that stability.time sets
+    case = plan.case                   # with the height above STEER's ground and the keys that stability.time sets
     builder = Builder(plan)
     result = Result()
     out_root = case["case"]["output_dir"]
