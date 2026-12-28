@@ -20,10 +20,13 @@ ERROR:
   that face's key);
   buildings.force_file without a stage;
 - pv.* (Source/PvArray.cpp check_pv_options, Source/App.cpp): keys given with pv.type = none; pv.z0,
-  pv.force_file and pv.theta_mode without a stage; pv.theta_mode other than none with simplec.theta = frozen;
+  pv.force_file, pv.table_wind_file and pv.theta_mode without a stage; pv.theta_mode other than none with simplec.theta = frozen;
   pv.theta_mode = energy_balance with the unsteady stage; the
   heat keys a pv.theta_mode needs or refuses, and pv.efficiency not below pv.absorptance; in a stage, buildings, the Newton stage, a sweep other than zjacobi,
-  solver.poisson_backend = mlmg, and pv.force_file with the unsteady stage; io.write_plotfile = 0 without a stage;
+  solver.poisson_backend = mlmg, and pv.force_file and pv.table_wind_file with the unsteady stage; the same name
+  for both files; pv.pitch missing with pv.table_wind_file (any layout and pv.rows) or given where nothing uses it
+  (not checked: pv.pitch against the tables of pv.file and the domain, PvTableWind::open); an output with the name
+  of pv.file or pv.porous_table; io.write_plotfile = 0 without a stage;
   immersed or hybrid terrain, a hierarchy, nests; pv.sun_zenith, pv.sun_azimuth and pv.shaded_heat_flux not
   given together, without a stage, without a heat-flux surface layer, or with bc.surface_heat_flux_file;
   with pv.type = porous (Source/PvPorous.H): pv.porous_table missing, pv.z0, pv.force_file, pv.layout = file,
@@ -440,6 +443,7 @@ class PvChecker(Checker):
         if not c.solve:
             self.no_effect("pv.z0", "without steady.stage (the panels' wall law acts in a solve)")
             self.no_effect("pv.force_file", "without steady.stage (the load is the residual of a solved state)")
+            self.no_effect("pv.table_wind_file", "without steady.stage (the wind is that of a solved state)")
             self.no_effect("pv.theta_mode", "without steady.stage (the panels' heat acts in a solve)")
         else:
             mode = c.s("pv.theta_mode")
@@ -458,6 +462,9 @@ class PvChecker(Checker):
             if c.unsteady and self.given("pv.force_file"):
                 self.error("pv.force_file", "STEER stops: pv.force_file is not supported with steady.stage = unsteady "
                            "yet.", "Remove pv.force_file, or run a steady stage.")
+            if c.unsteady and self.given("pv.table_wind_file"):
+                self.error("pv.table_wind_file", "STEER stops: pv.table_wind_file is not supported with steady.stage = "
+                           "unsteady yet.", "Remove pv.table_wind_file, or run a steady stage.")
             if c.sweep != "zjacobi":
                 given = self.given("steady.sweep")
                 self.error("steady.sweep", "STEER stops: pv.type = panels needs steady.sweep = zjacobi%s."
@@ -585,9 +592,24 @@ class PvChecker(Checker):
         """Which keys a layout and mount need or refuse, and the bounds that use two keys (check_pv_options)."""
         c = self.ctx
         layout = c.s("pv.layout")
+        wind = self.given("pv.table_wind_file")
+        if wind and c.s("pv.table_wind_file") == c.s("pv.force_file"):
+            self.error("pv.table_wind_file", "STEER stops: pv.table_wind_file and pv.force_file must be two files.",
+                       "Give each its own file name.")
+        for out in ("pv.force_file", "pv.table_wind_file"):
+            for made in ("pv.file", "pv.porous_table", "vapour.budget_file"):
+                if made == "vapour.budget_file" and out == "pv.force_file":
+                    continue
+                if self.given(out) and self.given(made) and c.s(out) and c.s(out) == c.s(made):
+                    self.error(out, "STEER stops: %s and %s have the same file name." % (out, made),
+                               "Give each its own file name.")
         if layout == "file":
             self._require("pv.file", "with pv.layout = file")
-            for k in ("mount", "rows", "pitch", "chord", "table_length", "tables", "table_gap", "azimuth", "tilt",
+            if wind:
+                self._require("pv.pitch", "with pv.table_wind_file (the extent of each table's slab)")
+            else:
+                self.no_effect("pv.pitch", "with pv.layout = file unless pv.table_wind_file is given")
+            for k in ("mount", "rows", "chord", "table_length", "tables", "table_gap", "azimuth", "tilt",
                       "tracker_angle", "clearance", "axis_height", "center"):
                 self.no_effect("pv." + k, "with pv.layout = file (each line of pv.file gives its table)")
             return
@@ -613,8 +635,9 @@ class PvChecker(Checker):
         geom_ok = chord is not None and chord > 0 and angle is not None and -90 < angle < 90
         rows, tables = c.i("pv.rows"), c.i("pv.tables")
         if self.given("pv.rows") and rows is not None:
-            if rows > 1:
-                if self._require("pv.pitch", "with pv.rows > 1"):
+            if rows > 1 or (rows == 1 and wind):
+                if self._require("pv.pitch", "with pv.rows > 1" if rows > 1 else "with pv.table_wind_file (the extent "
+                                 "of the table's slab)"):
                     pitch = c.r("pv.pitch")
                     run = chord * math.cos(math.radians(angle)) if geom_ok else 0.0
                     if pitch is not None and not pitch > run:
@@ -622,7 +645,7 @@ class PvChecker(Checker):
                                    "pv.chord cos(angle) = %.6g m (got %.6g)." % (run, pitch),
                                    "Space the rows further apart or reduce pv.chord.")
             elif rows == 1:
-                self.no_effect("pv.pitch", "with pv.rows = 1")
+                self.no_effect("pv.pitch", "with pv.rows = 1 unless pv.table_wind_file is given")
         if tables == 1:
             self.no_effect("pv.table_gap", "with pv.tables = 1")
         if rows is not None and tables is not None and rows * tables > 100000:

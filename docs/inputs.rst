@@ -410,7 +410,7 @@ Quick reference
      - required for ``file``
      - Tables: ``x y azimuth tilt length chord clearance``
    * - ``pv.rows``, ``pv.pitch``
-     - required; ``pitch`` with ``rows`` > 1
+     - required; ``pitch`` with ``rows`` > 1 or ``table_wind_file``
      - Number of rows and their spacing along the facing direction (m)
    * - ``pv.chord``, ``pv.table_length``
      - required
@@ -436,6 +436,9 @@ Quick reference
    * - ``pv.force_file``
      - none
      - CSV of each table's load per unit density (m⁴/s²) and moment (m⁵/s²)
+   * - ``pv.table_wind_file``
+     - none
+     - CSV of the wind and :math:`k` at each table, resolved or porous
    * - ``pv.porous_table``
      - required for ``porous``
      - File of the porous slab's coefficients per wind angle
@@ -1548,8 +1551,8 @@ See :doc:`pv_arrays`. Without ``steady.stage`` the panels are built and written 
 faces; the stage's plotfile adds the same fields. In a stage ``pv.type = panels`` is refused with ``buildings.type``,
 ``steady.stage = simplec_newton``, a ``steady.sweep`` other than ``zjacobi`` and ``solver.poisson_backend = mlmg``. Always
 refused with ``terrain.representation`` other than ``body_fitted``, ``mesh.hierarchy_levels`` above 1 and
-``nest.names``. A restart refuses another panel geometry than the checkpoint's (``pv.z0``, the heat inputs and
-``pv.force_file`` may change). With ``pv.type = porous`` the rows are a porous slab (:ref:`pv-porous`): it needs
+``nest.names``. A restart refuses another panel geometry than the checkpoint's (``pv.z0``, the heat inputs,
+``pv.force_file`` and ``pv.table_wind_file`` may change). With ``pv.type = porous`` the rows are a porous slab (:ref:`pv-porous`): it needs
 ``steady.stage = simplec`` (either ``steady.sweep``, any ``solver.poisson_backend``) and ``pv.layout = rows``, and is
 refused with ``buildings.type``, ``terrain.representation`` other than ``body_fitted``, ``mesh.hierarchy_levels``
 above 1 and ``nest.names``; a restart refuses a change between ``panels`` and ``porous``. A key that has no effect with the chosen
@@ -1568,7 +1571,7 @@ below the top layer.
      - ``none``, ``panels`` or ``porous``. ``panels``: each table is a thin plate. ``porous``: the rows of ``pv.layout = rows`` are a porous slab with the coefficients of ``pv.porous_table`` (:ref:`pv-porous`); it refuses ``pv.layout = file``, ``pv.z0``, ``pv.force_file`` and ``pv.theta_mode = ambient``, and needs ``pv.rows`` ≥ 2.
    * - ``pv.layout``
      - ``rows``
-     - ``rows`` or ``file``. With ``file`` every key below other than ``pv.file`` is refused.
+     - ``rows`` or ``file``. With ``file`` the keys below that describe rows are refused; each line of ``pv.file`` gives its table.
    * - ``pv.file``
      - required with ``file``
      - A readable file, not empty: one table per line, ``x y azimuth tilt length chord clearance``, comma or white-space separated, ``#`` comments. x and y finite (m), azimuth in [0, 360), tilt in (−90, 90) (degrees), length, chord and clearance finite and > 0 (m). At least one table, at most 100000. A relative path is taken from the directory the run starts in. Refused with ``rows``.
@@ -1579,8 +1582,8 @@ below the top layer.
      - required with ``rows``
      - An integer from 1 to 10000.
    * - ``pv.pitch``
-     - required with ``pv.rows`` > 1
-     - Finite, > 0 and larger than the panels' horizontal run, ``pv.chord`` cos(angle) (m), the angle ``pv.tilt`` or ``pv.tracker_angle``: the distance between neighbouring rows along the facing direction. Refused with ``pv.rows = 1``.
+     - required with ``pv.rows`` > 1 or ``pv.table_wind_file``
+     - Finite, > 0 and larger than the panels' horizontal run, ``pv.chord`` cos(angle) (m), the angle ``pv.tilt`` or ``pv.tracker_angle``: the distance between neighbouring rows along the facing direction. With ``pv.table_wind_file`` it is also the extent of the slab each table's ``un2`` and ``k_slab`` are taken over, so it is required and allowed with ``pv.rows = 1`` and ``pv.layout = file`` too, where it is only that: there it must exceed every table's own run, chord cos(tilt), and it may change on a restart. With ``pv.table_wind_file`` it must not exceed the domain's longer horizontal side. Refused with ``pv.rows = 1`` and ``pv.layout = file`` without ``pv.table_wind_file``.
    * - ``pv.chord``
      - required with ``rows``
      - Finite and > 0 (m): the panels' width across the row axis.
@@ -1616,7 +1619,10 @@ below the top layer.
      - Finite, > 0 and ≤ 0.1 (m): the roughness length of the panels' log law on both faces (:doc:`pv_arrays`, Wall stress). Refused without ``steady.stage``.
    * - ``pv.force_file``
      - none
-     - A file name, not empty: the CSV ``table,x,y,Fx,Fy,Fz,drag,lift,moment``, one row per table at the end of a steady run: the table's centre (m), its force per unit density (m⁴/s²), the drag along the run's mean horizontal wind, the lift (``Fz``) and the moment about the table's axis (m⁵/s²) (:doc:`pv_arrays`, Loads). With ``pv.theta_mode`` other than ``none`` two columns follow, ``theta_panel,heat``: the table's mean panel temperature (K) and its heat into the air (W). Refused without ``steady.stage`` and with ``steady.stage = unsteady``.
+     - A file name, not empty and not that of ``pv.file``: the CSV ``table,x,y,Fx,Fy,Fz,drag,lift,moment``, one row per table at the end of a steady run: the table's centre (m), its force per unit density (m⁴/s²), the drag along the run's mean horizontal wind, the lift (``Fz``) and the moment about the table's axis (m⁵/s²) (:doc:`pv_arrays`, Loads). With ``pv.theta_mode`` other than ``none`` two columns follow, ``theta_panel,heat``: the table's mean panel temperature (K) and its heat into the air (W). Refused without ``steady.stage`` and with ``steady.stage = unsteady``.
+   * - ``pv.table_wind_file``
+     - none
+     - A file name, not empty and not that of ``pv.force_file``, ``pv.file``, ``pv.porous_table`` or ``vapour.budget_file``: the CSV ``table,x,y,speed,direction,k,un2,k_slab``, one row per table at the end of a steady run (:ref:`pv-table-wind`): the table's centre (m); the horizontal wind speed (m/s), the direction it blows to (degrees counter-clockwise from x, in (−180, 180], as ``bc.inflow_direction``) and :math:`k` (m²/s²) at the table's axis; and the means of :math:`|U|u_n` and :math:`k` (m²/s²) over the slab the table stands in. With ``pv.type`` ``panels`` or ``porous`` and either ``pv.layout``; needs ``pv.pitch``. Refused without ``steady.stage`` and with ``steady.stage = unsteady``.
    * - ``pv.porous_table``
      - required with ``porous``
      - A readable file (:ref:`pv-porous`): one line ``geometry tilt pitch chord clearance`` (degrees, m), which must agree with the inputs to 1e-6 (``pv.tilt`` or ``pv.tracker_angle``, ``pv.pitch``, ``pv.chord`` and the low edge's height), and one line ``angle K_n K_t K_z C_h`` per wind angle; comma or white-space separated, ``#`` comments. The angles ascend in [0, 180] degrees; :math:`K_n`, :math:`K_t` and :math:`C_h` in [0, 10⁴], :math:`|K_z|` ≤ 10⁴. At least one angle. With ``pv.theta_mode = energy_balance`` and ``pv.emissivity = 0`` every angle needs :math:`C_h` > 0. A relative path is taken from the directory the run starts in. The coefficients are not in a checkpoint and may change on a restart; the geometry may not. Refused unless ``pv.type = porous``.

@@ -782,6 +782,23 @@ CASES = [
      "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E steady.stage pv", "E steady.sweep pv", "E solver.poisson_backend pv"], []),
     ("pv_force_file_unsteady", "solve", "steady.stage = unsteady\nsteady.sweep = zjacobi\npv.force_file = loads.csv\n"
      "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.force_file pv"], []),
+    ("pv_table_wind_one_row", "solve", "steady.sweep = zjacobi\npv.table_wind_file = wind.csv\npv.pitch = 6\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     [], ["E pv.type", "E pv.pitch", "E pv.table_wind_file", "E steady.sweep"]),
+    ("pv_table_wind_needs_pitch", "solve", "steady.sweep = zjacobi\npv.table_wind_file = wind.csv\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.pitch pv"], ["E pv.table_wind_file"]),
+    ("pv_pitch_of_one_row_unused", "solve", "steady.sweep = zjacobi\npv.pitch = 6\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.pitch pv"], []),
+    ("pv_table_wind_unsteady", "solve", "steady.stage = unsteady\nsteady.sweep = zjacobi\n"
+     "pv.table_wind_file = a.csv\npv.pitch = 6\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.table_wind_file pv"], []),
+    ("pv_table_wind_same_file", "solve", "steady.sweep = zjacobi\npv.force_file = a.csv\npv.table_wind_file = a.csv\npv.pitch = 6\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.table_wind_file pv"], ["E pv.force_file"]),
+    ("pv_table_wind_without_stage", "guess", "steady.stage = none\npv.table_wind_file = wind.csv\npv.pitch = 6\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.table_wind_file pv"], ["E pv.pitch"]),
+    ("pv_table_wind_file_layout", "solve", "steady.sweep = zjacobi\npv.type = panels\npv.layout = file\npv.file = t.txt\n"
+     "pv.table_wind_file = wind.csv\npv.pitch = 6\n", [], ["E pv.type", "E pv.pitch", "E pv.table_wind_file", "E pv.file"], {"files": {"t.txt": "500 500 180 20 4 2 0.5\n"}}),
+    ("pv_table_wind_overwrites_tables", "solve", "steady.sweep = zjacobi\npv.type = panels\npv.layout = file\npv.file = t.txt\n"
+     "pv.table_wind_file = t.txt\npv.pitch = 6\n", ["E pv.table_wind_file pv"], [], {"files": {"t.txt": "500 500 180 20 4 2 0.5\n"}}),
+    ("pv_file_layout_pitch_unused", "solve", "steady.sweep = zjacobi\npv.type = panels\npv.layout = file\npv.file = t.txt\n"
+     "pv.pitch = 6\n", ["E pv.pitch pv"], [], {"files": {"t.txt": "500 500 180 20 4 2 0.5\n"}}),
     ("pv_z0_without_stage", "guess", "steady.stage = none\npv.z0 = 1.e-3\npv.force_file = loads.csv\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
      ["E pv.z0 pv", "E pv.force_file pv"], []),
     ("pv_heat_balance", "solve", "steady.sweep = zjacobi\npv.theta_mode = energy_balance\npv.poa_irradiance = 800\n"

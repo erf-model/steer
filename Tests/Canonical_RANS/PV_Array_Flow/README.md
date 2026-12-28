@@ -23,6 +23,7 @@ different vapour fluxes and a grass patch under the row transpires; the ground's
 | `grass_patch.txt` | The patch of `inputs_vapour`: a disc 12 m across and 0.4 m high centred under the row, LAI 2, $C_d$ 0.2. |
 | `check_ground_shadow.py` | `shade PLOT --qsun Q --qshade Q --area A --xc X`: the shaded area recovered from the plotfile's `surface_heat_flux`, (q_sun A_ground − Σ q dA)/(q_sun − q_shade), against `A` (relative 1e-9), and its centroid in x against `X` (0.05 m); `value PLOT --theta T`: the first layer's mean θ (relative 1e-7); `xyz PLOT --out FILE`: the plotfile's flux written as `x y q` points at the cell centres; `same PLOT --other PLOT`: every variable of the two plotfiles equal. The exit code is the verdict. |
 | `check_pv_flow.py` | `balance LOADS EXPECTED`: the sum of `Fx` against `EXPECTED` (relative 1e-3) and the sum of `Fy` near 0; `mirror LOADS`: the tables with the same x carry the same `Fx`, `Fz` and moment (1e-8 of the largest `Fx`); `value LOADS TABLE KEY EXPECTED`: one pinned value (relative 1e-3, or `--rtol`); `heat LOADS EXPECTED`: each table's `heat` against `EXPECTED` W (relative 1e-6). The exit code is the verdict. |
+| `check_pv_wind.py` | Checks of a `pv.table_wind_file`, which the runs of `PV_Moment_Table`, `PV_Porous_Array` and `PV_Porous_Hill` write. `same WIND OTHER...`: the files agree; `plotfile WIND PLT ...`: every number against the same means taken from the plotfile by the script's own loops (tables facing west on flat ground); `force WIND LOG --area A --kn K`: the porous array's force against 1/2 A K Σ un2; `selftest`. The exit code is the verdict. |
 
 ## Data and acknowledgements
 No external data: the panels and the wind are made up for the test.
@@ -90,6 +91,9 @@ purpose), `pv_flow_balance_mirror`, `pv_flow_restart_chk`, `abort_pv_restart_cha
 `pv_flow_heat_flux_file_same`, `abort_pv_shadow_inputs`, `abort_pv_shadow_ranges`, `abort_pv_shadow_neutral`,
 `abort_pv_shadow_no_stage`, `abort_pv_shadow_with_file`, `abort_heat_flux_file_neutral`,
 `abort_heat_flux_file_no_stage`, `abort_heat_flux_file_nests`, `abort_heat_flux_file_column_mol`, `abort_pv_shadow_column_mol`,
-`abort_heat_flux_file_missing`. The vapour tests (`pv_flow_vapour`, `pv_flow_vapour_budget`,
+`abort_heat_flux_file_missing`. The wind at every table: `pv_wind_selftest`, `pv_wind_file_layout`,
+`pv_wind_file_layout_off`, `pv_wind_file_layout_same_flow`, `abort_pv_table_wind_no_stage`,
+`abort_pv_table_wind_unsteady`, `abort_pv_table_wind_pitch`, and the `pv_wind_*` tests of `PV_Moment_Table`,
+`PV_Porous_Array` and `PV_Porous_Hill`, whose runs write the file. The vapour tests (`pv_flow_vapour`, `pv_flow_vapour_budget`,
 `pv_flow_vapour_budget_detects_change`, which fails on purpose, `abort_canopy_transpiration_inputs`,
 `abort_canopy_transpiration_name`, `abort_canopy_conductance_off`) use `../Vapour_Plate/check_vapour.py`.

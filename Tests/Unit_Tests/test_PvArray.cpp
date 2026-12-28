@@ -532,6 +532,21 @@ TEST (PvArray, OptionsRangeChecks)
     EXPECT_TRUE(has_error(err([] (auto& o) { o.pitch = 1.8; }), "pv.pitch must be finite and larger"));
     EXPECT_TRUE(err([] (auto& o) { o.pitch = 1.82; }).empty());
     EXPECT_TRUE(has_error(err([] (auto& o) { o.rows = 1; }), "pv.pitch has no effect with pv.rows = 1"));
+    // pv.table_wind_file: the slab's extent, also of one row; its own file.
+    {
+        auto wind = [] (steer::PvOptions& o) { o.given.emplace_back("table_wind_file"); o.table_wind_file = "wind.csv"; };
+        EXPECT_TRUE(err(wind).empty());
+        EXPECT_TRUE(err([&] (auto& o) { wind(o); o.rows = 1; }).empty());
+        EXPECT_TRUE(has_error(err([&] (auto& o) { wind(o); o.rows = 1; o.pitch = 1.8; }), "pv.pitch must be finite and larger"));
+        EXPECT_TRUE(has_error(err([&] (auto& o) { wind(o); o.rows = 1; o.given.erase(std::find(o.given.begin(), o.given.end(), "pitch")); }),
+                              "pv.pitch is required with pv.table_wind_file"));
+        EXPECT_TRUE(has_error(err([&] (auto& o) { wind(o); o.table_wind_file.clear(); }), "pv.table_wind_file must not be empty"));
+        EXPECT_TRUE(has_error(err([&] (auto& o) { wind(o); o.given.emplace_back("force_file"); o.force_file = "wind.csv"; }),
+                              "pv.table_wind_file and pv.force_file must be two files"));
+        EXPECT_TRUE(err([&] (auto& o) { wind(o); o.given.emplace_back("force_file"); o.force_file = "loads.csv"; }).empty());
+        EXPECT_TRUE(has_error(err([&] (auto& o) { wind(o); o.given.emplace_back("porous_table"); o.porous_table = "wind.csv"; }),
+                              "pv.table_wind_file would overwrite pv.porous_table"));
+    }
     // Without pv.rows only that is reported, not pv.pitch as well.
     {
         const auto e = err([] (auto& o) { o.given.erase(std::find(o.given.begin(), o.given.end(), "rows")); o.rows = 1; });
@@ -628,6 +643,25 @@ TEST (PvArray, OptionsRangeChecks)
     EXPECT_TRUE(has_error(steer::check_pv_options(f), "pv.tilt has no effect with pv.layout = file"));
     f.given = {"type", "layout"};
     EXPECT_TRUE(has_error(steer::check_pv_options(f), "pv.file is required"));
+    // pv.pitch there is the extent of pv.table_wind_file's slab, and only that.
+    f.given = {"type", "layout", "file", "pitch"};
+    f.pitch = 6;
+    EXPECT_TRUE(has_error(steer::check_pv_options(f), "pv.pitch has no effect with pv.layout = file"));
+    f.given.emplace_back("table_wind_file");
+    f.table_wind_file = "wind.csv";
+    EXPECT_TRUE(steer::check_pv_options(f).empty());
+    f.file = "wind.csv";
+    EXPECT_TRUE(has_error(steer::check_pv_options(f), "pv.table_wind_file would overwrite pv.file (got wind.csv for both)"));
+    f.file = "tables.csv";
+    f.given.emplace_back("force_file");
+    f.force_file = "tables.csv";
+    EXPECT_TRUE(has_error(steer::check_pv_options(f), "pv.force_file would overwrite pv.file"));
+    f.given.pop_back();
+    f.force_file.clear();
+    f.pitch = 0;
+    EXPECT_TRUE(has_error(steer::check_pv_options(f), "pv.pitch must be finite and > 0"));
+    f.given = {"type", "layout", "file", "table_wind_file"};
+    EXPECT_TRUE(has_error(steer::check_pv_options(f), "pv.pitch is required with pv.table_wind_file"));
 }
 
 TEST (PvArray, RowsMakeTheTablesTheyDescribe)
@@ -686,6 +720,20 @@ TEST (PvArray, RestartRecordHoldsTheInputsHash)
         steer::PvOptions f = o;
         f.force_file = "loads.csv";
         EXPECT_EQ(steer::PvArray::hash_inputs(f), h) << "pv.force_file is output";
+        f.table_wind_file = "wind.csv";
+        EXPECT_EQ(steer::PvArray::hash_inputs(f), h) << "pv.table_wind_file is output";
+        f.pitch += 1;
+        EXPECT_NE(steer::PvArray::hash_inputs(f), h) << "the pitch places the rows";
+        f.pitch = o.pitch;
+        // One row: the pitch is only the slab's extent, and the record is that of a run without it.
+        {
+            steer::PvOptions one = o;
+            one.rows = 1;
+            one.pitch = 0;
+            const std::string h1 = steer::PvArray::hash_inputs(one);
+            one.pitch = 5;
+            EXPECT_EQ(steer::PvArray::hash_inputs(one), h1);
+        }
         f.z0 = 2e-4;
         EXPECT_EQ(steer::PvArray::hash_inputs(f), h) << "pv.z0 is a model coefficient";
         f.theta_mode_name = "energy_balance";

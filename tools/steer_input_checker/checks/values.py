@@ -190,6 +190,7 @@ pv.clearance real 1 >0
 pv.axis_height real 1 >0
 pv.z0 real 1 >0&<=0.1
 pv.force_file str 1
+pv.table_wind_file str 1
 pv.porous_table str 1
 pv.theta_mode none,ambient,fixed,energy_balance 1
 pv.theta_panel real 1 >0

@@ -143,6 +143,14 @@ tolerance are within it. The oblique pairs are not CTests.
 The array's drag hardly changes with K_n: a slab with less resistance lets more wind through, and the drag is
 set by the momentum the wind above brings down. The speed in the slab is the quantity that shows K_n.
 
+**The wind at every row** (`pv.table_wind_file`, column `un2`, m2/s2; both runs at their steady state, head-on wind):
+
+| Row | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Resolved (`inputs_resolved`) | 1.557 | 0.346 | 0.183 | 0.169 | 0.179 | 0.188 | 0.193 | 0.200 | 0.211 | 0.244 |
+| Porous (`inputs_porous_coarse`) | 0.516 | 0.178 | 0.130 | 0.136 | 0.149 | 0.156 | 0.160 | 0.165 | 0.172 | 0.215 |
+| Difference | -67 % | -49 % | -29 % | -19 % | -17 % | -17 % | -17 % | -18 % | -18 % | -12 % |
+
 **Solver options.** The coarse deck with `steady.sweep = lusgs` and `solver.poisson_backend = mlmg` reaches the
 steady state in 4311 iterations (4185 with the deck's z-line sweeps), with the same numbers to 1e-3.
 
@@ -154,6 +162,8 @@ steady state in 4311 iterations (4185 with the deck's z-line sweeps), with the s
   sweep's stored table.
 - `pv_porous_short_np1`, `_np2`, `_np4`, their `_numbers`, and `pv_porous_short_ranks` (smoke): 30 iterations of
   the coarse deck on 1, 2 and 4 ranks give the same numbers to 1e-6.
+- `pv_wind_porous_ranks`, `pv_wind_porous_plotfile` (smoke) and `pv_wind_porous_force` (regression): the wind at
+  every row (`pv.table_wind_file`) that the short runs and the coarse run write (`../PV_Array_Flow/check_pv_wind.py`).
 - `pv_porous_compare_detects_change` (smoke, expected to fail): the 30-iteration numbers are not within the
   tolerances of the resolved run's.
 - `pv_porous_coarse`, `pv_porous_coarse_numbers`, `pv_porous_coarse_vs_resolved` (regression, about a minute on

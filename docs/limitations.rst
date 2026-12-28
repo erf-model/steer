@@ -61,7 +61,8 @@ What works with what
 
 - a frozen temperature *needs* coarse levels, unless the run is a patch of a parent;
 - a forest on hybrid terrain cannot heat the air (``canopy.heat``);
-- panels in an unsteady run cannot use ``pv.theta_mode = energy_balance`` or ``pv.force_file``.
+- panels in an unsteady run cannot use ``pv.theta_mode = energy_balance``, ``pv.force_file`` or
+  ``pv.table_wind_file``.
 
 .. list-table::
    :header-rows: 1
