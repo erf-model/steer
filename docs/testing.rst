@@ -2160,6 +2160,93 @@ the unit-test flags by ``tools/pv_porous_mutants.py`` (macOS arm64, AppleClang).
      - The rows' implicit coefficient the Picard one (half)
      - ``SinkAtEachFaceInAShearedWind``
 
+The one-line mutants of the wind at every PV table (``Source/PvTableWind.cpp``) and of its inputs
+(``Source/PvArray.cpp``), each run against ``PvTableWind.*`` and ``PvArray.*`` on two ranks with the unit-test flags by
+``tools/pv_table_wind_mutants.py`` (macOS arm64, AppleClang). All 25 are killed.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 6 50 44
+
+   * - Mutant
+     - Change
+     - Failing tests
+   * - PW1
+     - The value of the cell that holds the axis, not interpolated in x and y
+     - ``LinearWindAtTheAxis``
+   * - PW2
+     - No interpolation in the height
+     - ``FlatTable``, ``HeightAboveTheLocalGround``, ``LinearWindAtTheAxis``
+   * - PW3
+     - The heights above z = 0, not the local ground
+     - ``HeightAboveTheLocalGround``
+   * - PW4
+     - The lower column not wrapped with the cell
+     - ``AcrossTheSeamsOnce``
+   * - PW5
+     - The ghost cells of a side that is not periodic read
+     - ``BesideASideThatIsNotPeriodic``
+   * - PW6
+     - The point sampled on every box beside it
+     - ``AcrossTheSeamsOnce``, ``BelowTheFirstCellCentre`` and 4 more
+   * - PW7
+     - u_n along the facing direction
+     - ``BesideASideThatIsNotPeriodic``, ``FileHoldsOneRowPerTable`` and 3 more
+   * - PW8
+     - u_n by the sign of the panel's chord direction
+     - ``UniformWind``
+   * - PW9
+     - The slab as wide as the chord, not the pitch
+     - ``AcrossTheSeamsOnce``, ``BelowTheFirstCellCentre`` and 3 more
+   * - PW10
+     - Every cell the slab touches counted whole in the height
+     - ``AcrossTheSeamsOnce``, ``BesideASideThatIsNotPeriodic`` and 3 more
+   * - PW11
+     - No periodic images
+     - ``AcrossTheSeamsOnce``
+   * - PW12
+     - The speed in \|U\| u_n without w
+     - ``SlabMeansByTheCellsShares``, ``UniformWind``
+   * - PW13
+     - A flat table's slab without a thickness
+     - ``FlatTable``
+   * - PW14
+     - The direction the wind comes from
+     - ``DirectionIsWhereTheWindBlowsTo``, ``FileHoldsOneRowPerTable`` and 2 more
+   * - PW15
+     - The direction's -180 kept
+     - ``DirectionIsWhereTheWindBlowsTo``
+   * - PW16
+     - Un2 and k_slab exchanged in the file
+     - ``FileHoldsOneRowPerTable``
+   * - PW17
+     - A pitch below a table's horizontal run accepted
+     - ``FileHoldsOneRowPerTable``
+   * - PW25
+     - ``pv.table_wind_file`` with the name of ``pv.file`` accepted
+     - ``OptionsRangeChecks``
+   * - PW24
+     - A pitch larger than the domain accepted
+     - ``FileHoldsOneRowPerTable``
+   * - PW18
+     - An axis below the first cell centre not reported
+     - ``BelowTheFirstCellCentre``
+   * - PW19
+     - The cut slab's mean over its whole volume
+     - ``BesideASideThatIsNotPeriodic``
+   * - PW20
+     - ``pv.pitch`` of one row in the restart record
+     - ``RestartRecordHoldsTheInputsHash``
+   * - PW21
+     - ``pv.pitch`` not required for the one row's slab
+     - ``OptionsRangeChecks``
+   * - PW22
+     - ``pv.table_wind_file`` and ``pv.force_file`` the same file accepted
+     - ``OptionsRangeChecks``
+   * - PW23
+     - ``pv.pitch`` accepted with ``pv.layout = file`` alone
+     - ``OptionsRangeChecks``
+
 The one-line mutants of the PV array sweep's scripts (``Tests/Canonical_RANS/PV_Array_Sweep/pv_sweep.py``, S,
 ``pv_fit.py``, F, and ``pv_porous_table.py``, T) and of the porous array's comparison
 (``Tests/Canonical_RANS/PV_Porous_Array/pv_porous_compare.py``, C), each run against that script's ``selftest`` in a
@@ -3071,6 +3158,19 @@ Current tests
        25° deck for 30 iterations on 1, 2 and 4 ranks gives the same rows (1e-6; the 10 digits written agree); the
        same comparison against the stored steady rows reports a difference in a load or in the slab's wind. Nightly: 25° and −25° to the steady verdict
        give the stored rows (1e-4). The other cases are run by hand (README).
+   * - ``pv_wind_selftest``, ``pv_wind_panels_ranks``, ``pv_wind_porous_ranks``, ``pv_wind_hill_ranks``,
+       ``pv_wind_panels_plotfile``, ``pv_wind_porous_plotfile``, ``pv_wind_plotfile_detects_change``,
+       ``pv_wind_porous_force`` (regression only), ``abort_pv_table_wind_no_stage``, ``abort_pv_table_wind_unsteady``,
+       ``pv_wind_file_layout``, ``pv_wind_file_layout_off``, ``pv_wind_file_layout_same_flow``, ``abort_pv_table_wind_pitch``
+     - The wind at every PV table (:ref:`pv-table-wind`), in the files that ``pv_moment_short_np*``,
+       ``pv_porous_short_np*``, ``pv_porous_hill_short_np*`` and ``pv_porous_coarse`` write. The files of 1, 2 and 4
+       ranks agree (1e-6) for eight resolved trackers, ten porous rows and the 600 tables on the hill. The check's
+       own loops over the plotfile of the first two give every number of the file (1e-10; 1.4e-15 measured); the same
+       check with a pitch of 5.9 m instead of 6 m fails (expected). At the coarse porous array's steady state
+       :math:`\tfrac{1}{2} A K_n \sum_t \overline{|U|u_n}(t)` is the force the solver put on the array within 3 %
+       (1.4 % low: the solver applies the force at the faces). The refusals without a stage, in an unsteady run and
+       with one name for both files name the inputs. Six turned tables from ``pv.file`` for 5 iterations give the same
+       plotfile with and without the file (zero tolerance), and a pitch below their horizontal run is refused.
    * - ``pv_sweep_selftest``, ``pv_sweep_fit_selftest``, ``pv_sweep_relations``, ``pv_sweep_clean``,
        ``pv_sweep_short_np3``, ``pv_sweep_short_np3_row``, ``pv_sweep_short_np2``, ``pv_sweep_short_np2_row``,
        ``pv_sweep_short_same``, ``pv_sweep_short_same_detects_change``; nightly: ``pv_sweep_base_np1``, ``pv_sweep_base_np2``, ``pv_sweep_base_np4`` (each

@@ -57,6 +57,7 @@ add_executable(unit_tests
     Unit_Tests/test_PvForcing.cpp
     Unit_Tests/test_PvHeat.cpp
     Unit_Tests/test_PvPorous.cpp
+    Unit_Tests/test_PvTableWind.cpp
     Unit_Tests/test_GroundHeatFlux.cpp
     Unit_Tests/test_Vapour.cpp
     Unit_Tests/test_Canopy.cpp
@@ -1129,7 +1130,8 @@ foreach(np 1 2 4)
     steer_add_test(NAME pv_moment_short_np${np} NP ${np} LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short${np}
                   FIXTURES_REQUIRED pv_moment_clean FIXTURES_SETUP pv_moment_short_np${np}
                   PREFIX ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py exec --
-                  COMMAND $<TARGET_FILE:steer> ${PVM_CASE}/inputs_base ${PVM_SHORT} ${STEER_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${PVM_CASE}/inputs_base ${PVM_SHORT} pv.table_wind_file=wind.csv
+                          ${STEER_TEST_AMREX_FLAGS})
     steer_add_test(NAME pv_moment_short_np${np}_rows NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short${np}
                   FIXTURES_REQUIRED pv_moment_short_np${np} FIXTURES_SETUP pv_moment_short_np${np}_rows
                   COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py rows . p25 --out rows.csv)
@@ -1198,7 +1200,7 @@ foreach(np 1 2 4)
                   FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_short_np${np}
                   PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
                   COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_TABLE}
-                          steady.max_iterations=30 ${STEER_TEST_AMREX_FLAGS})
+                          steady.max_iterations=30 pv.table_wind_file=wind.csv ${STEER_TEST_AMREX_FLAGS})
     steer_add_test(NAME pv_porous_short_np${np}_numbers NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/short${np}
                   FIXTURES_REQUIRED pv_porous_short_np${np} FIXTURES_SETUP pv_porous_short_np${np}_numbers
                   COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py numbers . --zlevels
@@ -1207,7 +1209,7 @@ foreach(np 1 2 4)
                   FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_hill_short_np${np}
                   PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
                   COMMAND $<TARGET_FILE:steer> ${PVH_CASE}/inputs_hill ${PVH_ARGS} steady.max_iterations=20
-                          ${STEER_TEST_AMREX_FLAGS})
+                          pv.table_wind_file=wind.csv ${STEER_TEST_AMREX_FLAGS})
     steer_add_test(NAME pv_porous_hill_short_np${np}_numbers NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/hill${np}
                   FIXTURES_REQUIRED pv_porous_hill_short_np${np} FIXTURES_SETUP pv_porous_hill_short_np${np}_numbers
                   COMMAND ${Python3_EXECUTABLE} ${PVH_CASE}/check_hill.py numbers log --out numbers.csv)
@@ -1255,7 +1257,8 @@ set_tests_properties(pv_porous_compare_detects_change PROPERTIES PASS_REGULAR_EX
 steer_add_test(NAME pv_porous_coarse NP 4 LABELS "regression" RUN_DIR ${PVP_DIR}/coarse
               FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_coarse
               PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
-              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_TABLE} ${PVP_FULL} ${STEER_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_TABLE} ${PVP_FULL}
+                      pv.table_wind_file=wind.csv ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME pv_porous_coarse_numbers NP 1 LABELS "regression" RUN_DIR ${PVP_DIR}/coarse
               FIXTURES_REQUIRED pv_porous_coarse FIXTURES_SETUP pv_porous_coarse_numbers
               COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py numbers . --zlevels
@@ -1332,6 +1335,88 @@ steer_add_test(NAME abort_pv_porous_table_missing NP 2 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "pv\\.porous_table = no_such_table\\.txt: cannot be read" --
               COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_FULL}
                       pv.porous_table=no_such_table.txt ${STEER_TEST_AMREX_FLAGS})
+# The wind at every table (pv.table_wind_file; PvTableWind.H), written by the runs above: the same file on 1, 2 and 4
+# ranks for the resolved trackers, the porous rows and the hill's 600 tables; every number against the same means taken
+# from the run's plotfile by the check's own loops; the porous array's force against 1/2 A K_n sum(un2) (1.4 % apart
+# at the steady state: the solver applies it at the faces).
+set(PVW_CHECK ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/PV_Array_Flow/check_pv_wind.py)
+# Measured: the plotfile's means agree to 2e-15 (the plotfile holds doubles; 1e-5 with a single-precision solver).
+set(PVW_PLT_RTOL 1e-10)
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(PVW_PLT_RTOL 1e-5)
+endif()
+set(PVW_FILE_ARGS steady.stage=simplec steady.sweep=zjacobi steady.max_iterations=5 init.first_guess=profile bc.xlo=inflow
+    bc.xhi=outflow bc.inflow_profile=log_law bc.inflow_ustar=0.3 bc.inflow_z0=0.03)
+# The deck without its plotfile's name, which the command line then gives.
+file(STRINGS ${PV_CASE}/inputs_file _pvw_lines)
+list(FILTER _pvw_lines EXCLUDE REGEX "^io\\.plot_file ")
+list(JOIN _pvw_lines "\n" _pvw_deck)
+set(PVW_FILE_DECK ${CMAKE_CURRENT_BINARY_DIR}/pv_wind_file_deck)
+file(WRITE ${PVW_FILE_DECK} "${_pvw_deck}\n")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PV_CASE}/inputs_file)
+add_test(NAME pv_wind_selftest COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} selftest)
+set_tests_properties(pv_wind_selftest PROPERTIES LABELS "regression;smoke" ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+steer_add_test(NAME pv_wind_panels_ranks NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}
+              FIXTURES_REQUIRED "pv_moment_short_np1;pv_moment_short_np2;pv_moment_short_np4"
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} same short1/wind.csv short2/wind.csv short4/wind.csv
+                      --rtol ${PVM_SHORT_RTOL})
+steer_add_test(NAME pv_wind_porous_ranks NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}
+              FIXTURES_REQUIRED "pv_porous_short_np1;pv_porous_short_np2;pv_porous_short_np4"
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} same short1/wind.csv short2/wind.csv short4/wind.csv
+                      --rtol ${PVP_RANK_RTOL})
+steer_add_test(NAME pv_wind_hill_ranks NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}
+              FIXTURES_REQUIRED "pv_porous_hill_short_np1;pv_porous_hill_short_np2;pv_porous_hill_short_np4"
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} same hill1/wind.csv hill2/wind.csv hill4/wind.csv
+                      --rtol ${PVP_RANK_RTOL})
+# The tracker at 25 degrees: 1.5 -+ sin 25 m. The porous array at 25 degrees from 0.8 m: the top at 0.8 + 2 sin 25 m.
+steer_add_test(NAME pv_wind_panels_plotfile NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short4
+              FIXTURES_REQUIRED pv_moment_short_np4
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} plotfile wind.csv plt00030 --zlevels ${PVM_CASE}/zlevels.txt
+                      --low 1.0773817382593006 --top 1.9226182617406994 --axis 1.5 --pitch 6 --length 7.8
+                      --rtol ${PVW_PLT_RTOL})
+steer_add_test(NAME pv_wind_porous_plotfile NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/short4
+              FIXTURES_REQUIRED pv_porous_short_np4
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} plotfile wind.csv plt00030 --zlevels ${PVP_CASE}/zlevels_coarse.txt
+                      --low 0.8 --top 1.6452365234813989 --axis 1.2226182617406994 --pitch 6 --length 7.8
+                      --rtol ${PVW_PLT_RTOL})
+steer_add_test(NAME pv_wind_plotfile_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short4
+              FIXTURES_REQUIRED pv_moment_short_np4
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} plotfile wind.csv plt00030 --zlevels ${PVM_CASE}/zlevels.txt
+                      --low 1.0773817382593006 --top 1.9226182617406994 --axis 1.5 --pitch 5.9 --length 7.8
+                      --rtol ${PVW_PLT_RTOL})
+set_tests_properties(pv_wind_plotfile_detects_change PROPERTIES PASS_REGULAR_EXPRESSION "FAIL")
+steer_add_test(NAME pv_wind_porous_force NP 1 LABELS "regression" RUN_DIR ${PVP_DIR}/coarse
+              FIXTURES_REQUIRED pv_porous_coarse
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} force wind.csv log --area 15.6 --kn 15.93870849 --tol 0.03)
+# Turned tables from pv.file, 5 iterations with and without the file: the same plotfile at zero tolerance.
+steer_add_test(NAME pv_wind_file_layout NP 3 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_clean FIXTURES_SETUP pv_wind_file_layout
+              COMMAND $<TARGET_FILE:steer> ${PVW_FILE_DECK} pv.file=${PV_CASE}/pv_tables.txt ${PVW_FILE_ARGS}
+                      io.plot_file=pv_wind_on_plt pv.table_wind_file=pv_wind_file.csv pv.pitch=9 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_wind_file_layout_off NP 3 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_clean FIXTURES_SETUP pv_wind_file_layout
+              COMMAND $<TARGET_FILE:steer> ${PVW_FILE_DECK} pv.file=${PV_CASE}/pv_tables.txt ${PVW_FILE_ARGS}
+                      io.plot_file=pv_wind_off_plt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_wind_file_layout_same_flow NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_wind_file_layout
+              COMMAND ${FCOMPARE} pv_wind_on_plt00005 pv_wind_off_plt00005)
+# Its refusals.
+steer_add_test(NAME abort_pv_table_wind_pitch NP 2 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_clean
+              PREFIX ${EXPECT_ABORT} "pv\\.pitch must be larger than the panels' horizontal run" --
+              COMMAND $<TARGET_FILE:steer> ${PVW_FILE_DECK} pv.file=${PV_CASE}/pv_tables.txt ${PVW_FILE_ARGS}
+                      pv.table_wind_file=pv_wind_abort.csv pv.pitch=1.9 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_table_wind_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.table_wind_file has no effect without steady\\.stage" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows pv.table_wind_file=wind.csv ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_table_wind_unsteady NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "pv\\.table_wind_file is not supported with steady\\.stage = unsteady"
+                     "pv\\.table_wind_file and pv\\.force_file must be two files"
+                     "pv\\.table_wind_file and vapour\\.budget_file must be two files" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.stage=unsteady unsteady.dt=0.1 unsteady.stop_time=1
+                      pv.table_wind_file=a.csv pv.force_file=a.csv
+                      vapour.type=passive vapour.budget_file=a.csv ${STEER_TEST_AMREX_FLAGS})
 # The solve's refusals with the porous type: a copy of the coarse deck without steady.stage.
 file(STRINGS ${PVP_CASE}/inputs_porous_coarse _pvp_lines)
 set(_pvp_no_stage "")

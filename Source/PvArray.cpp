@@ -22,7 +22,8 @@ namespace {
 const char* const kPvKeys[] = {"type", "layout", "mount", "file", "rows", "pitch", "chord", "table_length", "tables",
                                "table_gap", "azimuth", "tilt", "tracker_angle", "clearance", "axis_height", "center", "z0",
                                "force_file", "theta_mode", "theta_panel", "poa_irradiance", "absorptance", "efficiency",
-                               "emissivity", "air_density", "sun_zenith", "sun_azimuth", "shaded_heat_flux", "porous_table"};
+                               "emissivity", "air_density", "sun_zenith", "sun_azimuth", "shaded_heat_flux", "porous_table",
+                               "table_wind_file"};
 
 constexpr double kPi = 3.14159265358979323846;
 //! The most tables of a run: the host keeps each with its periodic images and scans them for every tile.
@@ -123,6 +124,7 @@ PvOptions read_pv_options ()
     pp.query("mount", opt.mount);
     pp.query("file", opt.file);
     pp.query("force_file", opt.force_file);
+    pp.query("table_wind_file", opt.table_wind_file);
     pp.query("porous_table", opt.porous_table);
     pp.query("theta_mode", opt.theta_mode_name);
     const std::pair<const char*, double*> numbers[] = {
@@ -201,6 +203,21 @@ std::vector<std::string> check_pv_options (const PvOptions& opt)
         err.emplace_back("pv.z0 must be finite, > 0 and <= " + num(kMaxPvZ0) + " m (got " + num(opt.z0) + ")");
     }
     if (opt.has("force_file") && opt.force_file.empty()) { err.emplace_back("pv.force_file must not be empty"); }
+    // The wind at every table (PvTableWind.H), resolved or porous, with either layout. pv.pitch is its slab's extent.
+    const bool wind = opt.has("table_wind_file");
+    if (wind && opt.table_wind_file.empty()) { err.emplace_back("pv.table_wind_file must not be empty"); }
+    if (wind && !opt.table_wind_file.empty() && opt.table_wind_file == opt.force_file) {
+        err.emplace_back("pv.table_wind_file and pv.force_file must be two files (got " + opt.force_file + " for both)");
+    }
+    // An output with the name of an input would overwrite it.
+    for (const char* out : {"force_file", "table_wind_file"}) {
+        const std::string& name = out[0] == 'f' ? opt.force_file : opt.table_wind_file;
+        for (const char* in : {"file", "porous_table"}) {
+            if (opt.has(out) && opt.has(in) && !name.empty() && name == (in[0] == 'f' ? opt.file : opt.porous_table)) {
+                err.emplace_back(std::string("pv.") + out + " would overwrite pv." + in + " (got " + name + " for both)");
+            }
+        }
+    }
     // The panels' heat (PvHeat.H), with either layout.
     const std::string& tm = opt.theta_mode_name;
     if (tm != "none" && tm != "ambient" && tm != "fixed" && tm != "energy_balance") {
@@ -275,7 +292,15 @@ std::vector<std::string> check_pv_options (const PvOptions& opt)
     }
     if (opt.layout == "file") {
         if (require("file", "with pv.layout = file") && opt.file.empty()) { err.emplace_back("pv.file must not be empty"); }
-        for (const char* k : {"mount", "rows", "pitch", "chord", "table_length", "tables", "table_gap", "azimuth", "tilt",
+        if (wind) {
+            // Each table's horizontal run is compared with it once pv.file is read (PvTableWind::open).
+            if (require("pitch", "with pv.table_wind_file (the extent of each table's slab)") && !finite_in(opt.pitch, 0, HUGE_VAL)) {
+                err.emplace_back("pv.pitch must be finite and > 0 (m; got " + num(opt.pitch) + ")");
+            }
+        } else {
+            refuse("pitch", "with pv.layout = file unless pv.table_wind_file is given (each line of pv.file gives its table)");
+        }
+        for (const char* k : {"mount", "rows", "chord", "table_length", "tables", "table_gap", "azimuth", "tilt",
                               "tracker_angle", "clearance", "axis_height", "center"}) {
             refuse(k, "with pv.layout = file (each line of pv.file gives its table)");
         }
@@ -321,8 +346,8 @@ std::vector<std::string> check_pv_options (const PvOptions& opt)
         err.emplace_back("pv.rows must be an integer from 1 to 10000 (got " + num(opt.rows) + ")");
     } else if (!rows_ok) {
         // pv.pitch is judged once pv.rows is known.
-    } else if (opt.rows > 1) {
-        if (require("pitch", "with pv.rows > 1")) {
+    } else if (opt.rows > 1 || wind) {
+        if (require("pitch", opt.rows > 1 ? "with pv.rows > 1" : "with pv.table_wind_file (the extent of the table's slab)")) {
             const double run = (chord_ok && angle_ok) ? opt.chord * std::cos(angle * kPi / 180) : 0.0;
             if (!std::isfinite(opt.pitch) || !(opt.pitch > run) || !(opt.pitch > 0)) {
                 err.emplace_back("pv.pitch must be finite and larger than the panels' horizontal run, pv.chord cos(angle) = "
@@ -330,7 +355,7 @@ std::vector<std::string> check_pv_options (const PvOptions& opt)
             }
         }
     } else {
-        refuse("pitch", "with pv.rows = 1");
+        refuse("pitch", "with pv.rows = 1 unless pv.table_wind_file is given");
     }
     if (opt.has("tables") && parse_failed("tables")) {
         // pv.table_gap is judged once pv.tables is known.
@@ -858,8 +883,9 @@ std::string PvArray::hash_inputs (const PvOptions& opt)
         if (h.empty()) { amrex::Abort("steer: pv.file = " + opt.file + ": cannot be read"); }
         text += "file " + h + "\n";
     } else {
+        // One row has no pitch: there pv.pitch only sets the slab of pv.table_wind_file, which is output.
         const std::pair<const char*, double> numbers[] = {
-            {"rows", opt.rows}, {"pitch", opt.pitch}, {"chord", opt.chord}, {"table_length", opt.table_length},
+            {"rows", opt.rows}, {"pitch", opt.rows > 1 ? opt.pitch : 0.0}, {"chord", opt.chord}, {"table_length", opt.table_length},
             {"tables", opt.tables}, {"table_gap", opt.table_gap}, {"azimuth", opt.azimuth}, {"tilt", opt.tilt},
             {"tracker_angle", opt.tracker_angle}, {"clearance", opt.clearance}, {"axis_height", opt.axis_height},
             {"center_x", opt.center[0]}, {"center_y", opt.center[1]}};

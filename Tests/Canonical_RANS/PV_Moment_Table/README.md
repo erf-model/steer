@@ -187,5 +187,8 @@ are the last iteration's. The table is made from the 1 m runs only.
 | `pv_moment_short_same_detects_change` | smoke | the same comparison against the stored steady rows reports a difference in a load or in the slab's wind |
 | `pv_moment_p25`, `pv_moment_m25` (each with `_rows` and `_stored`) | nightly | the two cases to the steady state give the stored rows (1e-4) |
 
+The short runs also write `pv.table_wind_file`, checked by `pv_wind_panels_ranks`, `pv_wind_panels_plotfile` and
+`pv_wind_plotfile_detects_change` (smoke; `../PV_Array_Flow/check_pv_wind.py`).
+
 The one-line mutants of the reader and of the script are in `tools/pv_moment_mutants.py` (`docs/testing.rst`).
 The other cases are run by hand (How to run).

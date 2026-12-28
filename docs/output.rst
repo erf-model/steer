@@ -125,6 +125,9 @@ Other output files
    * - ``buildings.force_file``
      - The CSV ``t,Fx,Fy,Fz`` of the force on the buildings per unit density: one row after a steady solve; in an
        unsteady run one at the start and one per step (:doc:`buildings`).
+   * - ``pv.force_file``, ``pv.table_wind_file``
+     - One row per PV table at the end of a steady run: its load (:doc:`pv_arrays`, Loads), and the wind and
+       :math:`k` at it (:ref:`pv-table-wind`).
    * - ``io.column_guess_file``
      - With ``init.first_guess = column``: the column's table ``z u v theta k``, written in every such run (the
        default name is ``column_guess.dat``). It is the converged column, or with ``init.column_time`` the column

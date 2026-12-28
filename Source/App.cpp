@@ -24,6 +24,7 @@
 #include "PvHeat.H"
 #include "PvLoads.H"
 #include "PvPorous.H"
+#include "PvTableWind.H"
 #include "NestDefect.H"
 #include "NestFaceFlux.H"
 #include "NestRelax.H"
@@ -316,6 +317,9 @@ std::string run_domain (const DomainRole& role)
             if (pv_opt.has("force_file")) {
                 err.emplace_back("pv.force_file has no effect without steady.stage (the load is the residual of a solved state)");
             }
+            if (pv_opt.has("table_wind_file")) {
+                err.emplace_back("pv.table_wind_file has no effect without steady.stage (the wind is that of a solved state)");
+            }
             if (pv_opt.has("theta_mode")) { err.emplace_back("pv.theta_mode has no effect without steady.stage (the panels' heat acts in a solve)"); }
         } else {
             if (simplec.theta_frozen && pv_opt.has("theta_mode") && pv_opt.theta_mode() != PvThetaMode::none) {
@@ -329,6 +333,9 @@ std::string run_domain (const DomainRole& role)
             }
             if (unsteady && pv_opt.has("force_file")) {
                 err.emplace_back("pv.force_file is not supported with steady.stage = unsteady yet (one row per table at the end of a steady run)");
+            }
+            if (unsteady && pv_opt.has("table_wind_file")) {
+                err.emplace_back("pv.table_wind_file is not supported with steady.stage = unsteady yet (one row per table at the end of a steady run)");
             }
             if (sopt.sweep != SweepKind::zjacobi) { err.emplace_back("pv.type = panels needs z-line sweeps (steady.sweep) for now"); }
             if (popt.backend == "mlmg") {
@@ -386,6 +393,9 @@ std::string run_domain (const DomainRole& role)
             }
         }
         for (auto& e : check_vapour_options(vapour_opt, vs)) { err.push_back(std::move(e)); }
+        if (!vapour_opt.budget_file.empty() && vapour_opt.budget_file == pv_opt.table_wind_file) {
+            err.emplace_back("pv.table_wind_file and vapour.budget_file must be two files (got " + vapour_opt.budget_file + " for both)");
+        }
         // The nested patches of nest.names read the outer run's faces as the parent's; the per-point face is not
         // part of that exchange yet.
         if (vs.nests && std::any_of(bin.face.begin(), bin.face.end(), [] (FaceType t) { return t == FaceType::mass_inflow_outflow; })) {
@@ -1378,6 +1388,13 @@ std::string run_domain (const DomainRole& role)
             pv_loads = std::make_unique<PvLoads>(pv_opt.force_file);
             pv_loads->open(pv_heat.active());   // a path that cannot be written stops the run before the solve, as buildings.force_file
         }
+        // pv.table_wind_file (PvTableWind.H): the wind at each table at the final state of a steady run.
+        const std::vector<PvPanel>& wind_panels = pv_opt.porous() ? porous_panels : pv.panels();
+        std::unique_ptr<PvTableWind> pv_wind;
+        if (pv_opt.active() && !pv_opt.table_wind_file.empty()) {
+            pv_wind = std::make_unique<PvTableWind>(pv_opt.table_wind_file);
+            pv_wind->open(wind_panels, pv_opt.pitch, geom);
+        }
         auto force_now = [&] () {
             bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
             ResidualInputs fin = res_in;
@@ -1677,6 +1694,15 @@ std::string run_domain (const DomainRole& role)
             bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
             amrex::Print() << pv_porous_report(pv_porous.totals(state.u, state.v, state.w, state.theta), pv_porous.heat(),
                                                pv_porous.angle_lo(), pv_porous.angle_hi());
+        }
+        if (pv_wind && v.status != SteadyStatus::Diverged) {
+            bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
+            const auto wind_t = pv_table_wind(wind_panels, pv_opt.pitch, geom, state);
+            pv_wind->write(wind_t, wind_panels);
+            amrex::Print() << pv_wind->report(wind_t);
+            if (v.status != SteadyStatus::Steady) {
+                amrex::Print() << "steer: pv: warning: the run stopped before the steady state; " << pv_wind->file() << " holds the wind of its last iteration\n";
+            }
         }
         if (vapour.active() && v.status == SteadyStatus::Diverged) {
             amrex::Print() << "steer: vapour: warning: the flow diverged; q_v is not solved (the plotfile's qv is its starting "

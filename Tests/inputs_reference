@@ -752,12 +752,12 @@
 # adds the same fields. In a stage pv.type = panels is refused with buildings.type, steady.stage = simplec_newton, a
 # steady.sweep other than zjacobi and solver.poisson_backend = mlmg. Always refused with terrain.representation
 # other than body_fitted, mesh.hierarchy_levels above 1 and nest.names. A restart refuses another panel geometry
-# than the checkpoint's (pv.z0, the heat inputs and pv.force_file may change). With pv.type = porous the rows are a
-# porous slab (pv-porous, docs/pv_arrays.rst): it needs steady.stage = simplec (either steady.sweep, any
-# solver.poisson_backend) and pv.layout = rows, and is refused with buildings.type, terrain.representation other
-# than body_fitted, mesh.hierarchy_levels above 1 and nest.names; a restart refuses a change between panels and
-# porous. A key that has no effect with the chosen type, layout, mount or count is refused. A table must stay at
-# least one cell from a non-periodic lateral domain face and below the top layer.
+# than the checkpoint's (pv.z0, the heat inputs, pv.force_file and pv.table_wind_file may change). With pv.type =
+# porous the rows are a porous slab (pv-porous, docs/pv_arrays.rst): it needs steady.stage = simplec (either
+# steady.sweep, any solver.poisson_backend) and pv.layout = rows, and is refused with buildings.type,
+# terrain.representation other than body_fitted, mesh.hierarchy_levels above 1 and nest.names; a restart refuses a
+# change between panels and porous. A key that has no effect with the chosen type, layout, mount or count is
+# refused. A table must stay at least one cell from a non-periodic lateral domain face and below the top layer.
 #
 # pv.type = none
 #     none, panels or porous. panels: each table is a thin plate. porous: the rows of pv.layout = rows are a porous
@@ -765,7 +765,7 @@
 #     pv.z0, pv.force_file and pv.theta_mode = ambient, and needs pv.rows ≥ 2.
 #
 # pv.layout = rows
-#     rows or file. With file every key below other than pv.file is refused.
+#     rows or file. With file the keys below that describe rows are refused; each line of pv.file gives its table.
 #
 # pv.file =    # required with file
 #     A readable file, not empty: one table per line, x y azimuth tilt length chord clearance, comma or white-space
@@ -780,9 +780,13 @@
 # pv.rows =    # required with rows
 #     An integer from 1 to 10000.
 #
-# pv.pitch =    # required with pv.rows > 1
+# pv.pitch =    # required with pv.rows > 1 or pv.table_wind_file
 #     Finite, > 0 and larger than the panels' horizontal run, pv.chord cos(angle) (m), the angle pv.tilt or
-#     pv.tracker_angle: the distance between neighbouring rows along the facing direction. Refused with pv.rows = 1.
+#     pv.tracker_angle: the distance between neighbouring rows along the facing direction. With pv.table_wind_file
+#     it is also the extent of the slab each table's un2 and k_slab are taken over, so it is required and allowed
+#     with pv.rows = 1 and pv.layout = file too, where it is only that: there it must exceed every table's own run,
+#     chord cos(tilt), and it may change on a restart. With pv.table_wind_file it must not exceed the domain's
+#     longer horizontal side. Refused with pv.rows = 1 and pv.layout = file without pv.table_wind_file.
 #
 # pv.chord =    # required with rows
 #     Finite and > 0 (m): the panels' width across the row axis.
@@ -821,11 +825,19 @@
 #     stress). Refused without steady.stage.
 #
 # pv.force_file =    # none
-#     A file name, not empty: the CSV table,x,y,Fx,Fy,Fz,drag,lift,moment, one row per table at the end of a steady
-#     run: the table's centre (m), its force per unit density (m⁴/s²), the drag along the run's mean horizontal
-#     wind, the lift (Fz) and the moment about the table's axis (m⁵/s²) (docs/pv_arrays.rst, Loads). With
-#     pv.theta_mode other than none two columns follow, theta_panel,heat: the table's mean panel temperature (K) and
-#     its heat into the air (W). Refused without steady.stage and with steady.stage = unsteady.
+#     A file name, not empty and not that of pv.file: the CSV table,x,y,Fx,Fy,Fz,drag,lift,moment, one row per table
+#     at the end of a steady run: the table's centre (m), its force per unit density (m⁴/s²), the drag along the
+#     run's mean horizontal wind, the lift (Fz) and the moment about the table's axis (m⁵/s²) (docs/pv_arrays.rst,
+#     Loads). With pv.theta_mode other than none two columns follow, theta_panel,heat: the table's mean panel
+#     temperature (K) and its heat into the air (W). Refused without steady.stage and with steady.stage = unsteady.
+#
+# pv.table_wind_file =    # none
+#     A file name, not empty and not that of pv.force_file, pv.file, pv.porous_table or vapour.budget_file: the CSV
+#     table,x,y,speed,direction,k,un2,k_slab, one row per table at the end of a steady run (pv-table-wind,
+#     docs/pv_arrays.rst): the table's centre (m); the horizontal wind speed (m/s), the direction it blows to
+#     (degrees counter-clockwise from x, in (−180, 180], as bc.inflow_direction) and k (m²/s²) at the table's axis;
+#     and the means of |U|u_n and k (m²/s²) over the slab the table stands in. With pv.type panels or porous and
+#     either pv.layout; needs pv.pitch. Refused without steady.stage and with steady.stage = unsteady.
 #
 # pv.porous_table =    # required with porous
 #     A readable file (pv-porous, docs/pv_arrays.rst): one line geometry tilt pitch chord clearance (degrees, m),

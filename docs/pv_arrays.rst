@@ -10,7 +10,8 @@ describes the geometry, how the panels act on momentum and exchange heat, and th
 ``steady.stage = simplec`` or ``unsteady`` they act on momentum: no flow through a panel, and a wall stress on both of
 its faces. With ``pv.theta_mode`` they also exchange heat with the air (Heat), and with the sun given
 (``pv.sun_zenith``) the ground in their shadow takes another heat flux (Ground under the array). ``pv.force_file`` writes each table's
-load (and its heat) at the end of a steady run. The panels do not act on :math:`k` yet (Limits). In a stage the run refuses ``buildings.type``, ``steady.stage =
+load (and its heat) at the end of a steady run, and ``pv.table_wind_file`` the wind at each table, resolved or
+porous (:ref:`pv-table-wind`). The panels do not act on :math:`k` yet (Limits). In a stage the run refuses ``buildings.type``, ``steady.stage =
 simplec_newton``, a ``steady.sweep`` other than ``zjacobi`` and ``solver.poisson_backend = mlmg``. It always refuses
 immersed and hybrid terrain (``terrain.representation``), ``mesh.hierarchy_levels`` above 1 and ``nest.names``.
 
@@ -289,14 +290,69 @@ the run there; the tables' rows follow at the end of a steady run that did not d
 panels resist the flow; at the steady state the tables' :math:`F_x` adds up to :math:`F` times the domain's volume
 (``Tests/Canonical_RANS/PV_Array_Flow``, :doc:`testing`).
 
+.. _pv-table-wind:
+
+Wind at every table
+-------------------
+
+``pv.table_wind_file`` writes the wind and :math:`k` at every table at the end of a steady run, with resolved panels
+beside the loads and with the porous array (:ref:`pv-porous`), whose tables are those of ``pv.layout = rows``. The
+file has the header ``table,x,y,speed,direction,k,un2,k_slab`` and one row per table, in the order of the inputs. It
+holds two references, because a table's wind has two uses.
+
+**At the axis**: ``speed`` (horizontal, m/s), ``direction`` and ``k`` (m²/s²) at the table's centre and the height of
+its axis above the local ground. Each value is linear in the height between the cell centres of a column, and then
+linear in x and y between the four columns around the point. The direction is where the wind blows to, in degrees
+counter-clockwise from x, as ``bc.inflow_direction``. An axis below the first cell centre takes the first cell's
+values, and the log says how many tables that holds for; a centre within half a cell of a side of the domain that is
+not periodic takes the last cell's.
+
+**Over the slab**: ``un2`` and ``k_slab``, the means of :math:`|U|u_n` and :math:`k` (m²/s²) over the slab the table
+stands in,
+
+.. math::
+
+   \overline{|U|u_n}(t) = \frac{\sum_c w_c(t)\,|U|_c\,u_{n,c}}{\sum_c w_c(t)},
+
+- :math:`w_c(t)`: the volume of cell :math:`c` inside the slab of table :math:`t`: from its low edge to its top edge
+  above the local ground (at least 0.1 chords up from the low edge, reached below 5.7°), ``pv.pitch`` along the facing direction and the
+  table's length along its axis, both centred on the table;
+- :math:`|U|_c`: the size of the cell's three-component velocity;
+- :math:`u_{n,c}`: its horizontal component against the direction of ``pv.azimuth``, whatever the sign of the angle:
+  positive for a wind that meets the low edge at a positive angle and the high edge at a negative one. (The porous
+  array's :math:`u_n` is counted from the low edge, so at a negative angle it has the other sign.)
+
+``un2`` is the reference wind of the moment table (:ref:`pv-moment-table`): a table's loads follow from it and the
+table's coefficients with ``tools/pv_moment_table.py``, which also handles a wind onto the back (``un2`` < 0). Two
+differences remain:
+
+- The moment table's own runs count whole layers by their centres, not by their share of the slab. For its 25° case on
+  0.1 m layers ``un2`` is 2.7 % larger than that count at the first row and 6.0 % at the interior rows, and so are the
+  loads from it.
+- A porous array spreads the rows' resistance over its slab, so ``un2`` is lower than with resolved tables. In the
+  ten-row comparison of :ref:`pv-porous` (the porous run on 2 m cells, the resolved run on 1 m cells) it is 67 % lower
+  at the first row, 49 % at the second and 12 % to 29 % at the others. Loads from a porous run's ``un2`` and the
+  moment table's coefficients are low by the same amounts; the first two rows' should not be used.
+
+**Which to use.** With resolved panels the axis lies on the panel itself: the axis values are those of the air at rest
+or in the wake next to it, and ``un2`` is the wind that loads the table. With the porous array both are smooth, and the
+axis values are the slab's wind at that height. Neither is the wind a free-standing mast would see: the array's own
+resistance is in it.
+
+A periodic side wraps the point and the slab. The part of a slab beyond a side that is not periodic is left out of its
+mean, and the log says so. ``pv.pitch`` is required, also for one row and for ``pv.layout = file``, where it sets
+nothing else. The file is written with its header before the solve and its rows follow at the end of a steady run that
+did not diverge, as ``pv.force_file``; a run that stops at ``steady.max_iterations`` writes them too, and the log
+warns that the state is not steady. The flow, the plotfile and the checkpoint do not depend on it.
+
 Restart
 -------
 
 A checkpoint holds a file ``PvArray`` with the SHA-256 of the panels' geometry: the layout's inputs (the contents of
 ``pv.file`` with ``pv.layout = file``). A restart with another geometry, with panels added (also onto a checkpoint
 written before this record) or with panels removed, is refused. ``pv.z0`` and the heat inputs (``pv.theta_mode`` and
-its keys) and the shadow's (``pv.sun_zenith``, ``pv.sun_azimuth``, ``pv.shaded_heat_flux``) are model coefficients and may change on a restart, as other coefficients may; ``pv.force_file`` is output
-and may change too. The panels' temperature with ``energy_balance`` is set from the state, so a checkpoint needs no
+its keys) and the shadow's (``pv.sun_zenith``, ``pv.sun_azimuth``, ``pv.shaded_heat_flux``) are model coefficients and may change on a restart, as other coefficients may; ``pv.force_file``
+and ``pv.table_wind_file`` are output and may change too, with the ``pv.pitch`` that only the latter uses. The panels' temperature with ``energy_balance`` is set from the state, so a checkpoint needs no
 record of it. A porous array (``pv.type = porous``) writes the same record, with the type in it: a restart that
 changes the type or the slab's geometry is refused, and the table's coefficients may change.
 
@@ -594,7 +650,8 @@ and ``pv.force_file`` as they are.
 - :math:`\overline{|U|u_n}`: the mean of the speed times the wind along the rows' normal over the slab the table
   stands in, from its low edge to its top edge (:math:`h_a \mp \tfrac{1}{2}c\,|\sin\beta|`, :math:`h_a` =
   ``pv.axis_height``) and over its own pitch. This is the reference the porous array uses (:ref:`pv-porous`), so a
-  farm run with a porous array gives it at every table;
+  farm run gives it at every table (``un2`` of ``pv.table_wind_file``, with the differences of a porous run given
+  there, :ref:`pv-table-wind`);
 - :math:`\beta > 0`: the table's low edge meets the wind.
 
 The dimensional loads of a table in air of density :math:`\rho` are
@@ -814,8 +871,9 @@ Limits
 - The porous slab is no source or sink of :math:`k` and exchanges no vapour with the air (the ground's vapour flux
   under it uses the tables' shadow).
 - A porous slab must stay one cell from a side of the domain that is not periodic.
-- With the porous type the tables' own shadow is used for the ground, but there is no per-table output
-  (``pv.force_file``): the log gives the array's force, heat and the range of panel temperatures.
+- With the porous type the tables' own shadow is used for the ground, but the loads are not per table
+  (``pv.force_file``): the log gives the array's force, heat and the range of panel temperatures. The wind at each
+  table is available (``pv.table_wind_file``, :ref:`pv-table-wind`).
 - On a slope, the areas and normals are those of :math:`(x, y, \eta)`, not of physical space; they agree on flat
   ground.
 - A panel below the first cell centroid blocks no face: there is no segment below it. The log gives that area.
