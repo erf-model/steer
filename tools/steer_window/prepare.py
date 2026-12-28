@@ -21,8 +21,8 @@ from steer_case import terrain as terrain_mod
 from steer_case.builder import Builder
 from steer_case.plan import MARGIN_CELLS, _resolve_domain, resolve
 
+from . import clock, windfile
 from . import settings as settings_mod
-from . import windfile
 
 MAP_POINTS = 161                    # of the map's grid, each way
 MAP_PER_DOMAIN = 1.45               # the map's width over the longer side of the domain
@@ -447,16 +447,20 @@ def prepare(project, run_keys=None, say=None, cancelled=None, cache=None, tile_o
             elif s["ground"] != "file":
                 arriving = settings_mod.ground_roughness(s)
             _check_arriving_wind(s, arriving)
-            air = settings_mod.arriving_air(s, arriving) if s["wind_from"] == "described" else None
+            title, blows = project.name, s
+            if clock.used(s):                       # the case tool takes one number for it, not the map (stability.time)
+                upstream, blows = arriving, clock.with_length(s, arriving)
+                title += ": %s. %s" % (clock.label(s), clock.words(s, arriving))
+            air = settings_mod.arriving_air(blows, arriving) if s["wind_from"] == "described" else None
             why = settings_mod.rise_refusal(s, settings_mod.domain_top(high, s, base), base, air)
             if why:
                 raise PrepareError(why)
             convergence = _convergence(s)
-            if settings_mod.writes_wind(s):         # wind.upstream_roughness = auto is not for a table: the same as a number
-                files["wind"] = write_wind(s, project.data_dir, arriving, convergence, settings_mod.domain_top(high, s, base), base)
+            if settings_mod.writes_wind(blows):     # wind.upstream_roughness = auto is not for a table: the same as a number
+                files["wind"] = write_wind(blows, project.data_dir, arriving, convergence, settings_mod.domain_top(high, s, base), base)
                 upstream = arriving
             files = {k: _relative(v, project.folder) for k, v in files.items()}
-            raw = settings_mod.case_description(s, project.name, files, high, upstream, run_keys, rim, iterations, base,
+            raw = settings_mod.case_description(s, title, files, high, upstream, run_keys, rim, iterations, base,
                                                 convergence, air)
             case, given = validate(raw)
             with open(project.case_file + ".part", "w", encoding="utf-8") as out:

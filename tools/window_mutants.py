@@ -2,7 +2,7 @@
 """
 The mutants (one statement each) of the STEER window, each run against its self-test in a scratch copy of the files:
 those of the parts without Qt against test_steer_projects.py, those of the arriving air, the two sizes and the axes against
-test_steer_site.py, those of the pages and the run against test_steer_window.py (needs PySide6). Every mutant must make the self-test fail. The table is in docs/testing.rst.
+test_steer_site.py (those of the air of a date and time too), those of the pages and the run against test_steer_window.py (needs PySide6). Every mutant must make the self-test fail. The table is in docs/testing.rst.
 
     python3 tools/window_mutants.py [S1 W4 ...]
 """
@@ -16,7 +16,7 @@ P, K, C, W, H = (os.path.join("..", "steer_window", n + ".py")
                  for n in ("steadypage", "work", "canvas", "window", "homepage"))
 F, V, G, T = (os.path.join("..", "steer_window", n + ".py") for n in ("windfile", "plots", "logparse", "theme"))
 N, Y = "nlcd.py", "surface_air.py"
-B, X = (os.path.join("..", "steer_window", n + ".py") for n in ("stability", "axes"))
+B, X, E = (os.path.join("..", "steer_window", n + ".py") for n in ("stability", "axes", "clock"))
 PROJECTS = [
  ("A20", A, "solved air from the case's zero", "rise = base if settings_mod.solves_theta(s) else 0.0", "rise = 0.0"),
  ("S1", S, "names that differ in case only", "name.lower() in {t.lower() for t in taken}", "name in taken"),
@@ -163,6 +163,33 @@ SITE = [
  ("X7", X, "a latitude over the pole", "if abs(b) > 90.0:", "if False:"),
  ("J10", J, "a stable result of the version before", 'if project.ran and "strength_from" not in data["ran"]', 'if False and "strength_from" not in data["ran"]'),
  ("S56", S, "an area too narrow to hold the temperature", "if not problems and not check_site(s) and narrow_refusal(s):", "if False:"),
+ ("E1", E, "the UTC offset with its sign turned", "- datetime.timedelta(hours=float(s[\"utc_offset\"]))", "+ datetime.timedelta(hours=float(s[\"utc_offset\"]))"),
+ ("E2", E, "Celsius taken for kelvin", 'float(s["air_temperature"]) + 273.15', 'float(s["air_temperature"]) + 0.0'),
+ ("E3", E, "a night too calm", "if 1.0 / got.inverse_length < gryning.STABLE_L_MIN:", "if False:"),
+ ("E4", E, "stable air near the equator", 'if got.kind == "stable" and abs(float(s["lat"])) < stability.LATITUDE:', "if False:"),
+ ("E5", E, "a range left open at the top", "elif not key.lo <= value <= key.hi:", "elif not key.lo <= value:"),
+ ("E6", E, "any year", "elif not YEARS[0] <= when.year <= YEARS[1]:", "elif False:"),
+ ("E7", E, "a held night written as a solved one", 'if not used(s) or s["temperature"] != "solved":', "if not used(s):"),
+ ("E8", E, "a solved night that keeps no length", 'if got.kind != "stable":\n        return s', "if True:\n        return s"),
+ ("E9", E, "the clouds left out of the case", "for name in NUMBERS})", 'for name in NUMBERS if name != "cloud_cover"})'),
+ ("E10", E, "the temperature asked by day", ".shortwave > 0.0:", ".shortwave < 0.0:"),
+ ("E11", E, "an offset of the other sign unseen", "% 24.0 - 12.0) > tool.OFFSET_MAX", "% 24.0 - 12.0) > 24.0"),
+ ("E12", E, "a calm wind unseen", "and got.speed_10m < tool.CALM:", "and False:"),
+ ("E13", E, "a class and a ground that disagree unsaid", "    if got.kind != got.by_class:", "    if False:"),
+ ("E14", E, "a day apart across the date line", "+ 12.0) % 24.0 - 12.0) >", "+ 12.0) - 12.0) >"),
+ ("E15", E, "a least wind that does not reach the height", '        return "high", got', '        return "", got'),
+ ("E16", E, "fields that are wrong in the formulas", "    if wrong:\n        return False", "    if False:\n        return False"),
+ ("E17", E, "a windy night asked for a temperature", 'return z0 is None or air(s, z0).kind == "stable"', "return True"),
+ ("E18", E, "the time as it was typed", '{"time": _time(s)}', '{"time": s["local_time"]}'),
+ ("E19", E, "water taken for land unsaid", 'if s["ground"] == "water":', "if False:"),
+ ("S63", S, "a roughness of 0 in the formulas", "return z0 if z0 is not None and Z0[0] <= z0 <= Z0[1] else None", "return z0"),
+ ("S57", S, "the refusal of the time left out", '                problems["local_time"] = why', "                pass"),
+ ("S58", S, "the refusal of the time over a map left out", "        return clock.refusal(s, z0)\n    if not has_layers(s):", '        return ""\n    if not has_layers(s):'),
+ ("S59", S, "the time not in the case", '        case["stability"] = clock.section(s)', "        pass"),
+ ("S60", S, "a quick estimate of the air of a time", '(clock.used(s), "the air of a date', '(False, "the air of a date'),
+ ("S61", S, "settings of the other airs counted with a time", '        return (*point, "air", *clock.FIELDS)\n', '        return (*point, "air", "theta_from", *clock.FIELDS)\n'),
+ ("S62", S, "an inversion left from the other airs", 's["theta_from"] == "given" and not clock.used(s)', 's["theta_from"] == "given"'),
+ ("A23", A, "the time's air over the map's own word", "upstream, blows = arriving, clock.with_length(s, arriving)", "blows = clock.with_length(s, arriving)"),
  ("X6", X, "a result without a place on the Earth", 'if system != "centre" and self.zone is None:', "if False:"),
 ]
 WINDOW = [
@@ -189,6 +216,10 @@ WINDOW = [
  ("V13", V, "the axes of a map drawn through its middle", 'self._name(ax, "x", -hy) ', 'self._name(ax, "x", 0.0) '),
  ("V14", V, "a place read again with its rounding", 'if tuple(texts) == self._shown or None in values:', 'if None in values:'),
  ("P23", P, "the temperature asked of unstable air", "self.theta_box.setVisible(settings_mod.asks_temperature(s))", "self.theta_box.setVisible(True)"),
+ ("P25", P, "the fields of the time always shown", 'self.clock_box.setVisible("local_time" in needed)', "self.clock_box.setVisible(True)"),
+ ("P26", P, "a date read as a number", "self._typed if name in settings_mod.NUMBERS else str.strip", "self._typed"),
+ ("P27", P, "the air of the time unsaid", "known = ((timed or settings_mod.has_layers(s))", "known = (settings_mod.has_layers(s)"),
+ ("P28", P, "the warnings of the time unsaid", "        self.clock_warning.show_text(warning)", '        self.clock_warning.show_text("")'),
  ("P24", P, "the profile's fields always shown", "self.profile_box.setVisible(settings_mod.gives_theta(s))", "self.profile_box.setVisible(True)"),
  ("V4", V, "turbulence of a quick estimate", "if key not in FULL_ONLY or not quick:", "if True:"),
  ("V5", V, "the end of a long run left out", "np.linspace(0, len(rows) - 1, MOST_POINTS)", "np.linspace(0, len(rows) // 2, MOST_POINTS)"),

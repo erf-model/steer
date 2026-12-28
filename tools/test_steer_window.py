@@ -656,6 +656,54 @@ class WindPageTests(QtTests):
         page.sources.buttons["column"].click()
         self.assertFalse(page.strength_box.isVisibleTo(page))
 
+    def test_the_air_of_a_time(self):
+        """Its fields, the class and the heat flux it comes to, and a night too calm refused beside the time."""
+        page = self.wind(speed=4.0)
+        self.assertFalse(page.clock_box.isVisibleTo(page))
+        page.airs.buttons["clock"].click()
+        self.assertTrue(page.clock_box.isVisibleTo(page))
+        self.assertFalse(page.strength_box.isVisibleTo(page) or page.above_box.isVisibleTo(page) or page.theta_box.isVisibleTo(page))
+        self.assertIn("such as 2026-07-15 14:00", page.errors["local_time"].text())
+        self.assertEqual(page.clock_text.text(), "")
+        self.typed(page.clock_fields["local_time"], "2026")                            # a year alone is text, not a number
+        self.assertEqual(project.load(page.project.folder).settings["local_time"], "2026")
+        for name, text in (("local_time", " 2026-07-15 14:00"), ("utc_offset", "-6"),
+                           ("air_temperature", "20"), ("cloud_cover", "0.1")):
+            self.typed(page.clock_fields[name], text)
+        saved = project.load(page.project.folder)
+        self.assertEqual([saved.error] + [saved.settings[k] for k in ("local_time", "utc_offset", "cloud_cover")],
+                         ["", "2026-07-15 14:00", -6.0, 0.1])
+        self.assertIn("Unstable air, Pasquill class B", page.clock_text.text())
+        self.assertIn("217 W/m²", page.clock_text.text())
+        self.assertIn("steep hills", page.clock_warning.text())
+        self.assertFalse(page.theta_box.isVisibleTo(page) or page.methods.buttons["quick"].isEnabled())
+        self.typed(page.clock_fields["local_time"], "2026-07-15 23:00")
+        self.assertIn("Stable air, Pasquill class E", page.clock_text.text())
+        self.assertTrue(page.theta_box.isVisibleTo(page))
+        self.typed(page.speed, "2")
+        self.assertIn("at least 2.4 m/s", page.errors["local_time"].text())
+        self.assertEqual((page.clock_text.text(), page.clock_warning.text()), ("", ""))
+        page.go("run")
+        self.assertFalse(page.run_button.isEnabled())
+        page._go_to_problem()
+        self.assertEqual(page.step, "wind")
+        page.airs.buttons["neutral"].click()
+        self.assertFalse(page.clock_box.isVisibleTo(page))
+        self.assertEqual(page.errors["local_time"].text(), "")
+
+    def test_the_air_of_a_time_over_a_map(self):
+        page = self.wind(speed=4.0)
+        page.openers["map"] = projects_tests.MapServer()
+        page._store({"ground": "nlcd", "direction": 270.0, "air": "clock", "local_time": "2026-07-15 23:00", "utc_offset": -6.0,
+                     "air_temperature": 20.0, "cloud_cover": 0.0})
+        self.assertEqual(page.clock_text.text(), "")                                   # until the ground upwind is known
+        self.until(lambda: page.clock_text.text())
+        self.assertIn("Stable air, Pasquill class E", page.clock_text.text())
+        page._store({"speed": 1.0})
+        self.until(lambda: page.upwind_error.text())
+        self.assertIn("too calm", page.upwind_error.text())
+        self.assertEqual(page.clock_text.text(), "")
+
     def test_the_temperature_with_height(self):
         page = self.wind()
         self.assertTrue(page.above_box.isVisibleTo(page))

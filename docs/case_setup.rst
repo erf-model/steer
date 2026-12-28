@@ -2672,7 +2672,8 @@ Beside the pages are three tabs.
      - What arrives at the site
    * - Speed, direction and shape
      - Speed, its height, direction, and the shape with height
-     - The log law in neutral air (windy or cloudy), or the profile of Gryning et al. (2007) in stable air (a clear, calm night) or unstable air (a sunny day)
+     - The log law in neutral air (windy or cloudy), or the profile of Gryning et al. (2007) in stable air (a clear, calm night) or unstable air (a sunny day).
+       The air can also follow from the date, the time and the clouds (below)
    * - From a file
      - The file
      - The wind of the file at each height (``wind.profile: table``). Between two heights it is linear in
@@ -2697,6 +2698,34 @@ where :math:`u_*` is the friction velocity of the arriving wind, :math:`\theta_0
 :math:`g = 9.81` m/s². :math:`Q` is in K m/s and positive when the ground heats the air; 1 K m/s is about 1200 W/m². The page starts from 100 m or -0.02 K m/s in stable
 air, and from -100 m or 0.1 K m/s in unstable air. These values are a choice, not a forecast. The page shows what the value comes to over the ground upwind. It describes the
 air that arrives: the run has no heat flux at the ground of the site.
+
+**From the date, time and clouds** works the air out in place of a strength. It asks for the local date and time, the local time less UTC, the air
+temperature and the cloud cover, and guesses none of them: all four start empty. The method, with its table and its limits, is that of
+:ref:`stability-from-time`; the albedo, the Bowen ratio and the soil's share keep their defaults there. Once the roughness upwind is known the page shows the kind of
+air, the Pasquill class, the height of the sun, the heat flux of the ground and, in stable air, the Obukhov length. In stable air the case takes only :math:`L` from this
+balance: the profile that arrives has a friction velocity, and so a heat flux, of its own. In trials the two fluxes differed by up to 12 % for a wind given at 10 m and air of 20 °C, and by more for a wind given
+high up (6.2 m/s at 100 m over a roughness length of 0.9 m: 0.012 K m/s on the page, 0.006 in the profile) or in very cold air. The balance is that of land; over water, which warms and cools the air much less, the page
+says so. What ``case.yaml`` then holds depends on the air:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Air
+     - In the case
+   * - Unstable or neutral
+     - The ``stability`` section as it is. In unstable air the wind arrives with the log law and the ground of the site heats the air. This is not the *Sunny day* of the page, which
+       holds a temperature and has no heat flux at the ground
+   * - Stable, *hold it fixed*
+     - The ``stability`` section as it is
+   * - Stable, *solve it with the wind* (the default)
+     - The case the window writes for a stable night with this Obukhov length typed by hand: ``wind.profile: table`` and ``atmosphere.theta: capped``, over the height of the rim. The
+       section itself always holds the temperature, so it is not in the case; the description of the case names the time and the class
+
+With the land cover map the case has the roughness upwind as a number, as the ``stability`` section needs. The question about the temperature shows when the air is stable. With a map it shows for
+any time without sunlight on the ground, as the air can only be stable then; a windy night over a map may turn out neutral, and the answer then changes nothing in the case, though it marks an earlier result as changed and
+an area too narrow to hold a temperature is still refused. The inversion of the page is not used. A night too calm for the wind profile (:math:`L` below 10 m) is refused beside the time, or beside the roughness upwind with
+a map, with the least wind that is accepted. ``stability.very_stable: limit`` is not on the page; add it to a case description run without the window.
 
 The **temperature with height** is automatic, or given. Automatic neutral air has one potential temperature, 300 K. In stable and unstable air the temperature follows from
 the strength, with the functions of Dyer (1974) of the wall law and :math:`\theta_* = -Q/u_*`:
@@ -2760,7 +2789,7 @@ same checks run again before a run, so a value typed into ``steer_project.json``
      - It must reach the whole site; a value that stands for no data must be named in the file
    * - Area
      - 2 to 20 km along X, 2 to 20 km along Y
-     - A project saved before the two sizes were apart opens as a square; its result with stable air counts as changed, as the temperature with height is another now
+     - A project saved before the two sizes were apart opens as a square; its result with stable air counts as changed, as the temperature with height is another now. A project saved before the date and time could be given opens as it was, with its result; an older window does not open a project saved by this one
    * - Roughness length
      - 0.0001 to 1.5 m
      - One value, or every point of your own map
@@ -2796,6 +2825,10 @@ same checks run again before a run, so a value typed into ``steer_project.json``
      - 20° or more from the equator; :math:`L` 10 to 10000 m, or :math:`Q` -0.048 to -0.001 K m/s
      - :math:`Q` may not pass -0.048 K m/s with a given :math:`L` either: with 100 m over a roughness length of 0.1 m that is 4.9 m/s at 10 m. The temperature may rise by at most 0.2 K/m, which limits the wind at the shortest lengths (3.4 m/s at 10 m for :math:`L` = 10 m
        over the same ground). A wind too weak for its height or its heat flux is refused too, with the least that is accepted. Not with the quick estimate; nor is forest
+   * - Air of a date and time
+     - Year-month-day hour:minute, 1950 to 2050; UTC offset -12 to 14 h; -60 to 60 °C; cloud cover 0 to 1
+     - A UTC offset more than 4 h from the sun's own time at the place gets a warning. Stable air needs a place 20° or more from the equator (the case tool alone: 5°). The heat flux of the night is not held to the
+       -0.048 K m/s above: over rough ground it reaches -0.07 K m/s. Not with the quick estimate
    * - Unstable air
      - 20° or more from the equator; :math:`L` -10000 to -50 m, or :math:`Q` 0.001 to 0.5 K m/s
      - :math:`Q` may not pass 0.5 K m/s with a given :math:`L` either. Not with the quick estimate
