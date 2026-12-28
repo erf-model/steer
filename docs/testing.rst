@@ -4386,6 +4386,16 @@ Current tests
        field's top speed checked before the grids, the byte-order mark, an empty ``.prj``), G75 to G79 the
        command line. All 95 are killed. One more (the archive's system byte left to the platform) is
        equivalent on Linux and macOS and is not in the table.
+   * - ``steer_turbulence_selftest``
+     - ``tools/steer_library/turbulence.py`` and ``jsongrid.py`` and the options ``--turbulence``, ``--turbulence-column``,
+       ``--uv`` and ``--formats json`` of ``tools/make_steer_library.py`` (:doc:`case_setup`), on the hand-written two-sector library
+       with three heights out of order and a :math:`k` that peaks at another height in each sector (16 tests).
+       :math:`\sqrt{2k/3}` of known values, in m/s and mph. The column maximum of a blend, where the mean of the two sectors' maxima would differ, and
+       of a profile with its peak inside the column. The components against the closed form, against speed and direction, from true
+       north, on geographic cells and for the vector mean of an ensemble. The JSON file against one written by hand from
+       WindNinja's ``write_json_Grid``, and value for value against the ``.asc`` grid. The default files unchanged, the ``.atm``, and the refused
+       options with no file written. Needs PyYAML and numpy. Label ``unit``. ``tools/turbulence_mutants.py`` runs the test without a
+       mutant first, then 36 mutants of one statement each, in a scratch copy; each fails it.
    * - ``steer_package_selftest``
      - What the Windows package adds to the tools (:doc:`packaging`), with a stand-in for STEER:
        ``make_steer_case.py --run`` (every direction in its folder, a failed step ends the run, finished directions

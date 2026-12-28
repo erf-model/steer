@@ -1911,8 +1911,8 @@ each member is a blend and scaling of the library's runs, with the limits below.
      - none
      - The statistics (``mean_speed``, ``std_speed``, ``mean_u``, ``mean_v``, ``mean_direction``, ``p<P>``,
        ``pexceed_<T>``, ``preversal``, ``x``, ``y``) as a ``.npz`` file; a ``.`` in :math:`P` or :math:`T` is
-       written ``p`` (``pexceed_7p5``). ``mean_u`` and ``mean_v`` are in this file and the CSV, not written as
-       grids.
+       written ``p`` (``pexceed_7p5``). ``mean_u`` and ``mean_v`` are in this file and the CSV, and
+       with ``--uv`` are the grids ``<prefix>_u`` and ``<prefix>_v``.
 
 A weight, speed or direction that is not a finite number, a negative weight, weights that sum to 0, and a
 percentile or threshold out of range are refused, with the option named (exit status 2). A member whose
@@ -1949,8 +1949,8 @@ output grids, for fire models and GIS:
        ``<case>_ensemble_<H>m_agl`` (``_veg`` for a library of heights above the vegetation).
    * - ``--speed-units``
      - ``mps``
-     - The units of every speed grid: ``_vel``, and for ``ensemble`` also ``std_speed`` and ``p<P>``: ``mps``,
-       ``mph``, ``kph`` or ``kts``. Probabilities and directions have no units; the CSV stays in m/s. WindNinja writes m/s
+     - The units of every speed grid: ``_vel``, ``_u``, ``_v``, ``_velfluct`` and ``_velfluct_max``, and for
+       ``ensemble`` also ``std_speed`` and ``p<P>``: ``mps``, ``mph``, ``kph`` or ``kts``. Probabilities and directions have no units; the CSV stays in m/s. WindNinja writes m/s
        by default; some fire models read mph or km/h.
    * - ``--prj FILE``
      - none
@@ -1958,16 +1958,28 @@ output grids, for fire models and GIS:
        is read once before any grid is written, so it may be one of the outputs. An empty file is refused, and
        so is ``--prj`` with only ``kmz`` or ``pdf`` in ``--formats``: the KMZ takes its place from
        ``domain.center_lat_lon`` and the PDF holds no projection.
+   * - ``--uv``
+     - off
+     - Two more grids, ``<prefix>_u`` and ``<prefix>_v``: the wind's components towards the east and the north, in
+       ``--speed-units``; for ``ensemble`` those of the vector mean. Refused without ``asc``, ``tif`` or ``json``.
+   * - ``--turbulence`` (``query``, ``fit``)
+     - off
+     - One more grid, ``<prefix>_velfluct``: the velocity fluctuation :math:`\sqrt{2k/3}`, in ``--speed-units``. Refused
+       without ``--grids`` and ``asc``, ``tif`` or ``json``.
+   * - ``--turbulence-column H`` (``query``, ``fit``)
+     - none
+     - One more grid, ``<prefix>_velfluct_max``: the largest velocity fluctuation at the library's heights up to ``H`` (m
+       above the ground, one of those heights). Refused as ``--turbulence``. See below for what it misses.
    * - ``--formats F [F ...]``
      - ``asc``
      - The files of ``--grids``, one or more of ``asc`` (the ESRI ASCII grids), ``tif`` (the same grids as
-       GeoTIFF), ``shp`` (a point shapefile of the wind), ``kmz`` (arrows for Google Earth) and ``pdf`` (a map on one
+       GeoTIFF), ``json`` (the same grids as JSON), ``shp`` (a point shapefile of the wind), ``kmz`` (arrows for Google Earth) and ``pdf`` (a map on one
        page), each once.
        ``kmz`` needs a case whose centre is given as ``domain.center_lat_lon``.
    * - ``--resolution M``
      - the columns
      - The cell size of the files of ``--grids`` in m, above 0. At least 2 cells must fit each way and at most
-       100 million in all. Refused with ``--vector-resolution`` when neither ``asc`` nor ``tif`` is written, and with
+       100 million in all. Refused with ``--vector-resolution`` when none of ``asc``, ``tif`` and ``json`` is written, and with
        ``pdf`` alone.
    * - ``--vector-resolution M``
      - ``--resolution``; ``pdf``: about 45 arrows
@@ -1983,7 +1995,7 @@ output grids, for fire models and GIS:
      - The top of the KMZ's and the PDF's colour scale, a number in ``--speed-units``, 0.05 or more (the legend has two
        decimals). Give the same value to several runs to compare them. Only with ``kmz`` or ``pdf``.
 
-``--prj``, ``--formats``, ``--resolution``, ``--vector-resolution``, ``--clip``, ``--kmz-max-speed`` and
+``--prj``, ``--formats``, ``--uv``, ``--resolution``, ``--vector-resolution``, ``--clip``, ``--kmz-max-speed`` and
 ``--speed-units`` other than ``mps`` without ``--grids``, ``--prefix`` without ``--grids`` or
 ``--points``, a ``--prj`` file that does not exist and a ``--grids`` that is a file are refused before anything
 is read. Everything else ``--grids`` and ``--points`` can refuse (the columns, the points file) is checked before
@@ -2034,14 +2046,14 @@ leaves every output as it was.
      - ``grid``
      - ``true``: the directions written and printed for the wind are from true north, each turned at its own cell or
        point: the printed one of ``--point``, ``_ang``, the CSV's ``direction`` or ``mean_direction``, and ``dir`` of
-       the shapefile. The file names are the same for both; the tool prints which it wrote. ``AM_dir`` and ``QGIS_dir`` of the shapefile turn an arrow on the map and stay on the map's
+       the shapefile. The grids ``_u`` and ``_v`` are turned with them. The file names are the same for both; the tool prints which it wrote. ``AM_dir`` and ``QGIS_dir`` of the shapefile turn an arrow on the map and stay on the map's
        north. Refused with ``--atm``.
    * - ``--grid-coordinates`` (``query``, ``fit``, ``ensemble``)
      - ``projected``
-     - ``geographic``: the ``asc`` and ``tif`` grids are in latitude and longitude (EPSG:4326), in place of the
+     - ``geographic``: the ``asc``, ``tif`` and ``json`` grids are in latitude and longitude (EPSG:4326), in place of the
        projected ones, and every direction the command writes or prints is from true north. The names end in ``-4326``
        (``<prefix>_vel-4326.asc``), as WindNinja's do. Refused with ``--prj``, ``--atm``, ``--cloud-cover``,
-       ``--output-north grid``, without ``asc`` or ``tif``, and for a domain across the 180 degree meridian.
+       ``--output-north grid``, without ``asc``, ``tif`` or ``json``, and for a domain across the 180 degree meridian.
 
 .. code-block:: bash
 
@@ -2074,9 +2086,49 @@ outside that has no data, so the edges, which are not along the meridians, show 
 bilinear between the library's columns at the cell's centre, with the nearest column's value in the outer half
 column, and the direction is taken from the components there.
 
-The fields of ``--out`` stay in the case frame, and so do ``u`` and ``v`` of the CSV. The misfit tables of
+The fields of ``--out`` stay in the case frame, and so do ``u`` and ``v`` of the CSV and those printed for ``--point``. The misfit tables of
 ``fit`` and ``forecast`` and their ``--report`` stay from grid north. The KMZ is in latitude and longitude, with
 ``Angle`` from true north, whatever these options are.
+
+**Turbulence, u and v, and JSON.** These grids are off by default. WindNinja can write u and v and JSON grids too; of the
+turbulence it draws the column maximum, in its KMZ, and writes no grid.
+
+.. code-block:: bash
+
+   tools/make_steer_library.py build CASE_DIR --heights 10 25 50 100 200
+   tools/make_steer_library.py query CASE_DIR --direction 240 --speed 8 --height 10 --grids DIR --formats asc json
+       --uv --turbulence --turbulence-column 200
+
+*The velocity fluctuation* is the root mean square of one component of the turbulent velocity when the three are equal,
+
+.. math::
+
+   u' = \sqrt{\tfrac{2}{3}\,k},
+
+with :math:`k` the turbulence kinetic energy per unit mass (m\ :sup:`2`/s\ :sup:`2`) of the blend at the height. It is
+the quantity WindNinja's momentum solver computes. It is not the turbulence intensity, which is divided by the wind speed. It scales with
+the speed asked for, as the wind does.
+
+*The column maximum* is the largest :math:`u'` at the heights the library holds, from its lowest up to ``H``; the tool prints
+them. The :math:`k` of each height is blended between the directions first, and the maximum is taken after. The library does not
+hold the 3-D field, so a peak between two of its heights, or below the lowest, is not seen and the grid is at or below
+the maximum of the 3-D field. Build the library with heights close enough for the layer of interest: in neutral air over flat
+ground :math:`k` is largest near the ground, and behind a hill the peak is about as high as the crest. WindNinja looks at every layer
+of its mesh from the ground up, to 457.2 m (1500 ft) unless told otherwise.
+
+*u and v* are the components the direction of ``_ang`` is taken from, from the same north: with ``--output-north true`` or
+geographic grids they are turned with it. For ``query`` on the library's own columns their length is the speed of ``_vel``. On other cells
+``_vel`` is resampled on its own and can be above it, as said below; WindNinja computes its u and v from the speed and the direction.
+For ``ensemble`` they are the vector mean, whose length is not the mean speed.
+
+*JSON.* One object per grid with the names and the order of WindNinja's ``AsciiGrid::write_json_Grid``: ``ncols``, ``nrows``,
+``xllcorner``, ``yllcorner``, ``cellsize``, ``NODATA_value`` (-9999), ``WKT`` (the text of the ``.prj``, empty when the projection is
+not known) and ``data``, one flat list with the north row first, west to east. WindNinja's file lacks the commas after five of
+the header's lines and has one after the last value, so a strict JSON reader refuses it; the file here is valid JSON. The
+values have 9 significant digits where WindNinja writes 2 decimals (whole degrees for the direction). It is not GeoJSON.
+
+What is said here of WindNinja is from its source (``ninjafoam.cpp``, ``ninja.cpp``, ``ascii_grid.cpp``; the master branch as
+read on 28 December 2026); no WindNinja output file was compared.
 
 **GeoTIFF, shapefile, KMZ and PDF.** ``--formats`` adds the formats WindNinja writes for GIS and Google Earth, and a map. They
 are written by the tool itself (the standard library and numpy; GDAL is not needed). What is said here of
@@ -2100,7 +2152,7 @@ master branch of firelab/windninja as read on 9 December 2026); no WindNinja out
      - ``<prefix>_vel.tif``, ``<prefix>_ang.tif``, and for ``ensemble`` one per statistic
      - The cells and values of the ``.asc`` grids as 64-bit floats, the north row first, no data -9999. The
        tags follow WindNinja's ``AsciiGrid::exportToTiff``: the corner and cell size, pixel-is-area, the band's
-       description (``Wind Speed``, ``Wind Direction``) and ``UNITS``. The projection is the EPSG code of
+       description (``Wind Speed``, ``Wind Direction``, ``Wind U Component``, ``Velocity Fluctuation``, ...) and ``UNITS``. The projection is the EPSG code of
        WGS 84 / UTM (326zz north, 327zz south) for a centre given in latitude and longitude. With ``--prj`` the
        file has no code and the text goes to ``<name>.tif.aux.xml``, the sidecar GDAL and ArcGIS read. WindNinja
        compresses the band (LZW, tiled); here it is one uncompressed strip, so the bytes differ and the content

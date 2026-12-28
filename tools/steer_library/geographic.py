@@ -93,6 +93,13 @@ def turned(direction, turn):
     return np.where(out >= 360.0, 0.0, out)                 # -1e-20 % 360 is 360.0
 
 
+def turned_wind(u, v, turn):
+    """The components (u east, v north) of a wind from grid north as those from true north: the vector turned
+    clockwise by turn (degrees), as turned() turns its direction."""
+    c, s = np.cos(np.radians(turn)), np.sin(np.radians(turn))
+    return u * c + v * s, v * c - u * s
+
+
 def degree_of_latitude(lat):
     """The length (m) of a degree of latitude: the ellipsoid's meridian radius of curvature times pi / 180."""
     e2 = utm.WGS84_F * (2.0 - utm.WGS84_F)
