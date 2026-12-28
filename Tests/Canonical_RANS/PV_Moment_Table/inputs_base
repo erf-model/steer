@@ -1,13 +1,13 @@
 # PV_Moment_Table: the moment of a tracker table about its axis, over its angle (README.md, pv_moment.py).
 # Eight rows of tracker tables, periodic along the rows (y), inflow at low x and outflow at high x, neutral.
 # pv_moment.py adds the keys it changes on the command line, so this deck leaves them out:
-#   pv.tracker_angle, bc.inflow_ustar, bc.inflow_direction, mesh.n_cell (160 8 72), mesh.max_grid_size (40),
-#   mesh.zlevels_file, steady.max_iterations
+#   pv.tracker_angle, bc.inflow_ustar, bc.inflow_direction, mesh.n_cell (640 2 109), mesh.max_grid_size (160),
+#   mesh.zlevels_file, steady.max_iterations, solver.poisson_max_iter (the cases with finer cells)
 #   and the output names.
 
 mesh.prob_lo       = 0. 0. 0.
-# The heights are zlevels.txt's (top at 62.14 m); the z extent here is the count of layers.
-mesh.prob_hi       = 160. 8. 72.
+# The heights are those of mesh.zlevels_file (top above 60 m); the z extent here is the table's count of layers.
+mesh.prob_hi       = 160. 8. 109.
 mesh.is_periodic   = 0 1 0
 
 terrain.type = flat
@@ -47,6 +47,7 @@ pv.tables       = 1
 pv.table_length = 7.8
 pv.z0           = 1.e-3
 pv.force_file   = loads.csv
+pv.table_wind_file = wind.csv
 
 init.first_guess = profile
 

@@ -21,13 +21,14 @@ coefficients of a table's moment about its axis and of its force, over the table
     F_z = 1/2 rho UN2 CHORD   TABLE_LENGTH C_Z           (N, upwards)
 
 ANGLE is positive when the table's low edge meets the wind. UN2 is the mean of |U| u_n over the slab the table
-stands in (its low edge to its top edge, its own pitch), u_n the wind along the rows' normal: positive when the wind
+stands in (its low edge to its top edge, at least 0.1 chords up from the low edge; its own pitch; the un2 of the
+solver's pv.table_wind_file), u_n the wind along the rows' normal: positive when the wind
 meets the low edge of a table at a positive angle. A negative UN2 is the mirror image: the coefficients of -ANGLE
 with M and F_x reversed.
 
 Between two angles the coefficients are linear in the angle; at an angle of the file they are the file's values.
 The slope dM/dANGLE is the slope of that line (at an angle of the file, the mean of the two lines that meet
-there). The reader does not know the array it is used for: compare the geometry line with it. Each row class has
+there), at a fixed UN2: a table that turns also changes its slab and so its UN2. The reader does not know the array it is used for: compare the geometry line with it. Each row class has
 its own range of angles. An angle outside that range, or strictly inside an ``excluded`` range (where no run stands behind a
 line between its two ends), is refused: the error names the file and the angle. Standard library only.
 """

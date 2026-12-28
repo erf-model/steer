@@ -2409,9 +2409,9 @@ varies along x were added. S31 is the density the sweep's heat coefficient used 
 The one-line mutants of the moment table's reader (``tools/pv_moment_table.py``, R), each run against its unit tests
 (``tools/test_pv_moment_table.py``), and of the case's script
 (``Tests/Canonical_RANS/PV_Moment_Table/pv_moment.py``, M), each run against that script's ``selftest``, in a scratch
-copy by ``tools/pv_moment_mutants.py``. All 68 are killed. M22 and M23 survived a first run: a pitch that ends
-at cell centres and coefficients that need more than three digits were added to the self-test. M27 survived a first
-run: a case on finer cells was added to the made-up results. A script mutant counts as killed only when the self-test
+copy by ``tools/pv_moment_mutants.py``. All 82 are killed. M2, M23 and M27 survived a first run: a
+file with a table too many, coefficients that need more than three digits and a case on another mesh were added to
+the self-test. A script mutant counts as killed only when the self-test
 reports a failed expectation.
 
 .. list-table::
@@ -2489,19 +2489,15 @@ reports a failed expectation.
    * - R34
      - The listing prints C_X twice
    * - M1
-     - The slab from the axis, not the low edge
+     - The tables in the file's order
    * - M2
-     - The slab's half height by the cosine
+     - A file with a table missing accepted
    * - M3
-     - A negative angle's slab upside down
+     - A file without the column accepted
    * - M4
-     - The slab's \|U\| u without w
+     - A table at another place accepted
    * - M5
-     - The slab's speed squared, without the sign of u
-   * - M6
-     - The slab over the next row's pitch
-   * - M7
-     - The slab's top edge included one layer more
+     - The layers above 3 m growing by 1.2
    * - M8
      - The moment with the file's sign
    * - M9
@@ -2522,8 +2518,6 @@ reports a failed expectation.
      - The first row class from row 2
    * - M17
      - The table's angles in the order of the cases
-   * - M18
-     - No excluded range about a flat table
    * - M31
      - A case with an oblique wind in the table
    * - M32
@@ -2545,15 +2539,49 @@ reports a failed expectation.
    * - M30
      - A NaN difference not counted
    * - M27
-     - A case on finer cells in the table
-   * - M19
-     - The flat table's range from the widest angles
+     - A case on another mesh in the table
    * - M20
      - The geometry line with the pitch before the chord
    * - M21
      - The reference value from the nearest cell below
-   * - M22
-     - A column half inside the pitch counted whole
+   * - M35
+     - The solver's verdict alone
+   * - M36
+     - A held residual norm of twice the bound
+   * - M37
+     - The held residual norm over the whole run
+   * - M38
+     - A short log's residual norm held
+   * - M39
+     - A column of cells closed by its near edge
+   * - M40
+     - A NaN in the held residual norms passed over
+   * - M41
+     - The residual norm held for half as long
+   * - M42
+     - A missing case of the table accepted
+   * - M43
+     - A wrong count of closed faces accepted
+   * - M53
+     - Closed faces along the rows accepted
+   * - M44
+     - The layers of the table's mesh on every mesh
+   * - M45
+     - The angle's sign reversed in the keys
+   * - M46
+     - The pressure solve's limit left out on the finest cells
+   * - M47
+     - Every row with the first row's wind
+   * - M48
+     - Every row with the first row's load
+   * - M49
+     - The reference speed at 9 m
+   * - M50
+     - Another axis height in the geometry line
+   * - M51
+     - A table 0.4 m from its place accepted
+   * - M52
+     - A lone angle at the high end kept
    * - M23
      - The table's coefficients written with 3 digits
 
@@ -3150,11 +3178,12 @@ Current tests
        reader returns the file's points bit for bit and a moment linear in the angle exactly between them (a
        nearest-point reader fails), refuses an angle outside the range or inside an excluded range with the file's
        name and the angle, mirrors a wind onto the back, and refuses files that are not tables, naming the line. The script's
-       closed forms: the slab's mean of \|U\| u_n in a sheared wind, in a row's own pitch, for a pitch that ends at
-       cell centres and for the two-layer slab at 5°; the moment's sign and the centre of pressure of a point force
+       closed forms: the solver's per-table files put in the order of the rows, with a file that is not one refused; the
+       files of node heights; the moment's sign and the centre of pressure of a point force
        at both signs of the angle; the table from made-up results, with the excluded ranges about the flat table
-       and about a case that is not steady, and a made-up log's iterations, residual and steady verdict. The stored table is the one the stored results give, and read back it
-       gives each run's first-row moment and force and the interior rows' coefficients (1e-8; 4.1e-10 measured). The
+       and about a case that is not steady; a made-up log's iterations, residuals and steady verdict, with a run steady by
+       its held residual norm; the closed width at five angles and on three meshes. The stored table is the one the
+       stored results give, and read back it gives each run's first-row moment and force and the interior rows' coefficients (1e-8; 4.6e-10 measured). The
        25° deck for 30 iterations on 1, 2 and 4 ranks gives the same rows (1e-6; the 10 digits written agree); the
        same comparison against the stored steady rows reports a difference in a load or in the slab's wind. Nightly: 25° and −25° to the steady verdict
        give the stored rows (1e-4). The other cases are run by hand (README).
