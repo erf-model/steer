@@ -37,6 +37,8 @@ Weather models
   fits one neutral library wind to each hour (:ref:`Forecast hours of a weather model <library-forecast>`).
 - ``make_forecast_runs.py`` starts one neutral run from each hour's 10 m wind. The run holds that wind at the faces, and
   ``collect`` corrects its speed with one factor, not its pattern (:ref:`One run for each forecast hour <hourly-runs>`).
+- ``make_station_run.py`` matches one speed factor and one turn of the driving wind to weather stations, in neutral air. It has
+  not been compared with measured stations (:ref:`A run from weather stations <station-runs>`).
 - One hour at a time, taken as steady. In the patches of ``make_hrrr_case.py`` the wind aloft is the parent's.
 
 Forests, buildings and solar arrays

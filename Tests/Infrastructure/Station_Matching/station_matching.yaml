@@ -1,0 +1,7 @@
+# A 150 m hill beside the domain's centre; check_station_matching.py writes hill.asc and gives the wind.
+case: {name: station_matching}
+domain: {center: [0., 0.], half_width: 1200., top: 800.}
+terrain: {file: hill.asc, zero_level: 0.}
+mesh: {cell_size: 75., layers: 20, first_layer: 4.}
+wind: {height: 10.}
+surface: {roughness: 0.03}
