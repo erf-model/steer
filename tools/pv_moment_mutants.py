@@ -37,7 +37,7 @@ M = [
  ("R18", R, "one angle makes a row class", "        if len(r) < 2:", "        if len(r) < 1:"),
  ("R19", R, "an excluded range that is not a gap of the table accepted", "            if lo not in angles or hi not in angles or angles.index(hi) != angles.index(lo) + 1:", "            if lo not in angles or hi not in angles:"),
  ("R20", R, "a NaN coefficient accepted", "        if not all(math.isfinite(x) for x in v):", "        if False:"),
- ("R21", R, "the geometry's pitch and chord exchanged", "    return MomentTable(path, *geometry, excluded, rows)", "    return MomentTable(path, geometry[1], geometry[0], geometry[2], geometry[3], excluded, rows)"),
+ ("R21", R, "the geometry's pitch and chord exchanged", "    return MomentTable(path, *geometry, excluded, rows, ", "    return MomentTable(path, geometry[1], geometry[0], geometry[2], geometry[3], excluded, rows, "),
  ("R22", R, "a NaN wind accepted", "        if not math.isfinite(un2):", "        if False:"),
  ("R23", R, "an unknown row class takes the first", "        if row not in self.rows:", "        if False:"),
  ("R24", R, "excluded ranges that meet accepted", "        if a < d and c < b or b == c:", "        if False:"),
@@ -51,6 +51,9 @@ M = [
  ("R32", R, "the bounds of the first row class for every class", "        r = self._row(row)\n        return r[0][0], r[-1][0]", "        r = self._row(next(iter(self.rows)))\n        return r[0][0], r[-1][0]"),
  ("R33", R, "the command line prints F_x as F_z", "F_z {v['fz']:.9e} N", "F_z {v['fx']:.9e} N"),
  ("R34", R, "the listing prints C_X twice", "{p[2]:12.5e} {p[3]:12.5e} {t.coefficients", "{p[2]:12.5e} {p[2]:12.5e} {t.coefficients"),
+ ("R35", R, "a file with the two run columns on some lines accepted", "            v = numbers(t, columns, where)", "            v = numbers(t, 6 if len(t) == 6 else 4, where)"),
+ ("R36", R, "a slab wind of zero in a run column accepted", "                if not (v[4] > 0 and v[5] > 0):", "                if not v[4] > 0:"),
+ ("R37", R, "the two run columns exchanged", "                runs[name].append((v[4], v[5]))", "                runs[name].append((v[5], v[4]))"),
  ("M1", S, "the tables in the file's order", "    rows.sort(key=lambda r: r[\"x\"])", "    pass"),
  ("M2", S, "a file with a table missing accepted", "    if len(rows) != ROWS or column not in rows[0]:", "    if column not in rows[0]:"),
  ("M3", S, "a file without the column accepted", "    if len(rows) != ROWS or column not in rows[0]:", "    if len(rows) != ROWS:"),
@@ -64,7 +67,7 @@ M = [
  ("M13", S, "a case that is not steady in the table", "        if not all(steady(r) for r in mine.values()):", "        if False:"),
  ("M14", S, "a case at another wind speed in the table", "        if case not in CASES or not in_table(case):", "        if case not in CASES:"),
  ("M15", S, "the interior rows' C_M from the first of them", "        out[\"interior\"].append((angle,) + tuple(sum(mine[r][k] for r in INTERIOR) / len(INTERIOR)", "        out[\"interior\"].append((angle,) + tuple(sum(mine[INTERIOR[0]][k] for r in INTERIOR) / len(INTERIOR)"),
- ("M16", S, "the first row class from row 2", "        out[\"first\"].append((angle,) + tuple(mine[FIRST][k] for k in (\"cm\", \"cx\", \"cz\")))", "        out[\"first\"].append((angle,) + tuple(mine[FIRST + 1][k] for k in (\"cm\", \"cx\", \"cz\")))"),
+ ("M16", S, "the first row class from row 2", "        out[\"first\"].append((angle,) + tuple(mine[FIRST][k] for k in (\"cm\", \"cx\", \"cz\")) + run((FIRST,)))", "        out[\"first\"].append((angle,) + tuple(mine[FIRST + 1][k] for k in (\"cm\", \"cx\", \"cz\")) + run((FIRST,)))"),
  ("M17", S, "the table's angles in the order of the cases", "        pts.sort()", "        pass"),
  ("M31", S, "a case with an oblique wind in the table", "    return p[\"ustar\"] == USTAR and p[\"direction\"] == 0.0 and p[\"mesh\"] == \"table\"", "    return p[\"ustar\"] == USTAR and p[\"mesh\"] == \"table\""),
  ("M32", S, "the residual from the column before the last", "                its, r = int(t[0]), float(t[-1])", "                its, r = int(t[0]), float(t[-2])"),
@@ -98,7 +101,9 @@ M = [
  ("M50", S, "another axis height in the geometry line", "AXIS = 1.5 ", "AXIS = 1.6 "),
  ("M51", S, "a table 0.4 m from its place accepted", "PITCH)) > 1e-6:", "PITCH)) > 0.4:"),
  ("M52", S, "a lone angle at the high end kept", "(merged[0][0] == keep[0] or merged[-1][1] == keep[-1]):", "(merged[0][0] == keep[0]):"),
- ("M23", S, "the table's coefficients written with 3 digits", "        t += [f\"{p[0]:.10g} {p[1]:.9e} {p[2]:.9e} {p[3]:.9e}\" for p in pts[name]]", "        t += [f\"{p[0]:.10g} {p[1]:.2e} {p[2]:.2e} {p[3]:.2e}\" for p in pts[name]]"),
+ ("M54", S, "the interior rows' slab wind from the first of them", "sum(mine[r][\"un2\"] / mine[r][\"u_ref\"] ** 2 for r in rows) / len(rows)", "mine[rows[0]][\"un2\"] / mine[rows[0]][\"u_ref\"] ** 2"),
+ ("M55", S, "the slab wind over the inflow's speed, not its square", "mine[r][\"u_ref\"] ** 2 for r in rows", "mine[r][\"u_ref\"] for r in rows"),
+ ("M23", S, "the table's coefficients written with 3 digits", "{p[1]:.9e} {p[2]:.9e} {p[3]:.9e} {p[4]:g}", "{p[1]:.2e} {p[2]:.2e} {p[3]:.2e} {p[4]:g}"),
 ]
 
 

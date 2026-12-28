@@ -2409,7 +2409,7 @@ varies along x were added. S31 is the density the sweep's heat coefficient used 
 The one-line mutants of the moment table's reader (``tools/pv_moment_table.py``, R), each run against its unit tests
 (``tools/test_pv_moment_table.py``), and of the case's script
 (``Tests/Canonical_RANS/PV_Moment_Table/pv_moment.py``, M), each run against that script's ``selftest``, in a scratch
-copy by ``tools/pv_moment_mutants.py``. All 82 are killed. M2, M23 and M27 survived a first run: a
+copy by ``tools/pv_moment_mutants.py``. All 87 are killed. M2, M23 and M27 survived a first run: a
 file with a table too many, coefficients that need more than three digits and a case on another mesh were added to
 the self-test. A script mutant counts as killed only when the self-test
 reports a failed expectation.
@@ -2488,6 +2488,12 @@ reports a failed expectation.
      - The command line prints F_x as F_z
    * - R34
      - The listing prints C_X twice
+   * - R35
+     - A file with the two run columns on some lines accepted
+   * - R36
+     - A slab wind of zero in a run column accepted
+   * - R37
+     - The two run columns exchanged
    * - M1
      - The tables in the file's order
    * - M2
@@ -2582,8 +2588,185 @@ reports a failed expectation.
      - A table 0.4 m from its place accepted
    * - M52
      - A lone angle at the high end kept
+   * - M54
+     - The interior rows' slab wind from the first of them
+   * - M55
+     - The slab wind over the inflow's speed, not its square
    * - M23
      - The table's coefficients written with 3 digits
+
+The one-line mutants of the torsion tool (``tools/pv_torsion.py``), each run against its unit tests
+(``tools/test_pv_torsion.py``) in a scratch copy by ``tools/pv_torsion_mutants.py``. All 80 are killed. T9, T11, T30, T34, T52
+and T62 survived a first run: a static angle on another line below the commanded one, a table that rests where two
+lines meet, a level moment in a wind that turns round, a wind 9° off the back and the damper's share of the tube's
+moment were added to the tests.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 8 92
+
+   * - Mutant
+     - Change
+   * - T1
+     - The damping of the structure left out of the motion
+   * - T2
+     - The wind's damping left out of the motion
+   * - T3
+     - The wind's damping with the other sign
+   * - T4
+     - The wind's damping without the relative speed's part
+   * - T5
+     - The wind's damping without the cosine
+   * - T6
+     - The larger damping where two lines meet
+   * - T7
+     - The static angle at the end of its line
+   * - T8
+     - A table without a static angle held at the end of its range
+   * - T9
+     - The static angle sought upwards only
+   * - T10
+     - The divergence factor on the wind's square
+   * - T11
+     - The flatter line at an angle of the table
+   * - T12
+     - A jump not seen
+   * - T13
+     - The line across an excluded range counted
+   * - T14
+     - An angle inside an excluded range accepted
+   * - T15
+     - The width's ratio not squared
+   * - T16
+     - The change of UN2 left out of the curve
+   * - T17
+     - The curve not put on the commanded angle's UN2
+   * - T18
+     - Own_width without the width
+   * - T19
+     - Turning without the change of UN2
+   * - T20
+     - Every table on the first row class's line
+   * - T21
+     - Euler steps in place of Runge-Kutta
+   * - T22
+     - The middle of a step at its start
+   * - T23
+     - The gusts' variance not kept
+   * - T24
+     - The gusts' time scale halved
+   * - T25
+     - The gusts start at rest
+   * - T26
+     - A table's series by its place in the file
+   * - T27
+     - The seed not used
+   * - T28
+     - One gust held through the run
+   * - T29
+     - A gust's load linear in the wind
+   * - T30
+     - A gust that turns the wind round loads the table as before
+   * - T31
+     - The mirrored table's range not checked
+   * - T32
+     - A table that leaves its range not reported
+   * - T33
+     - The peak from the last step
+   * - T34
+     - The tube's moment without its sign
+   * - T35
+     - A wind onto the back taken as one onto the front
+   * - T36
+     - The gust's k at the axis
+   * - T37
+     - The ratio on k, not its root
+   * - T38
+     - The peak wind without the peak factor
+   * - T39
+     - The peak from the mean wind
+   * - T40
+     - The load without the half
+   * - T41
+     - The load with one chord
+   * - T42
+     - The moment table's length for the farm's
+   * - T43
+     - The arm in chords taken as metres
+   * - T44
+     - The critical damping without the inertia
+   * - T45
+     - A negative damping not reported
+   * - T46
+     - A moment above the capacity not reported
+   * - T47
+     - Another array's geometry accepted
+   * - T48
+     - Upwind and downwind exchanged
+   * - T49
+     - Upwind not turned with the wind
+   * - T50
+     - A table beside the wind's path shelters
+   * - T51
+     - The azimuth from x
+   * - T52
+     - A wind onto the back called oblique
+   * - T53
+     - A missing gust constant accepted
+   * - T54
+     - A gust constant without effect accepted
+   * - T55
+     - A time step longer than the period allows accepted
+   * - T56
+     - A table's own values not checked
+   * - T57
+     - A table's own values not used
+   * - T58
+     - A NaN in the wind file accepted
+   * - T59
+     - A table twice in the wind file accepted
+   * - T60
+     - The angle's slope from the line below
+   * - T61
+     - The margin with the slope per unit of the curve
+   * - T62
+     - The tube's moment without the damper's
+   * - T63
+     - The output's commanded angle from the command line
+   * - T64
+     - A last list entry of --first-tables left out
+   * - T65
+     - The wind's damping with the slope of a table that turns its slab
+   * - T66
+     - The motion's wind damping without the slab wind at the angle
+   * - T67
+     - The load taken as linear between the moment table's angles
+   * - T68
+     - A table without a moment never leaves its angle
+   * - T69
+     - A table without a moment leaves to the flatter side
+   * - T70
+     - A table without a moment has no limit
+   * - T71
+     - The time step not checked against what the tables met
+   * - T72
+     - The time step's check without the wind's damping
+   * - T73
+     - The time step's check without a moment that falls
+   * - T74
+     - The time step's check without the wind that turns round
+   * - T75
+     - The lowest angle met not kept
+   * - T76
+     - A mean wind above a jump not reported
+   * - T77
+     - A peak wind above a jump not reported
+   * - T78
+     - An input file overwritten by the output
+   * - T79
+     - Tables that stand end to end shelter each other
+   * - T80
+     - An empty name of a file of tables taken as none
 
 The one-line mutants of the MOST friction-velocity solve with a heat flux (``Source/SurfaceLayer.cpp``), each run
 against ``SurfaceLayer.*`` on two ranks with the unit-test flags by ``tools/most_ustar_mutants.py`` (macOS arm64,
@@ -3187,6 +3370,14 @@ Current tests
        25° deck for 30 iterations on 1, 2 and 4 ranks gives the same rows (1e-6; the 10 digits written agree); the
        same comparison against the stored steady rows reports a difference in a load or in the slab's wind. Nightly: 25° and −25° to the steady verdict
        give the stored rows (1e-4). The other cases are run by hand (README).
+   * - ``pv_torsion_selftest`` (unit), ``pv_torsion_solver_file``
+     - The torsion of the tables (:ref:`pv-torsion`), registered when Python has numpy. Against closed forms: the static
+       twist and the divergence speed for a moment linear in the angle; the frequency and the logarithmic decrement of a free
+       decay; the amplitude and phase of the answer to a harmonic moment, with the error at half the step 1/16; the
+       wind's damping against the moment on the relative wind; the variance and the correlation of the gust series
+       (fixed seed), and the variance of the angle under them (4 %). The mirror image for a wind onto the back, the row classes,
+       a wind above a jump, the longest time step, every range check and refusal. In a farm of 1000 tables the front row's tables have the answer they have alone,
+       with each gust type. The second test runs the tool on the wind file that ``pv_moment_short_np4`` writes.
    * - ``pv_wind_selftest``, ``pv_wind_panels_ranks``, ``pv_wind_porous_ranks``, ``pv_wind_hill_ranks``,
        ``pv_wind_panels_plotfile``, ``pv_wind_porous_plotfile``, ``pv_wind_plotfile_detects_change``,
        ``pv_wind_porous_force`` (regression only), ``abort_pv_table_wind_no_stage``, ``abort_pv_table_wind_unsteady``,

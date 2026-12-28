@@ -626,7 +626,7 @@ Moment table of a tracker table
 ``Tests/Canonical_RANS/PV_Moment_Table`` holds resolved runs of an eight-row array of tracker tables at 19 angles and
 the table of moment and force coefficients they give, and ``tools/pv_moment_table.py`` reads that table. It is the
 first part of a simplified model of the tables' loading and movement: one torsion equation per table, driven by this
-table and the wind at each table of a farm run. The runs have 0.25 m cells along x and 0.05 m layers. The first row's
+table and the wind at each table of a farm run (:ref:`pv-torsion`). The runs have 0.25 m cells along x and 0.05 m layers. The first row's
 moment falls between 25° and 30°, either sign, because the cells close a narrower strip there, not because of the
 flow, and part of its fall between 45° and 55° has the same cause: do not take a slope across those pairs (Results,
 Limits). The solver has no new input;
@@ -659,7 +659,9 @@ The dimensional loads of a table in air of density :math:`\rho` are
 
 **The table.** The file has a ``geometry`` line (chord, pitch, axis height and table length, m), ``excluded``
 lines, and for each row class (``first``: the row the wind meets first; ``interior``: the mean of rows 5 to 7 of 8)
-one line ``angle C_M C_X C_Z`` per angle. Between two angles the reader interpolates linearly in the angle and
+one line ``angle C_M C_X C_Z WIDTH UN2_RATIO`` per angle. The last two columns are optional, on every line or on none:
+the closed width (m) and the run's :math:`\overline{|U|u_n}` over the square of its inflow's speed at 10 m. The loads
+do not use them; the torsion tool does (:ref:`pv-torsion`). Between two angles the reader interpolates linearly in the angle and
 returns the file's values at its angles; the slope :math:`\partial M_\beta/\partial\beta` is that of the line (the
 mean of the two lines that meet at an angle of the file). An angle outside its row class's range, or inside an
 ``excluded`` range, is refused with the file's name and the angle; for a wind onto the back the mirrored angle is
@@ -846,6 +848,265 @@ The script ``pv_moment.py`` of the case folder runs the cases, collects ``moment
 case, with the coefficients on the inflow's speed at 10 m and the centre of pressure as well), writes the table and
 checks that the table read back gives each run's moment and force.
 
+.. _pv-torsion:
+
+Torsion of the tables
+---------------------
+
+``tools/pv_torsion.py`` gives each table of a farm run one torsion equation. It reads the wind at every table
+(:ref:`pv-table-wind`) and the moment table (:ref:`pv-moment-table`), and writes one line per table: the static twist,
+the margin to static divergence, the damping with the wind's part, and the peak angle and moment under gusts. It is a
+Python tool (numpy) run after the farm run: the solver has no new input, and the tables' motion does not act back on
+the flow.
+
+.. code-block:: bash
+
+   python3 tools/pv_torsion.py wind.csv Tests/Canonical_RANS/PV_Moment_Table/moment_table.txt --out torsion.csv \
+       --geometry 2 6 1.5 7.8 --azimuth 270 --angle 15 \
+       --inertia 60 --stiffness 6000 --damping-ratio 0.05 --arm 0.25 --capacity 800 \
+       --gust factor --sigma-ratio 1 --peak-factor 3
+
+The numbers after ``--inertia`` are made up to show the call. They describe no product and no site.
+
+**Equation.** For a table at the angle :math:`\theta`, positive when its low edge meets the wind,
+
+.. math::
+
+   I\,\ddot\theta + c\,\dot\theta + K\,(\theta - \theta_0) = M(\theta_\mathrm{eff}, U),\qquad
+   c = 2\zeta\sqrt{K I},\qquad
+   M(\theta, U) = \tfrac{1}{2}\rho\,U^2 c_h^2 L\,\frac{F(\theta)}{G(\theta_0)},
+
+- :math:`I`, :math:`K`, :math:`\zeta`: the inertia about the axis (kg m²), the torsion stiffness (N m/rad) and the
+  damping ratio of one table; :math:`\theta_0`: the commanded angle, at which the farm run was made;
+- :math:`c_h`, :math:`L`: the chord and the length of a table; :math:`\rho`: the air's density;
+- :math:`U = |\overline{|U|u_n}|^{1/2}`, from ``un2``. For ``un2`` < 0 the mirror image is taken;
+- :math:`F`, :math:`G`: from the moment table, below.
+
+**The moment's curve.** ``--moment-curve`` sets :math:`F`. :math:`C_M s` and :math:`G` are linear between the table's
+angles, and their product is taken as linear on pieces of 0.1°:
+
+.. math::
+
+   F(\theta) = C_M(\theta)\,s(\theta)\,G(\theta),\qquad
+   s = \left(\frac{c_h\cos\theta}{b(\theta)}\right)^2,\qquad
+   G = \frac{\overline{|U|u_n}}{U_{10}^2},
+
+with :math:`b` the width of the strip of cells the table closed in the run and :math:`U_{10}` the inflow's speed at 10 m
+in that run (columns ``WIDTH`` and ``UN2_RATIO`` of the table's file).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 12 12 52
+
+   * - ``--moment-curve``
+     - :math:`s`
+     - :math:`G`
+     - Meaning
+   * - ``own_width_turning`` (default)
+     - as above
+     - as above
+     - The moment on the panel's own width, and the slab wind changing with the angle as in the runs
+   * - ``own_width``
+     - as above
+     - 1
+     - The slab wind stays as the farm run gives it
+   * - ``turning``
+     - 1
+     - as above
+     - The runs' own moments, with the fall at 25° to 30° that the cells cause
+   * - ``stored``
+     - 1
+     - 1
+     - The coefficients as ``tools/pv_moment_table.py`` returns them
+
+At the commanded angle the first two give the same moment, and so do the last two. They differ in the slope. The
+runs turn every row at once, so the change of :math:`G` holds the other rows' turning too: a table that twists alone
+keeps more of its wind. The default therefore usually has the smaller slope and stays inside its limits to a higher
+speed: at the whole angles from −54° to 54°, with six stiffnesses each, ``limit_factor`` (below) with ``own_width`` is
+0.25 to 1.0 times that with the default, never above it.
+**Run** ``own_width`` **as well where the margin matters, and use the lower of the two.** The largest slope of the
+lines that meet at the angle, per metre of table and per m²/s² of ``un2`` (:math:`\rho` = 1.225 kg/m³, first row), is
+the stiffness below which the table diverges:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 16 28 28 28
+
+   * - Angle (°)
+     - Moment (N m)
+     - Slope, ``own_width_turning`` (N m/rad)
+     - Slope, ``own_width`` (N m/rad)
+   * - −45
+     - −2.62
+     - −1.3
+     - 2.0
+   * - −35
+     - −2.27
+     - 0.8
+     - 2.1
+   * - −25
+     - −1.93
+     - 1.1
+     - 1.9
+   * - −15
+     - −1.35
+     - 2.3
+     - 5.6
+   * - −5
+     - −0.63
+     - 1.6
+     - 7.2
+   * - 0
+     - 0.00
+     - 7.1
+     - 7.2
+   * - 5
+     - 0.39
+     - 1.9
+     - 4.5
+   * - 15
+     - 1.00
+     - 1.8
+     - 4.5
+   * - 25
+     - 1.50
+     - 2.2
+     - 1.7
+   * - 35
+     - 1.78
+     - 1.0
+     - 1.8
+   * - 45
+     - 1.97
+     - −1.0
+     - 1.1
+
+The slope of ``own_width`` is the smaller one between 20° and 25°, either sign, and for the interior rows above 41°.
+
+**Motion.** The plate's own motion turns the wind it meets (quasi-steady theory). At the distance
+:math:`r` from the axis towards the edge that meets the wind (``--arm`` times the chord) the plate moves with
+:math:`r\dot\theta`, and to first order in :math:`r\dot\theta/U`
+
+.. math::
+
+   M(\theta_\mathrm{eff}, U) = M(\theta, U) - c_a\,\dot\theta,\qquad
+   c_a = \frac{r}{U}\left(M'\cos\theta + 2M\sin\theta\right),
+
+the first part from the angle and the second from the speed of the relative wind. :math:`M'` is the slope at a fixed
+slab wind, whatever the curve: a table's motion does not move the other rows. The sign of :math:`c_a` follows that of
+:math:`r`, and theory does not settle :math:`r` for a separated flow, so ``--arm`` has no default and the output gives
+the damping for the same arm on the other side too. ``--arm 0`` leaves the wind's damping out.
+
+**Static twist and margins.** The static angle is the first one the table meets as the wind rises from rest, solved
+exactly on each line of the curve. A table without a moment at its commanded angle stays there up to the wind in which
+the slope of its steeper side reaches :math:`K`; ``limit_factor`` ends there with ``jump``.
+
+- ``stiffness_margin``: :math:`1 - M'_s/K` at the static angle, :math:`M'_s` the slope of the chosen curve; the
+  steeper line where two meet. ``divergence_factor``: :math:`\sqrt{K/M'_s}`, the factor on the wind's speed at which that
+  slope reaches :math:`K`; infinite where the moment does not rise.
+- ``limit_factor``, ``limit``: the factor on the wind's speed up to which the static angle moves without a jump inside
+  the table's angles, and what ends it: ``jump``, ``range`` (the last angle of the table or an excluded range) or
+  ``none``. A moment that rises along its curve usually takes the table to ``range`` before the slope alone reaches
+  :math:`K`.
+- ``damping_ratio``: :math:`\zeta + c_a/(2\sqrt{K I})` at the static angle, the smaller value where two lines meet.
+  Below 0 a small motion grows. ``damping_ratio_other_edge``: with :math:`-r`.
+
+**Gusts.** ``--gust none`` is the default. The tool holds no gust constants: no source for them is given here, so each
+one is required with the gust type that uses it and refused with the others.
+
+- ``factor``: the peak wind is :math:`U + g\,\sigma_u`, :math:`\sigma_u = a\sqrt{k}`, with :math:`k` the slab's mean
+  (``k_slab``), :math:`a` = ``--sigma-ratio`` and :math:`g` = ``--peak-factor``. The peak angle is the static one
+  in that wind: the table's own swing is not in it.
+- ``random``: :math:`U(t) = U + \sigma_u n(t)`, :math:`n` a series of variance 1 whose correlation falls as
+  :math:`e^{-t/T}` (``--time-scale``), its own for each table (from ``--seed`` and the table's number). The equation is
+  marched by a fourth-order Runge–Kutta method from the static angle at rest.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 16 58
+
+   * - Input
+     - Default
+     - Range and meaning
+   * - ``--geometry``
+     - required
+     - Chord, pitch, axis height, table length, > 0 (m); the first three within 1 % of the moment table's
+   * - ``--azimuth``
+     - required
+     - ``pv.azimuth`` of the farm run, in [0, 360) degrees
+   * - ``--angle``
+     - required
+     - The commanded angle (``pv.tracker_angle`` of the farm run), in (−90, 90) degrees and inside the moment table
+   * - ``--inertia``, ``--stiffness``
+     - required
+     - Of one table, > 0 (kg m², N m/rad)
+   * - ``--damping-ratio``
+     - required
+     - Of the structure, in [0, 1)
+   * - ``--arm``
+     - required
+     - :math:`r` in chords, in [−0.5, 0.5]; positive towards the edge that meets the wind
+   * - ``--capacity``
+     - not checked
+     - The moment the tube can carry, > 0 (N m)
+   * - ``--air-density``
+     - 1.225
+     - > 0 (kg/m³)
+   * - ``--moment-curve``
+     - ``own_width_turning``
+     - The four of the table above; all but ``stored`` need the columns ``WIDTH`` and ``UN2_RATIO``
+   * - ``--first-tables``
+     - ``auto``
+     - The tables of the row class ``first``, the others being ``interior``. ``auto``: those with no table more than half a pitch
+       upwind whose centre is less than a table's length to the side (tables that stand end to end do not shelter each other). ``none``, or a list such as ``1-40,81``
+   * - ``--tables-file``
+     - none
+     - A CSV with the column ``table`` and any of ``row``, ``angle``, ``inertia``, ``stiffness``, ``damping_ratio``,
+       ``capacity``: values of single tables, with the same ranges; an empty entry keeps the command line's
+   * - ``--gust``
+     - ``none``
+     - ``none``, ``factor`` or ``random``
+   * - ``--sigma-ratio``
+     - none
+     - ``factor`` and ``random``: :math:`\sigma_u/\sqrt{k}`, in (0, 2]
+   * - ``--peak-factor``
+     - none
+     - ``factor``: in (0, 10]
+   * - ``--time-scale``
+     - none
+     - ``random``: > 0 (s)
+   * - ``--time-step``
+     - none
+     - ``random``: at most 1/5 of the time scale and, for each table between the angles and in the winds it meets,
+       1/20 of its period and one over its rate of damping, both with the wind's part (s). Checked again after the run,
+       which is refused with the step it needs
+   * - ``--duration``
+     - none
+     - ``random``: at least the time scale, at most 2 000 000 time steps (s)
+   * - ``--seed``
+     - none
+     - ``random``: a whole number ≥ 0
+
+**Output.** One line per table, in the wind file's order: ``table``, ``x``, ``y``, ``row``, ``un2``; ``off_normal``,
+the angle between the wind at the axis and the rows' normal (degrees); ``commanded_angle``, ``angle``, ``twist``
+(degrees); ``moment``, :math:`K(\theta - \theta_0)` at the static angle (N m); the margins and damping ratios above;
+``gust_factor``, the peak wind over the mean one (``factor`` only); ``peak_angle``, the angle farthest from the
+commanded one (degrees); ``peak_moment``, the largest moment in the tube, :math:`K(\theta - \theta_0) + c\,\dot\theta`
+(N m); ``utilisation``, its size over the capacity; ``status``. An entry without a value is empty. The status is ``ok``
+or one or more of these, joined by ``+``:
+
+- ``no_equilibrium``: no static angle inside the table's angles in the mean wind; ``gust_no_equilibrium``: none in the
+  peak wind;
+- ``past_jump``: ``limit_factor`` < 1 while a static angle exists: the mean wind is above a jump, and the angle is the
+  one behind it; ``gust_past_jump``: the peak wind of ``--gust factor`` is above a jump that the mean wind is not;
+- ``negative_damping``: ``damping_ratio`` < 0;
+- ``left_range``: the marched angle left the moment table's angles, so there is no peak;
+- ``over_capacity``: ``utilisation`` > 1.
+
+The tool ends normally with any status; the log counts them, and warns about tables whose wind is more than 10° off the
+rows' normal and about ``un2`` < 0. A farm of 1000 tables takes less than a second without a series and about 15 s with
+300 s at steps of 0.01 s (on one core of a cloud machine).
+
 Output
 ------
 
@@ -899,6 +1160,22 @@ Limits
   table's slope has the wrong sign for that reason; between 45° and 55° its sign is not known.
 - The moment table is of steady flow with all rows at one angle: no damping by a table's motion, no gusts, no row that
   turns alone. Its slope is at a fixed :math:`\overline{|U|u_n}`.
+- The torsion tool (:ref:`pv-torsion`) is a quasi-steady model on that table and inherits its limits:
+
+  - Quasi-steady theory does not hold vortex shedding, lock-in or the delay of the flow behind a fast motion, so a speed
+    at which the damping vanishes is an estimate. Its sign depends on ``--arm``, which no measurement here sets.
+  - A table is one rigid body with one angle: no bending, no stresses, no twist along a tube that several tables share.
+  - A gust is a change of the speed along the mean wind, the same over the whole table. Up- and downward gusts are left
+    out: a table at 0° has no moment and so no gust response here, though its margin to divergence is given.
+  - The scaling to the panel's own width removes most of the first row's false fall at 25° to 30°. It does not repair
+    the interior rows: from 25° up their :math:`C_M s` falls (negative damping for a positive arm), and with the default
+    curve the load falls between 15° and 20° too, for reasons that include the cells, the rows' differences and the weak
+    slab wind. Do not use the interior rows' margins or damping there.
+  - Rows 2 to 4 take the class ``interior`` and the lee row too, unless ``--tables-file`` says otherwise.
+  - The farm run and the moment table must be of the same array. The stored porous table (low edge at 0.8 m) and the stored
+    moment table (axis at 1.5 m) are not: a farm of porous rows needs a porous table for its own geometry. The first two
+    rows' ``un2`` of a porous run is 67 % and 49 % low (:ref:`pv-table-wind`), so their twist is too small.
+  - Nothing here has been compared with measurements or with resolved tables that turn.
 - An interior load is as good as the slab wind it is multiplied by matches the runs': the interior force changes little
   with the angle while the slab wind falls.
 - A table 7.8 m long blocks all 8 m of the periodic span; the coefficients divide by 7.8 m and are 2.6 % high per metre

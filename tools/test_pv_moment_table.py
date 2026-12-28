@@ -191,6 +191,18 @@ class Parser(unittest.TestCase):
         self.bad("geometry 2 6 1.5 7.8\nrow a\n-90 0 0 0\n10 1 0 0\n", "inside (-90, 90)")
         self.bad("geometry 2 6 1.5 7.8\nrow a\n0 0 0 0 0\n10 1 0 0\n", "bad.txt:3: expected 4 numbers, got 5")
 
+    def test_run_columns(self):
+        # WIDTH and UN2_RATIO, on every line or on none; the coefficients do not see them
+        head = "geometry 2 6 1.5 7.8\nrow a\n"
+        t = mt.parse(head + "0 0 3 4 2 0.5\n10 1 5 6 1.5 0.25\n")
+        self.assertEqual(t.runs, {"a": [(2.0, 0.5), (1.5, 0.25)]})
+        self.assertEqual(t.rows, {"a": [(0.0, 0.0, 3.0, 4.0), (10.0, 1.0, 5.0, 6.0)]})
+        self.assertEqual(mt.parse(self.GOOD).runs, {})
+        self.bad(head + "0 0 0 0 2 0.5\n10 1 0 0\n", "bad.txt:4: expected 6 numbers, got 4")
+        self.bad(head + "0 0 0 0\n10 1 0 0 2 0.5\n", "bad.txt:4: expected 4 numbers, got 6")
+        self.bad(head + "0 0 0 0 0 0.5\n10 1 0 0 2 0.5\n", "bad.txt:3: WIDTH and UN2_RATIO must be > 0")
+        self.bad(head + "0 0 0 0 2 0\n10 1 0 0 2 0.5\n", "WIDTH and UN2_RATIO must be > 0")
+
     def test_excluded_gap_accepted(self):
         t = mt.parse("excluded 0 10\ngeometry 2 6 1.5 7.8\nrow a\n-10 -2 0 0\n0 0 0 0\n10 1 0 0\n20 3 0 0\n")
         with self.assertRaises(mt.TableError):

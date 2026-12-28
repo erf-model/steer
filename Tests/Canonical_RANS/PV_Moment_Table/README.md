@@ -44,6 +44,9 @@ normal), and 25 degrees of either sign on three other meshes:
 - `moment_results.csv`: one line per row of tables of every case (columns below).
 - `moment_table.txt`: the table, written from the results by `pv_moment.py table`.
 - `../../../tools/pv_moment_table.py`: the table's reader, with `tools/test_pv_moment_table.py`.
+- `../../../tools/pv_torsion.py`: the twist of each table of a farm run from this table and the wind at every table, with
+  `tools/test_pv_torsion.py` (`docs/pv_arrays.rst`, Torsion of the tables). It uses the table's last two columns, `WIDTH` (the
+  closed width) and `UN2_RATIO` (`un2 / u_ref^2`; the mean over the interior rows).
 
 Columns of `moment_results.csv` (loads per unit density, as `pv.force_file` writes them):
 
@@ -238,6 +241,8 @@ inflow's angle, are 1.01 (moment), 1.04 (F_x) and 1.01 (F_z) of the head-on firs
 | `pv_moment_table_current` | smoke | `moment_table.txt` is the table of `moment_results.csv` |
 | `pv_moment_table_reproduces_runs` | smoke | the table read back gives each run's moment and force (1e-8) |
 | `pv_moment_short_np1`, `_np2`, `_np4` (each with `_rows`), `pv_moment_short_same` | smoke | 30 iterations of `p25` on 1, 2 and 4 ranks: the same rows (1e-6; the 10 digits written agree; `fy`, zero but for round-off, is compared against `fx`) |
+| `pv_torsion_selftest` | unit | the torsion tool's closed forms (needs numpy) |
+| `pv_torsion_solver_file` | smoke | the torsion tool on the wind file that `pv_moment_short_np4` writes: one table of eight in the first row, a twist of 0.33 degrees (needs numpy) |
 | `pv_moment_short_same_detects_change` | smoke | the same comparison against the stored steady rows reports a difference in a load or in the slab's wind |
 | `pv_moment_p25`, `pv_moment_m25` (each with `_rows` and `_stored`) | nightly | the two cases to the steady state give the stored rows (1e-4) |
 

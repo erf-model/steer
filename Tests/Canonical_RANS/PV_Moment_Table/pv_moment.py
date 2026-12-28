@@ -330,7 +330,7 @@ def read_rows(path):
 
 
 def table_points(rows):
-    """Row class -> [(angle, cm, cx, cz)] from the steady cases (steady()) of the table, ascending in angle, and the excluded
+    """Row class -> [(angle, cm, cx, cz, width, un2 / u_ref^2)] from the steady cases (steady()) of the table, ascending in angle, and the excluded
     ranges [(lo, hi, why)].
 
     A range is excluded where no steady run stands behind a line between two angles: between the neighbours of a
@@ -353,9 +353,13 @@ def table_points(rows):
         if not all(steady(r) for r in mine.values()):
             unsteady.append(angle)
             continue
-        out["first"].append((angle,) + tuple(mine[FIRST][k] for k in ("cm", "cx", "cz")))
+
+        def run(rows):          # the closed width, the same at every row, and the slab wind on the inflow's
+            return mine[rows[0]]["width"], sum(mine[r]["un2"] / mine[r]["u_ref"] ** 2 for r in rows) / len(rows)
+
+        out["first"].append((angle,) + tuple(mine[FIRST][k] for k in ("cm", "cx", "cz")) + run((FIRST,)))
         out["interior"].append((angle,) + tuple(sum(mine[r][k] for r in INTERIOR) / len(INTERIOR)
-                                                for k in ("cm", "cx", "cz")))
+                                                for k in ("cm", "cx", "cz")) + run(INTERIOR))
     for pts in out.values():
         pts.sort()
     angles = [p[0] for p in out["first"]]
@@ -403,14 +407,16 @@ def table_text(rows):
          "# UN2: the mean of |U| u_n over the slab the table stands in (low edge to top edge, at least 0.1 chords up",
          "# from the low edge; its own pitch), as un2 of pv.table_wind_file.",
          "# ANGLE (degrees) is positive when the low edge meets the wind.",
+         "# WIDTH: the strip of cells the table closed in the run (m). UN2_RATIO: the run's UN2 over the square of its",
+         "# inflow's speed at 10 m (the interior rows: the mean). The loads do not use them; tools/pv_torsion.py does.",
          "# geometry CHORD PITCH AXIS_HEIGHT TABLE_LENGTH (m)",
          f"geometry {CHORD:g} {PITCH:g} {AXIS:g} {TABLE_LENGTH:g}"]
     for lo, hi, why in gaps:
         t += [f"# no steady run stands between these two angles: {why}", f"excluded {lo:.10g} {hi:.10g}"]
     for name in ("first", "interior"):
         what = f"row {FIRST}" if name == "first" else f"the mean of rows {', '.join(str(r) for r in INTERIOR)}"
-        t += [f"# {what} of {ROWS}", f"row {name}", "# ANGLE C_M C_X C_Z"]
-        t += [f"{p[0]:.10g} {p[1]:.9e} {p[2]:.9e} {p[3]:.9e}" for p in pts[name]]
+        t += [f"# {what} of {ROWS}", f"row {name}", "# ANGLE C_M C_X C_Z WIDTH UN2_RATIO"]
+        t += [f"{p[0]:.10g} {p[1]:.9e} {p[2]:.9e} {p[3]:.9e} {p[4]:g} {p[5]:.9e}" for p in pts[name]]
     return "\n".join(t) + "\n"
 
 
@@ -631,7 +637,8 @@ def selftest():
         for row in range(1, ROWS + 1):
             r = dict.fromkeys(FIELDS, 0.0)
             r.update(case=case, angle=ang, ustar=params(case)["ustar"], direction=0.0, row=row, iterations=10,
-                     converged=conv, residual_max=1.0, un2=2.0 + row, cm=0.01 * ang + row + 1 / 3, cx=0.1 * row, cz=-0.2 * row)
+                     converged=conv, residual_max=1.0, un2=2.0 + row, u_ref=4.0,
+                     width=blocked_width(ang), cm=0.01 * ang + row + 1 / 3, cx=0.1 * row, cz=-0.2 * row)
             r["moment"] = 0.5 * r["un2"] * CHORD ** 2 * TABLE_LENGTH * r["cm"]
             r["fx"] = 0.5 * r["un2"] * CHORD * TABLE_LENGTH * r["cx"]
             r["fz"] = 0.5 * r["un2"] * CHORD * TABLE_LENGTH * r["cz"]
@@ -657,6 +664,9 @@ def selftest():
     expect("the table read back: the first row's F_x", got["fx"], rows[16]["fx"], 1e-9)
     expect("the table read back: interior C_M between 5 and 10 degrees", table.coefficients("interior", 7.5)[0],
            0.075 + 6 + 1 / 3, 1e-9)
+    expect("the table read back: the closed width at 10 degrees", table.runs["first"][3][0], 2.0)
+    expect("the table read back: the first row's slab wind on the inflow's speed", table.runs["first"][3][1], 3.0 / 16)
+    expect("the table read back: the interior rows' slab wind on the inflow's speed", table.runs["interior"][3][1], 8.0 / 16)
     # a case that is not steady between two steady ones: its neighbours' gap is excluded; where that gap meets the
     # flat table's, the two are one range and the angle between them is left out
     more = [dict(r) for r in rows]
@@ -664,7 +674,7 @@ def selftest():
         for row in range(1, ROWS + 1):
             r = dict.fromkeys(FIELDS, 0.0)
             r.update(case=case, angle=params(case)["angle"], ustar=USTAR, row=row, converged=conv, residual_max=1.0, un2=1.0,
-                     cm=1.0)
+                     u_ref=1.0, width=1.0, cm=1.0)
             more.append(r)
     pts, gaps = table_points(more)
     want = [-20.0, -15.0, 5.0, 10.0, 20.0, 25.0]
