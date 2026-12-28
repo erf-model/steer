@@ -9,7 +9,7 @@ import math
 import os
 import re
 
-from . import atmosphere, fetch, geo, grid, gryning, jet, landscape, presets, slope_wind, wind, wind_grid
+from . import atmosphere, fetch, geo, grid, gryning, jet, landscape, presets, slope_wind, stability, wind, wind_grid
 from .errors import CaseError
 from .terrain import Frame
 
@@ -746,6 +746,8 @@ def resolve(case, given, base_dir):
         raise CaseError(problems)
     plan.frame = frame
     _resolve_mesh(case, frame, problems, plan)
+    case, given = stability.apply(case, given, problems, plan)
+    plan.case = case                                     # with the keys that stability.time sets
     _resolve_wind(case, given, problems, plan, base_dir)
     _resolve_atmosphere(case, given, problems, plan)
     _resolve_surface(case, given, problems, plan, base_dir)

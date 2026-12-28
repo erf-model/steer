@@ -314,6 +314,29 @@ SPEC = {
             "format": Key("choice", "erf", "erf or xyz (buildings.format).", choices=("erf", "xyz")),
         },
     },
+    "stability": {
+        "time": Key("any", None, "Local date and time, YYYY-MM-DD HH:MM: the arriving air is made stable, neutral or unstable as "
+                    "the sun, the clouds and the wind at that time make it. The tool sets atmosphere.theta with the heat flux or the "
+                    "sounding and, in stable air, wind.profile and wind.obukhov_length. Not with atmosphere.theta, "
+                    "surface_heat_flux, lapse_rate, inversion, sounding or latitude, wind.obukhov_length, a wind.profile other than "
+                    "gryning, a geostrophic or couette drive, wind.speed_grid, wind.upstream_roughness: auto, slope_wind.time or "
+                    "solver.mode: mass_consistent. Needs domain.center_lat_lon (for stable air 5 degrees or more from the equator), "
+                    "wind.speed and wind.height. Absent: the air is what atmosphere says."),
+        "utc_offset": Key("number", None, "Local time less UTC (-7 for MST, -6 for MDT). Required with time.", unit="h",
+                          lo=-12.0, hi=14.0),
+        "air_temperature": Key("number", None, "Air temperature near the ground, for its radiation. Required with time.",
+                               unit="degrees C", lo=-60.0, hi=60.0),
+        "cloud_cover": Key("number", 0.0, "Share of the sky covered by cloud.", lo=0.0, hi=1.0),
+        "albedo": Key("number", 0.25, "Share of the sunlight the ground reflects (WindNinja: grass and brush 0.25, trees "
+                      "0.1).", lo=0.0, hi=1.0),
+        "bowen_ratio": Key("number", 1.0, "Sensible over latent heat flux of the ground by day (WindNinja: 1).", lo=0.0,
+                           lo_open=True),
+        "ground_heat_fraction": Key("number", 0.15, "Share of the net radiation that goes into the soil by day (WindNinja: "
+                                    "0.15).", lo=0.0, hi=1.0, hi_open=True),
+        "very_stable": Key("choice", "refuse", "A calm night whose Obukhov length is below 10 m, where the data of the wind "
+                           "profile end. refuse: the case is not written. limit: 10 m is taken, and a note says so.",
+                           choices=("refuse", "limit")),
+    },
     "slope_wind": {
         "time": Key("any", None, "Local date and time, YYYY-MM-DD HH:MM: adds the wind the sun and the cooling ground drive up "
                     "and down the slopes at that time, a layer on the finished wind (init.slope_wind_file): on the fast wind "
@@ -406,6 +429,7 @@ SECTION_DOC = {
     "wind": "Speed, direction and what drives the flow.",
     "atmosphere": "Potential temperature, the Rayleigh layer and rotation.",
     "surface": "Roughness, canopy and buildings.",
+    "stability": "Stable, neutral or unstable air from the date, the time, the clouds and the wind.",
     "slope_wind": "Winds up and down the slopes, driven by the sun.",
     "model": "Closure settings.",
     "solver": "The steady iteration.",

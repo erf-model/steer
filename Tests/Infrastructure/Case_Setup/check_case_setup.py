@@ -55,7 +55,12 @@ The checks pin closed forms, not the code's own output:
   adjustment printed in log.txt lowers the divergence by 1e6 or more (1e3 in single precision);
 - landscape: over a 25 m landscape file of grass and of forest with clearings, on a plane, STEER's z0 (the mean of
   its logarithm), its canopy drag summed over each column (cd times the mean leaf area index), the height it reaches
-  (the trees') and the plane's slope are the values by hand (1e-5; the ground 1e-3 m).
+  (the trees') and the plane's slope are the values by hand (1e-5; the ground 1e-3 m);
+- stability: on a sunny afternoon the heat that the air gains between 1 and 8 km from the inflow face is the heat flux of
+  the energy balance, 0.188 K m/s (5 %);
+- stability_night: on a clear night the first column's wind has the shape of the stable log law with the Obukhov length of
+  the energy balance, 63 m (2 %), its temperature is Dyer's for that length, held to the outflow (0.01 K), and 9 km from the
+  inflow face the wind at 50 and 100 m is within 10 % of the first column's.
 """
 import argparse
 import json
@@ -180,6 +185,47 @@ def check_jet(folder):
     check("9 km: the largest speed (m/s)", u[top], speed, 2e-2, "rel")
     check("9 km: its height (m)", z[top], height, 25.0, "abs")
     check("9 km: speed at 10 m (m/s)", log_interp(z, u, HEIGHT), ten, 0.15, "rel")
+
+
+def check_stability(folder, single):
+    """The heat that the air of stability.yaml has gained between 1 km and 8 km from the inflow face: the sum over a column
+    of u (theta - 300 K) dz grows by the kinematic heat flux (K m/s) per metre."""
+    if not single:                                   # the verdict needs double precision (docs/limitations.rst)
+        check("STEER's steady verdict", steady(folder), 1.0, 0.0, "abs")
+    flux = 0.188                             # the summary's 223 W/m2 over rho cp at 26 degrees C, 1187 J/m3/K
+    hdr, data = erf_plotfile.read_fields(last_plotfile(folder), ["u", "theta", "z"])
+    dx, carried = hdr["dx"][0], []
+    for i in (int(1000.0 / dx), int(8000.0 / dx)):
+        z, below, total = data["z"][i][0], 0.0, 0.0
+        for k in range(len(z)):
+            depth = 2.0 * (z[k] - below)     # flat ground: the cells' centres give the layers
+            below += depth
+            total += data["u"][i][0][k] * (data["theta"][i][0][k] - 300.0) * depth
+        carried.append((i, total))
+    (a, first), (b, last) = carried
+    check("heat gained per metre of ground (K m/s)", (last - first) / ((b - a) * dx), flux, 5e-2, "rel")
+
+
+def check_stability_night(folder, single):
+    """The stable air of stability_night.yaml at the inflow face and 9 km from it."""
+    if not single:                                   # the verdict needs double precision (docs/limitations.rst)
+        check("STEER's steady verdict", steady(folder), 1.0, 0.0, "abs")
+    speed, obukhov = 4.9, 63.0                       # the length the summary gives
+    hdr, data = erf_plotfile.read_fields(last_plotfile(folder), ["u", "theta", "z"])
+    far = int(9000.0 / hdr["dx"][0])
+    z, u = data["z"][0][0], data["u"][0][0]
+    ustar = 0.41 * speed / (math.log((HEIGHT + Z0) / Z0) + 5.0 * HEIGHT / obukhov)
+    low = [k for k in range(len(z)) if z[k] < 20.0]
+    for k in low:
+        check("first column: speed at %.3g m (m/s)" % z[k], u[k],
+              ustar / 0.41 * (math.log((z[k] + Z0) / Z0) + 5.0 * z[k] / obukhov), 2e-2, "rel")
+    slope = 5.0 * ustar ** 2 * 300.0 / (0.41 ** 2 * 9.81 * obukhov ** 2)          # theta* = u*^2 theta0/(kappa g L)
+    for i in (0, far):
+        check("column %d: warmer than the ground at %.3g m (K)" % (i, z[low[-1]]), data["theta"][i][0][low[-1]] - 300.0,
+              slope * z[low[-1]], 1e-2, "abs")
+    for height in (50.0, 100.0):
+        check("9 km: speed at %g m over the first column's" % height,
+              log_interp(z, data["u"][far][0], height) / log_interp(z, u, height), 1.0, 0.1, "abs")
 
 
 def grid_wind(x, y):
@@ -576,7 +622,8 @@ def main():
         argv, extra = argv[:n], argv[n + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("case", choices=("flat_sweep", "flat_nest", "column_target", "column_axis", "hill", "upstream", "gryning", "jet",
-                                     "wind_grid", "wind_grid_uniform", "wind_grid_adjust", "fast", "landscape"))
+                                     "wind_grid", "wind_grid_uniform", "wind_grid_adjust", "fast", "landscape",
+                                     "stability", "stability_night"))
     ap.add_argument("--steer", required=True, help="the STEER executable")
     ap.add_argument("--mpi", default="", help="the launcher run.sh puts before STEER (empty: none)")
     ap.add_argument("--precision", choices=("DOUBLE", "SINGLE"), default="DOUBLE", help="STEER's precision "
@@ -631,6 +678,10 @@ def main():
         check_gryning(opts.case)
     elif opts.case == "jet":
         check_jet(opts.case)
+    elif opts.case == "stability":
+        check_stability(opts.case, opts.precision == "SINGLE")
+    elif opts.case == "stability_night":
+        check_stability_night(opts.case, opts.precision == "SINGLE")
     elif opts.case == "wind_grid":
         check_wind_grid_faces(opts.case, opts.precision == "SINGLE")
     elif opts.case == "wind_grid_uniform":

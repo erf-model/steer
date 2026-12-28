@@ -4213,7 +4213,7 @@ Current tests
        ``rt_case_setup_column_axis``, ``rt_case_setup_hill``, ``rt_case_setup_upstream``,
        ``rt_case_setup_gryning``, ``rt_case_setup_jet``, ``rt_case_setup_wind_grid``,
        ``rt_case_setup_wind_grid_uniform``, ``rt_case_setup_wind_grid_adjust``, ``rt_case_setup_fast``,
-       ``rt_case_setup_landscape``
+       ``rt_case_setup_landscape``, ``rt_case_setup_stability``, ``rt_case_setup_stability_night``
      - The case set-up tool end to end (``Tests/Infrastructure/Case_Setup``, :doc:`case_setup`): a YAML file
        becomes a case folder, its decks pass the deck checker, ``run.sh`` runs STEER on 2 ranks, and the result
        meets the closed forms the YAML file asks for (``fast``: its plotfile equals that of a hand-written deck byte
@@ -4385,7 +4385,8 @@ Current tests
        ``steer_projects_selftest``, ``steer_site_selftest``, ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_forecast_selftest``,
        ``steer_hourly_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
        ``steer_gryning_selftest``, ``steer_jet_selftest``, ``steer_wind_grid_selftest``,
-       ``steer_presets_selftest``, ``steer_slope_wind_selftest``, ``steer_landscape_selftest``
+       ``steer_presets_selftest``, ``steer_slope_wind_selftest``, ``steer_stability_selftest``,
+       ``steer_landscape_selftest``
      - The Python unit tests of the deck checker (standard library only), the case set-up tool, the terrain
        download (on tiles made in the test, no network), the STEER window (offscreen; the tests of its pages
        skip without PySide6: they type wrong values into every field, open project files with wrong types in every setting, run a stand-in for steer that settles, diverges,
@@ -4419,7 +4420,10 @@ Current tests
        mutants, all killed), and the slope wind (``slope_wind``: the sun against the examples of NREL's SOLPOS and Solar
        Position Algorithm, the shadow of a wall, the height and length of a straight slope, the night's heat flux against its
        equations solved by bisection, the speeds by hand, the decks, ``run.sh`` with a fake steer and the refusals;
-       ``tools/slope_wind_mutants.py`` runs 80 one-line mutants, all killed), and the landscape file (``surface.landscape``: the reader against bytes written in the
+       ``tools/slope_wind_mutants.py`` runs 80 one-line mutants, all killed), and the arriving air from the date (``stability``: every class of the
+       table and its limits, the heat flux by hand, the night's Obukhov length against its equations, a nested patch, the decks byte for byte
+       against those of a case that gives the same keys, the limits and the refusals;
+       ``tools/stability_mutants.py`` runs 69 one-line mutants, all killed), and the landscape file (``surface.landscape``: the reader against bytes written in the
        test and against GDAL's driver, the heights by hand from the fuel tables, the order of the rules, the canopy,
        the averages, the units and the refusals; the landscape GeoTIFF tests and the comparison with GDAL skip
        without rasterio, which the CI jobs do not have; ``tools/landscape_mutants.py`` runs 82

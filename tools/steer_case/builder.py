@@ -116,7 +116,7 @@ class Builder:
 
     def prepare_data(self):
         p, t = self.plan, self.case["terrain"]
-        self.notes += presets.notes(p)
+        self.notes += presets.notes(p) + p.air_notes
         if p.terrain_file is not None:
             kept = {}                  # the raster, read and filled once
             self.terrain = terrain_mod.prepare(p.terrain_file, t["format"], t["coordinates"], p.frame, p.margin,
@@ -688,6 +688,10 @@ class Builder:
         else:
             deck.set("bc.surface_z0", float(p.surface_roughness))
         self._theta(deck)
+        if p.theta == "frozen":                        # as the parent's; without it STEER solves the patch's theta
+            deck.set("abl.theta", "frozen")
+        elif p.theta == "surface_flux":                # abl.theta would want an outflow face, which a patch does not have
+            deck.set("bc.surface_stability", "heat_flux")
         self._damping(deck)
         if p.geostrophic:
             deck.section("Rotation")
@@ -890,6 +894,7 @@ def build(case, given, base_dir, dry_run=False, overwrite=False, check=True):
     (the terrain file is still read, so its problems show).
     """
     plan = resolve(case, given, base_dir)
+    case = plan.case                   # with the keys that stability.time sets
     builder = Builder(plan)
     result = Result()
     out_root = case["case"]["output_dir"]

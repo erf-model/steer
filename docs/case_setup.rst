@@ -1084,6 +1084,125 @@ excess comes from the weight. The meshes differ less: 0.5 m/s RMS between ``coar
 - **Ranks.** STEER gives each rank whole boxes of up to ``mesh.max_grid_size`` cells a side. ``coarse`` over a square is one box of 64 ×
   64, so a second rank has nothing to do; set ``mesh.max_grid_size: 32`` for up to four.
 
+.. _stability-from-time:
+
+Stable or unstable air from the date and the clouds
+---------------------------------------------------
+
+The air is warmed by sunlit ground and cooled by the ground at night. Without further keys STEER's air is neutral at any hour.
+``stability.time`` sets the temperature of the arriving air, and at night the shape of its wind profile, for one moment.
+
+.. code-block:: yaml
+
+   domain:
+     center_lat_lon: [40., -105.]
+   wind: {speed: 4., height: 10., direction: 270.}
+   stability:
+     time: 2026-07-15 14:00      # local time
+     utc_offset: -6              # local time less UTC, hours
+     air_temperature: 26.        # degrees C, near the ground
+     cloud_cover: 0.3            # optional
+
+``case_summary.txt`` gives the sun's height, the class, the heat flux, and each key the tool set.
+
+**Method.** All of it is in ``tools/steer_case/stability.py``, on level ground at the domain's centre.
+
+#. *Kind of air.* The Pasquill class follows from the sunlight :math:`Q_s` on the ground (the formula of :ref:`slope-winds`), the
+   cloud cover and the wind at 10 m. That wind follows from ``wind.speed`` by the neutral log law while the sun is up, and by the
+   log law of stable air at night. The table is WindNinja's:
+
+   .. list-table::
+      :header-rows: 1
+
+      * - Sunlight, W/m²
+        - Class, and the 10 m wind (m/s) from which it holds
+      * - over 600
+        - A; AB from 2; B from 3; C from 5
+      * - over 350, up to 600
+        - AB; B from 2; BC from 3; CD from 5; D from 6
+      * - over 0, up to 350
+        - B; C from 2; D from 5
+      * - none, cloud over 0.5
+        - E; D from 3
+      * - none, cloud up to 0.5
+        - F; E from 3; D from 5
+
+   A to CD are unstable air, D is neutral, E and F are stable.
+#. *Strength.* The ground's heat flux :math:`Q_h` is that of :ref:`slope-winds`, for level ground. At night the same equations give
+   the Obukhov length :math:`L`; here they take the wind as it is given, without a least value.
+#. *Keys.* The tool sets keys the case description already has. A case that gives them by hand has the same deck.
+
+   .. list-table::
+      :header-rows: 1
+
+      * - Air
+        - Keys the tool sets
+      * - neutral
+        - none
+      * - unstable
+        - ``atmosphere.theta: surface_flux`` and ``atmosphere.surface_heat_flux`` :math:`= Q_h/(\rho c_p)`. The wind profile stays the
+          log law, or ``gryning`` where the case asks for it and the wind is strong enough (:math:`L` of -50 m or further from 0;
+          6.4 m/s at 10 m in the example above).
+      * - stable
+        - ``wind.profile: gryning``, ``wind.obukhov_length`` :math:`= L`, ``atmosphere.theta: frozen`` and ``atmosphere.sounding``: the
+          surface layer's temperature up to :math:`z = L`, then 0.01 K/m up to 1000 m and 0.0033 K/m above.
+
+Around sunrise and sunset the sun is up while the ground still cools the air; the class and the heat flux then disagree. The air is then
+neutral, and the summary says so. The same holds over ground that reflects most of the sunlight, such as snow, and on a warm cloudy night.
+
+A nested patch (``nests``) holds the temperature of its parent, or has the same heat flux.
+
+**Limits.**
+
+- *Stable air: the wind near the ground does not keep its profile.* It grows on its way from the inflow face, as the closure mixes
+  more than the profile's stability allows. Over flat ground, with z0 = 0.03 m, 100 m cells and a first layer of 4 m:
+
+  .. list-table::
+     :header-rows: 1
+
+     * - ``wind.speed`` at 10 m
+       - :math:`L`
+       - 10 m wind after 2, 6 and 9 km
+       - Change after 9 km at 10, 50 and 100 m
+     * - 3 m/s
+       - 13 m
+       - 4.7, 5.2, 5.0 m/s
+       - +65 %, -1 %, -12 %
+     * - 4 m/s
+       - 33 m
+       - 4.9, 5.6, 5.6 m/s
+       - +39 %, +9 %, -5 %
+     * - 4.9 m/s
+       - 63 m
+       - 5.3, 5.7, 5.6 m/s
+       - +14 %, +2 %, -4 %
+
+  A wall law with the ground's cooling, with the temperature held or solved, gave rises of 15 to 66 %. Read the wind near the ground
+  of such a run as an upper estimate over open ground.
+- *Stable air: no buoyancy force.* The temperature is held at each height above the ground. It weakens the turbulence and does not push
+  the wind: no air blocked by or led around a hill, no lee waves, and no cold air that drains down a slope. Over a smooth hill 200 m
+  high, 3 to 4.9 m/s became steady in about 160 iterations. Over a plateau of 300 m with an edge of 8.5 degrees, 4 m/s did not in 1500.
+- On a clear night with little wind :math:`L` is shorter than 10 m, where the data of the wind profile end. The case is then not
+  written. ``stability.very_stable: limit`` takes the air of 10 m, and the summary gives both lengths. Over z0 = 0.03 m under a clear sky at
+  20 °C this is so for 2.5 m/s at 10 m, and not for 4 m/s. The message names the least wind. With the wind given at 100 m or
+  higher, the profile itself needs more wind than :math:`L` does (12.1 m/s at 200 m). With 2 m/s given at 50 m or higher, ``limit``
+  may be refused too; the message then leaves it out.
+- Stable air needs ``mesh.hierarchy_levels`` of 2 or more, as any ``atmosphere.theta: frozen`` does.
+- With less than 2 m/s at 10 m the run may not become steady, and the summary says so. Over a hill 200 m high, with 100 m cells, a heat
+  flux of 0.18 K m/s gave steady runs with 2 m/s and more, and none with 0.5, 1 or 1.5 m/s in over 3000 iterations.
+- The air's density is that of sea level, as in WindNinja. At 1600 m the kinematic heat flux is about 18 % too small, at 3000 m 31 %.
+- The heat flux does not change over the ground: no sunny and shaded slopes, and one albedo, Bowen ratio and soil share. The
+  temperature of the arriving air has no history of the day, and no inversion over the heated layer.
+- A strong wind by day in weaker sun (class D) is run as neutral air, though its heat flux may be over 100 W/m².
+- WindNinja takes the class from the wind at the height it is given at and from the sun on each cell's slope, and turns it into a weight of its
+  mass-consistent adjustment. This tool uses the wind at 10 m and level ground, and gives the solver a temperature. The two programs
+  therefore share the table and not the result.
+- The method has not been compared with measurements.
+- It is not used together with ``slope_wind.time``, ``solver.mode: mass_consistent``, a geostrophic or couette drive, a gridded wind or
+  ``wind.upstream_roughness: auto``. The wind of
+  a library made from such a case does not scale with the speed unless the air is neutral: ``fit`` and ``forecast`` of
+  ``make_steer_library.py`` refuse it, the other commands do not look.
+
 .. _slope-winds:
 
 Slope winds from the sun
@@ -2764,7 +2883,8 @@ behavior fuel models: a comprehensive set for use with Rothermel's surface fire 
 WindNinja tabulates them. The rules that turn fuels and canopy into roughness are those of `WindNinja
 <https://github.com/firelab/windninja>`_, a work of the U.S. government in the public domain; we thank its authors at
 the Missoula Fire Sciences Laboratory. ``slope_wind`` follows WindNinja's diurnal model in the same way
-(``src/ninja/cellDiurnal.cpp``, ``solar.cpp``, ``Shade.cpp``); its formulas are written again here and no code is copied. The sun's
+(``src/ninja/cellDiurnal.cpp``, ``solar.cpp``, ``Shade.cpp``); its formulas are written again here and no code is copied. ``stability`` uses the class table of
+its ``stability.cpp`` and the same heat flux. The sun's
 position uses the low-precision formulas of the Astronomical Almanac, as NREL's SOLPOS does; its tests use the examples published
 with SOLPOS and with NREL's Solar Position Algorithm (Reda and Andreas, NREL/TP-560-34302). We thank their authors.
 
