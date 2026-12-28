@@ -52,7 +52,7 @@ Limits
 - One core per run: this build has no MPI. It has no GPU build either.
 - GeoTIFF terrain goes through the built-in reader (uncompressed or LZW strips). A LANDFIRE GeoTIFF and the forecast
   commands need packages that are left out; a FARSITE ``.lcp`` file works.
-- ``steer_plot.py`` (the window draws its plots with it), ``make_forecast_runs.py`` and ``make_hrrr_case.py`` are not in the package as commands.
+- ``steer_plot.py`` (the window draws its plots with it), ``make_forecast_runs.py``, ``make_station_run.py`` and ``make_hrrr_case.py`` are not in the package as commands.
 - It has not been tried on a managed laptop, on Windows on Arm or without a network.
 
 How it is built

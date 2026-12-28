@@ -951,6 +951,160 @@ closer to the model (`Fast wind without a solve`_); the table then says ``no sol
   (`A wind that varies over the domain`_). So is a calm hour.
 - Each hour's folder holds its own copy of the terrain.
 
+.. _station-runs:
+
+A run from weather stations
+---------------------------
+
+``tools/make_station_run.py`` starts a run from the winds of weather stations and, when asked, changes the driving wind
+until the run is as close to them as one speed factor and one turn can bring it. Each step is a full solve.
+
+.. code-block:: bash
+
+   python3 tools/make_station_run.py write site.yaml --stations stations.csv --station-time 2026-08-14T21:00 \
+       --hold-out RIDGE --set run.executable=/path/to/steer
+   python3 tools/make_station_run.py match site_stations --report stations_out.csv
+
+``site.yaml`` is a case description of ``make_steer_case.py``. Its ``wind.speed``, ``wind.direction``,
+``wind.directions``, ``wind.direction_north`` and ``wind.side_faces`` are not used, and a note says so. ``wind.height`` is 10 m when it is left out. The station
+file is that of :ref:`make_steer_library.py fit <library-stations>`; a station may be at any height from the first cell
+centre up, with no list of heights to keep.
+
+``make_steer_library.py fit`` finds one wind from a finished library in seconds. Use it first. This tool is for a case
+without a library, or for stations whose winds differ from one side of the domain to the other.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 20 50
+
+   * - Option of ``write``
+     - Default
+     - Effect
+   * - ``--stations``, ``--station-time``, ``--max-gap``, ``--station-units``
+     - as for ``fit``
+     - The reports and the time they are taken at.
+   * - ``--drive``
+     - ``spread``
+     - ``spread``: the stations' winds spread over the domain, through ``wind.speed_grid``. ``one``: their mean, as
+       ``wind.speed`` and ``wind.direction``.
+   * - ``--distance-power P``
+     - 2
+     - The weights of ``spread`` are :math:`1 / d^P` of the distance (above 0, at most 10). Refused with ``--drive one``.
+   * - ``--hold-out NAME ...``
+     - none
+     - Stations that are only compared: they enter neither the start nor the matching.
+   * - ``--out DIR``
+     - ``<case>_stations`` in ``case.output_dir``
+     - The folder of the runs.
+   * - ``--set section.key=value``
+     - none
+     - Any key of the case description, as for ``make_steer_case.py``; repeatable.
+   * - ``--overwrite``
+     - off
+     - Writes into a folder that is not empty.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 20 50
+
+   * - Option of ``match``
+     - Default
+     - Effect
+   * - ``--max-runs N``
+     - 6
+     - The most runs, those already made among them (1 to 20).
+   * - ``--no-run``
+     - off
+     - Writes the next step and stops. Run its ``run.sh`` (on a cluster, say), then ``match`` again.
+   * - ``--report FILE.csv``
+     - none
+     - The station table of the closest run (m/s; degrees from grid north). Also an option of ``compare``.
+
+``compare`` prints the misfit of the finished runs and runs nothing. The exit status is 0 when done, 1 when ``match`` has not
+settled or a step waits for its run, and 2 when something is refused.
+
+*What is written.* ``step_00/`` is a case folder that starts from the stations, usable without ``match``. ``match`` runs it
+as ``make_steer_case.py --run`` does, with the case's ``run.executable``, ``run.ranks`` and ``run.mpi_launcher``, and adds
+``step_01/`` and so on. A finished step is not run again. ``winds/`` holds the rasters, ``case.yaml`` the
+case description and ``station_run.json`` the stations and the driving wind of each step.
+
+*The start.* The wind of a station at the height :math:`h` is multiplied by :math:`P(z_r) / P(h)`:
+
+.. math::
+
+   P(z) = \ln\frac{z + z_0}{z_0} \;\text{(log law)}, \qquad P(z) = z^{\alpha} \;\text{(power law)}
+
+- :math:`z_r`: ``wind.height``; :math:`z_0`: the upstream roughness; :math:`\alpha`: ``wind.power_law_exponent``, or 0.14.
+- With ``spread``, :math:`u` and :math:`v` at a point are the mean of the stations' with the weights :math:`1 / d^P`. A site
+  keeps its own wind. The rasters have the mesh's cell size.
+- Sensors within 1 m of each other in plan (a mast) are averaged into one site.
+- This step knows nothing of the ground: a station on a ridge raises the wind around it. The solve then finds its own
+  wind inside the domain, which is what the matching corrects for.
+
+*The matching.* The driving wind is multiplied by a factor :math:`c` and turned clockwise by :math:`T`, the same everywhere.
+Neutral air driven by its inflow alone has, at the stations and with winds written as :math:`u + i v`,
+
+.. math::
+
+   \mathbf{r} = c\, e^{-iT}\, \mathbf{G}(T)
+
+- :math:`\mathbf{r}`: the run's winds at the stations; :math:`\mathbf{G}`: those of a run with :math:`c = 1`, turned back by
+  its :math:`T`. Over flat ground it does not change with :math:`T`.
+- After one run :math:`\mathbf{G}` is taken as constant, after more as linear in :math:`T` through the closest run and its
+  nearest neighbour. The next step is the :math:`c` and :math:`T` with the least sum of squared vector differences
+  over the stations used, with :math:`T` within 90 degrees of the first run. Later it stays within 30 degrees of the closest
+  run, or within five times the turn between the two runs when that is less (at least 5 degrees).
+- It has settled when that step is within 0.5 degrees and 0.5 % of a run already made that is the closest, or is behind it by at
+  most 1 % of the stations' rms wind. A step that would repeat a worse run goes halfway back to the closest. The answer
+  is the closest run made.
+- The scaling with :math:`c` is exact without a solve. A solve's damping layer near the top has a fixed rate, so
+  :math:`\mathbf{G}` changes by 0.1 % for half or twice the wind and by 0.4 % for a fifth of it, over the hill below.
+- With ``--drive one`` the side faces are walls for a wind exactly along x or y, and open a little off it. The wind at a
+  station can then jump by up to 2 %, and so can the match near those directions.
+- Every station counts the same, at its own height.
+
+.. list-table:: Winds at four stations sampled from a known run, one held out: a 150 m hill, 75 m cells, 8 m/s
+   :header-rows: 1
+   :widths: 40 10 25 25
+
+   * - Case
+     - Runs
+     - Driving wind, off by
+     - Held-out misfit, of 8 m/s
+   * - One wind
+     - 2
+     - 0.07 %, 0.09 degrees
+     - 0.13 %
+   * - One wind, ``solver.mode: mass_consistent``
+     - 2
+     - 0.38 %, 0.28 degrees
+     - 0.61 %
+   * - A spread wind, 0.8 of the start and turned by 15 degrees
+     - 3
+     - 0.04 %, 0.00 degrees
+     - 0.02 %
+
+These stations have no error, and the runs that made them are the model itself. The table shows that the search finds the
+wind, not how close a run comes to real stations. No comparison with measured stations has been made with this tool.
+
+*Limits.*
+
+- Two numbers are fitted, not the pattern: stations that differ because of the weather or of a valley the mesh does not
+  hold keep their misfit. The solution is not nudged at the stations.
+- The search is local. Where a valley turns every wind along itself the stations barely fix the driving direction: ``match``
+  may settle on a wind that is not the closest of all directions, or not settle. For such a site
+  use a library, which looks at every direction.
+- The misfit of the stations used does not test the run. Hold one out. One station alone is met by the two
+  numbers, whatever the run.
+- Neutral air, ``wind.profile`` ``log_law`` or ``power_law``, ``wind.drive: inflow_only`` and a numeric
+  ``wind.upstream_roughness``. Refused: ``nests``, ``slope_wind``, ``stability``, ``terrain.smooth_retries``, ``wind.height_above: vegetation``,
+  wind grids of the case's own, and ``steer_inputs`` of the namespaces ``abl``, ``bc``, ``forcing``, ``mesh`` and ``terrain``
+  (an immersed ground among them). A step run by hand with an argument of ``run.sh`` that can change the wind is refused too.
+- A station below the first cell centre or above the last is refused before anything is solved; with
+  ``terrain.smoothing`` ``stf`` or ``sullivan`` this shows only after the first run, and a note says so. A station outside the domain is left
+  out and named. The reports are not checked for quality, and nothing is downloaded.
+- For ``.atm`` files and grids, run a sweep of the matched wind, or build a library.
+
 Mesh presets
 ------------
 
@@ -2176,6 +2330,8 @@ The grids are also available from Python (and the atmosphere file through ``stee
 
 ``Tests/Infrastructure/Library_Ensemble`` (CTest ``rt_library_ensemble``, 4 ranks) checks the statistics against
 the runs and the grids' corner against the map.
+
+.. _library-stations:
 
 **The wind from weather stations.** ``fit`` finds the one direction and speed whose wind is closest to the reports
 of weather stations, with no new runs, and then gives that wind as ``query`` does:

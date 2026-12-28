@@ -5216,6 +5216,12 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_hourly
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_hourly_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Runs started from weather stations and matched to them (tools/steer_library/station_runs.py,
+    # tools/make_station_run.py), with a stand-in for STEER.
+    add_test(NAME steer_station_runs_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_station_runs
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_station_runs_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # Fire-behaviour files of a wind library (tools/steer_library/atm.py): the FARSITE/FlamMap atmosphere file
     # and the cloud grid, on a library written in the test.
     add_test(NAME steer_atm_selftest
@@ -5369,6 +5375,19 @@ if(_steer_case_python EQUAL 0)
                  WORKING_DIRECTORY ${_case_dir})
         set_tests_properties(rt_slope_wind PROPERTIES LABELS "regression;smoke" PROCESSORS 2
                              ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+        # Runs started from stations sampled from a known run, matched until its driving wind comes back;
+        # Tests/Infrastructure/Station_Matching/README.md.
+        foreach(part IN ITEMS one fast spread uniform)
+            set(_case_dir ${CMAKE_CURRENT_BINARY_DIR}/run/rt_station_matching_${part})
+            file(MAKE_DIRECTORY ${_case_dir})
+            add_test(NAME rt_station_matching_${part}
+                     COMMAND ${Python3_EXECUTABLE}
+                             ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/Station_Matching/check_station_matching.py ${part}
+                             --steer $<TARGET_FILE:steer> --mpi "${_case_launch}" -- ${STEER_TEST_AMREX_FLAGS}
+                     WORKING_DIRECTORY ${_case_dir})
+            set_tests_properties(rt_station_matching_${part} PROPERTIES LABELS regression PROCESSORS 2
+                                 ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+        endforeach()
         # A wind library from a hill sweep: the blend at 270 of the 260 and 280 runs against the 270 run;
         # Tests/Infrastructure/Library_Hill/README.md.
         set(_case_dir ${CMAKE_CURRENT_BINARY_DIR}/run/rt_library_hill)
@@ -5397,7 +5416,7 @@ if(_steer_case_python EQUAL 0)
     endif()
 else()
     message(STATUS "STEER: PyYAML or numpy not found for ${Python3_EXECUTABLE}; "
-                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_atm_selftest, steer_gis_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_slope_wind_selftest, steer_stability_selftest, steer_landscape_selftest, steer_vegetation_heights_selftest, steer_conveniences_selftest, steer_package_selftest, "
-                   "steer_dem_selftest, steer_projects_selftest, steer_site_selftest, steer_window_selftest, rt_case_setup_*, rt_slope_wind, rt_library_ensemble and "
+                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_station_runs_selftest, steer_atm_selftest, steer_gis_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_slope_wind_selftest, steer_stability_selftest, steer_landscape_selftest, steer_vegetation_heights_selftest, steer_conveniences_selftest, steer_package_selftest, "
+                   "steer_dem_selftest, steer_projects_selftest, steer_site_selftest, steer_window_selftest, rt_case_setup_*, rt_slope_wind, rt_station_matching_*, rt_library_ensemble and "
                    "rt_library_hill are not registered")
 endif()

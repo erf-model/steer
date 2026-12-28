@@ -4319,6 +4319,10 @@ Current tests
        meets the closed forms the YAML file asks for (``fast``: its plotfile equals that of a hand-written deck byte
        for byte). Not on Windows; registered only when the configure's Python
        has PyYAML and numpy.
+   * - ``rt_station_matching_*``
+     - ``Tests/Infrastructure/Station_Matching``, four parts on 2 ranks: ``one``, ``fast``, ``spread`` and ``uniform``. Stations sampled from a run
+       of a known wind over a hill, one held out; ``tools/make_station_run.py``'s matching finds that wind again (0.5 % and 0.5
+       degrees), and stations that report one wind start the run of that wind (1 %). Label ``regression``.
    * - ``rt_library_hill``
      - The wind library (``Tests/Infrastructure/Library_Hill``, :doc:`case_setup`): a hill sweep of five
        directions on 2 ranks; libraries of 260/280 and 265/275 degrees blended at 270 against the 270 run (more
@@ -4408,6 +4412,16 @@ Current tests
        statement each, in a scratch copy; each fails it: R1 to R20, R68 and R69 the WRF reader, R21 to R23 the request, R24 to R30
        the wind between the model's points, R31 to R44, R59 and R62 to R67 the folders, R45 to R58, R60 and R61 the finished
        runs, R70 to R91 the factor.
+   * - ``steer_station_runs_selftest``
+     - ``tools/steer_library/station_runs.py`` and ``tools/make_station_run.py`` (:doc:`case_setup`), with a stand-in for STEER
+       whose wind has a closed form that changes with the direction (35 tests). The height step and the weights against values worked by hand;
+       stations with one wind at three heights give the deck of ``make_steer_case.py`` for it, byte for byte; the rasters, true
+       north, and what is refused before a folder is written. The next driving wind against closed forms and a search over
+       every angle. Stations sampled from a known run give back its driving wind, for one wind and for a spread one; stations
+       held out, the limit on the runs, runs made elsewhere, runs that fail, are not steady or were
+       given other arguments, damaged files, and the command. Needs PyYAML and
+       numpy. Label ``unit``. ``tools/station_runs_mutants.py`` runs the test without a mutant first, then 100 mutants of one
+       statement each, in a scratch copy; each fails it.
    * - ``steer_north_selftest``
      - Latitude and longitude points, EPSG:4326 grids and directions from true north: ``wind.direction_north`` of the
        case tool, and ``tools/steer_library/geographic.py`` with the options ``--point-coordinates``,
@@ -4493,7 +4507,7 @@ Current tests
        killed.
    * - ``steer_input_checker_selftest``, ``steer_case_selftest``, ``steer_dem_selftest``, ``steer_window_selftest``,
        ``steer_projects_selftest``, ``steer_site_selftest``, ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_forecast_selftest``,
-       ``steer_hourly_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
+       ``steer_hourly_selftest``, ``steer_station_runs_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
        ``steer_gryning_selftest``, ``steer_jet_selftest``, ``steer_wind_grid_selftest``,
        ``steer_presets_selftest``, ``steer_slope_wind_selftest``, ``steer_stability_selftest``,
        ``steer_landscape_selftest``, ``steer_vegetation_heights_selftest``

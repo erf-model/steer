@@ -286,11 +286,11 @@ def _read_index(folder):
     return record
 
 
-def _run_of(folder):
-    """(status, iterations, plotfile) of an hour's run; refuses one that did not finish, or whose case was written again
-    since."""
+def _run_of(folder, wind_grid=True):
+    """(status, iterations, plotfile) of a run, with wind grids or one wind; refuses one that did not finish, or whose case
+    was written again since."""
     from steer_case import resume
-    run = {"dir": ".", "column": False, "wind_grid": True, "patches": []}
+    run = {"dir": ".", "column": False, "wind_grid": wind_grid, "patches": []}
     try:
         with open(os.path.join(folder, resume.RECORD), "rb") as fh:
             ran = fh.read()
