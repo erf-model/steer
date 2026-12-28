@@ -1032,7 +1032,7 @@ case description and ``station_run.json`` the stations and the driving wind of e
 
 .. math::
 
-   P(z) = \ln\frac{z + z_0}{z_0} \;\text{(log_law)}, \qquad P(z) = z^{\alpha} \;\text{(power_law)}
+   P(z) = \ln\frac{z + z_0}{z_0} \;\text{(log law)}, \qquad P(z) = z^{\alpha} \;\text{(power law)}
 
 - :math:`z_r`: ``wind.height``; :math:`z_0`: the upstream roughness; :math:`\alpha`: ``wind.power_law_exponent``, or 0.14.
 - With ``spread``, :math:`u` and :math:`v` at a point are the mean of the stations' with the weights :math:`1 / d^P`. A site
