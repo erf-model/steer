@@ -27,7 +27,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from steer_library import plotfile, station_runs, stations  # noqa: E402
+from steer_library import index, plotfile, station_runs, stations  # noqa: E402
 
 CASE = "station_matching.yaml"
 SPEED, DIRECTION = 8.0, 240.0
@@ -101,10 +101,11 @@ class Runner:
 
 
 def plotfile_of(case_dir):
-    """The last plotfile the run's log names, apart from the closure's and the checkpoints."""
+    """The last plotfile of the deck's io.plot_file that the run's log names."""
+    prefix = index.deck_value(os.path.join(case_dir, "inputs"), "io.plot_file", "plt")
     with open(os.path.join(case_dir, "log.txt")) as fh:
         names = [ln.split()[2] for ln in fh if ln.startswith("steer: wrote ")]
-    names = [n for n in names if re.fullmatch(r"(?!turb|chk)[a-z]+\d+", n)]
+    names = [n for n in names if re.fullmatch(re.escape(prefix) + r"\d+", n)]
     return os.path.join(case_dir, names[-1])
 
 

@@ -25,8 +25,11 @@ stations. Neutral air driven by its inflow alone has
 with G independent of T over flat ground. next_drive takes G linear in T through the run closest to the stations and its
 nearest neighbour in T (constant after the first run) and gives the T and c with the least sum of squares of r - o over the
 stations; c follows from T in closed form. The next run is made there. Matching has settled when that wind is that of a run
-already made, within TURN_TOL and FACTOR_TOL. The answer is always a run, the one with the least misfit, never the
-prediction.
+already made, within TURN_TOL and FACTOR_TOL, whose misfit is the least or about it (SAME_MISFIT); a wind that would repeat a
+worse run goes halfway back to the closest. The search is local. The answer is always a run, the one with the least misfit.
+
+r is exactly proportional to c without a solve; a solve's damping layer has a fixed rate, which changes G by about 0.1 %
+for half or twice the wind.
 
 Stations held out take no part in the start or in the matching; the table gives their misfit apart.
 """
@@ -53,9 +56,12 @@ POWER_LAW_EXPONENT = 0.14                # bc.inflow_alpha's default
 MAX_RUNS, MAX_RUNS_LIMIT = 6, 20         # --max-runs, the start among them
 TURN_TOL = 0.5                           # degrees
 FACTOR_TOL = 0.005                       # of the factor
+SAME_MISFIT = 0.01                       # of the stations' rms wind: a run this little behind the closest is as close
 FIRST_TURN, LATER_TURN = 90.0, 30.0      # degrees: the farthest next_drive goes from the closest run, by the runs it has
+LEAST_REACH, REACH = 5.0, 5.0            # degrees, and times the turn between two runs: how far their slope is followed
 CANCEL = 0.1                             # the least mean wind over the mean speed, for one wind
-LOW = 0.98                               # a station below this share of the first cell centre's height is refused
+SET_INPUTS = ("abl.", "bc.", "forcing.", "mesh.", "terrain.")    # steer_inputs refused: the wind, its scaling, the heights
+RUN_INPUTS = ("amrex.", "fabarray.", "io.")                      # arguments of run.sh that do not change the wind
 REPLACED = ("speed", "direction", "directions", "direction_north", "side_faces")
 REFUSED = ("speed_grid", "direction_grid", "grid_units", "grid_coordinates", "grid_north")
 COLUMNS = ["station", "use", "x", "y", "height", "speed", "direction", "run_speed", "run_direction", "misfit"]
@@ -114,7 +120,7 @@ def _raw(case_file, assignments):
             apply_override(raw, text)
     except CaseError as err:
         raise hourly._case_error(err, case_file)
-    for section in ("case", "wind", "terrain", "steer_inputs"):
+    for section in ("case", "wind", "terrain", "slope_wind", "stability", "steer_inputs", "gust_inputs"):
         if not isinstance(raw.get(section) or {}, dict):
             raise LibraryError("%s: %s: must be a section of keys, not %r" % (case_file, section, raw[section]))
     wind = dict(raw.get("wind") or {})
@@ -132,10 +138,13 @@ def _raw(case_file, assignments):
     if (raw.get("slope_wind") or {}).get("time") is not None:
         raise LibraryError("%s: slope_wind: not with weather stations (the misfit is taken before the slope wind is added)"
                            % case_file)
-    ground = (raw.get("steer_inputs") or {}).get("terrain.representation")
-    if ground is not None:
-        raise LibraryError("%s: steer_inputs.terrain.representation = %s: not with weather stations (the heights above the "
-                           "ground are read from a terrain-following mesh)" % (case_file, ground))
+    if (raw.get("stability") or {}).get("time") is not None:
+        raise LibraryError("%s: stability: not with weather stations (it needs neutral air, and the stability would change with "
+                           "the driving wind)" % case_file)
+    for key, value in (raw.get("steer_inputs") or raw.get("gust_inputs") or {}).items():       # the old name too
+        if str(key).startswith(SET_INPUTS):
+            raise LibraryError("%s: steer_inputs.%s = %s: not with weather stations (the tool sets the driving wind and needs "
+                               "the case's own forces, mesh and ground)" % (case_file, key, value))
     if wind.get("height") is None:
         wind["height"] = HEIGHT
     dropped = ["wind." + k for k in REPLACED if wind.pop(k, None) is not None]
@@ -164,17 +173,25 @@ def _check_neutral(plan, case):
 
 
 def _check_heights(plan, terrain, rows):
-    """Refuses a station below the first cell centres, where a run is not sampled, before anything is solved."""
-    first = 0.5 * (plan.dz0 or plan.top / plan.layers)
+    """Refuses a station below the first or above the last cell centres, where a run is not sampled, before anything is
+    solved: for the lowest and the highest ground within 1.5 cells, on layers that thin linearly with it (btf)."""
+    first = plan.dz0 or plan.top / plan.layers
+    last = first * plan.stretch_ratio ** (plan.layers - 1)
     for r in rows:
-        ground = 0.0
+        low = high = 0.0
         if terrain is not None:
-            ground = float(terrain.z[np.argmin((terrain.x - r["x"]) ** 2 + (terrain.y - r["y"]) ** 2)])
-        centre = first * (1.0 - ground / plan.top)
-        if r["height"] < LOW * centre:
+            x, y = np.abs(terrain.x - r["x"]), np.abs(terrain.y - r["y"])
+            near = (x <= 1.5 * plan.dx) & (y <= 1.5 * plan.dy)
+            near[np.argmin(x ** 2 + y ** 2)] = True
+            low, high = float(terrain.z[near].min()), float(terrain.z[near].max())
+        low, high = 0.5 * first * (1.0 - low / plan.top), (plan.top - 0.5 * last) * (1.0 - high / plan.top)
+        if r["height"] < low * (1.0 - 1.0e-9):
             raise LibraryError("--stations: station %s measures at %g m, below the first cell centre there (%.3g m above the "
                                "ground); use a thinner mesh.first_layer, or leave the station out"
-                               % (r["station"], r["height"], centre))
+                               % (r["station"], r["height"], low))
+        if r["height"] > high * (1.0 + 1.0e-9):
+            raise LibraryError("--stations: station %s measures at %g m, above the last cell centre there (%.4g m above the "
+                               "ground); use a higher domain.top, or leave the station out" % (r["station"], r["height"], high))
 
 
 def _step_wind(record, factor, turn):
@@ -203,7 +220,8 @@ def _build_step(record, raw, folder, out_dir, winds_dir, factor, turn, overwrite
         geo = grids.Georeference(record["origin"], record["zone"], record["south"])
         os.makedirs(winds_dir, exist_ok=True)
         files = hourly._write_rasters(os.path.join(winds_dir, folder), x, y, w.real, w.imag, geo)
-        wind = dict(speed_grid=os.path.abspath(files[0]), direction_grid=os.path.abspath(files[1]))
+        wind = dict(speed_grid=os.path.abspath(files[0]), direction_grid=os.path.abspath(files[1]),
+                    grid_coordinates="projected", grid_north="grid")
     try:
         result = build(*validate(_named(raw, folder, out_dir, **wind)), base_dir=record["base"], overwrite=overwrite)
     except CaseError as err:
@@ -297,7 +315,11 @@ def write(case_file, reports, when=None, max_gap=stations.MAX_GAP, out_dir=None,
     scratch = tempfile.mkdtemp()                         # the whole step once beside the folder: what is refused shows here
     try:
         trial, _ = _build_step(record, raw, step_name(0), scratch, os.path.join(scratch, WINDS), 1.0, 0.0)
-        _check_heights(plan, trial.terrain, rows)
+        if case["terrain"]["smoothing"] == "btf" or trial.terrain is None:
+            _check_heights(plan, trial.terrain, rows)
+        else:
+            notes.append("terrain.smoothing = %s: whether the mesh's cell centres reach the stations' heights shows only after "
+                         "the first run" % case["terrain"]["smoothing"])
     except LibraryError as err:
         raise LibraryError(str(err).replace(scratch + os.sep, ""))
     finally:
@@ -334,8 +356,18 @@ def _read(folder):
             record = json.load(fh)
         if record["format_version"] != FORMAT_VERSION:
             raise LibraryError("%s: format_version %r; this tool reads %d" % (path, record["format_version"], FORMAT_VERSION))
-        for key in ("case", "base", "drive", "stations", "steps", "height", "left_out"):
+        for key in ("case", "base", "height", "left_out", "origin", "zone", "south", "distance_power"):
             record[key]
+        for st in record["stations"]:
+            for key in ("x", "y", "height", "u", "v", "start_u", "start_v"):
+                float(st[key])
+            st["station"], st["use"]
+        for step in record["steps"]:
+            float(step["factor"]), float(step["turn"]), step["runs"]
+        for key in {"one": ("speed", "direction"), "spread": ("x0", "y0", "nx", "ny", "cell")}[record["drive"]]:
+            float(record["one" if record["drive"] == "one" else "grid"][key])
+        if not any(st["use"] for st in record["stations"]):
+            raise ValueError("stations")
         if [s["folder"] for s in record["steps"]] != [step_name(n) for n in range(len(record["steps"]))] or not record["steps"]:
             raise ValueError("steps")
     except (ValueError, KeyError, TypeError) as err:
@@ -369,6 +401,7 @@ def _evaluate(folder, record, entry):
     """The Step of a finished run; LibraryError when it is not finished, not steady or was written again."""
     case_dir = os.path.join(folder, entry["folder"])
     status, iterations, plt = hourly._run_of(case_dir, record["drive"] == "spread")
+    _check_arguments(case_dir)
     if status not in ("steady", hourly.NO_SOLVE):
         raise LibraryError("%s after %d iterations" % (status, iterations))
     cells, hdr = plotfile.read_cells(plt, ["u", "v", "z"])
@@ -379,6 +412,17 @@ def _evaluate(folder, record, entry):
     use = _used(record)
     return Step(entry["folder"], entry["factor"], entry["turn"], z, _rms(miss[use]),
                 _rms(miss[~use]) if not use.all() else math.nan)
+
+
+def _check_arguments(case_dir):
+    """Refuses a run with an argument of run.sh that can change the wind: the other steps run without it."""
+    from steer_case import resume
+    with open(os.path.join(case_dir, resume.RECORD), encoding="utf-8", errors="replace") as fh:
+        words = fh.read().rstrip("\n").rsplit("\n", 1)[-1].split()[2:]
+    for word in words:
+        if "=" in word and not word.startswith(RUN_INPUTS):
+            raise LibraryError("run with %s, which the other steps do not have; run it again without it (RESUME=0 ./run.sh), "
+                               "or write the runs with --set steer_inputs.%s" % (word, word))
 
 
 def _rms(miss):
@@ -413,7 +457,8 @@ def next_drive(made, o):
     slope, reach = 0.0, FIRST_TURN
     if others:
         near = min(others, key=lambda n: apart[n])
-        slope, reach = (gains[near] - gains[best]) / (turns[near] - turns[best]), LATER_TURN
+        slope = (gains[near] - gains[best]) / (turns[near] - turns[best])
+        reach = min(LATER_TURN, max(LEAST_REACH, REACH * apart[near]))
     steps = np.linspace(-reach, reach, int(round(200 * reach)) + 1)          # every 0.01 degree
     predicted = (gains[best] + steps[:, None] * slope) * np.exp(-1j * np.radians(turns[best] + steps))[:, None]
     factor, sq = _factor(predicted, o)
@@ -423,15 +468,24 @@ def next_drive(made, o):
     return float(factor[n]), float(turns[best] + steps[n])
 
 
-def _settled(made, factor, turn):
-    return any(abs(t - turn) <= TURN_TOL and abs(factor / c - 1.0) <= FACTOR_TOL for c, t, _ in made)
+def _near(made, factor, turn):
+    """The runs made that the next one would repeat."""
+    return [n for n, (c, t, _) in enumerate(made) if abs(t - turn) <= TURN_TOL and abs(factor / c - 1.0) <= FACTOR_TOL]
 
 
 def _matching(record, steps):
     use = _used(record)
     made = [(s.factor, s.turn, s.z[use]) for s in steps]
-    factor, turn = next_drive(made, _measured(record)[use])
-    return factor, turn, _settled(made, factor, turn)
+    o = _measured(record)[use]
+    factor, turn = next_drive(made, o)
+    best = _best(steps)
+    while True:
+        near = _near(made, factor, turn)
+        if not near:
+            return factor, turn, False
+        if min(steps[n].rms for n in near) <= best.rms + SAME_MISFIT * _rms(np.abs(o)):
+            return factor, turn, True
+        factor, turn = math.sqrt(factor * best.factor), 0.5 * (turn + best.turn)      # a worse run again: halfway back
 
 
 def _best(steps):
@@ -459,8 +513,12 @@ def match(folder, solve, max_runs=MAX_RUNS, say=lambda step, record: None):
     if isinstance(max_runs, bool) or not isinstance(max_runs, int) or not 1 <= max_runs <= MAX_RUNS_LIMIT:
         raise LibraryError("--max-runs: %r is not a whole number from 1 to %d" % (max_runs, MAX_RUNS_LIMIT))
     record = _read(folder)
-    with open(os.path.join(folder, CASE), encoding="utf-8") as fh:
-        raw = yaml.safe_load(fh)
+    try:
+        with open(os.path.join(folder, CASE), encoding="utf-8") as fh:
+            raw = yaml.safe_load(fh)
+        dict(raw["wind"])
+    except (yaml.YAMLError, KeyError, TypeError, ValueError) as err:
+        raise LibraryError("%s: not a file of make_station_run.py (%s)" % (os.path.join(folder, CASE), err))
     steps = []
     while True:
         entry = record["steps"][len(steps)]
@@ -470,12 +528,14 @@ def match(folder, solve, max_runs=MAX_RUNS, say=lambda step, record: None):
         except (ValueError, OSError) as first:
             if solve is None:
                 return Compared(record, steps, _best(steps) if steps else None, False, "%s: %s" % (entry["folder"], first))
+            if len(steps) >= max_runs:
+                return Compared(record, steps, _best(steps), False, None)
             if not solve(case_dir, entry["runs"]):
                 raise LibraryError("%s: the run did not end well; see its log.txt" % entry["folder"])
             try:
                 step = _evaluate(folder, record, entry)
             except (ValueError, OSError) as err:
-                raise LibraryError("%s: %s; matching needs a finished, steady run" % (entry["folder"], err))
+                raise LibraryError("%s: %s" % (entry["folder"], err))
         steps.append(step)
         say(step, record)
         if len(steps) < len(record["steps"]):

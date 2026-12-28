@@ -137,12 +137,15 @@ def _match(a):
         _print(got, a.report)
     if got.waiting:
         name = got.record["steps"][len(got.steps)]["folder"]
-        print("match: %s; run %s, then match again" % (got.waiting, os.path.join(a.folder, name, "run.sh")))
+        if "not steady" in got.waiting or "diverged" in got.waiting:
+            print("match: %s; write the runs again with a larger solver.max_iterations or another mesh" % got.waiting)
+        else:
+            print("match: %s; run %s, then match again" % (got.waiting, os.path.join(a.folder, name, "run.sh")))
         return 1
     if not got.settled:
         print("match: not settled after %d runs; the closest is given (--max-runs)" % len(got.steps))
         return 1
-    print("match: settled after %d runs: another turn or strength of the driving wind is not expected to come closer"
+    print("match: settled after %d runs: the next driving wind would repeat a run already made"
           % len(got.steps))
     return 0
 

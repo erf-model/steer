@@ -264,7 +264,15 @@ class WriteTests(Dir):
                 ("nests: not with weather stations", {"nests": [{"name": "p", "half_width": 100.0}]}),
                 ("terrain.smooth_retries: not with weather stations", {"terrain": {"smooth_retries": 1}}),
                 ("slope_wind: not with", {"slope_wind": {"time": "2026-08-14T12:00"}}),
-                ("terrain.representation = hybrid", {"steer_inputs": {"terrain.representation": "hybrid"}}),
+                ("steer_inputs.terrain.representation = hybrid", {"steer_inputs": {"terrain.representation": "hybrid"}}),
+                ("steer_inputs.bc.inflow_direction = 0", {"steer_inputs": {"bc.inflow_direction": 0}}),
+                ("steer_inputs.forcing.gravity = 9.81", {"steer_inputs": {"forcing.gravity": 9.81}}),
+                ("steer_inputs.mesh.dz0 = 40", {"steer_inputs": {"mesh.dz0": 40}}),
+                ("steer_inputs.abl.theta = frozen", {"steer_inputs": {"abl.theta": "frozen"}}),
+                ("steer_inputs.bc.inflow_z0 = 1", {"gust_inputs": {"bc.inflow_z0": 1}}),
+                ("stability: not with", {"stability": {"time": "2026-08-14T02:00"}}),
+                ("slope_wind: must be a section", {"slope_wind": 5}),
+                ("stability: must be a section", {"stability": 5}),
                 ("atmosphere.theta = capped: not with", {"atmosphere": {"theta": "capped", "lapse_rate": 0.003}}),
                 ("wind.drive = geostrophic_column", {"wind": {"drive": "geostrophic_column"}, "atmosphere": {"latitude": 40.0}}),
                 ("wind.profile = low_level_jet", {"wind": {"profile": "low_level_jet"}})):
@@ -295,14 +303,32 @@ class WriteTests(Dir):
         self.refused("is there and not empty", self.write, west)
         self.refused("is a file, not a folder", self.write, west, out_dir=self.path("t.yaml"))
 
+    def test_the_last_centre(self):
+        """Ten uniform layers under 400 m: the last centre is at 380 m."""
+        path = self.case(mesh={"first_layer": 40.0})
+        self.write({"a": 5.0 + 0j}, 380.0, case=path, drive="one")
+        self.refused("above the last cell centre there (380 m", self.write, {"a": 5.0 + 0j}, 380.1, case=path, drive="one",
+                     overwrite=True)
+        self.refused("(2 m above the ground)", self.write, {"a": 5.0 + 0j}, 1.99, drive="one", overwrite=True)
+
+    def test_a_small_domain(self):
+        """A domain within 180 m of its centre: the rasters are in metres, not degrees."""
+        path = self.case(domain={"half_width": 80.0}, mesh={"cell_size": 10.0})
+        got = self.write({"a": towards(8.0, 240.0)}, places={"a": (5.0, 5.0)}, case=path)
+        self.assertEqual(got.step["factor"], 1.0)
+
     def test_the_first_centre_over_high_ground(self):
-        """Over ground at 100 m under a 400 m top the layers are a quarter thinner: 1.5 m, not 2 m."""
+        """Over ground at 100 m under a 400 m top the layers are a quarter thinner: 1.5 m, not 2 m. Another smoothing has
+        other centres: they are not checked, and a note says so."""
         with open(self.path("high.asc"), "w") as fh:
             fh.write("ncols 30\nnrows 30\nxllcorner -750\nyllcorner -750\ncellsize 50\nNODATA_value -9999\n")
             fh.write("\n".join([" ".join(["100"] * 30)] * 30) + "\n")
         path = self.case(terrain={"file": "high.asc", "zero_level": 0.0})
         self.write({"a": 5.0 + 0j}, 1.6, case=path, drive="one")
         self.refused("(1.5 m above the ground)", self.write, {"a": 5.0 + 0j}, 1.4, case=path, drive="one", overwrite=True)
+        path = self.case(terrain={"file": "high.asc", "zero_level": 0.0, "smoothing": "stf"})
+        got = self.write({"a": 5.0 + 0j}, 1.4, case=path, drive="one", overwrite=True)
+        self.assertTrue(any("terrain.smoothing = stf" in n for n in got.notes))
 
 
 class NextTests(unittest.TestCase):
@@ -329,6 +355,21 @@ class NextTests(unittest.TestCase):
         for made in ([one, far, two], [far, one, two], [two, one, far]):
             np.testing.assert_allclose(station_runs.next_drive(made, winds(1.2, 7.0)), (1.2, 7.0), atol=1e-6)
 
+    def test_two_runs_close_together(self):
+        """Half a degree apart, with gains that differ by the solver's scatter: the slope is followed for 5 degrees, not 30."""
+        made = [(1.0, 0.0, np.array([1.0, 1.0 + 0j])), (1.0, 0.5, np.exp(-1j * math.radians(0.5)) * np.array([0.98, 1.01]))]
+        turn = station_runs.next_drive(made, np.exp(-1j * math.radians(25.0)) * np.array([1.0, 1.0]))[1]
+        self.assertLessEqual(abs(turn), 5.51)
+
+    def test_a_repeated_run_that_is_not_the_closest(self):
+        """The next wind is a run already made: settled when that run is about as close as the closest one, else halfway back."""
+        o = np.array([1.0 + 0j, 1.0 + 0j]) * 10.0
+        record = dict(stations=[dict(u=z.real, v=z.imag, use=True) for z in o])
+        for rms, want in ((1.05, (2.0, 10.0, True)), (1.2, (math.sqrt(2.0), 5.0, False))):   # 1 % of 10 m/s is as close
+            steps = [station_runs.Step("a", 1.0, 0.0, o, 1.0, math.nan), station_runs.Step("b", 2.0, 10.0, o, rms, math.nan)]
+            with mock.patch.object(station_runs, "next_drive", lambda *_: (2.0, 10.0)):
+                self.assertEqual(station_runs._matching(record, steps), want)
+
     def test_no_backward_wind(self):
         """100 degrees off: the largest turn, 90, with cos 10 of the speed; not 80 the other way with a factor of -1."""
         factor, turn = station_runs.next_drive([(1.0, 0.0, np.array([1.0 + 0j]))], np.array([np.exp(-1j * math.radians(100.0))]))
@@ -341,7 +382,7 @@ class NextTests(unittest.TestCase):
         for want, factor, turn in ((True, 1.004, 0.4), (True, 1.996, 9.6), (False, 1.0, 0.6), (False, 1.006, 0.0),
                                    (False, 1.0, 10.0), (False, 2.0, 0.0)):
             with self.subTest(factor=factor, turn=turn):
-                self.assertEqual(station_runs._settled(made, factor, turn), want)
+                self.assertEqual(bool(station_runs._near(made, factor, turn)), want)
 
     def test_the_least_misfit(self):
         """Stations that no wind fits: against a search over angles and factors."""
@@ -425,6 +466,8 @@ class MatchTests(Dir):
         for limit in (1, 2):
             done = station_runs.match(got.folder, Solver(3.0), limit)
             self.assertEqual((done.settled, len(done.steps)), (False, limit))
+            self.assertEqual(sorted(n for n in os.listdir(got.folder) if n.startswith("step")),
+                             ["step_%02d" % n for n in range(limit)])
         self.assertEqual(done.best.rms, min(s.rms for s in done.steps))
         for bad in (0, 21, 2.0, True):
             self.refused("--max-runs", station_runs.match, got.folder, Solver(), bad)
@@ -441,6 +484,47 @@ class MatchTests(Dir):
         self.assertTrue(os.path.isfile(os.path.join(got.folder, "step_01", "run.sh")))
         got = station_runs.compare(got.folder)
         self.assertEqual((len(got.steps), got.waiting[:7]), (1, "step_01"))
+
+    def test_a_waiting_step_counts(self):
+        """--max-runs holds for a step that is written and not run."""
+        got = self.write(self.sampled(towards(9.0, 205.0), 3.0), drive="one")
+        solver = Solver(3.0)
+        solver(os.path.join(got.folder, "step_00"), [dict(wind_grid=False)])
+        station_runs.match(got.folder, None)
+        done = station_runs.match(got.folder, solver, 1)
+        self.assertEqual((done.settled, len(done.steps), solver.made), (False, 1, ["step_00"]))
+
+    def test_arguments_of_run_sh(self):
+        """An argument that can change the wind is refused; one of AMReX is not."""
+        got = self.write(self.sampled(towards(9.0, 205.0)), drive="one")
+        Solver()(os.path.join(got.folder, "step_00"), [dict(wind_grid=False)])
+        path = os.path.join(got.folder, "step_00", resume.RECORD)
+        with open(path, "rb") as fh:
+            ran = fh.read().rstrip(b"\n")
+        for words, text in ((b" amrex.v=1", None), (b" amrex.v=1 turb.kappa=0.5", "run with turb.kappa=0.5")):
+            with open(path, "wb") as fh:
+                fh.write(ran + words + b"\n")
+            if text is None:
+                station_runs.compare(got.folder)
+            else:
+                self.refused(text, station_runs.compare, got.folder)
+
+    def test_damaged_files(self):
+        got = self.write({"a": 5.0 + 0j}, drive="one")
+        good = self.record(got.folder)
+        path = os.path.join(got.folder, station_runs.INDEX)
+        for spoil in (lambda d: d.pop("one"), lambda d: d["steps"][0].pop("factor"), lambda d: d["stations"][0].pop("u"),
+                      lambda d: d.update(stations=[]), lambda d: d.update(steps=[]), lambda d: d.update(drive="two")):
+            record = json.loads(json.dumps(good))
+            spoil(record)
+            with open(path, "w") as fh:
+                json.dump(record, fh)
+            self.refused("not a file of make_station_run.py", station_runs.compare, got.folder)
+        with open(path, "w") as fh:
+            json.dump(good, fh)
+        with open(os.path.join(got.folder, station_runs.CASE), "w") as fh:
+            fh.write("wind: [\n")
+        self.refused("case.yaml: not a file of make_station_run.py", station_runs.match, got.folder, None)
 
     def test_runs_that_do_not_count(self):
         got = self.write(self.sampled(towards(9.0, 205.0)), drive="one")

@@ -4314,14 +4314,14 @@ Current tests
        runs, R70 to R91 the factor.
    * - ``steer_station_runs_selftest``
      - ``tools/steer_library/station_runs.py`` and ``tools/make_station_run.py`` (:doc:`case_setup`), with a stand-in for STEER
-       whose wind has a closed form that changes with the direction (28 tests). The height step and the weights against values worked by hand;
+       whose wind has a closed form that changes with the direction (35 tests). The height step and the weights against values worked by hand;
        stations with one wind at three heights give the deck of ``make_steer_case.py`` for it, byte for byte; the rasters, true
        north, and what is refused before a folder is written. The next driving wind against closed forms and a search over
        every angle. Stations sampled from a known run give back its driving wind, for one wind and for a spread one; stations
-       held out, the limit on the runs, runs made elsewhere, runs that fail or are not steady, and the command. Needs PyYAML and
-       numpy. Label ``unit``. ``tools/station_runs_mutants.py`` runs the test without a mutant first, then 82 mutants of one
-       statement each, in a scratch copy; each fails it: Q1 to Q9 the height step and the weights, Q10 to Q24 the case's checks, Q25 to
-       Q46 the start and the folder, Q47 to Q60 the misfit and the next wind, Q61 to Q72 the matching, Q73 to Q82 the command.
+       held out, the limit on the runs, runs made elsewhere, runs that fail, are not steady or were
+       given other arguments, damaged files, and the command. Needs PyYAML and
+       numpy. Label ``unit``. ``tools/station_runs_mutants.py`` runs the test without a mutant first, then 100 mutants of one
+       statement each, in a scratch copy; each fails it.
    * - ``steer_north_selftest``
      - Latitude and longitude points, EPSG:4326 grids and directions from true north: ``wind.direction_north`` of the
        case tool, and ``tools/steer_library/geographic.py`` with the options ``--point-coordinates``,

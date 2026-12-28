@@ -1052,8 +1052,15 @@ Neutral air driven by its inflow alone has, at the stations and with winds writt
   its :math:`T`. Over flat ground it does not change with :math:`T`.
 - After one run :math:`\mathbf{G}` is taken as constant, after more as linear in :math:`T` through the closest run and its
   nearest neighbour. The next step is the :math:`c` and :math:`T` with the least sum of squared vector differences
-  over the stations used, with :math:`T` within 90 degrees of the first run and later within 30 of the closest.
-- It has settled when that step is within 0.5 degrees and 0.5 % of a run already made. The answer is the closest run made.
+  over the stations used, with :math:`T` within 90 degrees of the first run. Later it stays within 30 degrees of the closest
+  run, or within five times the turn between the two runs when that is less (at least 5 degrees).
+- It has settled when that step is within 0.5 degrees and 0.5 % of a run already made that is the closest, or is behind it by at
+  most 1 % of the stations' rms wind. A step that would repeat a worse run goes halfway back to the closest. The answer
+  is the closest run made.
+- The scaling with :math:`c` is exact without a solve. A solve's damping layer near the top has a fixed rate, so
+  :math:`\mathbf{G}` changes by 0.1 % for half or twice the wind and by 0.4 % for a fifth of it, over the hill below.
+- With ``--drive one`` the side faces are walls for a wind exactly along x or y, and open a little off it. The wind at a
+  station can then jump by up to 2 %, and so can the match near those directions.
 - Every station counts the same, at its own height.
 
 .. list-table:: Winds at four stations sampled from a known run, one held out: a 150 m hill, 75 m cells, 8 m/s
@@ -1084,12 +1091,17 @@ wind, not how close a run comes to real stations. No comparison with measured st
 
 - Two numbers are fitted, not the pattern: stations that differ because of the weather or of a valley the mesh does not
   hold keep their misfit. The solution is not nudged at the stations.
+- The search is local. Where a valley turns every wind along itself the stations barely fix the driving direction: ``match``
+  may settle on a wind that is not the closest of all directions, or not settle. For such a site
+  use a library, which looks at every direction.
 - The misfit of the stations used does not test the run. Hold one out. One station alone is met by the two
   numbers, whatever the run.
 - Neutral air, ``wind.profile`` ``log_law`` or ``power_law``, ``wind.drive: inflow_only`` and a numeric
-  ``wind.upstream_roughness``. Refused: ``nests``, ``slope_wind``, ``terrain.smooth_retries``, ``wind.height_above: vegetation``,
-  an immersed ground, and wind grids of the case's own.
-- A station below the first cell centre is refused before anything is solved. A station outside the domain is left
+  ``wind.upstream_roughness``. Refused: ``nests``, ``slope_wind``, ``stability``, ``terrain.smooth_retries``, ``wind.height_above: vegetation``,
+  wind grids of the case's own, and ``steer_inputs`` of the namespaces ``abl``, ``bc``, ``forcing``, ``mesh`` and ``terrain``
+  (an immersed ground among them). A step run by hand with an argument of ``run.sh`` that can change the wind is refused too.
+- A station below the first cell centre or above the last is refused before anything is solved; with
+  ``terrain.smoothing`` ``stf`` or ``sullivan`` this shows only after the first run, and a note says so. A station outside the domain is left
   out and named. The reports are not checked for quality, and nothing is downloaded.
 - For ``.atm`` files and grids, run a sweep of the matched wind, or build a library.
 
