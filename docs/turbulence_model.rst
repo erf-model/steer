@@ -404,8 +404,8 @@ one constant; on the ramp it falls as the strain grows (for the default ramp, at
 :math:`C_\mathrm{low} = 0.25` and :math:`S^{-0.8}` with 0.27). A shear layer inside the ramp can therefore sharpen, and a
 narrow ramp or a low constant can keep a run from a steady state.
 
-**Results.** The default ramp (1.5 to 2.5) with the rest of the recommended setting below. The constants were chosen on
-these five cases. The ridge and hill runs of this table use the analytic hill shapes and a log-law inflow from the
+**Results.** The default ramp (1.5 to 2.5) with the rest of the recommended setting below. The constants were tried on
+these cases; the rough ridge was added afterwards. The ridge and hill runs of this table use the analytic hill shapes and a log-law inflow from the
 published :math:`u_*` and :math:`z_0` in place of the measured tunnel profiles, so their columns compare with each other
 and not digit by digit with the table of the recommended setting. The last column is the documented run with the
 constant cap 0.245 and the measured inflow; it was not repeated.
@@ -429,6 +429,11 @@ constant cap 0.245 and the measured inflow; it was not repeated.
      - 36–216 m
      - 34–246 m
      - 31–279 m
+   * - Ishihara–Zhou ridge, rough: reversed flow (reattachment 250–300 m)
+     - 47–171 m
+     - 43–204 m
+     - 40–226 m
+     - not run
    * - RUSHIL Hill 3: reversed flow (0.27a–2.17a)
      - 0.58a–1.43a
      - 0.53a–1.71a
@@ -445,9 +450,11 @@ constant cap 0.245 and the measured inflow; it was not repeated.
      - 20 % / 11 %
      - 2 % / –
 
-A lower constant lengthens the bubbles of both separated cases. Behind Hill 3 that is towards the measurement; behind the
-ridge the bubble, inside the measured range without the ramp, becomes too long. 0.27 and 0.25 are therefore two
-compromises, and neither is part of the recommended setting. The Bolund lee figure is a single mast. The Hill 5 run
+A lower constant lengthens every bubble. Behind Hill 3 and the rough ridge that is towards the measurement; behind the
+smooth ridge the bubble, inside the measured range without the ramp, becomes too long. 0.27 and 0.25 are therefore two
+compromises, and neither is part of the recommended setting. Do not use the option for the
+smooth Ishihara–Zhou ridge: the present cap is closer there. The other two separated wind-tunnel cases, the same ridge
+with a rough surface and Hill 3, improve. The Bolund lee figure is a single mast. The Hill 5 run
 without the ramp reaches the steady verdict with the measured inflow (table below), so its stall here is a
 property of the substituted inflow and not a gain of the ramp.
 
