@@ -356,6 +356,103 @@ reads follows the cap (:math:`\mathrm{d}\,\mathrm{cap}/\mathrm{d}k = \mathrm{cap
 (``init.first_guess = column``) does not apply it. Around buildings, whose edges fix their separation, the cap fades
 out within ``buildings.limiter_zone`` building heights (:doc:`buildings`).
 
+.. _cap-ramp:
+
+A cap constant that depends on the strain
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+One constant is a compromise. :math:`C_r = 0.245` brings the bubble behind RUSHIL Hill 3 and the lee of Bolund case 1
+close to the measurements, but it also acts where production balances dissipation: on flat ground it lowers
+:math:`u_*` by 18.7 % (``Tests/Paper/JWEIA2026``). With ``turb.realizability_low`` :math:`= C_\mathrm{low} > 0` the
+constant is that of ``turb.realizability`` near equilibrium and falls only where the strain is far above it:
+
+.. math::
+
+   \nu_t \le C_r(x)\,\frac{k}{S}, \qquad
+   C_r(x) = C_r - (C_r - C_\mathrm{low})\,s\!\Bigl(\frac{x - x_1}{x_2 - x_1}\Bigr), \qquad
+   x = \frac{P}{\varepsilon} = \frac{\nu_t^\mathrm{new} S^2}{\varepsilon},
+
+- :math:`s(t) = t^2(3 - 2t)` on :math:`[0, 1]` (0 below, 1 above);
+- :math:`x_1` = ``turb.realizability_ramp_start``, :math:`x_2` = ``turb.realizability_ramp_end``;
+- :math:`\nu_t^\mathrm{new}` and :math:`\varepsilon`: the closure's values at the cell's :math:`k`, before the cap. In
+  neutral flow :math:`x = L^2 S^2/(C_{\mu 0}^2 k)`. Buoyant production is not part of :math:`x`; in a stable layer in
+  equilibrium :math:`x = 1/(1 - R_f)` with :math:`R_f` the flux Richardson number, below the default :math:`x_1 = 1.5` for
+  :math:`R_f < 1/3`.
+
+Up to :math:`x_1` the cap is that of ``turb.realizability`` bit for bit, and without ``turb.realizability_low`` every
+run is unchanged bit for bit. The relaxation, the long-tail floor, the upwind blend (through the ratio
+:math:`\nu_t^\mathrm{new}/\mathrm{cap}`) and the fade-out near buildings act on the resulting cap as before. The
+derivative the Newton stage reads includes the change of the constant,
+
+.. math::
+
+   \frac{\mathrm{d}\,\mathrm{cap}}{\mathrm{d}k} = \frac{C_r(x)}{S} + \frac{k}{S}\,C_r'(x)\,\frac{\mathrm{d}x}{\mathrm{d}k}.
+
+**The steady state of flat ground.** In a neutral layer whose capped production balances its dissipation,
+:math:`C_r(x)\,kS = \varepsilon`, so :math:`C_r(x)\sqrt{x} = C_{\mu 0}^2`. With the lower constant alone that is
+:math:`x = (C_{\mu 0}^2/C_\mathrm{low})^2`, 1.53 for :math:`C_\mathrm{low} = 0.25`. With :math:`C_r = 0.309` a ramp that
+ends below this value has a second steady state: a one-cell model with the ramp from 1.05 to 1.5 ends at
+:math:`x = 1.00` or 1.53, depending on the first :math:`k`. The run therefore aborts unless
+:math:`C_r(x)\sqrt{x} > C_{\mu 0}^2` for every :math:`x \ge x_1`. With a :math:`C_r` well below :math:`C_{\mu 0}^2` the condition
+also refuses ramps with a single steady state, which then lies on the ramp and not at :math:`C_r`. The check is for
+neutral air. In a stratified layer the balance has another right-hand side, and a ramp that passes narrowly
+can have two states: in a one-cell model :math:`C_\mathrm{low} = 0.20` with the default ramp does at
+:math:`N^2/S^2 = -0.042`, while 0.25 and 0.27 have one for all of the 240 values tried between −30 and 3.
+
+**Limit of the form.** At fixed :math:`k` the capped stress :math:`\nu_t S = C_r(x)\,k` is independent of the strain with
+one constant; on the ramp it falls as the strain grows (for the default ramp, at the steepest about as :math:`S^{-1.3}` with
+:math:`C_\mathrm{low} = 0.25` and :math:`S^{-0.8}` with 0.27). A shear layer inside the ramp can therefore sharpen, and a
+narrow ramp or a low constant can keep a run from a steady state.
+
+**Results.** The default ramp (1.5 to 2.5) with the rest of the recommended setting below. The constants were chosen on
+these five cases. The ridge and hill runs of this table use the analytic hill shapes and a log-law inflow from the
+published :math:`u_*` and :math:`z_0` in place of the measured tunnel profiles, so their columns compare with each other
+and not digit by digit with the table of the recommended setting. The last column is the documented run with the
+constant cap 0.245 and the measured inflow; it was not repeated.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 18 18 18 18
+
+   * - Case (measured)
+     - 0.309, no ramp
+     - :math:`C_\mathrm{low}` = 0.27
+     - :math:`C_\mathrm{low}` = 0.25
+     - 0.245, no ramp
+   * - Flat ground, :math:`u_*` against the log law after 3 km
+     - +0.9 %
+     - not run
+     - +0.9 %
+     - −18.7 %
+   * - Ishihara–Zhou ridge, smooth: reversed flow (reattachment 150–200 m)
+     - 42–170 m
+     - 36–216 m
+     - 34–246 m
+     - 31–279 m
+   * - RUSHIL Hill 3: reversed flow (0.27a–2.17a)
+     - 0.58a–1.43a
+     - 0.53a–1.71a
+     - 0.50a–1.90a
+     - 0.42a–2.13a
+   * - RUSHIL Hill 5 (attached)
+     - attached; not steady in 400 iterations with this inflow
+     - not run
+     - attached
+     - attached
+   * - Bolund case 1, speed error at the lee mast / all four masts
+     - 36 % / 14 %
+     - 28 % / 12 %
+     - 20 % / 11 %
+     - 2 % / –
+
+A lower constant lengthens the bubbles of both separated cases. Behind Hill 3 that is towards the measurement; behind the
+ridge the bubble, inside the measured range without the ramp, becomes too long. 0.27 and 0.25 are therefore two
+compromises, and neither is part of the recommended setting. The Bolund lee figure is a single mast. The Hill 5 run
+without the ramp reaches the steady verdict with the measured inflow (table below), so its stall here is a
+property of the substituted inflow and not a gain of the ramp.
+
+The Askervein and Big Southern Butte runs, which are not used to choose the constants, are not reported yet.
+
 .. _long-tail:
 
 Long-tail stable mixing

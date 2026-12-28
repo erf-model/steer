@@ -63,6 +63,8 @@
 //   ri_gate 0 (0: off, or in [1e-6, 1]: the stratification gate below)
 //   face_mean arithmetic | logarithmic (Diffusion_K.H)   wall_distance terrain_height | tucker
 //   shear_stencil central | log_law (LogShear.H)   realizability 0 (0: off, or in [0.01, 10]: the cap of ClosureWake.H)
+//   realizability_low 0 (0: off, or in [0.01, realizability)), realizability_ramp_start 1.5, realizability_ramp_end 2.5
+//     (1 <= start < end <= 100): the cap's constant falls with P / eps (CapRamp.H)
 //   closure kl | none (kl). none is a laminar run: nu = nu_molecular, gamma_theta =
 //   alpha_molecular, gamma_tke = nu_molecular, nu_t = 0 and no k sources (Closure::evaluate
 //   sets the fields, no kernel of the k–L closure runs). k is then a passive scalar: it is
@@ -131,6 +133,12 @@ struct ClosureOptions
     //! turb.realizability = C_r (0: off, or in [0.01, 10]): nu_t <= C_r k / S
     //! (ClosureWake.H), applied to the new nu_t before the nu_t relaxation.
     amrex::Real realizability{0};
+    //! turb.realizability_low = C_low (0: off, the default; or in [0.01, turb.realizability)): the cap's constant
+    //! falls from C_r to C_low where the uncapped P / eps rises from realizability_ramp_start to
+    //! realizability_ramp_end (CapRamp.H).
+    amrex::Real realizability_low{0};
+    amrex::Real realizability_ramp_start{amrex::Real(1.5)};
+    amrex::Real realizability_ramp_end{amrex::Real(2.5)};
     //! turb.long_tail_length = lambda (m; 0: off, the default): in stable cells nu_t >= K_m and
     //! nu_t' >= K_h, the ECMWF long-tail functions (LongTail.H), after the realizability cap and
     //! before the nu_t relaxation; the k equation's production takes the raised values.
@@ -170,7 +178,7 @@ struct ClosureFields
 {
     amrex::MultiFab nu, gamma_theta, gamma_tke, nut;
     amrex::MultiFab length, Rt, Ps, Pb, eps, dSdk;
-    //! nu_t,new / cap (ClosureWake.H; 0 without turb.realizability), on the closure's cells: where it is
+    //! nu_t,new / cap (ClosureWake.H, CapRamp.H; 0 without turb.realizability), on the closure's cells: where it is
     //! >= 1 the cap holds nu_t (HybridConvection.H reads it).
     amrex::MultiFab cap_ratio;
     //! The exact d S_k / d k of the kernel (dual numbers, the relaxation

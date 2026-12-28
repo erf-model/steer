@@ -1080,6 +1080,22 @@
 #     0 (off) or finite, ≥ 0.01 and ≤ 10: C_r of the cap ν_t ≤ C_r k/S, applied to the new ν_t before turb.nut_relax
 #     (nut-cap, docs/turbulence_model.rst). 0.309 is about C_μ0^2 (the log-layer value) for the default turb.Cmu0.
 #
+# turb.realizability_low = 0
+#     0 (off) or finite, ≥ 0.01 and < turb.realizability: the cap's constant falls smoothly from turb.realizability
+#     to this value where the closure's uncapped P/ε rises from turb.realizability_ramp_start to
+#     turb.realizability_ramp_end (cap-ramp, docs/turbulence_model.rst). Refused as a key with no effect without
+#     turb.realizability > 0.
+#
+# turb.realizability_ramp_start = 1.5
+#     Finite, ≥ 1 and ≤ 100: P/ε up to which the cap is that of turb.realizability, bit for bit. Refused as a key
+#     with no effect without turb.realizability_low > 0.
+#
+# turb.realizability_ramp_end = 2.5
+#     Finite, > turb.realizability_ramp_start and ≤ 100. With the two constants the ramp must keep C_r(x)√(x) >
+#     C_μ0^2 from its start on (so the start must exceed 1.0023 with 0.309), or it changes the steady state of
+#     neutral flat ground and the run aborts (cap-ramp, docs/turbulence_model.rst). Refused as a key with no effect
+#     without turb.realizability_low > 0.
+#
 # turb.long_tail_length = 0
 #     0 (off) or finite and > 0 (m): the asymptotic length λ of the ECMWF long-tail functions. In stable cells ν_t ≥
 #     K_m and ν_t' ≥ K_h, after the cap of turb.realizability and before turb.nut_relax, in the 3-D closure and in

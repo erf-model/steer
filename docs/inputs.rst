@@ -568,6 +568,15 @@ Quick reference
    * - ``turb.realizability``
      - ``0``
      - Eddy-viscosity cap :math:`\nu_t \le C_r k/S` (0: off; recommended 0.309 for the lee)
+   * - ``turb.realizability_low``
+     - ``0``
+     - Lower constant of the cap where production far exceeds dissipation (0: off; not part of the recommended setting)
+   * - ``turb.realizability_ramp_start``
+     - ``1.5``
+     - :math:`P/\varepsilon` where the constant starts to fall from ``turb.realizability``
+   * - ``turb.realizability_ramp_end``
+     - ``2.5``
+     - :math:`P/\varepsilon` where the constant reaches ``turb.realizability_low``
    * - ``turb.long_tail_length``
      - ``0``
      - Long-tail stable mixing: asymptotic length :math:`\lambda` (m; 0: off)
@@ -1870,6 +1879,21 @@ See :doc:`turbulence_model`. Read with the SIMPLEC stage only.
      - 0 (off) or finite, ≥ 0.01 and ≤ 10: :math:`C_r` of the cap :math:`\nu_t \le C_r k/S`, applied to the new
        :math:`\nu_t` before ``turb.nut_relax`` (:ref:`nut-cap`). 0.309 is about :math:`C_{\mu 0}^2` (the log-layer
        value) for the default ``turb.Cmu0``.
+   * - ``turb.realizability_low``
+     - ``0``
+     - 0 (off) or finite, ≥ 0.01 and < ``turb.realizability``: the cap's constant falls smoothly from
+       ``turb.realizability`` to this value where the closure's uncapped :math:`P/\varepsilon` rises from
+       ``turb.realizability_ramp_start`` to ``turb.realizability_ramp_end`` (:ref:`cap-ramp`). Refused as a key with
+       no effect without ``turb.realizability`` > 0.
+   * - ``turb.realizability_ramp_start``
+     - ``1.5``
+     - Finite, ≥ 1 and ≤ 100: :math:`P/\varepsilon` up to which the cap is that of ``turb.realizability``, bit for bit.
+       Refused as a key with no effect without ``turb.realizability_low`` > 0.
+   * - ``turb.realizability_ramp_end``
+     - ``2.5``
+     - Finite, > ``turb.realizability_ramp_start`` and ≤ 100. With the two constants the ramp must keep
+       :math:`C_r(x)\sqrt{x} > C_{\mu 0}^2` from its start on (so the start must exceed 1.0023 with 0.309), or it
+       changes the steady state of neutral flat ground and the run aborts (:ref:`cap-ramp`). Refused as a key with no effect without ``turb.realizability_low`` > 0.
    * - ``turb.long_tail_length``
      - ``0``
      - 0 (off) or finite and > 0 (m): the asymptotic length :math:`\lambda` of the ECMWF long-tail functions. In
