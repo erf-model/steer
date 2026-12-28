@@ -1148,6 +1148,24 @@ steer_add_test(NAME pv_moment_short_same_detects_change NP 1 LABELS "regression;
                       --case p25 --skip converged --rtol ${PVM_STORED_RTOL})
 set_tests_properties(pv_moment_short_same_detects_change PROPERTIES PASS_REGULAR_EXPRESSION
                      "largest relative difference [0-9.e+-]+ at p25 row [0-9]+ (un2|fx|fz|moment|cm|cx|cz|cm_ref|xcp)")
+# The tables' torsion (tools/pv_torsion.py; docs/pv_arrays.rst): closed forms, and the wind file the solver writes read
+# as it is (the first row's table is the last of the file; by hand from its un2 0.331 degrees, before the twist changes the moment).
+if(STEER_PYTHON_NUMPY)
+    add_test(NAME pv_torsion_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_pv_torsion
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(pv_torsion_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    steer_add_test(NAME pv_torsion_solver_file NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short4
+                  FIXTURES_REQUIRED pv_moment_short_np4
+                  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/pv_torsion.py wind.csv
+                          ${PVM_CASE}/moment_table.txt --out torsion.csv --geometry 2 6 1.5 7.8 --azimuth 270 --angle 25
+                          --inertia 60 --stiffness 6000 --damping-ratio 0.02 --arm 0.25)
+    set_tests_properties(pv_torsion_solver_file PROPERTIES PASS_REGULAR_EXPRESSION
+                         "8 tables, 1 in the row class first.*largest static twist: 0\\.3(2[89]|30)[0-9]* degrees at table 8")
+else()
+    message(STATUS "STEER: numpy not found for ${Python3_EXECUTABLE}; pv_torsion_selftest and pv_torsion_solver_file "
+                   "are not registered")
+endif()
 # Nightly: the 25 degree case with the wind onto the front and onto the back, to the steady state, against the
 # stored rows.
 foreach(case p25 m25)

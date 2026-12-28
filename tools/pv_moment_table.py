@@ -12,13 +12,17 @@ coefficients of a table's moment about its axis and of its force, over the table
     geometry CHORD PITCH AXIS_HEIGHT TABLE_LENGTH        (m)
     excluded LO HI                                       (degrees; optional, repeatable)
     row NAME
-    ANGLE C_M C_X C_Z                                    (one line per angle, ascending)
+    ANGLE C_M C_X C_Z [WIDTH UN2_RATIO]                  (one line per angle, ascending)
 
 (numbers separated by white space or commas; a decimal point, not a decimal comma)
 
     M   = 1/2 rho UN2 CHORD^2 TABLE_LENGTH C_M           (N m, positive towards a larger angle)
     F_x = 1/2 rho UN2 CHORD   TABLE_LENGTH C_X           (N, along the horizontal normal of the rows)
     F_z = 1/2 rho UN2 CHORD   TABLE_LENGTH C_Z           (N, upwards)
+
+WIDTH and UN2_RATIO are optional, on every line of the file or on none: the width (m) of the strip of cells the table
+closed in the run, and the run's UN2 over the square of its inflow's speed at 10 m. The loads below do not use them;
+tools/pv_torsion.py does.
 
 ANGLE is positive when the table's low edge meets the wind. UN2 is the mean of |U| u_n over the slab the table
 stands in (its low edge to its top edge, at least 0.1 chords up from the low edge; its own pitch; the un2 of the
@@ -47,11 +51,12 @@ class TableError(ValueError):
 
 
 class MomentTable:
-    def __init__(self, path, chord, pitch, axis_height, length, excluded, rows):
+    def __init__(self, path, chord, pitch, axis_height, length, excluded, rows, runs=None):
         self.path = path
         self.chord, self.pitch, self.axis_height, self.length = chord, pitch, axis_height, length
         self.excluded = excluded          # [(lo, hi)] in degrees
         self.rows = rows                  # name -> [(angle, cm, cx, cz)], ascending in angle
+        self.runs = runs or {}            # name -> [(width, un2_ratio)], as rows; empty without those columns
         self._angles = {name: [p[0] for p in r] for name, r in rows.items()}
 
     def bounds(self, row):
@@ -118,7 +123,8 @@ class MomentTable:
 
 
 def parse(text, path="<text>"):
-    geometry, excluded, rows, name = None, [], {}, None
+    geometry, excluded, rows, runs, name = None, [], {}, {}, None
+    columns = None                        # of the coefficients' lines: 4, or 6 with WIDTH and UN2_RATIO
 
     def numbers(tokens, count, where):
         if len(tokens) != count:
@@ -153,16 +159,22 @@ def parse(text, path="<text>"):
             name = t[1]
             if name in rows:
                 raise TableError(f"{where}: a second row class '{name}'")
-            rows[name] = []
+            rows[name], runs[name] = [], []
         else:
             if name is None:
                 raise TableError(f"{where}: a line of coefficients before the first 'row NAME'")
-            v = numbers(t, 4, where)
+            if columns is None:
+                columns = 6 if len(t) == 6 else 4
+            v = numbers(t, columns, where)
             if not -90 < v[0] < 90:
                 raise TableError(f"{where}: the angle must be inside (-90, 90) degrees (got {v[0]:g})")
             if rows[name] and not v[0] > rows[name][-1][0]:
                 raise TableError(f"{where}: the angles must ascend (got {v[0]:g} after {rows[name][-1][0]:g})")
-            rows[name].append(tuple(v))
+            if columns == 6:
+                if not (v[4] > 0 and v[5] > 0):
+                    raise TableError(f"{where}: WIDTH and UN2_RATIO must be > 0 (got {v[4]:g} and {v[5]:g})")
+                runs[name].append((v[4], v[5]))
+            rows[name].append(tuple(v[:4]))
     if geometry is None:
         raise TableError(f"{path}: no geometry line")
     if not rows:
@@ -184,7 +196,7 @@ def parse(text, path="<text>"):
             if lo == angles[0] or hi == angles[-1]:
                 raise TableError(f"{path}: the excluded range {lo:g} to {hi:g} ends at the first or last angle of "
                                  f"row class '{name}', which then has no line: leave that angle and the range out")
-    return MomentTable(path, *geometry, excluded, rows)
+    return MomentTable(path, *geometry, excluded, rows, runs if columns == 6 else None)
 
 
 def load(path):
