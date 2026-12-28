@@ -54,7 +54,7 @@ M = [
  ("T27", E, "the longitude not wrapped", "np.where((lon < -180.0) | (lon >= 180.0), np.mod(lon + 180.0, 360.0) - 180.0, lon)", "lon"),
  ("T28", E, "four decimals in a corner in degrees", "    digits = 10 ", "    digits = 4 "),
  ("T29", G, "geographic grids from grid north", "CALM_FRACTION * speed), sample.turn)", "CALM_FRACTION * speed), 0.0)"),
- ("T30", G, "geographic speeds in m/s whatever the units", "            speed = speed * factor\n", ""),
+ ("T30", G, "geographic speeds in m/s whatever the units", "speed, turn = speed * factor, sample.turn", "speed, turn = speed, sample.turn"),
  ("T31", G, "projected grids from grid north always", '            if plan["true_north"]:\n                gx,', "            if False:\n                gx,"),
  ("T32", G, "the shapefile's dir from grid north always", '            if plan["true_north"]:\n                given =', "            if False:\n                given ="),
  ("T33", H, "the arrows turned with dir", "(directions(float(named[i]))[:1] + directions(float(direction[i]))[1:])", "directions(float(named[i]))"),

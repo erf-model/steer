@@ -1,4 +1,4 @@
-"""Library fields as WindNinja-format files: ESRI ASCII grids with a .prj, GeoTIFF, a shapefile and a KMZ of
+"""Library fields as WindNinja-format files: ESRI ASCII grids with a .prj, GeoTIFF, JSON grids, a shapefile and a KMZ of
 vectors, and CSV at points.
 
     geo = georeference(lib)                       where the case frame sits on the map (from case_resolved.yaml)
@@ -10,9 +10,10 @@ vectors, and CSV at points.
     plan = check_export(lib, formats, resolution, clip, vector_resolution, kmz_max_speed, prj)
     check_fields(lib, plan, fields, wind, units)  everything an export can refuse, before a file is written
     export_grids(lib, out_dir, prefix, fields, wind, extra, speed_names, units, prj, formats, resolution, clip,
-                 vector_resolution, kmz_max_speed)
+                 vector_resolution, kmz_max_speed, output_north, coordinates, uv)
                                                   <prefix>_vel.asc, <prefix>_ang.asc and one grid per extra;
-                                                  the same as .tif; <prefix>.shp and <prefix>.kmz
+                                                  with uv <prefix>_u.asc and _v.asc;
+                                                  the same as .tif and .json; <prefix>.shp and <prefix>.kmz
     read_prj(prj)                                 the text of a projection file, or None
     export_points(lib, path, points, values, height)                    a CSV at points
     read_points(path)                                                   [(name, x, y)] from 'x y [name]' lines
@@ -31,8 +32,8 @@ turns between two columns it is above the magnitude of the resampled components 
 The CSV at points is not resampled.
 
 Formats (formats= of export_grids, --formats of the command line): asc (the default), tif (geotiff.py: the same
-grids as GeoTIFF), shp (shapefile.py: one point per cell with speed and direction), kmz (kmz.py: arrows for
-Google Earth; needs the UTM zone of a centre given in latitude and longitude) and pdf (pdfmap.py: a one-page map, the
+grids as GeoTIFF), json (jsongrid.py: the same grids as JSON), shp (shapefile.py: one point per cell with speed and
+direction), kmz (kmz.py: arrows for Google Earth; needs the UTM zone of a centre given in latitude and longitude) and pdf (pdfmap.py: a one-page map, the
 same arrows over the shaded relief, about 45 along the longer side unless vector_resolution is given). A clip (percent of the extent
 taken off each side, a whole number of cells, as WindNinja's output buffer clipping) and a resolution (the cell
 size of the grids; vector_resolution for the shapefile and the KMZ, default the grids') apply to every format:
@@ -41,7 +42,11 @@ corner, as many as fit (for columns that are not square, of the square cells' ex
 on them by the same bilinear rule (a point value at each cell
 centre, not a mean over the cell; WindNinja takes the nearest cell's value).
 
-coordinates = "geographic" writes the asc and tif grids in latitude and longitude instead (EPSG:4326), as
+uv = True adds the wind's components as grids, <prefix>_u and <prefix>_v (u towards the east, v towards the north of the
+north that the directions are from): the resampled components that the direction is taken from. Where the cells are the
+columns, their length is the speed of _vel; where fields are resampled it can be below it, as said above.
+
+coordinates = "geographic" writes the asc, tif and json grids in latitude and longitude instead (EPSG:4326), as
 <prefix>_vel-4326.asc and so on, always with directions from true north (geographic.py).
 
 The case frame sits on the map at the origin of case_resolved.yaml's domain section (the domain centre or its
@@ -56,7 +61,7 @@ import os
 import numpy as np
 import yaml
 
-from . import geographic, geotiff, kmz, pdfmap, shapefile
+from . import geographic, geotiff, jsongrid, kmz, pdfmap, shapefile
 from .index import LibraryError
 
 NODATA = -9999.0
@@ -64,7 +69,9 @@ SQUARE_TOL = 1.0e-6         # relative difference of the cell's two sides
 UNIFORM_TOL = 1.0e-6        # relative spread of the column spacing
 SPEED_UNITS = {"mps": 1.0, "mph": 3600.0 / 1609.344, "kph": 3.6, "kts": 3600.0 / 1852.0}
 CALM_FRACTION = 1.0e-12     # no direction where the wind is at most this fraction of the speed field
-FORMATS = ("asc", "tif", "shp", "kmz", "pdf")
+FORMATS = ("asc", "tif", "json", "shp", "kmz", "pdf")
+RASTERS = ("asc", "tif", "json")
+TITLES = {"velfluct": "Velocity Fluctuation", "velfluct_max": "Column Maximum Velocity Fluctuation"}   # in a GeoTIFF
 VECTOR_FORMATS = ("shp", "kmz")
 NORTHS = ("grid", "true")
 COORDINATES = ("projected", "geographic")
@@ -142,7 +149,7 @@ def output_cells(x, y, resolution=None, clip=0.0, option="--resolution", most=MA
 
 
 def check_export(lib, formats=("asc",), resolution=None, clip=0.0, vector_resolution=None, kmz_max_speed=None,
-                 prj=None, output_north=None, coordinates="projected"):
+                 prj=None, output_north=None, coordinates="projected", uv=False):
     """Everything export_grids can refuse before it has the fields, as a dict for it: formats, geo, prj_text,
     cells (xs, ys, note) of the grids and vector_cells of the shapefile and the KMZ."""
     formats = tuple(formats)
@@ -153,13 +160,15 @@ def check_export(lib, formats=("asc",), resolution=None, clip=0.0, vector_resolu
         raise LibraryError("--formats: %s; one or more of %s, each once" % (" ".join(formats) or "none",
                                                                           ", ".join(FORMATS)))
     vectors = [f for f in formats if f in VECTOR_FORMATS]
-    rasters = [f for f in formats if f not in VECTOR_FORMATS + ("pdf",)]
+    rasters = [f for f in formats if f in RASTERS]
+    if uv and not rasters:
+        raise LibraryError("--uv: only used with asc, tif or json among --formats")
     if vector_resolution is not None and not (vectors or "pdf" in formats):
         raise LibraryError("--vector-resolution: only used with --formats shp, kmz or pdf")
     if resolution is not None and formats == ("pdf",):
         raise LibraryError("--resolution: not used by --formats pdf; --vector-resolution is the size of its arrows' cells")
     if vector_resolution is not None and resolution is not None and not rasters:
-        raise LibraryError("--resolution: not used with --vector-resolution and no asc or tif among --formats")
+        raise LibraryError("--resolution: not used with --vector-resolution and no asc, tif or json among --formats")
     if prj and set(formats) <= set(PICTURES):
         raise LibraryError("--prj: not used by --formats %s (a KMZ is in longitude and latitude, from "
                            "domain.center_lat_lon; a PDF is a picture)" % " ".join(formats))
@@ -175,7 +184,7 @@ def check_export(lib, formats=("asc",), resolution=None, clip=0.0, vector_resolu
         raise LibraryError("--grid-coordinates: %r; one of %s" % (coordinates, ", ".join(COORDINATES)))
     if coordinates == "geographic":
         if not rasters:
-            raise LibraryError("--grid-coordinates geographic: of the asc and tif grids; neither is among --formats")
+            raise LibraryError("--grid-coordinates geographic: of the asc, tif and json grids; none is among --formats")
         if output_north == "grid":
             raise LibraryError("--output-north grid: not with --grid-coordinates geographic, whose north is true north")
         if prj:
@@ -388,18 +397,19 @@ def read_prj(prj):
 
 def export_grids(lib, out_dir, prefix, fields, wind, extra=(), speed_names=(), units="mps", prj=None,
                  formats=("asc",), resolution=None, clip=0.0, vector_resolution=None, kmz_max_speed=None,
-                 output_north=None, coordinates="projected"):
+                 output_north=None, coordinates="projected", uv=False):
     """WindNinja-format grids in out_dir (made when missing): <prefix>_vel.asc (the speed field wind[0], in
     units) and <prefix>_ang.asc (the direction the wind of the components wind[1], wind[2] comes from), and
     <prefix>_<name>.asc for each name of extra (in units when the name is in speed_names). prj: a projection file
     copied beside each grid, else the georeference's own when it has one. formats: asc; tif, the same grids as
-    GeoTIFF; shp, <prefix>.shp (.shx, .dbf, .prj) of the wind; kmz, <prefix>.kmz of the wind (kmz_max_speed: the
-    top of its colour scale, in units; default the field's largest speed). resolution, clip, vector_resolution:
+    GeoTIFF; json, the same grids as JSON; shp, <prefix>.shp (.shx, .dbf, .prj) of the wind; kmz, <prefix>.kmz of
+    the wind (kmz_max_speed: the top of its colour scale, in units; default the field's largest speed). resolution, clip, vector_resolution:
     see output_cells and the module's text. output_north: "true" for directions from true north in the asc and
-    tif grids and the shapefile's dir (default grid north). coordinates: "geographic" for asc and tif grids in
-    latitude and longitude, named -4326, with every direction from true north. Returns (files, georeference, note)."""
+    tif grids and the shapefile's dir (default grid north). coordinates: "geographic" for asc, tif and json grids in
+    latitude and longitude, named -4326, with every direction from true north. uv: also
+    <prefix>_u and <prefix>_v, the components wind[1], wind[2] in units. Returns (files, georeference, note)."""
     plan = check_export(lib, formats, resolution, clip, vector_resolution, kmz_max_speed, prj, output_north,
-                        coordinates)
+                        coordinates, uv)
     vector_wind = check_fields(lib, plan, fields, wind, units)
     geo, prj_text = plan["geo"], plan["prj_text"]
     if os.path.exists(out_dir) and not os.path.isdir(out_dir):
@@ -407,7 +417,7 @@ def export_grids(lib, out_dir, prefix, fields, wind, extra=(), speed_names=(), u
     os.makedirs(out_dir, exist_ok=True)
     factor = SPEED_UNITS[units]
     files, note = [], ""
-    grid_formats = [f for f in plan["formats"] if f in ("asc", "tif")]
+    grid_formats = [f for f in plan["formats"] if f in RASTERS]
     if grid_formats:
         xs, ys, note = plan["cells"]
         place, suffix = geo, ""
@@ -419,18 +429,25 @@ def export_grids(lib, out_dir, prefix, fields, wind, extra=(), speed_names=(), u
             speed = sample(fields[wind[0]])
             direction = geographic.turned(direction_from(sample(fields[wind[1]]), sample(fields[wind[2]]),
                                                          CALM_FRACTION * speed), sample.turn)
-            speed = speed * factor
+            speed, turn = speed * factor, sample.turn
         else:
             def sample(field):
                 return resample(lib.x, lib.y, field, xs, ys)
             speed, direction = wind_on(lib, fields, wind, units, plan["cells"])
+            turn = None
             if plan["true_north"]:
                 gx, gy = np.meshgrid(xs, ys, indexing="ij")
-                direction = geographic.turned(direction, geographic.turn_at(geo, gx, gy))
+                turn = geographic.turn_at(geo, gx, gy)
+                direction = geographic.turned(direction, turn)
         layers = [("vel", speed, "Wind Speed", units), ("ang", direction, "Wind Direction", "degrees")]
+        if uv:
+            u, v = sample(fields[wind[1]]), sample(fields[wind[2]])
+            if turn is not None:
+                u, v = geographic.turned_wind(u, v, turn)
+            layers += [("u", u * factor, "Wind U Component", units), ("v", v * factor, "Wind V Component", units)]
         for name in extra:
             speedy = name in speed_names
-            layers.append((name, sample(fields[name]) * (factor if speedy else 1.0), name,
+            layers.append((name, sample(fields[name]) * (factor if speedy else 1.0), TITLES.get(name, name),
                            units if speedy else ""))
         epsg = None if geo.zone is None else (32700 if geo.south else 32600) + geo.zone
         if "lon_lat" in plan:
@@ -440,6 +457,11 @@ def export_grids(lib, out_dir, prefix, fields, wind, extra=(), speed_names=(), u
                 path = os.path.join(out_dir, "%s_%s%s.%s" % (prefix, end, suffix, fmt))
                 if fmt == "asc":
                     files += write_grid(path, xs, ys, value, place, prj_text)
+                elif fmt == "json":
+                    h = cell_size(xs, ys)
+                    files += jsongrid.write_json_grid(path, value, (place.origin[0] + float(xs[0]) - 0.5 * h,
+                                                                    place.origin[1] + float(ys[0]) - 0.5 * h),
+                                                      h, place.digits, NODATA, prj_text or place.prj())
                 else:
                     files += geotiff.write_geotiff(path, xs, ys, value, place.origin, NODATA, epsg, prj_text, name, unit)
     if "vector_cells" in plan:

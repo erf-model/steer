@@ -34,9 +34,9 @@ file names. --prj, --speed-units and --prefix are refused without the
 options they apply to. Columns that are not square are resampled onto square
 cells (an ESRI ASCII grid has one cell size); the CSV is not resampled.
 
---formats asc tif shp kmz pdf picks the files of --grids (default asc): tif, the
-same grids as GeoTIFF; shp, <prefix>.shp, a point shapefile of the wind with
-WindNinja's attributes; kmz, <prefix>.kmz, arrows for Google Earth in five
+--formats asc tif json shp kmz pdf picks the files of --grids (default asc): tif,
+the same grids as GeoTIFF; json, the same grids as JSON; shp, <prefix>.shp,
+a point shapefile of the wind with WindNinja's attributes; kmz, <prefix>.kmz, arrows for Google Earth in five
 speed classes with a legend (needs domain.center_lat_lon); pdf, <prefix>.pdf, a
 one-page map of the same arrows over the shaded relief. --clip P leaves
 out P percent of the extent on each side (0 to below 50) and --resolution M
@@ -44,6 +44,13 @@ sets the cell size, for every format; --vector-resolution M sets that of
 the shapefile and the KMZ (both above 0, 2 or more cells each way).
 --kmz-max-speed S (0.05 or more, in the speed units) fixes the top of the
 colour scale of the KMZ and the PDF so that runs compare.
+
+--uv adds the wind's components to the grids, <prefix>_u and <prefix>_v (towards
+the east and the north, in the speed units; for ensemble the vector mean's).
+query and fit take --turbulence, which adds <prefix>_velfluct, the velocity
+fluctuation sqrt(2 k / 3) in the speed units, and --turbulence-column H, which
+adds <prefix>_velfluct_max, its largest value at the library's heights up to
+H (one of them; a peak between two heights, or below the lowest, is not seen).
 
 query also writes the fire-behaviour files FARSITE and FlamMap read, beside
 the grids: --atm writes <prefix>.atm, the atmosphere file naming the speed and
@@ -63,7 +70,7 @@ the CSV. --direction-north true takes the directions given (--direction,
 north by the angle between the two at domain.center_lat_lon. --output-north
 true writes directions from true north (the printed one, _ang, the
 shapefile's dir and the CSV), each turned at its own place.
---grid-coordinates geographic writes the asc and tif grids in latitude and
+--grid-coordinates geographic writes the asc, tif and json grids in latitude and
 longitude (EPSG:4326), <prefix>_vel-4326.asc and so on, with directions from
 true north. All default to the case frame and grid north; the KMZ is always in
 latitude and longitude, from true north.
@@ -95,7 +102,7 @@ wind against the member's inflow direction). Members come from --members
 writes <prefix>_vel.asc (mean speed) and <prefix>_ang.asc (direction of the
 vector mean) and one grid per other statistic (<prefix>_<name>.asc: std_speed,
 p<P>, pexceed_<T>, preversal; the vector mean's components are in --out and
-the CSV only; --out keeps the case frame and grid north).
+the CSV, and with --uv in grids; --out keeps the case frame and grid north).
 
     tools/make_steer_library.py fit CASE_DIR --stations FILE.csv [--station-time YYYY-MM-DDTHH:MM] [--max-gap MIN]
         [--station-units mps|mph|kph|kts] [--report FILE.csv] [--station-kml FILE.kml] [--height H] [query's output options]
@@ -147,7 +154,7 @@ import yaml
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from steer_case import quantity  # noqa: E402
 from steer_case.wind import from_grid_north, meteorological_from_towards  # noqa: E402
-from steer_library import Library, LibraryError, atm, build, ensemble, forecast, geographic, grids, hours, localtime, station_kml, stations  # noqa: E402
+from steer_library import Library, LibraryError, atm, build, ensemble, forecast, geographic, grids, hours, localtime, station_kml, stations, turbulence  # noqa: E402
 from steer_library.index import FOLDER  # noqa: E402
 from steer_library.sample import SampleError, at_point  # noqa: E402
 
@@ -281,7 +288,13 @@ def _query(lib, a):
     if getattr(a, "point_coordinates", "case") == "lat_lon" and a.point:
         a.point = geographic.to_case(grids.georeference(lib), [("", *a.point)], "--point")[0][1:]
     w = lib.wind(direction, a.speed, a.height)
-    fields = dict(speed=np.hypot(w["u"], w["v"]), u=w["u"], v=w["v"])
+    fields, extra = dict(speed=np.hypot(w["u"], w["v"]), u=w["u"], v=w["v"]), ()
+    if a.turbulence or a.turbulence_column is not None:
+        more = turbulence.fields(lib, direction, a.speed, a.height, a.turbulence_column)
+        if not a.turbulence:
+            del more["velfluct"]
+        fields.update(more)
+        extra = tuple(more)
     prepared = _prepare_outputs(lib, a, lambda pts: ensemble.wind_at_points(lib, direction, a.speed,
                                                                              a.height, pts),
                                 fields, ("speed", "u", "v"))
@@ -303,7 +316,11 @@ def _query(lib, a):
         print("wrote %s" % out)
     if a.grids or a.points:
         prefix = a.prefix or _query_prefix(a, _case_name(lib))
-        files = _write_outputs(lib, a, prefix, fields, ("speed", "u", "v"), (), (), prepared)
+        files = _write_outputs(lib, a, prefix, fields, ("speed", "u", "v"), extra, extra, prepared)
+        if a.turbulence_column is not None:
+            print("grids: %s_velfluct_max is the largest velocity fluctuation at the library's heights %s m above the "
+                  "ground; a peak between them or below the lowest is not seen"
+                  % (prefix, ", ".join("%g" % h for h in turbulence.column_heights(lib, a.turbulence_column))))
         if a.atm or a.cloud_cover is not None:
             for f in atm.export_one(lib, a.grids, prefix, files, a.speed_units, a.height, prepared.get("time"),
                                     a.cloud_cover, a.prj, a.atm):
@@ -322,6 +339,8 @@ def _fit(lib, a):
     lib.level(a.height)
     if a.station_kml is not None:
         station_kml.check(grids.georeference(lib))
+    if a.turbulence_column is not None:
+        turbulence.column_heights(lib, a.turbulence_column)       # refused before the fit, not after it
     note = stations.check_case(lib)
     when = None if a.station_time is None else atm.parse_time(a.station_time, "--station-time")
     reports = stations.read_stations(a.stations, a.station_units)
@@ -377,6 +396,12 @@ def _fit(lib, a):
 
 def _query_output_options(p):
     _output_options(p)
+    p.add_argument("--turbulence", action="store_true",
+                   help="also write <prefix>_velfluct among the grids: the velocity fluctuation sqrt(2 k / 3), in the speed "
+                        "units")
+    p.add_argument("--turbulence-column", type=quantity.length, metavar="H",
+                   help="also write <prefix>_velfluct_max among the grids: the largest velocity fluctuation at the library's "
+                        "heights up to H, m above the ground, one of them")
     p.add_argument("--atm", action="store_true",
                    help="write <prefix>.atm, the FARSITE/FlamMap atmosphere file, beside the grids (with --grids; "
                         "--speed-units mph at --height 6.096, or kph at --height 10)")
@@ -394,8 +419,11 @@ def _output_options(p):
                    help="units of the speed grids: mps, mph, kph or kts (default mps; the CSV is in m/s)")
     p.add_argument("--formats", nargs="+", choices=list(grids.FORMATS), default=["asc"], metavar="F",
                    help="the files of --grids, one or more of: asc (ESRI ASCII grids, the default), tif (the "
-                        "same grids as GeoTIFF), shp (a point shapefile of the wind), kmz (arrows for Google "
-                        "Earth), pdf (a one-page map: arrows over shaded relief)")
+                        "same grids as GeoTIFF), json (the same grids as JSON), shp (a point shapefile of the wind), "
+                        "kmz (arrows for Google Earth), pdf (a one-page map: arrows over shaded relief)")
+    p.add_argument("--uv", action="store_true",
+                   help="also write <prefix>_u and <prefix>_v among the grids: the wind's components towards the east and "
+                        "the north, in the speed units (ensemble: of the vector mean)")
     p.add_argument("--resolution", type=float, metavar="M",
                    help="the cell size of the files of --grids in m, above 0 (default the library's columns)")
     p.add_argument("--vector-resolution", type=float, metavar="M",
@@ -409,9 +437,10 @@ def _output_options(p):
                         "speed of the field); give one value to compare runs")
     p.add_argument("--output-north", choices=list(grids.NORTHS),
                    help="the north the directions written and printed are measured from: grid (the default) or true "
-                        "(needs domain.center_lat_lon); the KMZ and geographic grids are always from true north")
+                        "(needs domain.center_lat_lon), and the grids of --uv with them; the KMZ and "
+                        "geographic grids are always from true north")
     p.add_argument("--grid-coordinates", choices=list(grids.COORDINATES), default="projected",
-                   help="projected (the default) or geographic: the asc and tif grids in latitude and longitude, "
+                   help="projected (the default) or geographic: the asc, tif and json grids in latitude and longitude, "
                         "EPSG:4326, named -4326 (needs domain.center_lat_lon)")
     p.add_argument("--prj", metavar="FILE", help="copy this projection file beside each grid (in place of the "
                                                  "WGS 84 / UTM one written for a centre given in latitude and "
@@ -491,6 +520,9 @@ def _check_output_options(a):
         if (a.atm or a.cloud_cover is not None) and a.grid_coordinates != "projected":
             raise LibraryError("--grid-coordinates geographic: not with %s, which names the projected grids"
                                % ("--atm" if a.atm else "--cloud-cover"))
+        for option, given in (("--turbulence", a.turbulence), ("--turbulence-column", a.turbulence_column is not None)):
+            if given and not (a.grids and set(a.formats) & set(grids.RASTERS)):
+                raise LibraryError("%s: only used with --grids and asc, tif or json among --formats" % option)
         if a.time is not None and not a.atm:
             raise LibraryError("--time: only used with --atm")
         if (a.atm or a.cloud_cover is not None) and not a.grids:
@@ -521,11 +553,13 @@ def _check_output_options(a):
             raise LibraryError("--prj: only used with --grids")
         for option, given in (("--formats", a.formats != ["asc"]), ("--resolution", a.resolution is not None),
                               ("--vector-resolution", a.vector_resolution is not None), ("--clip", a.clip != 0.0),
-                              ("--kmz-max-speed", a.kmz_max_speed is not None)):
+                              ("--kmz-max-speed", a.kmz_max_speed is not None), ("--uv", a.uv)):
             if given:
                 raise LibraryError("%s: only used with --grids" % option)
         if a.speed_units != "mps":
             raise LibraryError("--speed-units: only used with --grids (the CSV is in m/s)")
+    elif a.uv and not set(a.formats) & set(grids.RASTERS):
+        raise LibraryError("--uv: only used with asc, tif or json among --formats")
     if a.prefix is not None and not (a.grids or a.points):
         raise LibraryError("--prefix: only used with --grids or --points")
     if a.prj and not os.path.isfile(a.prj):
@@ -541,7 +575,7 @@ def _prepare_outputs(lib, a, point_values, fields, wind):
     prepared = {}
     if a.grids:
         plan = grids.check_export(lib, a.formats, a.resolution, a.clip, a.vector_resolution, a.kmz_max_speed,
-                                  a.prj, a.output_north, a.grid_coordinates)
+                                  a.prj, a.output_north, a.grid_coordinates, a.uv)
         grids.check_fields(lib, plan, fields, wind, a.speed_units)
     if a.points:
         if a.point_coordinates == "lat_lon":
@@ -565,7 +599,7 @@ def _write_outputs(lib, a, prefix, fields, wind, extra, speed_names, prepared):
         files, geo, note = grids.export_grids(lib, a.grids, prefix, fields, wind, extra, speed_names,
                                               a.speed_units, a.prj, a.formats, a.resolution, a.clip,
                                               a.vector_resolution, a.kmz_max_speed, a.output_north,
-                                              a.grid_coordinates)
+                                              a.grid_coordinates, a.uv)
         written += files
         print("grids: corner and .prj from %s%s%s" % (geo.source, "; .prj copied from %s" % a.prj if a.prj else "",
                                                     "; " + note if note else ""))

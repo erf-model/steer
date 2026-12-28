@@ -71,6 +71,9 @@ Ask for a wind
       This writes speed and direction as ASCII grids and GeoTIFFs, and a shapefile of points. ``kmz`` adds a file for
       Google Earth when the case has a latitude and longitude.
 
+      ``json`` writes the same grids as JSON. ``--uv`` adds the wind's components and ``--turbulence`` the velocity
+      fluctuation, a measure of gustiness; ``--turbulence-column 50`` adds its largest value at the library's heights up to 50 m.
+
    .. tab-item:: For a fire model
 
       .. code-block:: bash
