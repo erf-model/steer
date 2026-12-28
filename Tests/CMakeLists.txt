@@ -5143,6 +5143,12 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_gis
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_gis_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Velocity-fluctuation, u/v and JSON grids of a wind library (tools/steer_library/turbulence.py, jsongrid.py), on a
+    # library written in the test.
+    add_test(NAME steer_turbulence_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_turbulence
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_turbulence_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # Latitude and longitude points, EPSG:4326 grids and directions from true north (wind.direction_north,
     # tools/steer_library/geographic.py), against the projection itself, on a library written in the test.
     add_test(NAME steer_north_selftest

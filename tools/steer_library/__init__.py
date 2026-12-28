@@ -12,6 +12,8 @@
     grids.py      WindNinja-format output: ESRI ASCII grids with a .prj, and CSV at points
     atm.py        fire-behaviour files: the FARSITE/FlamMap atmosphere file (.atm) and the cloud grid
     geotiff.py    one field as a GeoTIFF
+    jsongrid.py   one field as a JSON grid
+    turbulence.py the velocity fluctuation and its column maximum
     shapefile.py  the wind as a point shapefile
     kmz.py        the wind as arrows in a KMZ, with a legend
     pdfmap.py     a one-page PDF map: the arrows over shaded relief

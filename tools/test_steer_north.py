@@ -394,7 +394,7 @@ class GeographicTests(LibraryCase):
 class RefusalTests(LibraryCase):
     def test_options(self):
         for more, text in (
-                (("--grid-coordinates", "geographic", "--formats", "shp"), "neither is among --formats"),
+                (("--grid-coordinates", "geographic", "--formats", "shp"), "none is among --formats"),
                 (("--grid-coordinates", "geographic", "--output-north", "grid"), "--output-north grid: not with"),
                 (("--grid-coordinates", "geographic", "--prj", __file__), "--prj: not with --grid-coordinates"),
                 (("--grid-coordinates", "geographic", "--atm", "--speed-units", "kph"), "not with --atm"),
