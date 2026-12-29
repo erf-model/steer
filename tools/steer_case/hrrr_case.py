@@ -30,6 +30,16 @@ HALF = 12500.0                             # half width of the patch
 HZ = [0, 10, 40, 90, 175, 300, 450, 650, 850, 1000, 1250, 1500, 2000, 2500, 3000]      # then every 500 m
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POLL = 10.0                                # seconds between two looks at a running patch
+STEPS = ("p0", "p1", "force", "patch")     # the order of a case's steps
+STALL = "stopped at iteration"             # how the message of a patch stopped as stalled begins
+
+
+class Stalled(CaseError):
+    """The patch was stopped because its residual no longer fell."""
+
+
+class Busy(CaseError):
+    """Another process is running the case."""
 
 
 def read_log(folder):
@@ -68,25 +78,16 @@ def write_inputs(path, title, lines):
             f.write(ln + "\n" if ln.startswith("#") or not ln else "{:<28}= {}\n".format(*ln.split("=", 1)))
 
 
-def setup(a):
-    """Write the case folder a.out: HRRR's cut-out and maps, the terrain, the three decks, run.sh and case.json."""
-    lat0, lon0, out = a.lat, a.lon, os.path.abspath(a.out)
-    if os.path.exists(os.path.join(out, "case.json")):
-        raise CaseError(f"--out: {out} already holds a case; run it with --case {a.out} --run, or give another folder")
-    try:
-        valid = dt.datetime.strptime(a.valid, "%Y-%m-%d %H:%M")
-    except ValueError:
-        raise CaseError(f"--valid = '{a.valid}': write it as \"YYYY-MM-DD HH:00\" (UTC)")
-    if valid.minute:
-        raise CaseError(f"--valid = '{a.valid}': HRRR gives whole hours")
-    cycle = valid - dt.timedelta(hours=a.lead)
+def cut_out(a, out, cycle, valid):
+    """HRRR's cut-out of the case folder out, hrrr.npz: a.hrrr copied, or the download. Files left by a set-up that
+    stopped are used again only for the same place and hour."""
+    lat0, lon0 = a.lat, a.lon
     npz, asc = os.path.join(out, "hrrr.npz"), os.path.join(out, "dem.asc")
     if a.hrrr and not os.path.isfile(a.hrrr):
         raise CaseError(f"--hrrr: no file {a.hrrr}")
     if a.hrrr and os.path.realpath(a.hrrr) == os.path.realpath(npz):
         raise CaseError(f"--hrrr: {a.hrrr} is this case's own copy; leave --hrrr out, or give another --out")
     os.makedirs(out, exist_ok=True)
-    # Files left by a set-up that stopped are used again only for the same place and hour.
     request = dict(lat=lat0, lon=lon0, cycle=f"{cycle:%Y-%m-%d %H:%M}", lead=a.lead)
     asked = os.path.join(out, "request.json")
     if os.path.exists(npz) or os.path.exists(asc):
@@ -111,14 +112,42 @@ def setup(a):
             hrrr.fetch(f"{cycle:%Y-%m-%d %H:%M}", a.lead, lat0, lon0, npz, grib)
         if not a.grib_dir:
             shutil.rmtree(grib, ignore_errors=True)
+    return npz
 
-    # terrain, 34 km around the centre
+
+def terrain(a, out):
+    """The terrain of the case folder out, dem.asc, 34 km around the centre: the download, or the file the hour driver
+    shares between its hours (a.dem), linked."""
+    lat0, lon0, asc = a.lat, a.lon, os.path.join(out, "dem.asc")
+    shared = getattr(a, "dem", None)
+    if shared and not os.path.exists(asc):
+        try:
+            os.symlink(os.path.relpath(shared, out), asc)
+        except OSError:                            # no links on this file system
+            shutil.copy(shared, asc)
     if not os.path.exists(asc):
         dlat, dlon = 34000.0 / 110950.0, 34000.0 / (111320.0 * math.cos(math.radians(lat0)))
         print("terrain: AWS Terrain Tiles", flush=True)
         dem.download((lat0 - dlat, lat0 + dlat, lon0 - dlon, lon0 + dlon), asc,
                      os.path.expanduser("~/.cache/steer/terrain_tiles"), sea_floor="zero",
                      date=f"{dt.date.today()}")
+    return asc
+
+
+def setup(a):
+    """Write the case folder a.out: HRRR's cut-out and maps, the terrain, the three decks, run.sh and case.json."""
+    lat0, lon0, out = a.lat, a.lon, os.path.abspath(a.out)
+    if os.path.exists(os.path.join(out, "case.json")):
+        raise CaseError(f"--out: {out} already holds a case; run it with --case {a.out} --run, or give another folder")
+    try:
+        valid = dt.datetime.strptime(a.valid, "%Y-%m-%d %H:%M")
+    except ValueError:
+        raise CaseError(f"--valid = '{a.valid}': write it as \"YYYY-MM-DD HH:00\" (UTC)")
+    if valid.minute:
+        raise CaseError(f"--valid = '{a.valid}': HRRR gives whole hours")
+    cycle = valid - dt.timedelta(hours=a.lead)
+    npz = cut_out(a, out, cycle, valid)
+    asc = terrain(a, out)
     z = np.loadtxt(asc, skiprows=6)
     z = z[z > -1000]
     zero = math.floor(z.min() / 10.0) * 10.0
@@ -130,8 +159,9 @@ def setup(a):
     if max(hr.x.min(), hr.y.min(), -hr.x.max(), -hr.y.max()) > -30000.0:
         raise CaseError(f"{a.hrrr or npz}: does not reach 30 km to every side of --lat {lat0}, --lon {lon0}")
     zi_max = float(hr.zi[m].max())
+    deep = max(zi_max, getattr(a, "zi_all", 0.0))      # the hour driver: one mesh, that of its deepest hour
     layers = 42
-    while layers_top(layers) < relief + max(3000.0, 1.5 * zi_max):         # the boundary layer and air above it
+    while layers_top(layers) < relief + max(3000.0, 1.5 * deep):           # the boundary layer and air above it
         layers += 1
     top = layers_top(layers)
     zdamp = max(0.7 * top, zi_max)         # held everywhere from here, by height above ground; never below HRRR's zi
@@ -213,6 +243,14 @@ surface: {{roughness: 0.05}}
     patch += ["", "# Steady iteration", "steady.stage=simplec", "steady.sweep=lusgs", "steady.cfl_max=16.",
               "simplec.w_vnn_cap=16.", f"steady.max_iterations={a.max_iterations}", "io.turb_plot_file=turb"]
     write_inputs(f"{out}/patch/inputs", "patch: HRRR's hour over 125 m terrain", patch)
+    if getattr(a, "fast", False):
+        # The hour driver's wind for an hour whose patch is not steady: the patch's first guess and no solve.
+        mesh = [ln.replace("terrain.file=terrain.xyz", "terrain.file=../patch/terrain.xyz").replace(
+            "io.write_checkpoint=1", "io.write_checkpoint=0") for ln in common(12500, 125)]
+        write_inputs(f"{out}/fast/inputs", "fast: HRRR's wind over 125 m terrain, changed as little as possible to "
+                     "conserve mass; no solve", mesh + mesh_only + nest + [
+                         f"bc.surface_z0={z0:.5g}", "bc.rayleigh_fields=w", "bc.nest_parent=../p1/chk00000",
+                         "bc.nest_ratio=4", "terrain.nest_blend_width=1000."])
 
     info = dict(lat=lat0, lon=lon0, valid=f"{valid:%Y-%m-%d %H:%M}", cycle=f"{cycle:%Y-%m-%d %H:%M}", lead=a.lead,
                 hrrr_file=a.hrrr, layers=layers, top=round(top, 2), zero_level=zero,
@@ -275,7 +313,7 @@ def solve(folder, a, watch=False):
             now = statistics.median(r for i, r, _ in R if i > n - 200)
             then = statistics.median(r for i, r, _ in R if n - 800 < i <= n - 600)
             if now > 0.7 * then and R[-1][2] > 1e-4 and p.poll() is None:
-                why = f"stopped at iteration {n}: stalled, residual {now:.1e} against {then:.1e} 600 iterations earlier"
+                why = f"{STALL} {n}: stalled, residual {now:.1e} against {then:.1e} 600 iterations earlier"
                 os.killpg(p.pid, signal.SIGTERM)
                 p.wait()
                 break
@@ -289,7 +327,7 @@ def solve(folder, a, watch=False):
             signal.signal(s, handler)
     text = read_log(folder)
     g = re.search(r"amrex::Abort[^\n]*", text) or re.search(r"(?:not )?steady after \d+ iterations", text)
-    return p.returncode == 0, why or (g[0][:300] if g else f"exit {p.returncode}")
+    return p.returncode == 0 and not why, why or (g[0][:300] if g else f"exit {p.returncode}")
 
 
 def write_force(case, info):
@@ -306,35 +344,33 @@ def write_force(case, info):
         f.write(np.concatenate([fx.ravel(), fy.ravel()]).astype("<f8").tobytes())
 
 
-def run(case, info, a):
-    """Run what is left of the case. NAME.done holds the hash of the step's inputs: a step is run again when they have
-    changed or a step before it was run."""
+def run(case, info, a, parents_only=False):
+    """Run what is left of the case (with parents_only, of p0 and p1). NAME.done holds the hash of the step's inputs: a step is run again when they have
+    changed or a step before it was run (which takes the later steps' marks away)."""
     import fcntl
     with open(os.path.join(case, "run.lock"), "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise CaseError(f"--run: {case} is being run already")
-        _run(case, info, a)
+            raise Busy(f"--run: {case} is being run already")
+        _run(case, info, a, parents_only)
 
 
-def _run(case, info, a):
-    again = False
+def _run(case, info, a, parents_only=False):
 
     def step(name, label, sub, work):
-        nonlocal again
         done, h = os.path.join(case, name + ".done"), hashlib.sha256()
         for part in ("inputs", "terrain.xyz"):
             with open(os.path.join(case, sub, part), "rb") as f:
                 h.update(f.read())
-        if not again and os.path.exists(done):
+        if os.path.exists(done):
             with open(done) as f:
                 if f.read() == h.hexdigest():
                     print(f"{label}: present")
                     return
-        again = True
-        if os.path.exists(done):
-            os.remove(done)
+        for later in STEPS[STEPS.index(name):]:    # a step that fails leaves no later step marked as done
+            if os.path.exists(os.path.join(case, later + ".done")):
+                os.remove(os.path.join(case, later + ".done"))
         t0 = time.time()
         note = work()
         with open(done, "w") as f:
@@ -364,7 +400,8 @@ def _run(case, info, a):
     def patch():
         ok, msg = solve(f"{case}/patch", a, watch=True)
         if not ok:
-            raise CaseError(f"the patch did not finish: {msg} (see {case}/patch/log.txt)")
+            error = Stalled if msg.startswith(STALL) else CaseError
+            raise error(f"the patch did not finish: {msg} (see {case}/patch/log.txt)")
         if msg.startswith("not steady"):
             print("WARNING: the patch is not steady; its wind may still change. A larger steady.max_iterations in "
                   "patch/inputs, then --run, starts it again.")
@@ -372,27 +409,38 @@ def _run(case, info, a):
 
     step("p0", "p0 filled with HRRR", "p0", parent)
     step("p1", "p1", "p1", lambda: steer_run("p1"))
+    if parents_only:
+        return
     if info["pressure_gradient"]:
         step("force", "pressure-gradient force", "patch", cell_heights)
     step("patch", "patch", "patch", patch)
 
 
-def side_faces(case):
+def fast(case, a):
+    """Run the case's mass-consistent wind (fast/inputs; p1 must be there). Its result is fast/plt00000."""
+    ok, msg = solve(os.path.join(case, "fast"), a)
+    if not ok:
+        raise CaseError(f"fast failed: {msg} (see {case}/fast/log.txt)")
+
+
+def side_faces(case, sub="patch"):
     """What STEER added to the outward wind of every side face to close the mass balance (m/s), for p1 and the patch."""
     got = []
-    for sub in ("p1", "patch"):
-        text = read_log(os.path.join(case, sub))
+    for name in ("p1", sub):
+        text = read_log(os.path.join(case, name))
         g = re.search(r"every nest face's outward velocity changed by (\S+) m/s", text)
-        got.append(f"{sub} {float(g[1]):+.2f}" if g else f"{sub} none")
+        got.append(f"{name} {float(g[1]):+.2f}" if g else f"{name} none")
     return ", ".join(got)
 
 
-def compare(case, info):
-    """The patch against HRRR by height above each model's ground, 2.5 km inside the faces, every 4th column."""
+def compare(case, info, sub="patch"):
+    """The patch (or, sub = "fast", the mass-consistent wind) against HRRR by height above each model's ground, 2.5 km
+    inside the faces, every 4th column. Prints the table, writes it (compare.txt, compare_fast.txt) and returns the
+    10 m numbers."""
     from scipy.interpolate import LinearNDInterpolator
-    pl = last_plot(os.path.join(case, "patch"))
+    pl = last_plot(os.path.join(case, sub))
     if not pl:
-        raise CaseError(f"{case}/patch has no result yet")
+        raise CaseError(f"{case}/{sub} has no result yet")
     F = hrrr.plotfile(pl)
     n = F["z"].shape[2]
     edge = int(2500 / (2 * HALF / n))
@@ -410,13 +458,14 @@ def compare(case, info):
                          for j in range(X.shape[0])])
 
     rms = lambda e: math.sqrt(np.mean(e ** 2))
-    log = read_log(os.path.join(case, "patch"))
+    log = read_log(os.path.join(case, sub))
     g = re.findall(r"(?:not )?steady after \d+ iterations", log)
+    verdict = "the mass-consistent wind, no solve" if sub == "fast" else g[-1] if g else "no steady verdict"
     p10, h10 = at(10.0), over(np.hypot(d["sfc_u10"], d["sfc_v10"]).ravel())
     h1 = over(hr.h[0])
     p1, s1 = at(h1), over(np.hypot(d["nat_u"][0], d["nat_v"][0]).ravel())
     e = p10 - h10
-    lines = [f"STEER patch against HRRR, valid {info['valid']} UTC: {g[-1] if g else 'no steady verdict'}",
+    lines = [f"STEER {sub} against HRRR, valid {info['valid']} UTC: {verdict}",
              f"10 m wind: STEER {p10.mean():.2f}, HRRR {h10.mean():.2f} m/s; bias {e.mean():+.2f}, rms {rms(e):.2f}, "
              f"more than 1 m/s apart in {100 * np.mean(np.abs(e) > 1):.0f} %, "
              f"2 m/s in {100 * np.mean(np.abs(e) > 2):.0f} %"
@@ -430,9 +479,10 @@ def compare(case, info):
             break
         p, q = at(float(z)), hs[:, :, int(z / hrrr.DH)]
         lines.append(f"{z:9d} {p.mean():8.2f} {q.mean():7.2f} {rms(p - q):7.2f}")
-    lines.append(f"Outward wind added at the side faces to balance the mass (m/s): {side_faces(case)}")
+    lines.append(f"Outward wind added at the side faces to balance the mass (m/s): {side_faces(case, sub)}")
     lines.append("The difference is between two models; it is not an error against measurements.")
     text = "\n".join(lines)
     print(text)
-    with open(os.path.join(case, "compare.txt"), "w") as f:
+    with open(os.path.join(case, "compare.txt" if sub == "patch" else f"compare_{sub}.txt"), "w") as f:
         f.write(text + "\n")
+    return dict(steer_10m=float(p10.mean()), hrrr_10m=float(h10.mean()), bias=float(e.mean()), rms=rms(e))

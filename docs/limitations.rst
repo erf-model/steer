@@ -40,6 +40,9 @@ Weather models
 - ``make_station_run.py`` matches one speed factor and one turn of the driving wind to weather stations, in neutral air. It has
   not been compared with measured stations (:ref:`A run from weather stations <station-runs>`).
 - One hour at a time, taken as steady. In the patches of ``make_hrrr_case.py`` the wind aloft is the parent's.
+- ``make_hrrr_hours.py`` runs several HRRR hours, each a steady run from its own start. Every hour first gets the
+  mass-consistent wind over the fine terrain, and keeps it, marked in the table, where its patch does not become steady; it has no wakes, separation,
+  buoyancy or drag of that terrain, and it keeps the parent's vertical wind through the top (:ref:`Several hours <hrrr-hours>`).
 
 Forests, buildings and solar arrays
 -----------------------------------
