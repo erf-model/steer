@@ -4474,7 +4474,33 @@ Current tests
        three decks and their maps, that every key is in ``Tests/inputs_reference``, the comparison of a log-law patch,
        the order of the runs, what is run again after a change, the stop of a stalled patch, a stopped tool taking the
        solver with it, and the refused options. Registered when Python has numpy, scipy and PyYAML. Label ``unit``. Each
-       of the 59 one-line mutants of ``tools/hrrr_case_mutants.py`` fails it.
+       of the 58 one-line mutants of ``tools/hrrr_case_mutants.py`` fails it.
+   * - ``hrrr_hours_selftest``
+     - ``tools/make_hrrr_hours.py`` on the cut-outs, terrain and plotfiles of ``hrrr_case_selftest``, with a stand-in for
+       ``mpiexec``: no network and no STEER. The hours of ``--first`` (across midnight, with a lead of 2) and of
+       ``--cycle``; one terrain download shared by the hours; one mesh for boundary layers of 2900 m and 900 m (48
+       layers, where the shallow hour alone has 44); the mass-consistent deck (the patch's mesh, faces and parent, no
+       stage, no key that needs one, every key in ``Tests/inputs_reference``) and its absence from
+       ``make_hrrr_case.py``; a set-up that stopped going on; the refused options. Three hours of which one is steady,
+       one stalls and one aborts: the mass-consistent wind of every hour before the first solve (the order of the runs,
+       and the table as the first solve finds it), then every patch in order, the verdicts, iterations and notes of the
+       table, the solved wind in the steady hour's row and the first wind kept in the other two; a run stopped between
+       the stages (the next one only solves); an hour that reaches its last
+       iteration; a patch with no verdict; a failed parent (no wind, the next hour is run); a failed mass-consistent
+       run and its ``--retry``; what is run again (nothing, the stopped hour with ``--retry``, the hour of an edited
+       deck, an hour finished from its own folder); a parent that fails when run again (the older parent is not used);
+       errors that are not refusals, in a parent, in a solve and in the comparisons (the other hours are run); an hour that another process
+       runs (no row, the sequence stops); a damaged row and a damaged request file; a row written whole; files of an
+       earlier run of the hour deleted; a stalled patch whose launcher exits with 0; a patch that diverged (aborted, not
+       marked as done) and the last verdict of a log; ``--retry`` of a steady patch that was not compared; an hour that
+       another process runs keeps its files and the table its rows, also when it is taken between the stages; a run
+       stopped in an hour that is run again, and in a solve (the first wind is not made again); the table written
+       whole; an hour folder that is not whole and a damaged ``case.json`` refused before any run; no launcher (the
+       signal handlers as before); hours kept from other cut-outs (two
+       meshes refused); one run at a time; the exit status, also through the command itself, and ``--table`` (it
+       writes the csv); the divergence in the row's note; the comparison of the mass-consistent wind (its own plotfile,
+       log and file, and the numbers returned). Registered when Python has numpy, scipy and PyYAML. Label ``unit``. Each
+       of the 95 mutants of ``tools/hrrr_hours_mutants.py`` fails it.
    * - ``hybrid_width_selftest``
      - ``tools/hybrid_width.py``: the envelope against a direct loop over each node's square (cut and periodic
        faces), zero width giving the terrain, the envelope never above the terrain, the closed form on a ramp

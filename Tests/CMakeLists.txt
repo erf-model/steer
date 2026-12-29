@@ -5214,8 +5214,13 @@ if(_steer_hrrr_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_hrrr_case
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(hrrr_case_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Several HRRR hours in order (tools/make_hrrr_hours.py), with a stand-in for mpiexec.
+    add_test(NAME hrrr_hours_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_hrrr_hours
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(hrrr_hours_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
 else()
-    message(STATUS "STEER: numpy, scipy or PyYAML not found for ${Python3_EXECUTABLE}; hrrr_case_selftest is not registered")
+    message(STATUS "STEER: numpy, scipy or PyYAML not found for ${Python3_EXECUTABLE}; hrrr_case_selftest and hrrr_hours_selftest are not registered")
 endif()
 
 # The plotting tool (tools/steer_plot.py) on hand-made plotfiles with closed-form fields; it needs numpy and
