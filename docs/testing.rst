@@ -5160,6 +5160,45 @@ GoogleTest suite
        16 speeds from 0.1 to 10.7 m/s, q from −0.15 to −0.01 K m/s, z₀ from 0.1 mm to 1 m, first centres 0.5 and
        5 m, both stable functions and both floors (81 920 columns); every u* lies within 1e-10 (single 2e-3) of a
        root of the scan (any root where there are several). Both tests stop the run on ``main`` before December 2026 (the step u* − F/2).
+   * - ``SurfaceLayer.StableFrictionVelocityAtTheLargestFlux``
+     - Downward fluxes within 1e-5 to 1e-13 of the largest one the wind carries,
+       (4/27) θ₀ κ² U³ / (5 g d ln²((d + z₀)/z₀)), below and above it, for 8 winds from 0.5 to 3.1 m/s and z₀ of
+       0.01, 0.1 and 0.5 m (14 400 solves; first centre 0.5 m): every solve returns a u*, within 1 % of the double
+       root (2/3) κ U / ln, or above the largest flux at κ U / (ln + 500) to 1e-8. Without the stop on a residual at
+       round-off some of these solves end the run. The same fluxes with ``bc.surface_stable_limit = fold``: every
+       solve returns a u* within 1 % of the double root (without the direct root above the largest flux, solves
+       just above it do not converge). Skipped in single precision (the offsets need double).
+   * - ``SurfaceLayer.FrictionVelocityFloor``
+     - ``bc.surface_ustar_min``: at 1 m/s over z₀ = 0.1 m with q = −0.3 K m/s (above the largest flux, 0.095) u* is
+       κ U / (ln 6 + 500) without the limit and exactly 0.1 m/s with a limit of 0.1; 1/L, the drag u*²/U and the wall
+       k are those of 0.1. With q = −0.05 (u* = 0.20) and with the default 0 nothing changes, bit for bit. Neutral
+       at 0.2 m/s: 0.0458 becomes 0.1, 1/L stays 0. The key is read, and refused below 0, above 1 and as NaN.
+   * - ``SurfaceLayer.ZetaAtTheFold``, ``SurfaceLayer.StableLimitFold``, ``SurfaceLayer.StableLimitFoldSweep``
+     - ``bc.surface_stable_limit = fold``. The fold's z/L against a scan for the first minimum of the supported
+       wind (step 0.02 %): Businger–Dyer ln/10 and the kink (1 − ln)/5 under the floor 1, QNSE's first zero, 100
+       for ln = 11, to 3e-4. At 1 m/s over z₀ = 0.1 m with q = −0.3 K m/s (largest flux 0.0949): u* =
+       (2/3) κ U / ln 6 = 0.1525 (0.00082 with ``none``), the column's flux −0.0949, 1/L = ln 6 / 5; QNSE's u*,
+       flux and 1/L from the scanned fold. At q = ∓0.05 everything equals ``none`` bit for bit. Across 41 fluxes
+       from 0.5 to 1.5 of the largest one u* never rises and steps by less than 15 % (a factor above 100 with
+       ``none``). The sweep of ``StableFrictionVelocitySweep`` (81 920 columns): every u* is at or above the
+       fold's; a reduced flux equals the one that u* carries (0.2 %) and a kept flux has the upper root of
+       ``none``; more than 20 000 columns of each kind. The key is read; another value, and ``fold`` with a
+       neutral surface, stop the run naming it.
+   * - ``SurfaceLayer.FixedObukhovLength``
+     - ``bc.surface_stability = obukhov_length``. At 3 m/s over z₀ = 0.1 m with 1/L = 0.2 1/m: u* =
+       κ U / (ln + 5 d/L), the column's flux −u*³ θ₀/(κ g L) and 1/L in closed form; QNSE's ψ likewise. Given that
+       flux, the ``heat_flux`` kernel returns the same u* for 1/L = 0.2, 0.05, −0.5 and −0.02 with both stable
+       function sets. u* is linear in the wind speed (no fold), the wall k is raised when unstable, and at low wind
+       the flux stays finite. In a first cell 300 m deep with 1/L = 1 1/m, z/L is held at 100. The keys are read; a 1/L beyond ±1 1/m or NaN, a 1/L or its file with another
+       stability, a heat flux or ``fold`` with this one, and both keys together stop the run naming the key.
+   * - ``surface_obukhov_length``, ``surface_obukhov_length_check``, ``surface_obukhov_length_map``,
+       ``surface_obukhov_length_map_check`` (and two ``_detects_change``), ``abort_obukhov_*``
+     - ``Tests/Canonical_RANS/Surface_Obukhov_Length``: a flat boundary layer with θ solved, 40 iterations on
+       2 ranks, with 1/L = 0.02 1/m and with a map 1/L = 0.03 − 0.0005 x (stable upstream, unstable downstream).
+       In every ground column of the turbulence plotfile u* equals κ U / (ln − ψ_m(d/L)) and ``surface_heat_flux``
+       equals −u*³ θ₀/(κ g L), to 1e-9, from the first cell's wind. A check with another 1/L fails. Seven refusals:
+       a stratified column first guess, zero gravity, the shadow, a flux map without ``turb.convective``, ``turb.convective`` without a flux map, the
+       map with nests and the map without a stage.
    * - ``SurfaceLayer.WallKAndWallViscosity``
      - :math:`k_w = u_*^2/C_{\mu0}^2` exactly (neutral); Axell's buoyant form with a heat flux; the wall eddy viscosity
        equals :math:`C_{\mu0}\sqrt{k_w}\,\kappa(d+z_0)`.

@@ -875,6 +875,83 @@ steer_add_test(NAME abort_heat_flux_file_nests NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file is not supported with nests yet" --
               COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${PVF_SHADOW} bc.surface_heat_flux_file=${PVF_CASE}/inputs_heat
                       nest.names=a "nest.a.lo=8 4" "nest.a.hi=24 12" ${STEER_TEST_AMREX_FLAGS})
+# bc.surface_stability = obukhov_length (Canonical_RANS/Surface_Obukhov_Length): with 1/L given, u* and the ground's
+# flux of every column in closed form from the first cell's wind, for one value and for a map (stable upstream,
+# unstable downstream); the check fails for another 1/L. The script reads the plotfile without numpy.
+set(OBK_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Surface_Obukhov_Length)
+set(OBK_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/surface_obukhov)
+add_test(NAME surface_obukhov_clean
+         COMMAND ${CMAKE_COMMAND} -E rm -rf ${OBK_DIR})
+add_test(NAME surface_obukhov_dir
+         COMMAND ${CMAKE_COMMAND} -E make_directory ${OBK_DIR})
+set_tests_properties(surface_obukhov_clean PROPERTIES FIXTURES_SETUP surface_obukhov_cleaned LABELS "regression;smoke")
+set_tests_properties(surface_obukhov_dir PROPERTIES FIXTURES_REQUIRED surface_obukhov_cleaned
+                     FIXTURES_SETUP surface_obukhov_clean LABELS "regression;smoke")
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(OBK_RTOL --rtol 1e-4)
+else()
+    set(OBK_RTOL "")
+endif()
+steer_add_test(NAME surface_obukhov_length NP 2 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_clean FIXTURES_SETUP surface_obukhov_length
+              COMMAND $<TARGET_FILE:steer> ${OBK_CASE}/inputs_obukhov bc.surface_inv_obukhov_length=0.02
+                      io.turb_plot_file=obk_turb io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME surface_obukhov_length_check NP 1 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_length
+              COMMAND ${Python3_EXECUTABLE} ${OBK_CASE}/check_obukhov.py check obk_turb --z0 0.03 --inv-l 0.02 ${OBK_RTOL})
+steer_add_test(NAME surface_obukhov_length_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_length
+              PREFIX ${EXPECT_ABORT} "largest relative difference" "FAIL" --
+              COMMAND ${Python3_EXECUTABLE} ${OBK_CASE}/check_obukhov.py check obk_turb --z0 0.03 --inv-l 0.021 ${OBK_RTOL})
+steer_add_test(NAME surface_obukhov_length_points NP 1 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_clean FIXTURES_SETUP surface_obukhov_points
+              COMMAND ${Python3_EXECUTABLE} ${OBK_CASE}/check_obukhov.py map obk_inv_l.xyl --slope -0.0005 --offset 0.03)
+steer_add_test(NAME surface_obukhov_length_map NP 2 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_points FIXTURES_SETUP surface_obukhov_length_map
+              COMMAND $<TARGET_FILE:steer> ${OBK_CASE}/inputs_obukhov bc.surface_inv_obukhov_length_file=obk_inv_l.xyl
+                      terrain.idw_neighbors=1 io.turb_plot_file=obm_turb io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME surface_obukhov_length_map_check NP 1 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_length_map
+              COMMAND ${Python3_EXECUTABLE} ${OBK_CASE}/check_obukhov.py check obm_turb --z0 0.03 --slope -0.0005
+                      --offset 0.03 ${OBK_RTOL})
+steer_add_test(NAME surface_obukhov_length_map_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_length_map
+              PREFIX ${EXPECT_ABORT} "largest relative difference" "FAIL" --
+              COMMAND ${Python3_EXECUTABLE} ${OBK_CASE}/check_obukhov.py check obm_turb --z0 0.03 --slope -0.0005
+                      --offset 0.031 ${OBK_RTOL})
+# Its refusals.
+steer_add_test(NAME abort_obukhov_column NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "init\\.first_guess = column with a stratified column .* is not supported with bc\\.surface_stability = obukhov_length" --
+              COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Column_Inflow/inputs_column
+                      bc.surface_stability=obukhov_length bc.surface_inv_obukhov_length=0.01 init.column_stability=mol
+                      init.column_mol=200 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_obukhov_gravity NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_stability = obukhov_length needs forcing\\.gravity > 0" --
+              COMMAND $<TARGET_FILE:steer> ${OBK_CASE}/inputs_obukhov bc.surface_inv_obukhov_length=0.02 forcing.gravity=0
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_obukhov_shadow NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.sun_zenith is not supported with bc\\.surface_stability = obukhov_length" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat bc.surface_stability=obukhov_length
+                      bc.surface_inv_obukhov_length=0.02 pv.sun_zenith=30 pv.sun_azimuth=270 pv.shaded_heat_flux=0.02
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_obukhov_flux_file NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file has no effect with bc\\.surface_stability = obukhov_length" --
+              COMMAND $<TARGET_FILE:steer> ${OBK_CASE}/inputs_obukhov bc.surface_inv_obukhov_length=0.02
+                      bc.surface_heat_flux_file=${OBK_CASE}/inputs_obukhov ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_obukhov_convective NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.convective with bc\\.surface_stability = obukhov_length needs bc\\.surface_heat_flux_file" --
+              COMMAND $<TARGET_FILE:steer> ${OBK_CASE}/inputs_obukhov bc.surface_inv_obukhov_length=-0.02
+                      simplec.theta=frozen turb.convective=zi_balance turb.convective_zi_file=${OBK_CASE}/inputs_obukhov
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_obukhov_file_nests NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_inv_obukhov_length_file is not supported with nests yet" --
+              COMMAND $<TARGET_FILE:steer> ${OBK_CASE}/inputs_obukhov bc.surface_inv_obukhov_length_file=${OBK_CASE}/inputs_obukhov
+                      nest.names=a "nest.a.lo=40 20" "nest.a.hi=80 60" io.write_checkpoint=1 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_obukhov_file_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_inv_obukhov_length_file has no effect without steady\\.stage" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows init.first_guess=profile bc.zlo=surface_layer
+                      bc.surface_stability=obukhov_length bc.surface_inv_obukhov_length_file=${PV_CASE}/inputs_rows
+                      ${STEER_TEST_AMREX_FLAGS})
 # A column first guess with init.column_stability = mol (the 3-D run would take the column's flux): the file and the
 # shadow are refused, on the column deck of Column_Inflow.
 set(GHF_COLUMN ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Column_Inflow/inputs_column bc.surface_stability=heat_flux

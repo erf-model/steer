@@ -395,7 +395,7 @@ class ImmersedTerrainChecker(Checker):
                 refuse("bc.surface_stability", "needs bc.surface_stability = neutral for now")
             if c.s("bc.surface_wall_k") == "source":
                 refuse("bc.surface_wall_k", "needs bc.surface_wall_k = dirichlet")
-            for k in ("surface_zref", "surface_denominator_floor"):
+            for k in ("surface_zref", "surface_denominator_floor", "surface_ustar_min"):
                 self.no_effect("bc." + k, with_rep)
             if c.stratified:
                 refuse("bc.theta_profile", "needs a uniform bc.theta_profile for now")

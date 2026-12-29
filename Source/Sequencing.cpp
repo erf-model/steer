@@ -314,6 +314,14 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
         if (!label.empty()) { amrex::Abort("steer: LevelSolver: the PV tables' shadow is for level 0 only"); }
         surf.heat_flux_map = s.shadow_heat_flux;
     }
+    if (s.surface_layer && !s.surf.inv_L_file.empty()) {
+        read_ground_flux_map(s.surf.inv_L_file, "bc.surface_inv_obukhov_length_file", s.idw_neighbors,
+                             static_cast<double>(s.idw_power), SurfaceLayerOptions::kMaxInvL, "1/L", "1/m", geom, ba, dm,
+                             inv_L_map_field);
+        surf.inv_L_map = &inv_L_map_field;
+        amrex::Print() << "steer: " << label << "surface 1/L map (bc.surface_inv_obukhov_length_file): "
+                       << heat_flux_summary(inv_L_map_field, "1/m") << "\n";
+    }
     if (s.surface_layer && buildings != nullptr && buildings->geometry() != nullptr && buildings->geometry()->hybrid_mesh()) {
         // A hybrid mesh: the surface layer acts at the lower face only where it is the ground.
         const amrex::Long n = hybrid_immersed_columns(buildings->geometry()->beta(), ground_slab(ba), dm, 1, immersed_columns);
@@ -342,7 +350,7 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
         // The application reports these with the deck's other errors; a caller that did not ask is stopped here.
         convective::SetupFacts cf;
         cf.mode = s.copt.convective;
-        cf.heat_flux_surface = s.surface_layer && s.surf.stability == SurfaceLayerOptions::Stability::heat_flux;
+        cf.heat_flux_surface = s.surface_layer && s.surf.stability != SurfaceLayerOptions::Stability::neutral;
         cf.theta_frozen = s.simplec.theta_frozen;
         cf.gravity = s.fopt.buoyancy.gravity;
         const auto cerr = convective::check_setup(cf);

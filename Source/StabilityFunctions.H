@@ -21,6 +21,8 @@
 
 #include "ERF_MOSTUtils.H"
 
+#include <AMReX.H>
+#include <AMReX_Algorithm.H>
 #include <AMReX_Extension.H>
 #include <AMReX_GpuQualifiers.H>
 #include <AMReX_REAL.H>
@@ -91,6 +93,57 @@ amrex::Real most_psi_h (amrex::Real zeta, const StableCoefficients& c) noexcept
         const amrex::Real az = std::abs(zeta);
         const amrex::Real zs = amrex::Real(0.5) * (az + zeta), zu = amrex::Real(0.5) * (zeta - az);
         return (zeta > 0) ? -amrex::Real(5) * zs : sf.calc_psi_h(zu);   // ERF's beta_h = 5
+    }
+}
+
+//! z/L at the fold of the prescribed-flux relation (bc.surface_stable_limit = fold), as ERF's
+//! similarity_funs::calc_zeta_fold (ERF#4866) with this wall law's denominator floor m.
+//!
+//! With L set by u* and a downward flux q, u* is proportional to (z/L)^(-1/3) and the wind that a z/L supports is
+//! proportional to (z/L)^(-1/3) max(lz - psi_m(z/L), m), lz = ln((d + z0)/z0). Its first minimum over z/L is the
+//! fold: the largest flux a given wind carries. The root with the larger u* has z/L below the fold, so a bound at
+//! the fold leaves every column that has such a root unchanged.
+//!
+//! Businger-Dyer (psi_m = -5 z/L): lz / 10, or the kink (m - lz) / 5 where the floor stops binding, if larger.
+//! QNSE (psi_m = -c ln(1 + b z/L), c = (a - b)/b): the first zero of
+//! f = lz + c ln(1 + b z/L) - 3 c b (z/L) / (1 + b z/L) beyond the kink, by a safeguarded Newton iteration on
+//! [kink, 2/b], where f is convex and decreasing; the kink itself when f <= 0 there; 100 (the kernels' bound on
+//! z/L) when f has no zero (lz > c (2 - ln 3), 10.4 with the default coefficients). At most 100.
+template <bool QNSE>
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+amrex::Real most_zeta_fold (amrex::Real lz, amrex::Real m, const StableCoefficients& sc) noexcept
+{
+    const amrex::Real zlim = 100;
+    if constexpr (QNSE) {
+        const amrex::Real b = sc.bm;
+        const amrex::Real c = (sc.am - sc.bm) / sc.bm;
+        if (!(c > 0)) { return zlim; }   // a_m = b_m: psi_m = 0, no fold
+        // Under the floor the fold is not below the z/L where the floor stops binding; beyond the bound: no fold.
+        if (lz < m && (m - lz) / c >= std::log(amrex::Real(1) + b * zlim)) { return zlim; }
+        amrex::Real lo = (lz < m) ? (std::exp((m - lz) / c) - amrex::Real(1)) / b : amrex::Real(0);
+        const auto f = [=] (amrex::Real z) noexcept {
+            const amrex::Real s = amrex::Real(1) + b * z;
+            return lz + c * std::log(s) - amrex::Real(3) * c * b * z / s;
+        };
+        if (f(lo) <= 0) { return amrex::min(lo, zlim); }
+        amrex::Real hi = amrex::Real(2) / b;
+        if (lo >= hi || f(hi) >= 0) { return zlim; }
+        amrex::Real z = amrex::Real(0.5) * (lo + hi);
+        for (int n = 0; n < 30; ++n) {
+            const amrex::Real fz = f(z);
+            if (fz > 0) { lo = z; } else if (fz < 0) { hi = z; } else { break; }
+            const amrex::Real s = amrex::Real(1) + b * z;
+            const amrex::Real df = c * b * (b * z - amrex::Real(2)) / (s * s);
+            amrex::Real zn = (df < 0) ? z - fz / df : amrex::Real(0.5) * (lo + hi);
+            if (!(zn > lo && zn < hi)) { zn = amrex::Real(0.5) * (lo + hi); }
+            const bool done = std::abs(zn - z) <= amrex::Real(8) * std::numeric_limits<amrex::Real>::epsilon() * zn;
+            z = zn;
+            if (done) { break; }
+        }
+        return amrex::min(z, zlim);
+    } else {
+        amrex::ignore_unused(sc);
+        return amrex::min(amrex::max(lz / amrex::Real(10), (m - lz) / amrex::Real(5)), zlim);
     }
 }
 

@@ -127,7 +127,9 @@ bc.surface_z0 real 1 >0
 bc.surface_z0_file str 1
 bc.surface_heat_flux_file str 1
 bc.surface_zref real 1
-bc.surface_stability neutral,heat_flux 1
+bc.surface_stability neutral,heat_flux,obukhov_length 1
+bc.surface_inv_obukhov_length real 1 >=-1&<=1
+bc.surface_inv_obukhov_length_file str 1
 bc.surface_heat_flux real 1
 bc.surface_wall_k dirichlet,source 1
 bc.surface_denominator_floor log_law,one 1
@@ -136,6 +138,8 @@ bc.surface_qnse_am real 1
 bc.surface_qnse_bm real 1
 bc.surface_qnse_ah real 1
 bc.surface_qnse_bh real 1
+bc.surface_ustar_min real 1 >=0&<=1
+bc.surface_stable_limit none,fold 1
 bc.nest_parent str 1
 bc.nest_relax_width int 1 >=0
 bc.nest_relax_factor real 1 >0

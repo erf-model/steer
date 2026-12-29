@@ -455,9 +455,9 @@ class TurbulenceChecker(Checker):
         if not c.theta_frozen:
             self.error("turb.convective", "STEER stops: turb.convective = %s needs simplec.theta = frozen." % mode,
                        "With theta solved the closure's own buoyant production acts; remove turb.convective.")
-        if not (c.surface_layer and c.s("bc.surface_stability") == "heat_flux"):
+        if not (c.surface_layer and c.s("bc.surface_stability") in ("heat_flux", "obukhov_length")):
             self.error("turb.convective", "STEER stops: turb.convective = %s needs bc.zlo = surface_layer with "
-                       "bc.surface_stability = heat_flux." % mode, "The option uses the ground's heat flux.")
+                       "bc.surface_stability = heat_flux or obukhov_length." % mode, "The option uses the ground's heat flux.")
         g = c.r("forcing.gravity")
         if g is not None and not g > 0:
             self.error("turb.convective", "STEER stops: turb.convective = %s needs forcing.gravity > 0." % mode)
@@ -752,6 +752,9 @@ class AblChecker(Checker):
             need("simplec.theta", "refuses simplec.theta = frozen", "Use abl.theta = frozen.")
         if theta != "surface_flux" and c.heat_flux_surface:
             need("bc.surface_stability", "refuses bc.surface_stability = heat_flux", "Use abl.theta = surface_flux.")
+        if theta != "surface_flux" and c.surface_layer and c.s("bc.surface_stability") == "obukhov_length":
+            need("bc.surface_stability", "refuses bc.surface_stability = obukhov_length",
+                 "The presets do not cover a given Obukhov length; set the deck without abl.theta.")
         column = c.first_guess == "column"
         mode, mol = c.s("init.column_stability"), c.r("init.column_mol")
         if theta != "surface_flux" and column and (mode != "mol" or mol):

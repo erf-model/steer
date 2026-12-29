@@ -1,0 +1,42 @@
+# A flat boundary layer whose ground is given the Obukhov length (bc.surface_stability = obukhov_length;
+# docs/boundary_conditions.rst). 24 x 16 x 20 cells of 5 m x 5 m x 1 m, periodic in y, log-law inflow at x = 0.
+# 1/L is given on the command line: one value (bc.surface_inv_obukhov_length) or a map
+# (bc.surface_inv_obukhov_length_file), and io.write_checkpoint with it. theta is solved, so the ground's flux,
+# which follows from 1/L and u*, acts.
+mesh.n_cell        = 24 16 20
+mesh.prob_lo       = 0. 0. 0.
+mesh.prob_hi       = 120. 80. 20.
+mesh.is_periodic   = 0 1 0
+mesh.max_grid_size = 16
+
+terrain.type = flat
+
+bc.xlo = inflow
+bc.xhi = outflow
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+bc.surface_z0        = 0.03
+bc.surface_stability = obukhov_length
+bc.inflow_profile    = log_law
+bc.inflow_ustar      = 0.3
+bc.inflow_z0         = 0.03
+bc.inflow_direction  = 0.
+bc.theta_profile_z   = 0.
+bc.theta_profile     = 300.
+
+turb.tke_floor       = 1.e-6
+turb.max_geom_lscale = 30.
+turb.realizability   = 0.309
+turb.nut_relax       = 0.5
+convection.hybrid_sigma_max = 0.1
+convection.hybrid_height    = 30.
+
+init.first_guess = profile
+
+steady.stage          = simplec
+steady.sweep          = zjacobi
+steady.zline_sweeps   = 3
+steady.cfl_max        = 8
+steady.max_iterations = 40
+
+io.write_plotfile = 0

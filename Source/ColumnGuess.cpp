@@ -47,7 +47,7 @@ std::vector<std::string> check_stable_functions (const InitOptions& iopt, const 
     std::vector<std::string> err;
     if (!surface_layer || surf.stable_functions != SurfaceLayerOptions::StableFunctions::qnse) { return err; }
     const bool column = iopt.first_guess == InitOptions::FirstGuess::column && column_theta_evolves(iopt, surf);
-    if (surf.stability != SurfaceLayerOptions::Stability::heat_flux && !column) {
+    if (surf.stability == SurfaceLayerOptions::Stability::neutral && !column) {
         err.emplace_back("bc.surface_stable_functions = qnse has no effect: the surface is neutral (bc.surface_stability) "
                          "and there is no stratified column (init.first_guess = column, init.column_stability)");
     }

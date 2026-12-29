@@ -48,6 +48,7 @@ std::vector<std::string> check_immersed_terrain (const ImmersedTerrainFacts& f)
     if (f.probes) { err.push_back(rep + " is not supported with steady.probes_file yet (the probes' heights are measured from the mesh's lower face)"); }
     if (f.zref_given) { err.push_back("bc.surface_zref has no effect with " + rep + " (the wall law reads the cut cell and the cell above it)"); }
     if (f.floor_given) { err.push_back("bc.surface_denominator_floor has no effect with " + rep + " (the wall law has no floor)"); }
+    if (f.ustar_min_given) { err.push_back("bc.surface_ustar_min has no effect with " + rep + " (the immersed ground's wall law has no u* floor)"); }
     if (f.wall_k_source) { err.push_back(rep + " needs bc.surface_wall_k = dirichlet (the cut cell holds the wall value of k)"); }
     if (f.outflow_from_velocity) {
         err.push_back(rep + " needs bc.outflow_transport = mirror (from_velocity, kept to continue runs of GUST v1.0.0,"

@@ -38,6 +38,7 @@ struct ImmersedTerrainFacts
     bool probes{false};              //!< steady.probes_file given
     bool zref_given{false};          //!< bc.surface_zref given
     bool floor_given{false};         //!< bc.surface_denominator_floor given
+    bool ustar_min_given{false};     //!< bc.surface_ustar_min given
     bool wall_k_source{false};       //!< bc.surface_wall_k = source
     bool outflow_from_velocity{false};  //!< bc.outflow_transport = from_velocity
 };
