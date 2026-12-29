@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Several HRRR hours over fine terrain with STEER: one steady run per hour, in order, and a table of the hours.
+"""Several HRRR hours over fine terrain with STEER: a first wind for every hour, then one steady run per hour, and a table of the hours.
 
     make_hrrr_hours.py --lat 35.87 --lon -100.90 --first "2024-02-27 18:00" --hours 6 --out day     write the hours
     make_hrrr_hours.py --lat ... --lon ... --cycle "2024-02-27 12:00" --hours 12 --out fc      one forecast, hours 1 to 12
@@ -58,7 +58,7 @@ def main(argv=None):
     g = p.add_argument_group("run")
     g.add_argument("--case", help="folder of hours written earlier")
     g.add_argument("--run", action="store_true", help="run what is left of the hours (every mass-consistent wind, then every solve), then print the table")
-    g.add_argument("--retry", action="store_true", help="with --run: run again the hours that have no wind, were aborted or whose patch was stopped")
+    g.add_argument("--retry", action="store_true", help="with --run: run again the hours that have no wind, were aborted, whose patch was stopped, or whose steady patch was not compared")
     g.add_argument("--table", action="store_true", help="only print the table of the hours run so far")
     g.add_argument("--ranks", type=int, help="MPI ranks (default 4)")
     g.add_argument("--steer", help="the STEER program (default $STEER)")

@@ -108,7 +108,9 @@ def setup(a):
         print(f"--- {h['valid']} UTC, {h['lead']} h forecast", flush=True)
         b.hrrr = None                      # the cut-out is in the hour's folder already
         hrrr_case.setup(b)
-        os.remove(os.path.join(b.out, "run.sh"))       # the hours are run from the sequence, which keeps their table
+    for h in hours:                        # the hours are run from the sequence, which keeps their table
+        if os.path.exists(os.path.join(out, h["name"], "run.sh")):
+            os.remove(os.path.join(out, h["name"], "run.sh"))
     meshes = {}
     for h in hours:
         with open(os.path.join(out, h["name"], "case.json")) as f:
@@ -156,20 +158,36 @@ def kept_row(case):
 
 
 def state_hash(case):
-    """What an hour's row depends on: its decks and terrain, and which of its steps are done (a step run from the
-    hour's own folder changes that)."""
+    """What an hour's first wind depends on: its decks and terrain, and whether its parents are done. A change of
+    any of them gives the hour a new row."""
     h = hashlib.sha256()
     for sub in ("p0", "p1", "patch", "fast"):
         for part in ("inputs", "terrain.xyz") if sub != "fast" else ("inputs",):
             with open(os.path.join(case, sub, part), "rb") as f:
                 h.update(f.read())
-    for name in hrrr_case.STEPS:
+    for name in ("p0", "p1"):
         try:
             with open(os.path.join(case, name + ".done")) as f:
                 h.update(f.read().encode())
         except FileNotFoundError:
             h.update(b"-")
     return h.hexdigest()
+
+
+def check(case):
+    """Refuse an hour that cannot be run, before any hour is run."""
+    try:
+        with open(os.path.join(case, "case.json")) as f:
+            json.load(f)
+    except FileNotFoundError:
+        raise CaseError(f"--run: {case} is not set up; give the request again to finish the set-up")
+    except ValueError as error:
+        raise CaseError(f"--run: {case}/case.json is damaged ({brief(error)}); delete that folder and give the "
+                        "request again")
+    try:
+        state_hash(case)
+    except OSError as error:
+        raise CaseError(f"--run: {case} is not whole ({brief(error)}); delete that folder and give the request again")
 
 
 def quiet(work, *args):
@@ -181,41 +199,48 @@ def quiet(work, *args):
 
 
 def brief(error):
-    return (str(error).split("\n")[0] or type(error).__name__)[:300]
+    """One line for the table; an error that is not a refusal of these tools keeps its type."""
+    text = str(error).split("\n")[0]
+    if not isinstance(error, CaseError):
+        text = type(error).__name__ + ": " * bool(text) + text
+    return text[:300]
 
 
 def add_note(row, text):
     row["note"] += "; " * bool(row["note"]) + text
 
 
-def first_wind(case, a):
+def first_wind(case, a, started=lambda: None):
     """The first stage of an hour, and its row: the parents and the mass-consistent wind. Whatever fails goes to the
-    row; only a case that another process is running is passed on."""
-    with open(os.path.join(case, "case.json")) as f:
-        info = json.load(f)
+    row; only a case that another process is running is passed on, before anything of the hour is deleted. started()
+    is called once the hour is this process's and its earlier results are gone."""
     row = dict(verdict=PENDING, iterations="", wind=NONE, steer_10m="", hrrr_10m="", bias="", rms="", fast_10m="",
                note="")
-    for old in glob.glob(os.path.join(case, "compare*.txt")):
-        os.remove(old)                     # of an earlier run of the hour
-    shutil.rmtree(os.path.join(case, "fast", "plt00000"), ignore_errors=True)
     t0 = time.time()
-    try:
-        hrrr_case.run(case, info, a, parents_only=True)
-    except hrrr_case.Busy:
-        raise
-    except Exception as error:             # not BaseException: a stopped tool stops
-        row.update(verdict=ABORTED, note=brief(error))         # without its parent the hour has neither wind
-    else:
+    with hrrr_case.locked(case):
+        for old in glob.glob(os.path.join(case, "compare*.txt")) + [os.path.join(case, "verdict.json")]:
+            if os.path.exists(old):
+                os.remove(old)             # of an earlier run of the hour
+        shutil.rmtree(os.path.join(case, "fast", "plt00000"), ignore_errors=True)
+        started()
         try:
-            hrrr_case.fast(case, a)
-            # what is left of the divergence: the parent's vertical wind through the top is kept
-            g = re.search(r"divergence (\S+) before, (\S+) after", hrrr_case.read_log(os.path.join(case, "fast")))
-            if g:
-                add_note(row, "mass-consistent wind: divergence %.1e before, %.1e after" % (float(g[1]), float(g[2])))
-            c = {k: round(v, 3) for k, v in quiet(hrrr_case.compare, case, info, "fast").items()}
-            row.update(wind=FAST, fast_10m=c["steer_10m"], **c)
-        except Exception as error:
-            add_note(row, brief(error))
+            with open(os.path.join(case, "case.json")) as f:
+                info = json.load(f)
+            hrrr_case._run(case, info, a, parents_only=True)
+        except Exception as error:         # not BaseException: a stopped tool stops
+            row.update(verdict=ABORTED, note=brief(error))     # without its parent the hour has neither wind
+        else:
+            try:
+                hrrr_case.fast(case, a)
+                # what is left of the divergence: the parent's vertical wind through the top is kept
+                g = re.search(r"divergence (\S+) before, (\S+) after", hrrr_case.read_log(os.path.join(case, "fast")))
+                if g:
+                    add_note(row, "mass-consistent wind: divergence %.1e before, %.1e after"
+                             % (float(g[1]), float(g[2])))
+                c = {k: round(v, 3) for k, v in quiet(hrrr_case.compare, case, info, "fast").items()}
+                row.update(wind=FAST, fast_10m=c["steer_10m"], **c)
+            except Exception as error:
+                add_note(row, brief(error))
     row["seconds"] = round(time.time() - t0)
     return row
 
@@ -223,42 +248,41 @@ def first_wind(case, a):
 def solved_wind(case, a, row):
     """The second stage of an hour: the steady solve of the patch. Its verdict goes to the row, and where it is steady
     its wind takes the place of the mass-consistent one (whose 10 m mean stays in fast_10m)."""
-    with open(os.path.join(case, "case.json")) as f:
-        info = json.load(f)
     t0 = time.time()
-    try:
-        hrrr_case.run(case, info, a)
-        g = re.findall(r"(not )?steady after (\d+) iterations", hrrr_case.read_log(os.path.join(case, "patch")))
-        if not g:
-            row["verdict"] = ABORTED
-            add_note(row, "the patch's log has no steady verdict")
-        else:
-            row["verdict"], row["iterations"] = (NOT_STEADY if g[-1][0] else STEADY), int(g[-1][1])
-            if g[-1][0]:
-                add_note(row, "steady.max_iterations reached")
-    except hrrr_case.Busy:
-        raise
-    except hrrr_case.Stalled as error:
-        g = re.search(hrrr_case.STALL + r" (\d+): (stalled[^(]*)", str(error))
-        row.update(verdict=NOT_STEADY, iterations=int(g[1]))
-        add_note(row, g[2].strip())
-    except Exception as error:
-        row["verdict"] = ABORTED
-        add_note(row, brief(error))
-    if row["verdict"] == STEADY:
+    with hrrr_case.locked(case):           # Busy is passed on
         try:
-            c = quiet(hrrr_case.compare, case, info, "patch")
-            row.update(wind=SOLVE, **{k: round(v, 3) for k, v in c.items()})
-        except Exception as error:         # the row keeps the mass-consistent wind
+            with open(os.path.join(case, "case.json")) as f:
+                info = json.load(f)
+            hrrr_case._run(case, info, a)
+            g = re.findall(r"(not )?steady after (\d+) iterations", hrrr_case.read_log(os.path.join(case, "patch")))
+            if not g:
+                row["verdict"] = ABORTED
+                add_note(row, "the patch's log has no steady verdict")
+            else:
+                row["verdict"], row["iterations"] = (NOT_STEADY if g[-1][0] else STEADY), int(g[-1][1])
+                if g[-1][0]:
+                    add_note(row, "steady.max_iterations reached")
+        except hrrr_case.Stalled as error:
+            g = re.search(hrrr_case.STALL + r" (\d+): (stalled[^(]*)", str(error))
+            row.update(verdict=NOT_STEADY, iterations=int(g[1]))
+            add_note(row, g[2].strip())
+        except Exception as error:
+            row["verdict"] = ABORTED
             add_note(row, brief(error))
+        if row["verdict"] == STEADY:
+            try:
+                c = quiet(hrrr_case.compare, case, info, "patch")
+                row.update(wind=SOLVE, **{k: round(v, 3) for k, v in c.items()})
+            except Exception as error:     # the row keeps the mass-consistent wind
+                add_note(row, brief(error))
     row["seconds"] += round(time.time() - t0)
 
 
 def run(folder, a):
     """Run the hours in two stages: the mass-consistent wind of every hour, in order, then the steady solve of every
-    hour, in order. The table has every hour's first wind before the first solve starts. An hour with a row is run
-    again only when its decks, terrain or finished steps have changed or, with a.retry, when it has no wind, was aborted
-    or its patch was stopped. Returns the rows."""
+    hour, in order. The table has every hour's first wind before the first solve starts. An hour with a row is given
+    a new one only when its decks, terrain or parents have changed or, with a.retry, when it has no wind, was
+    aborted, its patch was stopped, or its steady patch has not been compared. Returns the rows."""
     import fcntl
     request = read(folder)
     with open(os.path.join(folder, "hours.lock"), "w") as lock:
@@ -266,30 +290,33 @@ def run(folder, a):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise CaseError(f"--run: {folder} is being run already")
-        for h in request["hours"]:                 # before any hour is run
-            if not os.path.exists(os.path.join(folder, h["name"], "case.json")):
-                raise CaseError(f"--run: {os.path.join(folder, h['name'])} is not set up; give the request again to "
-                                "finish the set-up")
         cases = [os.path.join(folder, h["name"]) for h in request["hours"]]
+        for case in cases:                         # before any hour is run
+            check(case)
         keep = lambda case, row: write_json(os.path.join(case, "verdict.json"), dict(row, state=state_hash(case)))
-        rows = []
+        kept = [kept_row(case) for case in cases]
+        rows = [row for row, _ in kept]            # the table keeps the rows of the hours that are not run again
+
+        def gone(i):
+            rows[i] = None
+            write_table(folder, rows)
+
         print("the mass-consistent wind of every hour", flush=True)
-        for h, case in zip(request["hours"], cases):
-            row, state = kept_row(case)
-            # --retry: the hours that have no wind, were aborted, or whose patch was stopped (one that ran to its last
-            # iteration is run again when its deck is given more)
+        for i, (h, case) in enumerate(zip(request["hours"], cases)):
+            row, state = kept[i]
+            # --retry: the hours that have no wind, were aborted, whose patch was stopped (one that ran to its last
+            # iteration is run again when its deck is given more), or whose steady patch could not be compared
             again = a.retry and row is not None and (
                 row["wind"] == NONE or row["verdict"] == ABORTED
-                or row["verdict"] == NOT_STEADY and not os.path.exists(os.path.join(case, "patch.done")))
+                or row["verdict"] == NOT_STEADY and not os.path.exists(os.path.join(case, "patch.done"))
+                or row["verdict"] == STEADY and row["wind"] != SOLVE)
             if row is None or state != state_hash(case) or again:
-                if os.path.exists(os.path.join(case, "verdict.json")):
-                    os.remove(os.path.join(case, "verdict.json"))
-                row = dict(valid_utc=h["valid"], lead=h["lead"], **first_wind(case, a))
+                row = dict(valid_utc=h["valid"], lead=h["lead"], **first_wind(case, a, lambda: gone(i)))
                 keep(case, row)
                 print(line(row), flush=True)
             else:
                 print(line(row) + "  (present)", flush=True)
-            rows.append(row)
+            rows[i] = row
             write_table(folder, rows)
         if any(row["verdict"] == PENDING for row in rows):
             print("the steady solve of every hour", flush=True)
@@ -312,10 +339,13 @@ def line(row):
 
 
 def write_table(folder, rows):
-    with open(os.path.join(folder, "hours.csv"), "w", newline="") as f:
+    """hours.csv, whole or not at all; an hour without a row (None) has no line."""
+    path = os.path.join(folder, "hours.csv")
+    with open(path + ".part", "w", newline="") as f:
         w = csv.DictWriter(f, COLUMNS)
         w.writeheader()
-        w.writerows(rows)
+        w.writerows(row for row in rows if row is not None)
+    os.replace(path + ".part", path)
 
 
 def table(folder):

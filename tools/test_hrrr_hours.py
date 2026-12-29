@@ -467,7 +467,7 @@ class RunTests(T.Folder):
             rows = self.go()[0]
         self.assertEqual([(r["verdict"], r["wind"]) for r in rows],
                          [("aborted", "mass_consistent"), ("steady", "solve"), ("steady", "solve")])
-        self.assertEqual(rows[0]["note"], "operands could not be broadcast together")
+        self.assertEqual(rows[0]["note"], "ValueError: operands could not be broadcast together")
         self.assertEqual(self.calls(a), ["p0", "p1", "fast", "heights"])
 
     def test_errors_that_are_not_refusals(self):
@@ -488,7 +488,7 @@ class RunTests(T.Folder):
             rows = self.go()[0]
         self.assertEqual([(r["verdict"], r["wind"], r["steer_10m"], r["fast_10m"]) for r in rows],
                          [("aborted", "none", "", ""), ("steady", "mass_consistent", 7.5, 7.5), ("steady", "solve", 6.25, "")])
-        self.assertEqual([r["note"] for r in rows], ["cannot reshape array of size 7", "Level_0/Cell_H", "Level_0/Cell_H"])
+        self.assertEqual([r["note"] for r in rows], ["ValueError: cannot reshape array of size 7"] + ["FileNotFoundError: Level_0/Cell_H"] * 2)
         self.assertEqual(self.calls(a), ["p0"])
 
     def test_an_hour_that_another_process_runs(self):
@@ -572,6 +572,162 @@ class RunTests(T.Folder):
         row = self.go()[0][0]
         self.assertEqual((row["verdict"], row["iterations"], row["wind"]), ("not steady", 2000, "mass_consistent"))
         self.assertFalse(os.path.exists(os.path.join(self.dir, a, "patch.done")))
+
+    def test_a_patch_that_diverged(self):
+        """STEER ends such a run with status 0: the hour is aborted, its patch is not marked as done, --retry runs it."""
+        a = self.NAMES[0]
+        self.say(a, "patch", "echo 'steer: diverged after 57 iterations (57 over the run)'\n")
+        row = self.go()[0][0]
+        self.assertEqual((row["verdict"], row["iterations"], row["wind"]), ("aborted", "", "mass_consistent"))
+        self.assertIn("the patch diverged after 57 iterations", row["note"])
+        self.assertFalse(os.path.exists(os.path.join(self.dir, a, "patch.done")))
+        self.calls(a)
+        self.say(a, "patch", "echo 'steer: steady after 300 iterations'\n")
+        row = self.go(retry=True)[0][0]
+        self.assertEqual((row["verdict"], row["iterations"], row["wind"]), ("steady", 300, "solve"))
+        self.assertEqual(self.calls(a), ["fast", "patch"])
+
+    def test_the_last_verdict_of_a_log(self):
+        a = self.NAMES[0]
+        self.say(a, "patch", "echo 'steer: steady after 3 iterations'\necho 'steer: not steady after 4000 iterations'\n")
+        row = self.go()[0][0]
+        self.assertEqual((row["verdict"], row["iterations"]), ("not steady", 4000))
+
+    def test_retry_of_a_steady_patch_that_was_not_compared(self):
+        """A comparison that failed from outside (a full disk): --retry makes it again, without a second solve."""
+        a = self.NAMES[0]
+        good, failed = hrrr_case.compare, []
+
+        def compare(case, info, sub="patch"):
+            if (os.path.basename(case), sub) == (a, "patch") and not failed:
+                failed.append(1)
+                raise OSError("No space left on device")
+            return good(case, info, sub)
+
+        with mock.patch.object(hrrr_case, "compare", compare):
+            row = self.go()[0][0]
+            self.assertEqual((row["verdict"], row["wind"], row["note"]),
+                             ("steady", "mass_consistent", "OSError: No space left on device"))
+            self.calls(a)
+            self.assertEqual(self.go()[0][0]["wind"], "mass_consistent")     # without --retry the row is kept
+            self.assertEqual(self.calls(a), [])
+            row = self.go(retry=True)[0][0]
+        self.assertEqual((row["verdict"], row["iterations"], row["wind"], row["steer_10m"], row["note"]),
+                         ("steady", 12, "solve", 6.25, ""))
+        self.assertEqual(self.calls(a), ["fast"])
+
+    def table_now(self):
+        with open(os.path.join(self.dir, "hours.csv"), newline="") as f:
+            return [(r["valid_utc"][-5:], r["verdict"], r["wind"]) for r in csv.DictReader(f)]
+
+    def test_an_hour_another_process_runs_keeps_its_files(self):
+        """The hour is found busy before anything of it is deleted, and the table keeps every row."""
+        import fcntl
+        a, b, _ = self.NAMES
+        self.go()
+        os.makedirs(os.path.join(self.dir, b, "fast", "plt00000"))
+        open(os.path.join(self.dir, b, "compare.txt"), "w").close()
+        with open(os.path.join(self.dir, b, "patch", "inputs"), "a") as f:
+            f.write("steady.max_iterations = 8000\n")
+        with open(os.path.join(self.dir, b, "run.lock"), "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(CaseError, "20240227_22 is being run already"):
+                self.go()
+        self.assertEqual([os.path.exists(os.path.join(self.dir, b, n)) for n in ("verdict.json", "compare.txt",
+                                                                                 "fast/plt00000")], [True] * 3)
+        self.assertEqual(self.table_now(), [("%d:00" % h, "steady", "solve") for h in (21, 22, 23)])
+
+    def test_an_hour_that_another_process_takes_between_the_stages(self):
+        """The solve of that hour is not started; it keeps its first wind and the solve stays pending."""
+        import fcntl
+        a, b, c = self.NAMES
+        first, held = hrrr_hours.first_wind, []
+
+        def first_wind(case, *args):
+            row = first(case, *args)
+            if os.path.basename(case) == c:
+                held.append(open(os.path.join(self.dir, b, "run.lock"), "w"))
+                fcntl.flock(held[0], fcntl.LOCK_EX)
+            return row
+
+        try:
+            with mock.patch.object(hrrr_hours, "first_wind", first_wind), \
+                    self.assertRaisesRegex(CaseError, "20240227_22 is being run already"):
+                self.go()
+        finally:
+            held[0].close()
+        self.assertEqual(self.table_now(), [("21:00", "steady", "solve"), ("22:00", "pending", "mass_consistent"),
+                                            ("23:00", "pending", "mass_consistent")])
+        self.assertEqual(self.calls(b), ["p0", "p1", "fast"])
+
+    def test_a_run_stopped_in_an_hour_that_is_run_again(self):
+        """The table keeps the rows of the other hours; the hour that was being run again has no row, here or in its
+        folder."""
+        a, b, c = self.NAMES
+        self.go()
+        with open(os.path.join(self.dir, b, "patch", "inputs"), "a") as f:
+            f.write("steady.max_iterations = 8000\n")
+        with mock.patch.object(hrrr_case, "fast", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.go()
+        self.assertEqual(self.table_now(), [("21:00", "steady", "solve"), ("23:00", "steady", "solve")])
+        self.assertFalse(os.path.exists(os.path.join(self.dir, b, "verdict.json")))
+        self.assertEqual([r["valid_utc"][-5:] for r in hrrr_hours.table(self.dir)], ["21:00", "23:00"])
+        self.assertEqual([r[0] for r in self.go()[0] and self.table_now()], ["21:00", "22:00", "23:00"])
+
+    def test_the_table_is_written_whole(self):
+        self.go()
+        before = text_of(self.dir, "hours.csv")
+        with mock.patch.object(csv.DictWriter, "writerows", side_effect=KeyboardInterrupt), \
+                self.assertRaises(KeyboardInterrupt):
+            hrrr_hours.write_table(self.dir, [])
+        self.assertEqual(text_of(self.dir, "hours.csv"), before)
+
+    def test_a_solve_that_was_stopped(self):
+        """The next run goes on with the solve: the first wind of the hour is not made again, though the force step
+        has finished since."""
+        a = self.NAMES[0]
+        with open(os.path.join(self.dir, a, "case.json"), "w") as f:
+            json.dump(dict(pressure_gradient=True, valid=a), f)
+        solve = hrrr_case.solve
+
+        def stopped(folder, *args, **kw):
+            if folder.endswith(os.path.join(a, "patch")):
+                raise KeyboardInterrupt
+            return solve(folder, *args, **kw)
+
+        with mock.patch.object(hrrr_case, "write_force", lambda *args: None):
+            with mock.patch.object(hrrr_case, "solve", stopped), self.assertRaises(KeyboardInterrupt):
+                self.go()
+            self.assertEqual(self.calls(a), ["p0", "p1", "fast", "heights"])
+            self.assertTrue(os.path.exists(os.path.join(self.dir, a, "force.done")))
+            rows, text = self.go()
+        self.assertEqual(self.calls(a), ["patch"])
+        self.assertEqual((rows[0]["verdict"], rows[0]["wind"]), ("steady", "solve"))
+
+    def test_an_hour_folder_that_is_not_whole(self):
+        """Refused before any hour is run."""
+        a, b, c = self.NAMES
+        os.remove(os.path.join(self.dir, b, "fast", "inputs"))
+        with self.assertRaisesRegex(CaseError, r"^--run: .*20240227_22 is not whole \(FileNotFoundError.*fast/inputs"):
+            self.go()
+        self.assertEqual(self.calls(a), [])
+        with open(os.path.join(self.dir, b, "fast", "inputs"), "w") as f, \
+                open(os.path.join(self.dir, c, "case.json"), "w") as g:
+            g.write('{"pressure_gra')
+        with self.assertRaisesRegex(CaseError, r"^--run: .*20240227_23/case.json is damaged"):
+            self.go()
+        self.assertEqual(self.calls(a), [])
+
+    def test_no_launcher(self):
+        """Every hour is aborted with the reason, and the tool's signal handlers are as before."""
+        import signal
+        import subprocess
+        before = signal.getsignal(signal.SIGTERM)
+        with mock.patch.object(subprocess, "Popen", side_effect=FileNotFoundError("mpiexec")):
+            rows = self.go()[0]
+        self.assertEqual([(r["verdict"], r["wind"], r["note"]) for r in rows],
+                         [("aborted", "none", "FileNotFoundError: mpiexec")] * 3)
+        self.assertIs(signal.getsignal(signal.SIGTERM), before)
 
     def test_one_run_at_a_time(self):
         import fcntl

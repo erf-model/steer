@@ -232,8 +232,9 @@ the wind by height above each model's ground, 2.5 km or more inside the patch's 
 
 After 1200 iterations, a patch whose residual has fallen by less than 30 % in 600 iterations is stopped, unless
 :math:`r \le 10^{-4}` already. The tool then says so, exits with status 2 and leaves no wind
-(``make_hrrr_hours.py``, :ref:`below <hrrr-hours>`, then takes the mass-consistent wind). A patch that reaches
-``steady.max_iterations`` without a steady verdict does leave a wind, with a warning.
+(in ``make_hrrr_hours.py``, :ref:`below <hrrr-hours>`, the hour then keeps its mass-consistent wind). A patch that reaches
+``steady.max_iterations`` without a steady verdict does leave a wind, with a warning. A patch that diverged is refused,
+though STEER ends such a run with status 0.
 
 .. list-table:: Two hours run with the command above and default options (4 ranks)
    :header-rows: 1
@@ -282,8 +283,8 @@ HRRR. No hour starts from the hour before it.
 The run has two stages, so that a first wind for every hour is there early:
 
 #. **A first wind for every hour.** The parents of each hour and its mass-consistent wind (below), hour by hour. This
-   needs no solve: about 5 s per hour in the check below (6 ranks), against 1 to 7 minutes for a solve there. The table then has a wind for every hour, which a fire projection
-   can start from.
+   needs no solve: about 5 s per hour in the check below (6 ranks), against 1 to 7 minutes for a solve there. The
+   table then has a wind for every hour, which a fire projection can start from.
 #. **The steady solve of every hour**, in order. Where a patch becomes steady, its wind takes the place of the first
    one in the table. Where it does not, the hour keeps the mass-consistent wind.
 
@@ -300,7 +301,8 @@ The run has two stages, so that a first wind for every hour is there early:
 All hours have one mesh, that of the deepest boundary layer among them, and share one terrain file. An hour that fails
 or does not become steady does not stop the other hours.
 
-**The table.** ``hours.csv`` has one row per hour, and is written again after every step of either stage:
+**The table.** ``hours.csv`` has one row per hour that has been run, and is written again, whole, after every step of
+either stage. While an hour is run again its row is left out; the rows of the other hours stay.
 
 .. list-table::
    :header-rows: 1
@@ -322,28 +324,37 @@ or does not become steady does not stop the other hours.
      - The 10 m wind of that row's ``wind`` and of HRRR (m/s), as in ``compare.txt`` or ``compare_fast.txt``
    * - ``fast_10m``
      - The 10 m wind of the mass-consistent wind (m/s). It stays when the solve takes the row over, so the two can be
-       compared
+       compared. Empty when that run or its comparison failed
    * - ``seconds``, ``note``
-     - Time of the hour's runs; why an hour is not steady or was aborted, and the divergence of a mass-consistent wind
-       before and after its adjustment
+     - Time of the hour's runs; why an hour is not steady or was aborted (an error that is not a refusal of the tool
+       keeps its Python type), and the divergence of a mass-consistent wind before and after its adjustment
 
 **The mass-consistent wind.** The first stage runs each hour's ``fast`` folder: the patch's mesh
 and terrain, with ``steady.stage = none``. That run lays the parent's wind over the fine terrain, level by level,
 and changes it as little as possible to conserve mass (``init.projection``, :doc:`../initial_conditions`). This is the
-first guess of the patch, so it costs one projection. The result is ``fast/plt00000``, and ``compare_fast.txt`` holds
+first guess of the patch as the tool wrote it, so it costs one projection (a later change of ``patch/inputs`` is not
+copied to ``fast/inputs``). The result is ``fast/plt00000``, and ``compare_fast.txt`` holds
 its comparison with HRRR. An hour whose parent runs failed has neither wind (``wind`` is ``none``) and is not solved.
-The wind of a patch that is not steady is not used: its hour keeps the mass-consistent one.
+An hour whose mass-consistent run alone failed has no first wind but is still solved.
+The wind of a patch that is not steady is not used: its hour keeps the mass-consistent one. A patch that diverged is
+aborted.
 
 What this wind is not:
 
 - It has no wakes, no separation, no drag of the fine terrain and no buoyancy. The wind steers round the terrain and
   speeds up over it, and that is all.
+- It does not show shelter. In the check below its 10 m wind is higher than the solved one in 71 % of the columns: by
+  0.03 m/s on the steepest tenth of the windward slopes, by 0.66 m/s on the steepest tenth of the lee slopes and by
+  0.61 m/s over the lowest tenth of the ground (one convective hour, 189 m of relief). The direction differs by 0.6°
+  (rms).
 - The adjustment is the neutral one (``init.alpha_h = init.alpha_v = 1``). In stable air and in downslope winds it gives
   the same speed-up on both sides of a crest, with no blocking, no drainage and no stronger wind in the lee. Those are
-  hours in which a patch is more likely to end unsteady, so the substitute is used where it fits least.
+  hours in which a patch is more likely to end unsteady, so this wind stays in the table where it fits least.
 - It keeps the parent's vertical wind through the top of the domain, so its divergence is not zero. In the check below
-  the mean vertical wind at the top is 0.15 m/s, which leaves a uniform divergence of 3e-5 1/s; the log's measure of the
-  divergence falls from 8.9 to 0.043, and the row's ``note`` gives both numbers. The 10 m wind changes by about 3e-4 m/s
+  the mean vertical wind at the top is 0.15 m/s, which leaves a uniform divergence of 3e-5 1/s. The log's number, which
+  the row's ``note`` repeats, is the 2-norm of the divergence over all cells (1/s): it falls from 8.9 to 0.043, and
+  0.043 divided by the square root of the cell count is 3.1e-5 1/s. It grows with the cell count, so it does not
+  compare between meshes. The 10 m wind changes by about 3e-4 m/s
   from this. Do not use the vertical wind of this result aloft. (In a solved patch the iteration removes it.)
 - An aborted patch keeps it too, whatever the reason: a deck you edited wrongly gives the same row as a physical failure.
   Read the ``note``.
@@ -375,17 +386,19 @@ What this wind is not:
      - Hours written earlier; run what is left of them; print the table again
    * - ``--retry``
      - (off)
-     - With ``--run``: run again the hours that have no wind, were aborted, or whose patch was stopped as stalled. It
-       repeats the same start with the same decks, so it is for failures from outside (a stopped run, a full disk),
-       not for a patch that stalls
+     - With ``--run``: run again the hours that have no wind, were aborted, whose patch was stopped, or whose steady
+       patch could not be compared. It repeats the same start with the same decks, so it is for failures from outside
+       (a stopped run, a full disk). A stalled patch is run again too, and will most likely stall again
 
 A run that was stopped goes on where it stopped: hours with a first wind are not given one again, and hours whose solve
-is pending are solved. An hour is looked at again when one of its decks or
-terrain files has changed, or when its steps were run from its own folder with ``make_hrrr_case.py --case``: to give an
+is pending are solved (a solve that was stopped starts again). An hour is given a new row when one of its decks or
+terrain files has changed, or when its parents were run from its own folder with ``make_hrrr_case.py --case``: to give an
 hour that reached ``steady.max_iterations`` more iterations, change ``patch/inputs`` of that hour and use ``--run``. Such
 an hour starts again from its first wind, and the comparison files of its earlier run are deleted first. ``--table`` writes
 ``hours.csv`` again from the rows. The exit status is 0 when every hour has a wind, 1 when an hour has none, and 2
-when the request is refused or another process is running one of the hours.
+when the request is refused or another process is running one of the hours. An hour that another process is running
+keeps its files and its row. An hour folder with a missing deck or a damaged ``case.json`` is refused before any hour is
+run.
 
 .. list-table:: A check of both winds: the Plains hour above given as two hours, 6 ranks, with ``--max-iterations 30`` to make both patches end unsteady; then the first hour's deck given 4000 iterations and ``--run`` again
    :header-rows: 1
@@ -405,15 +418,20 @@ when the request is refused or another process is running one of the hours.
      - -0.61, 0.83
 
 Of the 0.86 m/s by which the solved wind is below HRRR's, 0.61 is already in the mass-consistent wind, which has no
-solve. HRRR's own wind interpolated to 10 m between its levels is 14.54 m/s here, against its 10 m diagnostic of 14.80, so
-part of that 0.61 comes from the interpolation of HRRR's levels to the mesh and not from the terrain. The solve adds
-0.25 m/s. Between the two results the wind at the first level differs by 0.56 m/s (rms) and by up to 2.6 m/s. That the
+solve. About 0.5 of that 0.61 comes from the interpolation of HRRR's levels to the mesh and not from the terrain:
+HRRR's lowest two levels are near 9 m and 34 m here, the tool interpolates between them linearly in height, and the
+mesh's second cell, at 15 m, gets 15.2 m/s where a logarithmic profile gives 15.8. On flat ground, with no terrain and
+no adjustment, the same comparison gives 14.28 m/s against the diagnostic's 14.8. A solved patch gets the same wind on
+its faces. The solve adds 0.25 m/s, and the rms of 0.83 and 1.17 includes these mean differences. Between the two results the wind at the first level differs by 0.56 m/s (rms) and by up to 2.6 m/s. That the
 mass-consistent wind is closer to HRRR is not a measure of accuracy. No row of real, different hours has been run with
 this tool yet, and no steep site.
 
 An hour in a row can differ slightly from the same hour run alone: the row's mesh is that of its deepest boundary layer,
 so a shallow hour gets a higher top (4901 m in place of 3570 m for boundary layers of 2900 m and 900 m over 300 m of
-relief), and with it a higher start of the layer held everywhere. The size of that difference has not been measured.
+relief), and with it a higher start of the layer held everywhere (3431 m in place of 2499 m). For an hour whose
+boundary layer is below half the top, the damping above its own boundary layer is the stronger one at every height on
+both meshes, so only the position of the top and the number of layers differ. The size of the difference in the wind
+has not been measured.
 
 Another weather model
 ---------------------

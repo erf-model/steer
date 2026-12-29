@@ -4,6 +4,7 @@ Three one-way runs with the same layers: p0 (1 km cells, its checkpoint filled w
 parent) and patch (125 m cells over fine terrain). docs/walkthroughs/weather_model.rst describes them.
 """
 import datetime as dt
+import contextlib
 import glob
 import hashlib
 import json
@@ -244,7 +245,7 @@ surface: {{roughness: 0.05}}
               "simplec.w_vnn_cap=16.", f"steady.max_iterations={a.max_iterations}", "io.turb_plot_file=turb"]
     write_inputs(f"{out}/patch/inputs", "patch: HRRR's hour over 125 m terrain", patch)
     if getattr(a, "fast", False):
-        # The hour driver's wind for an hour whose patch is not steady: the patch's first guess and no solve.
+        # The hour driver's first wind of every hour: the patch's first guess and no solve.
         mesh = [ln.replace("terrain.file=terrain.xyz", "terrain.file=../patch/terrain.xyz").replace(
             "io.write_checkpoint=1", "io.write_checkpoint=0") for ln in common(12500, 125)]
         write_inputs(f"{out}/fast/inputs", "fast: HRRR's wind over 125 m terrain, changed as little as possible to "
@@ -292,9 +293,14 @@ def solve(folder, a, watch=False):
 
     # a closed terminal or a kill must reach the solver, which has its own process group
     old = {s: signal.signal(s, stop) for s in (signal.SIGTERM, signal.SIGHUP)}
-    with open(log, "w") as f:
-        p = subprocess.Popen(["mpiexec", "-n", str(a.ranks), a.steer, "inputs"], cwd=folder, stdout=f,
-                             stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        with open(log, "w") as f:
+            p = subprocess.Popen(["mpiexec", "-n", str(a.ranks), a.steer, "inputs"], cwd=folder, stdout=f,
+                                 stderr=subprocess.STDOUT, start_new_session=True)
+    except BaseException:                          # no launcher: the caller may go on, with its own handlers
+        for s, handler in old.items():
+            signal.signal(s, handler)
+        raise
     row = re.compile(r"^\s*(\d+)\s+\S+\s+lusgs\s+(\S+)\s+(\S+)\s+(\S+)")
     why = ""
     try:
@@ -326,7 +332,7 @@ def solve(folder, a, watch=False):
         for s, handler in old.items():
             signal.signal(s, handler)
     text = read_log(folder)
-    g = re.search(r"amrex::Abort[^\n]*", text) or re.search(r"(?:not )?steady after \d+ iterations", text)
+    g = re.search(r"amrex::Abort[^\n]*", text) or re.search(r"(?:(?:not )?steady|diverged) after \d+ iterations", text)
     return p.returncode == 0 and not why, why or (g[0][:300] if g else f"exit {p.returncode}")
 
 
@@ -345,15 +351,23 @@ def write_force(case, info):
 
 
 def run(case, info, a, parents_only=False):
-    """Run what is left of the case (with parents_only, of p0 and p1). NAME.done holds the hash of the step's inputs: a step is run again when they have
-    changed or a step before it was run (which takes the later steps' marks away)."""
+    """Run what is left of the case (with parents_only, of p0 and p1). NAME.done holds the hash of the step's inputs:
+    a step is run again when they have changed or a step before it was run (which takes the later steps' marks
+    away)."""
+    with locked(case):
+        _run(case, info, a, parents_only)
+
+
+@contextlib.contextmanager
+def locked(case):
+    """The case is this process's while the block runs; Busy when another process has it."""
     import fcntl
     with open(os.path.join(case, "run.lock"), "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise Busy(f"--run: {case} is being run already")
-        _run(case, info, a, parents_only)
+        yield
 
 
 def _run(case, info, a, parents_only=False):
@@ -402,6 +416,8 @@ def _run(case, info, a, parents_only=False):
         if not ok:
             error = Stalled if msg.startswith(STALL) else CaseError
             raise error(f"the patch did not finish: {msg} (see {case}/patch/log.txt)")
+        if msg.startswith("diverged"):             # STEER ends such a run with status 0
+            raise CaseError(f"the patch {msg} (see {case}/patch/log.txt)")
         if msg.startswith("not steady"):
             print("WARNING: the patch is not steady; its wind may still change. A larger steady.max_iterations in "
                   "patch/inputs, then --run, starts it again.")
