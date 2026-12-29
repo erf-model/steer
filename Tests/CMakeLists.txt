@@ -2519,6 +2519,16 @@ steer_add_test(NAME abort_ri_gate_range NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "turb\\.ri_gate = 2\\.0+: must be 0 \\(off\\) or finite, >= 1e-6 and <= 1" --
               COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
                       turb.ri_gate=2 ${STEER_TEST_AMREX_FLAGS})
+# turb.realizability_low (CapRamp.H): refused without the cap, and where the ramp changes the steady state of flat ground.
+steer_add_test(NAME abort_realizability_low_needs_cap NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.realizability_low has no effect without turb\\.realizability > 0" --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      turb.realizability_low=0.25 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_realizability_ramp_two_states NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "change the steady state of neutral flat ground" --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      turb.realizability=0.309 turb.realizability_low=0.25 turb.realizability_ramp_start=1.05
+                      turb.realizability_ramp_end=1.5 ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME abort_long_tail_length_range NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "turb\\.long_tail_length = -1\\.0+: must be 0 \\(off\\) or finite and > 0 \\(m\\)" --
               COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral

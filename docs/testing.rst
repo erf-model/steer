@@ -6625,9 +6625,12 @@ GoogleTest suite
        ambient walls exchange nothing at the reference profile; the implicit diagonal is the derivative of the
        exchange; the diffusive flux is closed on blocked faces; the wall heat is the sum of the cells' exchange;
        the norm and the confidence leave solid cells out; option defaults and refusals.
-   * - ``LeeWake.*`` (14 tests)
+   * - ``LeeWake.*`` (18 tests), CTests ``abort_realizability_low_needs_cap``,
+       ``abort_realizability_ramp_two_states``
      - The lee-wake additions (:doc:`turbulence_model`): the realizability cap is the minimum with its closed
-       form and comes before the relaxation; the blend towards upwind and the update of :math:`\sigma` against
+       form and comes before the relaxation; its strain-dependent constant (``turb.realizability_low``) against the
+       closed form below, on and above the ramp, with the derivative the Newton stage reads, the buildings' weight and
+       the refusals; the blend towards upwind and the update of :math:`\sigma` against
        its closed form, with its ghost cells at an open boundary; the residual blend limits, thresholds and
        verdict flags; the confidence stop counts the converged cells; the relaxation ends below
        ``turb.nut_relax_end`` and a restart restores that from the history; the range checks.
