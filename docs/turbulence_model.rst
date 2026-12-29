@@ -405,8 +405,8 @@ one constant; on the ramp it falls as the strain grows (for the default ramp, at
 narrow ramp or a low constant can keep a run from a steady state.
 
 **Results.** The default ramp (1.5 to 2.5) with the rest of the recommended setting below. The constants were tried on
-these cases; the rough ridge was added afterwards. The ridge and hill runs of this table use the analytic hill shapes and a log-law inflow from the
-published :math:`u_*` and :math:`z_0` in place of the measured tunnel profiles, so their columns compare with each other
+these cases; the rough ridge was added afterwards. The ridge and hill runs of this table use the analytic hill shapes and
+a log-law inflow from the published :math:`u_*` and :math:`z_0` in place of the measured tunnel profiles, so their columns compare with each other
 and not digit by digit with the table of the recommended setting. The last column is the documented run with the
 constant cap 0.245 and the measured inflow; it was not repeated.
 
@@ -421,7 +421,7 @@ constant cap 0.245 and the measured inflow; it was not repeated.
      - 0.245, no ramp
    * - Flat ground, :math:`u_*` against the log law after 3 km
      - +0.9 %
-     - not run
+     - +0.9 %
      - +0.9 %
      - −18.7 %
    * - Ishihara–Zhou ridge, smooth: reversed flow (reattachment 150–200 m)
@@ -441,7 +441,7 @@ constant cap 0.245 and the measured inflow; it was not repeated.
      - 0.42a–2.13a
    * - RUSHIL Hill 5 (attached)
      - attached; not steady in 400 iterations with this inflow
-     - not run
+     - attached
      - attached
      - attached
    * - Bolund case 1, speed error at the lee mast / all four masts
@@ -458,7 +458,33 @@ with a rough surface and Hill 3, improve. The Bolund lee figure is a single mast
 without the ramp reaches the steady verdict with the measured inflow (table below), so its stall here is a
 property of the substituted inflow and not a gain of the ramp.
 
-The Askervein and Big Southern Butte runs, which are not used to choose the constants, are not reported yet.
+**Real terrain.** Askervein and Big Southern Butte were not used to choose the constants (lee / all masts, mean absolute
+speed error):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 24 23 23
+
+   * - Case
+     - 0.309, no ramp
+     - :math:`C_\mathrm{low}` = 0.27
+     - :math:`C_\mathrm{low}` = 0.25
+   * - Askervein
+     - 14 % / 8 %, steady after 150 iterations
+     - 9 % / 7 %, steady after 154
+     - no steady state; stopped at 880
+   * - Big Southern Butte
+     - 32 % / 28 %, steady after 807 iterations
+     - no steady state; stopped at 940
+     - no steady state; stopped at 760
+
+The residuals of the three runs without a steady state levelled off long before they were stopped (at about iteration
+470 on Askervein, and at or before 400 on the Butte). The RMSE over all Askervein masts is 0.97 m/s without the ramp and
+0.99 m/s with 0.27: the lee improves and the ridge is slightly slower.
+
+**When to use it.** The option stays off by default. On a case with a separated lee, 0.27 is the value to try first; compare it
+with the run without the ramp and use it only if it reaches the steady verdict. 0.25 fits Hill 3 and Bolund case 1 better but
+reaches no steady state on either real terrain. Neither value is for Big Southern Butte or the smooth ridge.
 
 .. _long-tail:
 
