@@ -1107,6 +1107,65 @@ The tool ends normally with any status; the log counts them, and warns about tab
 rows' normal and about ``un2`` < 0. A farm of 1000 tables takes less than a second without a series and about 15 s with
 300 s at steps of 0.01 s (on one core of a cloud machine).
 
+.. _pv-patch:
+
+Resolved tables that turn
+-------------------------
+
+``Tests/Canonical_RANS/PV_Torsion_Patch`` compares the static twist of ``tools/pv_torsion.py`` with resolved tables that turn.
+Three rows of the moment table's trackers (chord 2 m, pitch 6 m, axis at 1.5 m, 0.25 m × 0.05 m cells) stand at 10° in a neutral
+wind. The solver runs; each table is given the angle
+
+.. math::
+
+   \theta^{\,n+1} = \theta_0 + \frac{\rho\,M(\theta^{\,n})}{K},
+
+with :math:`M` the moment about its axis, per unit density and positive towards a larger angle (minus the one in ``pv.force_file``), and
+:math:`K` = 350 N m/rad (made up); the solver runs again with the new angles in ``pv.file``, until none would change by
+more than 0.05° and the next angles close the same faces. Each run is steady and starts anew, so this is the tables'
+position at rest, not their motion. ``pv_patch.py`` in that folder runs the loop. The solver has no new input.
+
+The tool gets the wind of the first run only. The twist of the first row, in degrees:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 24 23 23
+
+   * - Inflow :math:`u_*` (m/s)
+     - Resolved
+     - ``turning``
+     - ``own_width_turning``
+   * - 0.30
+     - 3.80 from 10°, 4.47 from 20°
+     - 4.24
+     - 3.94
+   * - 0.35
+     - 6.21
+     - 6.17
+     - 5.58
+   * - 0.40
+     - none found (8.77 and 9.53 in turn)
+     - 8.66
+     - 7.62
+
+- At 0.30 and 0.35 m/s the first row agrees within 12 %, inside the tolerances set before the runs (15 % for ``turning``, 25 %
+  for the default).
+- **On these cells the answer is not unique.** A table closes whole faces, so its load jumps at certain angles. At 0.30 m/s
+  the first row's load rises at 14.42° and the loop ends on either side of it, 0.67° (18 % of the twist) apart, depending on
+  where it starts. The runs at these two winds therefore do not tell the two curves apart.
+- At 0.40 m/s no answer was found: the loop goes round between 18.77° and 19.53°. The first row's faces change at 18.97° and those
+  of rows 2 and 3 at 13.01°. All eight combinations of the faces on either side of these angles were run, and none gives its
+  own angles back (the case's README lists them). There ``turning`` lies 0.1° and the default 1.1° below the loop's range.
+- The error of the cells themselves is not known here. At 25° cells half as long give a first-row moment 21 % smaller
+  (:ref:`pv-moment-table`).
+- For rows 2 and 3 the tool's twist is 27 to 81 % too large at 0.30 and 0.35 m/s. Most of this is there before any table
+  has turned: their moments are 27 to 45 % too large with the coefficients of the class ``interior``, which come from rows 5 to 7.
+- :math:`\overline{|U|u_n}` at the second row falls by about 40 % as the three rows turn. About half of that is in the tool's
+  factor :math:`G` for the row's own twist. The tool needs the wind of a run at the **commanded** angle: with that of
+  turned tables, the default and ``turning`` curves count the fall twice.
+- In a neutral flow the loads go with :math:`u_*^2`: the three winds are three values of :math:`\rho u_*^2/K`, not a test of
+  the wind speed by itself.
+
 Output
 ------
 
@@ -1175,7 +1234,9 @@ Limits
   - The farm run and the moment table must be of the same array. The stored porous table (low edge at 0.8 m) and the stored
     moment table (axis at 1.5 m) are not: a farm of porous rows needs a porous table for its own geometry. The first two
     rows' ``un2`` of a porous run is 67 % and 49 % low (:ref:`pv-table-wind`), so their twist is too small.
-  - Nothing here has been compared with measurements or with resolved tables that turn.
+  - Nothing here has been compared with measurements. The static twist of three rows has been compared with resolved
+    tables (:ref:`pv-patch`) on 0.25 m cells: where the loop settles the first row agrees within 12 %, with two answers 18 %
+    apart at one wind; rows 2 and 3 are 27 to 81 % too large. The damping, the gusts and the margins have not been compared.
 - An interior load is as good as the slab wind it is multiplied by matches the runs': the interior force changes little
   with the angle while the slab wind falls.
 - A table 7.8 m long blocks all 8 m of the periodic span; the coefficients divide by 7.8 m and are 2.6 % high per metre
