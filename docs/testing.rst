@@ -2768,6 +2768,106 @@ moment were added to the tests.
    * - T80
      - An empty name of a file of tables taken as none
 
+The one-line mutants of the patch of resolved tables (``Tests/Canonical_RANS/PV_Torsion_Patch/pv_patch.py``), each run
+against its self-test in a scratch copy by ``tools/pv_patch_mutants.py``. All 45 are killed.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 8 92
+
+   * - Mutant
+     - Change
+   * - L1
+     - The load turns the table the other way
+   * - L2
+     - The twist left in radians
+   * - L3
+     - The twist added to the last angle
+   * - L4
+     - Every table given the first one's angle
+   * - L5
+     - The loop ends when one table has settled
+   * - L6
+     - A loop of one run accepted
+   * - L7
+     - A loop that goes round not seen
+   * - L8
+     - An angle outside the moment table's not seen
+   * - L9
+     - A load that is not a number accepted
+   * - L10
+     - One run more than allowed
+   * - L11
+     - The low edge's height without the half
+   * - L12
+     - A negative angle lifts the low edge
+   * - L13
+     - Every table at the first row's place
+   * - L14
+     - The moment with ``pv.force_file``'s sign
+   * - L15
+     - The moment per unit density
+   * - L16
+     - ``stiff`` compares the last run with itself
+   * - L17
+     - ``stiff`` accepts a single run
+   * - L18
+     - ``stiff`` leaves the slab wind out
+   * - L19
+     - ``same`` compares the first runs
+   * - L20
+     - ``same`` leaves the angle out
+   * - L21
+     - The layouts put together by the tables' numbers
+   * - L22
+     - The layouts' loads left out
+   * - L23
+     - ``compare`` accepts any status
+   * - L24
+     - ``compare`` accepts a run that is not steady
+   * - L25
+     - ``compare`` does not count a twist outside
+   * - L26
+     - One tolerance for both curves
+   * - L27
+     - A relative difference that is a NaN accepted
+   * - L28
+     - A difference over a thousandth of the size
+   * - L29
+     - Every run at the commanded angle
+   * - L30
+     - The deck left out of the stamp
+   * - L31
+     - The keys left out of the stamp
+   * - L32
+     - The executable left out of the stamp
+   * - L33
+     - ``--force`` without effect
+   * - L34
+     - ``compare`` accepts a file without a case
+   * - L35
+     - A loop still moving collected as converged
+   * - L36
+     - The loop ends across a change of the closed faces
+   * - L37
+     - The start left at the commanded angle
+   * - L38
+     - The count of closed faces not checked
+   * - L39
+     - Every loop allowed to go round
+   * - L40
+     - Every run counted as one of the cycle's
+   * - L41
+     - A cycle found by the runs' next angles
+   * - L42
+     - ``turned`` accepts the same load
+   * - L43
+     - ``turned`` accepts the same closed faces
+   * - L44
+     - ``turned`` accepts a wrong count of closed faces
+   * - L45
+     - ``compare`` leaves the loop from 20 degrees without a verdict
+
 The one-line mutants of the MOST friction-velocity solve with a heat flux (``Source/SurfaceLayer.cpp``), each run
 against ``SurfaceLayer.*`` on two ranks with the unit-test flags by ``tools/most_ustar_mutants.py`` (macOS arm64,
 AppleClang). Four are killed. MU2 survives: the raised lower end keeps a bisection step from returning to an iterate
@@ -3378,6 +3478,19 @@ Current tests
        (fixed seed), and the variance of the angle under them (4 %). The mirror image for a wind onto the back, the row classes,
        a wind above a jump, the longest time step, every range check and refusal. In a farm of 1000 tables the front row's tables have the answer they have alone,
        with each gust type. The second test runs the tool on the wind file that ``pv_moment_short_np4`` writes.
+   * - ``pv_patch_selftest``, ``pv_patch_stored_compare``, ``pv_patch_clean``, ``pv_patch_stiff``, ``pv_patch_stiff_collect``,
+       ``pv_patch_stiff_same_loads``, ``pv_patch_rows``, ``pv_patch_layouts``, ``pv_patch_turned_run``, ``pv_patch_turned``; nightly: ``pv_patch_u030``,
+       ``pv_patch_u030_collect``, ``pv_patch_u030_stored``
+     - Resolved tables that turn (:ref:`pv-patch`, ``Tests/Canonical_RANS/PV_Torsion_Patch``). The script's closed
+       forms: a moment linear in the angle ends the loop at the exact twist, from below and from above; a load that jumps
+       ends in ``cycle``, one that grows in ``left_range``; the faces a table closes on either side of an angle where they
+       change; a loop that would end across such a change goes on; made-up runs with a wrong count of closed faces, a loop
+       that has not settled and files without a case are refused. The stored loops end as recorded (three winds, one of them in
+       a cycle, which gets no verdict) and the first row is within the tolerances set before the runs (with numpy). Two runs of 30 iterations on 4 ranks with tables too stiff to turn have the same loads (1e-5), and the same tables
+       from ``pv.layout = rows`` have the loads and winds of those from ``pv.file`` (1e-6; 2e-8 measured, with
+       ``simplec.pressure_reltol`` = 1e-6 in both). Tables at 14°, 12° and 13.5° close other faces, each at its own angle's,
+       and every row's moment differs by at least 5 %. Nightly: the loop at the lower wind to its end gives the
+       stored numbers (1e-3).
    * - ``pv_wind_selftest``, ``pv_wind_panels_ranks``, ``pv_wind_porous_ranks``, ``pv_wind_hill_ranks``,
        ``pv_wind_panels_plotfile``, ``pv_wind_porous_plotfile``, ``pv_wind_plotfile_detects_change``,
        ``pv_wind_porous_force`` (regression only), ``abort_pv_table_wind_no_stage``, ``abort_pv_table_wind_unsteady``,

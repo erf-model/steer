@@ -1,0 +1,48 @@
+# PV_Torsion_Patch: three rows of tracker tables that turn under their own wind load (README.md, pv_patch.py).
+# The mesh, the inflow, the closure and the tables are those of ../PV_Moment_Table (its table mesh), on a shorter
+# domain. pv_patch.py adds the keys it changes on the command line, so this deck leaves them out:
+#   bc.inflow_ustar, pv.layout with its keys, mesh.zlevels_file, steady.max_iterations and the output names.
+
+mesh.prob_lo       = 0. 0. 0.
+# The heights are those of mesh.zlevels_file (top above 60 m); the z extent here is the count of layers.
+mesh.prob_hi       = 120. 8. 109.
+mesh.n_cell        = 480 2 109
+mesh.max_grid_size = 120
+mesh.is_periodic   = 0 1 0
+
+terrain.type = flat
+
+bc.xlo = inflow
+bc.xhi = outflow
+bc.zlo = surface_layer
+bc.zhi = slip_wall
+
+bc.inflow_profile  = log_law
+bc.inflow_z0       = 0.03
+bc.surface_z0      = 0.03
+bc.theta_profile_z = 0.
+bc.theta_profile   = 300.
+
+# The recommended closure setting (docs/turbulence_model.rst)
+turb.tke_floor       = 1.e-6
+turb.max_geom_lscale = 100.
+turb.realizability   = 0.309
+turb.nut_relax       = 0.5
+convection.hybrid_sigma_max = 0.1
+convection.hybrid_height    = 6.
+
+pv.type            = panels
+pv.pitch           = 6.
+pv.z0              = 1.e-3
+pv.force_file      = loads.csv
+pv.table_wind_file = wind.csv
+
+init.first_guess = profile
+
+steady.stage          = simplec
+steady.sweep          = zjacobi
+steady.zline_sweeps   = 3
+steady.cfl_max        = 8
+
+# The ground is flat: the same pressure equation as with the default gmres_mlmg, a little faster (README.md).
+solver.poisson_backend = gmres_fft

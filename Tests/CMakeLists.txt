@@ -1182,6 +1182,108 @@ foreach(case p25 m25)
                   COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py same rows.csv ${PVM_CASE}/moment_results.csv
                           --case ${case} --rtol ${PVM_STORED_RTOL})
 endforeach()
+# PV_Torsion_Patch: three rows of resolved tables that turn under their own load, against the torsion tool
+# (Tests/Canonical_RANS/PV_Torsion_Patch/README.md). The loop itself runs mpiexec, one run at a time.
+set(PVT_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/PV_Torsion_Patch)
+set(PVT_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/pv_patch)
+# The two layouts number the tables in opposite orders, which differs in round-off. The default tolerance of the pressure solve
+# (1e-3) lets that grow to 1e-5 of a load in 30 iterations, 1e-6 to 2e-8: the short runs take the tighter one.
+set(PVT_TIGHT simplec.pressure_reltol=1e-6)
+set(PVT_ROWS_RTOL 1e-6)
+set(PVT_STIFF_RTOL 1e-5)
+set(PVT_STORED_RTOL 1e-3)
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(PVT_TIGHT simplec.pressure_reltol=1e-5)     # at least 10 machine epsilon
+    set(PVT_ROWS_RTOL 1e-3)
+    set(PVT_STIFF_RTOL 1e-3)
+    set(PVT_STORED_RTOL 1e-2)
+endif()
+add_test(NAME pv_patch_selftest COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py selftest)
+set_tests_properties(pv_patch_selftest PROPERTIES LABELS "regression;smoke" ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+if(STEER_PYTHON_NUMPY)
+    # the stored loops: every run steady, every loop ended as known (u040 in a cycle, without a verdict), the first row's
+    # twist within the tolerances set before the runs
+    add_test(NAME pv_patch_stored_compare
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py compare ${PVT_CASE}/patch_results.csv)
+    set_tests_properties(pv_patch_stored_compare PROPERTIES LABELS "regression;smoke"
+                         ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+endif()
+if(STEER_MPI)
+    set(PVT_NP 4)
+    set(PVT_EXTRA)
+    foreach(flag ${MPIEXEC_PREFLAGS} ${_extra_mpiexec})
+        list(APPEND PVT_EXTRA --mpiexec-flag=${flag})
+    endforeach()
+    foreach(key ${STEER_TEST_AMREX_FLAGS})
+        list(APPEND PVT_EXTRA --extra ${key})
+    endforeach()
+    add_test(NAME pv_patch_clean
+             COMMAND ${Python3_EXECUTABLE} -c
+                     "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(os.path.join(sys.argv[1], 'rows'))"
+                     ${PVT_DIR})
+    set_tests_properties(pv_patch_clean PROPERTIES LABELS "regression;smoke;nightly" FIXTURES_SETUP pv_patch_clean)
+    # 30 iterations a run: the loop from start to end, and tables too stiff to turn keep the first run's loads.
+    add_test(NAME pv_patch_stiff
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py run stiff --force --steer $<TARGET_FILE:steer> --np ${PVT_NP}
+                     --mpiexec ${MPIEXEC_EXECUTABLE} --max-iterations 30 --dir ${PVT_DIR}/short ${PVT_EXTRA} --extra ${PVT_TIGHT})
+    add_test(NAME pv_patch_stiff_collect
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py collect stiff --dir ${PVT_DIR}/short
+                     --out ${PVT_DIR}/short/stiff.csv)
+    add_test(NAME pv_patch_stiff_same_loads
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py stiff ${PVT_DIR}/short/stiff.csv
+                     --rtol ${PVT_STIFF_RTOL})
+    # the same tables from pv.layout = rows: the file the loop writes is the array it stands for
+    execute_process(COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py args stiff --layout rows --max-iterations 30
+                    OUTPUT_VARIABLE _pvt_args OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _pvt_rc)
+    if(NOT _pvt_rc EQUAL 0)
+        message(FATAL_ERROR "STEER: pv_patch.py args stiff failed")
+    endif()
+    string(REPLACE "\n" ";" PVT_ROWS "${_pvt_args}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PVT_CASE}/pv_patch.py)
+    steer_add_test(NAME pv_patch_rows NP ${PVT_NP} LABELS "regression;smoke" RUN_DIR ${PVT_DIR}/rows
+                  FIXTURES_REQUIRED pv_patch_clean FIXTURES_SETUP pv_patch_rows
+                  COMMAND $<TARGET_FILE:steer> ${PVT_CASE}/inputs_patch ${PVT_ROWS} ${PVT_TIGHT} ${STEER_TEST_AMREX_FLAGS})
+    add_test(NAME pv_patch_layouts
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py layouts ${PVT_DIR}/rows ${PVT_DIR}/short/stiff/step00
+                     --rtol ${PVT_ROWS_RTOL})
+    # turned tables close other faces and get other loads
+    add_test(NAME pv_patch_turned_run
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py at stiff 14 12 13.5 --force --steer $<TARGET_FILE:steer>
+                     --np ${PVT_NP} --mpiexec ${MPIEXEC_EXECUTABLE} --max-iterations 30 --dir ${PVT_DIR}/short ${PVT_EXTRA}
+                     --extra ${PVT_TIGHT})
+    add_test(NAME pv_patch_turned
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py turned ${PVT_DIR}/short/stiff_at_14_12_13.5
+                     ${PVT_DIR}/short/stiff/step00)
+    # nightly: the loop at the lower wind to its end, against the stored one
+    add_test(NAME pv_patch_u030
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py run u030 --force --steer $<TARGET_FILE:steer> --np ${PVT_NP}
+                     --mpiexec ${MPIEXEC_EXECUTABLE} --dir ${PVT_DIR}/full ${PVT_EXTRA})
+    add_test(NAME pv_patch_u030_collect
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py collect u030 --dir ${PVT_DIR}/full
+                     --out ${PVT_DIR}/full/u030.csv)
+    add_test(NAME pv_patch_u030_stored
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py same ${PVT_CASE}/patch_results.csv
+                     ${PVT_DIR}/full/u030.csv --rtol ${PVT_STORED_RTOL})
+    set_tests_properties(pv_patch_stiff pv_patch_stiff_collect pv_patch_stiff_same_loads pv_patch_layouts
+                         pv_patch_turned_run pv_patch_turned
+                         PROPERTIES LABELS "regression;smoke" ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    set_tests_properties(pv_patch_u030 pv_patch_u030_collect pv_patch_u030_stored
+                         PROPERTIES LABELS nightly ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    set_tests_properties(pv_patch_stiff PROPERTIES PROCESSORS ${PVT_NP} FIXTURES_REQUIRED pv_patch_clean
+                         FIXTURES_SETUP pv_patch_stiff)
+    set_tests_properties(pv_patch_stiff_collect PROPERTIES FIXTURES_REQUIRED pv_patch_stiff
+                         FIXTURES_SETUP pv_patch_stiff_collect)
+    set_tests_properties(pv_patch_stiff_same_loads PROPERTIES FIXTURES_REQUIRED pv_patch_stiff_collect)
+    set_tests_properties(pv_patch_layouts PROPERTIES FIXTURES_REQUIRED "pv_patch_stiff;pv_patch_rows")
+    set_tests_properties(pv_patch_turned_run PROPERTIES PROCESSORS ${PVT_NP} FIXTURES_REQUIRED pv_patch_clean
+                         FIXTURES_SETUP pv_patch_turned)
+    set_tests_properties(pv_patch_turned PROPERTIES FIXTURES_REQUIRED "pv_patch_stiff;pv_patch_turned")
+    set_tests_properties(pv_patch_u030 PROPERTIES PROCESSORS ${PVT_NP} FIXTURES_REQUIRED pv_patch_clean
+                         FIXTURES_SETUP pv_patch_u030 TIMEOUT 28800)
+    set_tests_properties(pv_patch_u030_collect PROPERTIES FIXTURES_REQUIRED pv_patch_u030
+                         FIXTURES_SETUP pv_patch_u030_collect)
+    set_tests_properties(pv_patch_u030_stored PROPERTIES FIXTURES_REQUIRED pv_patch_u030_collect)
+endif()
 # The porous array (PvPorous.H). The table of coefficients beside the comparison's decks is the one
 # pv_porous_table.py writes from the sweep's stored table.
 set(PVP_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/PV_Porous_Array)
