@@ -311,6 +311,8 @@ TEST (AblSetup, ThetaRefusals)
          [] (AblSetupFacts& f) { f.surface.stability = steer::SurfaceLayerOptions::Stability::heat_flux; }},
         {Theta::neutral, "refuses bc.surface_stability = obukhov_length",
          [] (AblSetupFacts& f) { f.surface.stability = steer::SurfaceLayerOptions::Stability::obukhov_length; }},
+        {Theta::neutral, "refuses bc.surface_stability = surface_temperature",
+         [] (AblSetupFacts& f) { f.surface.stability = steer::SurfaceLayerOptions::Stability::surface_temperature; }},
         {Theta::capped, "rises with height", [] (AblSetupFacts& f) { f.bc.theta_ref.theta = {300, 300, 300}; }},
         {Theta::capped, "rises with height", [] (AblSetupFacts& f) { f.bc.theta_ref.theta = {305, 300, 309}; }},
         {Theta::capped, "bc.zhi_theta_grad > 0", [] (AblSetupFacts& f) { f.bc.zhi_theta_grad = 0; }},

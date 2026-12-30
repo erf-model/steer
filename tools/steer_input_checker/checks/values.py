@@ -127,7 +127,9 @@ bc.surface_z0 real 1 >0
 bc.surface_z0_file str 1
 bc.surface_heat_flux_file str 1
 bc.surface_zref real 1
-bc.surface_stability neutral,heat_flux,obukhov_length 1
+bc.surface_stability neutral,heat_flux,obukhov_length,surface_temperature 1
+bc.surface_temperature real 1 >=150&<=400
+bc.surface_temperature_file str 1
 bc.surface_inv_obukhov_length real 1 >=-1&<=1
 bc.surface_inv_obukhov_length_file str 1
 bc.surface_heat_flux real 1

@@ -221,6 +221,7 @@ public:
     amrex::MultiFab rayleigh_zi_field;   //!< the map of bc.rayleigh_zi_file (RayleighColumn.H; empty without the file)
     amrex::MultiFab pressure_gradient_field;   //!< forcing.pressure_gradient_file (PressureGradientField.H)
     ConvectiveLength convective_length;   //!< turb.convective
+    amrex::MultiFab temperature_map_field;   //!< the theta_s map (empty without bc.surface_temperature_file)
     amrex::MultiFab inv_L_map_field;      //!< the 1/L map (empty without bc.surface_inv_obukhov_length_file)
     amrex::MultiFab heat_flux_map_field;  //!< the heat-flux map (GroundHeatFlux.H; empty without bc.surface_heat_flux_file)
     //! A hybrid mesh's columns whose lower face lies inside the terrain (surf.immersed_columns; else empty).

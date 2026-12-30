@@ -156,6 +156,10 @@ void check_theta (Theta theta, Drive drive, const AblSetupFacts& f, std::vector<
         err.emplace_back(pre + "refuses bc.surface_stability = obukhov_length (the ground would exchange heat; the "
                                "presets do not cover a given Obukhov length)");
     }
+    if (theta != Theta::surface_flux && f.surface.stability == SurfaceLayerOptions::Stability::surface_temperature) {
+        err.emplace_back(pre + "refuses bc.surface_stability = surface_temperature (the ground would exchange heat; the "
+                               "presets do not cover a given ground temperature)");
+    }
 
     using CS = InitOptions::ColumnStability;
     const bool column = f.init.first_guess == InitOptions::FirstGuess::column;

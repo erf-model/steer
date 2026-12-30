@@ -391,6 +391,36 @@ std::string run_domain (const DomainRole& role)
         if (fixed_l && !surf.inv_L_file.empty() && g.nests) {
             err.emplace_back("bc.surface_inv_obukhov_length_file is not supported with nests yet");
         }
+        // bc.surface_stability = surface_temperature: the ground's theta is the surface's datum; refused as a given
+        // 1/L is (the flux follows from the temperature difference).
+        const bool skin = surface_layer && surf.stability == SurfaceLayerOptions::Stability::surface_temperature;
+        if (skin && fopt.buoyancy.gravity == 0) {
+            err.emplace_back("bc.surface_stability = surface_temperature needs forcing.gravity > 0 (the bulk Richardson number "
+                             "g d (theta - theta_s) / (theta0 U^2) is not defined without it); use bc.surface_stability = neutral");
+        }
+        if (skin && g.shadow) {
+            err.emplace_back("pv.sun_zenith is not supported with bc.surface_stability = surface_temperature (the shadow changes the "
+                             "ground's flux, which follows from the temperature difference here); use bc.surface_stability = heat_flux");
+        }
+        if (skin && !surf.temperature_file.empty() && !solve) {
+            err.emplace_back("bc.surface_temperature_file has no effect without steady.stage (the ground's fluxes act in a solve)");
+        }
+        if (skin && g.file && copt.convective == ConvectiveMode::none) {
+            err.emplace_back("bc.surface_heat_flux_file has no effect with bc.surface_stability = surface_temperature unless "
+                             "turb.convective is set (the wall model's flux follows from the temperature difference; only the "
+                             "convective layer reads the map)");
+        }
+        if (skin && !g.file && copt.convective != ConvectiveMode::none) {
+            err.emplace_back("turb.convective with bc.surface_stability = surface_temperature needs bc.surface_heat_flux_file (the "
+                             "convective layer's flux; the wall model's follows from the temperature difference)");
+        }
+        if (skin && iopt.first_guess == InitOptions::FirstGuess::column && column_theta_evolves(iopt, surf)) {
+            err.emplace_back("init.first_guess = column with a stratified column (init.column_stability) is not supported with "
+                             "bc.surface_stability = surface_temperature yet; use bc.surface_stability = heat_flux");
+        }
+        if (skin && !surf.temperature_file.empty() && g.nests) {
+            err.emplace_back("bc.surface_temperature_file is not supported with nests yet");
+        }
         g.column_flux = iopt.first_guess == InitOptions::FirstGuess::column
                         && ((iopt.column_stability == InitOptions::ColumnStability::mol && iopt.column_mol != 0)
                             || iopt.column_stability == InitOptions::ColumnStability::surface_cooling);

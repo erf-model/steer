@@ -322,6 +322,14 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
         amrex::Print() << "steer: " << label << "surface 1/L map (bc.surface_inv_obukhov_length_file): "
                        << heat_flux_summary(inv_L_map_field, "1/m") << "\n";
     }
+    if (s.surface_layer && !s.surf.temperature_file.empty()) {
+        read_ground_flux_map(s.surf.temperature_file, "bc.surface_temperature_file", s.idw_neighbors,
+                             static_cast<double>(s.idw_power), SurfaceLayerOptions::kMaxTemperature, "theta_s", "K", geom, ba, dm,
+                             temperature_map_field, SurfaceLayerOptions::kMinTemperature);
+        surf.temperature_map = &temperature_map_field;
+        amrex::Print() << "steer: " << label << "ground temperature map (bc.surface_temperature_file): "
+                       << heat_flux_summary(temperature_map_field, "K") << "\n";
+    }
     if (s.surface_layer && buildings != nullptr && buildings->geometry() != nullptr && buildings->geometry()->hybrid_mesh()) {
         // A hybrid mesh: the surface layer acts at the lower face only where it is the ground.
         const amrex::Long n = hybrid_immersed_columns(buildings->geometry()->beta(), ground_slab(ba), dm, 1, immersed_columns);

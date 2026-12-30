@@ -32,7 +32,9 @@
 //   leaves to the MOST relation;
 // - neutral: the log law; heat_flux: solved by Newton's method to round-off
 //   (so the residual is a smooth function of the state, as jvp needs), from
-//   the neutral value, u* >= 0.001 m/s in L.
+//   the neutral value, u* >= 0.001 m/s in L; obukhov_length: 1/L given, u*
+//   in closed form; surface_temperature: the ground's theta given, z/L from
+//   the bulk Richardson number of the reference point (SurfaceTemperature.H).
 // A column whose solve fails, or gives u* <= 0, stops the run.
 //
 // The reference height: the default is each column's first cell centre.
@@ -73,6 +75,7 @@
 #include "StabilityFunctions.H"
 #include "State.H"
 #include "SurfaceRoughness.H"
+#include "SurfaceTemperature.H"
 
 #include <AMReX_Geometry.H>
 #include <AMReX_MultiFab.H>
@@ -100,7 +103,7 @@ void most_phi (amrex::Real zeta, amrex::Real& phi_m, amrex::Real& phi_h) noexcep
 
 struct SurfaceLayerOptions
 {
-    enum class Stability { neutral, heat_flux, obukhov_length };
+    enum class Stability { neutral, heat_flux, obukhov_length, surface_temperature };
     enum class WallK { dirichlet, source };
     //! The floor m of the MOST denominator: log_law m = min(ln((d + z0)/z0), 1),
     //! one m = 1.
@@ -145,6 +148,16 @@ struct SurfaceLayerOptions
     const amrex::MultiFab* inv_L_map{nullptr};
     //! The largest |1/L| (1/m) of the value and of a map.
     static constexpr double kMaxInvL = 1.0;
+    //! bc.surface_temperature: the ground's potential temperature theta_s (K), surface_temperature only: every
+    //! column's when temperature_map is null; 0: not given. z/L then follows from the bulk Richardson number of the
+    //! reference point (SurfaceTemperature.H) and the column's flux (SurfaceState::qflux) is -u* theta*.
+    amrex::Real temperature{0};
+    //! bc.surface_temperature_file: a file of "x y theta_s" points (empty: no map), surface_temperature only.
+    std::string temperature_file;
+    //! The level's theta_s map (read by the level that owns it, as heat_flux_map; null: the uniform temperature).
+    const amrex::MultiFab* temperature_map{nullptr};
+    //! The range of theta_s (K), of the value and of a map.
+    static constexpr double kMinTemperature = 150.0, kMaxTemperature = 400.0;
     WallK wall_k{WallK::dirichlet};
     DenominatorFloor denominator_floor{DenominatorFloor::log_law};
     //! Axell's Cmu0 (> 0), ERF's default.
@@ -187,8 +200,9 @@ inline Roughness ground_roughness (const SurfaceLayerOptions* opt)
 }
 
 //! Read the ground's keys, bc.surface_z0 or bc.surface_z0_file (not both), bc.surface_zref,
-//! bc.surface_stability (neutral | heat_flux | obukhov_length), bc.surface_heat_flux,
-//! bc.surface_inv_obukhov_length or bc.surface_inv_obukhov_length_file (not both; one is needed with obukhov_length) and
+//! bc.surface_stability (neutral | heat_flux | obukhov_length | surface_temperature), bc.surface_heat_flux,
+//! bc.surface_inv_obukhov_length or bc.surface_inv_obukhov_length_file (not both; one is needed with obukhov_length),
+//! bc.surface_temperature or bc.surface_temperature_file (not both; one is needed with surface_temperature) and
 //! bc.surface_wall_k (dirichlet | source), bc.surface_denominator_floor
 //! (log_law | one), bc.surface_stable_functions (businger_dyer | qnse) and
 //! bc.surface_qnse_am, _bm, _ah, _bh, bc.surface_ustar_min, bc.surface_stable_limit (none | fold), and range-check them; aborts
@@ -223,7 +237,9 @@ struct SurfaceState
 };
 
 //! Compute the surface layer from the state's velocity (one ghost cell
-//! filled; the ghost cells in x and y give the state's ghost columns).
+//! filled; the ghost cells in x and y give the state's ghost columns), and
+//! with bc.surface_stability = surface_temperature from its theta too (the
+//! same ghost columns, at the reference interval's cells).
 //! Aborts, naming the option, on invalid options, a z_ref outside a column,
 //! or a column whose u* is not positive and finite.
 void compute_surface_state (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOptions& buoyancy,

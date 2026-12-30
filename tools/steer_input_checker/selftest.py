@@ -482,6 +482,30 @@ CASES = [
      "bc.surface_heat_flux_file = q.xyz\n",
      ["E bc.surface_heat_flux_file surface"], []),
     ("obukhov_no_length", "solve", "bc.surface_stability = obukhov_length\n", ["E bc.surface_stability surface"], []),
+    ("skin_ok", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n", [],
+     ["E bc.surface_temperature", "E bc.surface_stability"]),
+    ("skin_range", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 120\n",
+     ["E bc.surface_temperature"], []),
+    ("skin_neutral", "solve", "bc.surface_temperature = 288\n", ["E bc.surface_temperature surface"], []),
+    ("skin_file_neutral", "solve", "bc.surface_temperature_file = t.xyz\n", ["E bc.surface_temperature_file surface"], []),
+    ("skin_both", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n"
+     "bc.surface_temperature_file = t.xyz\n", ["E bc.surface_temperature_file surface"], []),
+    ("skin_flux", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n"
+     "bc.surface_heat_flux = 0.02\n", ["E bc.surface_heat_flux surface"], []),
+    ("skin_flux_file_alone", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n"
+     "bc.surface_heat_flux_file = q.xyz\n", ["E bc.surface_heat_flux_file surface"], []),
+    ("skin_no_temperature", "solve", "bc.surface_stability = surface_temperature\n", ["E bc.surface_stability surface"], []),
+    ("skin_fold", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n"
+     "bc.surface_stable_limit = fold\n", ["E bc.surface_stable_limit surface"], []),
+    ("skin_file_nests", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature_file = t.xyz\n"
+     "nest.names = a\nnest.a.lo = 8 4\nnest.a.hi = 24 12\n", ["E bc.surface_temperature_file surface"], []),
+    ("skin_qnse_roots", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n"
+     "bc.surface_stable_functions = qnse\nbc.surface_qnse_am = 6\n", ["E bc.surface_qnse_am surface"], []),
+    ("skin_gravity", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n"
+     "forcing.gravity = 0\n", ["E forcing.gravity surface"], []),
+    ("skin_convective", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 301\n"
+     "simplec.theta = frozen\nturb.convective = zi_balance\nturb.convective_zi_file = zi.xyz\n",
+     ["E turb.convective surface"], []),
     ("ustar_min_range", "solve", "bc.surface_ustar_min = 1.5\n", ["E bc.surface_ustar_min"], []),
     ("stable_limit_value", "solve", "bc.surface_stable_limit = cap\n", ["E bc.surface_stable_limit"], []),
     ("obukhov_fold", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 0.01\n"

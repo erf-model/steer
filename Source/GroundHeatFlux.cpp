@@ -268,7 +268,8 @@ void read_heat_flux_map (const std::string& file, const std::string& key, int k,
 
 void read_ground_flux_map (const std::string& file, const std::string& key, int k, double power, double limit,
                            const std::string& symbol, const std::string& unit, const amrex::Geometry& geom,
-                           const amrex::BoxArray& cell_ba, const amrex::DistributionMapping& dm, amrex::MultiFab& q)
+                           const amrex::BoxArray& cell_ba, const amrex::DistributionMapping& dm, amrex::MultiFab& q,
+                           double lower)
 {
     const TerrainPoints pts = read_xyz_points(file, key);
     const auto n = static_cast<long>(pts.z.size());
@@ -281,6 +282,13 @@ void read_ground_flux_map (const std::string& file, const std::string& key, int 
     if (big > 0) {
         char b[200];
         std::snprintf(b, sizeof(b), "%ld points have |%s| above %g %s", big, symbol.c_str(), limit, unit.c_str());
+        err.emplace_back(b);
+    }
+    long low = 0;
+    for (const double v : pts.z) { if (v < lower) { ++low; } }
+    if (low > 0) {
+        char b[200];
+        std::snprintf(b, sizeof(b), "%ld points have %s below %g %s", low, symbol.c_str(), lower, unit.c_str());
         err.emplace_back(b);
     }
     if (k < 1 || k > n) {

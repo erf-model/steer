@@ -42,6 +42,7 @@ add_executable(unit_tests
     Unit_Tests/test_TimeTerm.cpp
     Unit_Tests/test_ResidualWorkspace.cpp
     Unit_Tests/test_SurfaceLayer.cpp
+    Unit_Tests/test_SurfaceTemperature.cpp
     Unit_Tests/test_SurfaceRoughness.cpp
     Unit_Tests/test_BuildingForcing.cpp
     Unit_Tests/test_ImmersedTerrain.cpp
@@ -952,6 +953,94 @@ steer_add_test(NAME abort_obukhov_file_no_stage NP 1 LABELS "regression;smoke"
               COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows init.first_guess=profile bc.zlo=surface_layer
                       bc.surface_stability=obukhov_length bc.surface_inv_obukhov_length_file=${PV_CASE}/inputs_rows
                       ${STEER_TEST_AMREX_FLAGS})
+# bc.surface_stability = surface_temperature (Canonical_RANS/Surface_Temperature): with the ground's temperature given,
+# u* and the ground's flux of every column from the first cell's wind and theta through the bulk Richardson number, for
+# one value and for a map (a colder ground upstream, a warmer one downstream); the check fails for another temperature.
+set(SKT_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Surface_Temperature)
+set(SKT_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/surface_temperature)
+add_test(NAME surface_temperature_clean
+         COMMAND ${CMAKE_COMMAND} -E rm -rf ${SKT_DIR})
+add_test(NAME surface_temperature_dir
+         COMMAND ${CMAKE_COMMAND} -E make_directory ${SKT_DIR})
+set_tests_properties(surface_temperature_clean PROPERTIES FIXTURES_SETUP surface_temperature_cleaned LABELS "regression;smoke")
+set_tests_properties(surface_temperature_dir PROPERTIES FIXTURES_REQUIRED surface_temperature_cleaned
+                     FIXTURES_SETUP surface_temperature_clean LABELS "regression;smoke")
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(SKT_RTOL --rtol 1e-3)
+else()
+    set(SKT_RTOL "")
+endif()
+steer_add_test(NAME surface_temperature NP 2 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_clean FIXTURES_SETUP surface_temperature
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature=299.5
+                      io.turb_plot_file=skt_turb io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME surface_temperature_check NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature
+              COMMAND ${Python3_EXECUTABLE} ${SKT_CASE}/check_temperature.py check skt_turb --z0 0.03 --theta-s 299.5 ${SKT_RTOL})
+steer_add_test(NAME surface_temperature_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature
+              PREFIX ${EXPECT_ABORT} "largest relative difference" "FAIL" --
+              COMMAND ${Python3_EXECUTABLE} ${SKT_CASE}/check_temperature.py check skt_turb --z0 0.03 --theta-s 299.45 ${SKT_RTOL})
+steer_add_test(NAME surface_temperature_points NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_clean FIXTURES_SETUP surface_temperature_points
+              COMMAND ${Python3_EXECUTABLE} ${SKT_CASE}/check_temperature.py map skt_theta_s.xyt --slope 0.02 --offset 299.0)
+steer_add_test(NAME surface_temperature_map NP 2 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_points FIXTURES_SETUP surface_temperature_map
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature_file=skt_theta_s.xyt
+                      terrain.idw_neighbors=1 io.turb_plot_file=skm_turb io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME surface_temperature_map_check NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_map
+              COMMAND ${Python3_EXECUTABLE} ${SKT_CASE}/check_temperature.py check skm_turb --z0 0.03 --slope 0.02
+                      --offset 299.0 ${SKT_RTOL})
+steer_add_test(NAME surface_temperature_map_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_map
+              PREFIX ${EXPECT_ABORT} "largest relative difference" "FAIL" --
+              COMMAND ${Python3_EXECUTABLE} ${SKT_CASE}/check_temperature.py check skm_turb --z0 0.03 --slope 0.02
+                      --offset 299.05 ${SKT_RTOL})
+# Its refusals.
+steer_add_test(NAME abort_temperature_column NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "init\\.first_guess = column with a stratified column .* is not supported with bc\\.surface_stability = surface_temperature" --
+              COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Column_Inflow/inputs_column
+                      bc.surface_stability=surface_temperature bc.surface_temperature=299 init.column_stability=mol
+                      init.column_mol=200 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_gravity NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_stability = surface_temperature needs forcing\\.gravity > 0" --
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature=299 forcing.gravity=0
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_shadow NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.sun_zenith is not supported with bc\\.surface_stability = surface_temperature" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat bc.surface_stability=surface_temperature
+                      bc.surface_temperature=299 pv.sun_zenith=30 pv.sun_azimuth=270 pv.shaded_heat_flux=0.02
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_flux_file NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file has no effect with bc\\.surface_stability = surface_temperature" --
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature=299
+                      bc.surface_heat_flux_file=${SKT_CASE}/inputs_temperature ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_convective NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.convective with bc\\.surface_stability = surface_temperature needs bc\\.surface_heat_flux_file" --
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature=301
+                      simplec.theta=frozen turb.convective=zi_balance turb.convective_zi_file=${SKT_CASE}/inputs_temperature
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_file_nests NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_temperature_file is not supported with nests yet" --
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature_file=${SKT_CASE}/inputs_temperature
+                      nest.names=a "nest.a.lo=40 20" "nest.a.hi=80 60" io.write_checkpoint=1 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_file_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_temperature_file has no effect without steady\\.stage" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows init.first_guess=profile bc.zlo=surface_layer
+                      bc.surface_stability=surface_temperature bc.surface_temperature_file=${PV_CASE}/inputs_rows
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_range NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_temperature = 120.*must be from 150 to 400 K" --
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature=120 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME surface_temperature_cold_points NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_clean FIXTURES_SETUP surface_temperature_cold_points
+              COMMAND ${Python3_EXECUTABLE} ${SKT_CASE}/check_temperature.py map skt_cold.xyt --slope 1.0 --offset 100.0)
+steer_add_test(NAME abort_temperature_file_range NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_cold_points
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_temperature_file = skt_cold\\.xyt:" "points have theta_s below 150 K" --
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature_file=skt_cold.xyt
+                      terrain.idw_neighbors=1 io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
 # A column first guess with init.column_stability = mol (the 3-D run would take the column's flux): the file and the
 # shadow are refused, on the column deck of Column_Inflow.
 set(GHF_COLUMN ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Column_Inflow/inputs_column bc.surface_stability=heat_flux

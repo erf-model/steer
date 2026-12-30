@@ -1244,7 +1244,7 @@ TEST(SurfaceLayer, FixedObukhovLength)
     while (pp.remove("surface_inv_obukhov_length_file") > 0) {}
     while (pp.remove("surface_stability") > 0) {}
     pp.add("surface_stability", std::string("mol"));
-    EXPECT_NE(message().find("must be neutral, heat_flux or obukhov_length"), std::string::npos);
+    EXPECT_NE(message().find("must be neutral, heat_flux, obukhov_length or surface_temperature"), std::string::npos);
     while (pp.remove("surface_stability") > 0) {}
 }
 
