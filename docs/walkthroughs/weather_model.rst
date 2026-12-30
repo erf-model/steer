@@ -174,11 +174,16 @@ the last finished step. A step whose ``inputs`` or terrain you have changed is r
      - The parent checkpoint (``bc.nest_parent``)
      - Side faces and first guess; the temperature is held everywhere, and its buoyancy acts on the wind
    * - Boundary-layer height
-     - ``hrrr_zi.xyq``: ``bc.rayleigh_zi_file``, ``turb.convective_zi_file``
-     - Above it, u, v and the turbulence are held and w is drawn to zero; it also sets the daytime mixing
+     - ``hrrr_zi.xyq``: ``turb.convective_zi_file``. ``hrrr_zi_hold.xyq``, the same height but at least
+       ``--hold-floor``: ``bc.rayleigh_zi_file``
+     - It sets the daytime mixing. Above the second map's height, u, v and the turbulence are held and w is drawn to
+       zero (:ref:`below <hrrr-hold-floor>`)
    * - Sensible and latent heat flux
      - ``hrrr_flux.xyq``: ``bc.surface_heat_flux_file``
      - Stability of the surface layer (its drag) and daytime mixing. It does not change the held temperature
+   * - Ground temperature, in an hour whose ground cools
+     - ``hrrr_thetas.xyq``: ``bc.surface_temperature_file``
+     - Stability of the surface layer in place of the heat flux (:ref:`below <hrrr-stable-surface>`)
    * - Roughness length
      - ``hrrr_z0.xyq``: ``bc.surface_z0_file``
      - Drag of the ground
@@ -206,6 +211,15 @@ field puts the first level about 2 m higher than its 10 m wind implies.
    * - ``--long-tail``
      - 150
      - ``turb.long_tail_length``, a whole number of metres, 0 or more: mixing in stable air. 0 is off
+   * - ``--hold-floor``
+     - 300
+     - The least height above the ground (m) from which the wind and turbulence are held to HRRR's: a whole number,
+       0 to 2000. The hold starts at HRRR's boundary-layer height where that is higher. 0 starts it at HRRR's height
+       everywhere, as before this option (:ref:`below <hrrr-hold-floor>`)
+   * - ``--stable-surface``
+     - ``temperature``
+     - ``temperature`` or ``heat_flux``: what the surface layer takes from HRRR in an hour whose ground cools
+       (:ref:`below <hrrr-stable-surface>`). ``heat_flux`` is the deck of before this option
    * - ``--pressure-gradient``
      - (off)
      - Drives the patch with HRRR's pressure-gradient force and sets ``simplec.theta = frozen``. The default,
@@ -236,7 +250,7 @@ After 1200 iterations, a patch whose residual has fallen by less than 30 % in 60
 ``steady.max_iterations`` without a steady verdict does leave a wind, with a warning. A patch that diverged is refused,
 though STEER ends such a run with status 0.
 
-.. list-table:: Two hours run with the command above and default options (4 ranks)
+.. list-table:: Two hours run with the command above and ``--hold-floor 0`` (4 ranks)
    :header-rows: 1
    :widths: 34 33 33
 
@@ -265,11 +279,302 @@ though STEER ends such a run with status 0.
 The times are from a laptop that was busy with other work. Over the mountains the two winds differ by 4 to 5 m/s (rms)
 up to 400 m, where the patch has slopes that HRRR's 3 km grid does not.
 
-These compare two models. They are not errors against measurements.
+These compare two models. They are not errors against measurements. Both hours were run before ``--hold-floor``
+existed, with the hold from HRRR's boundary-layer height everywhere, and were not run again.
 
 The long tail is 150 m here. That value was chosen by the wind up to 300 m in one night hour over flat ground in
 Oklahoma. In a column test against large-eddy simulations it cooled the ground too fast, and 30 m or none was closer
 (:doc:`../turbulence_model`). Try smaller values if the wind near the ground is too well mixed.
+
+.. _hrrr-hold-floor:
+
+Where the hold starts
+---------------------
+
+Above HRRR's boundary-layer height :math:`z_i` the patch's wind and turbulence are relaxed to HRRR's, and its vertical
+wind to zero (:ref:`a base per column <nest-rayleigh-column>`). The relaxation starts at the base and is at full
+strength at twice the base, so the floor also deepens the ramp: a column with :math:`z_i` = 40 m is held at full
+strength from 80 m without the floor, and at half strength from 450 m and full strength from 600 m with it. ``--hold-floor`` (300 m by default) keeps the base at least that far above the ground:
+
+.. math::
+
+   z_\mathrm{hold}(x, y) = \max\bigl(z_i(x, y),\ z_\mathrm{floor}\bigr)
+
+- :math:`z_i`: HRRR's boundary-layer height at one of HRRR's points (``hrrr_zi.xyq``). The floor is applied at
+  those points, and STEER interpolates the result to its columns.
+- :math:`z_\mathrm{floor}`: ``--hold-floor``.
+- :math:`z_\mathrm{hold}`: the base of the hold (``hrrr_zi_hold.xyq``, ``bc.rayleigh_zi_file``).
+
+The daytime mixing (``turb.convective_zi_file``) and the height of the layers keep :math:`z_i`. The set-up prints the
+share of HRRR's points over the patch at which the floor acts. With ``--hold-floor 0`` the deck is the one of before
+the option. The largest floor, 2000 m, is below the height from which every column is held in any case (0.7 of the top of the
+layers, 2129 m or more).
+The floor of an existing case is in its map, not in ``patch/inputs``: write the case again to change it.
+
+**Why.** In four night hours over steep ground (below), a patch held from HRRR's height did not become steady, and
+did with the floor. In those hours HRRR's boundary layer was 137 to 170 m deep in the median over the patch and 45
+to 56 m at its lowest. Two candidate reasons:
+
+- The patch's finer ground lifts the air, and the hold draws the vertical wind to zero from :math:`z_i` on.
+- HRRR's turbulence is close to zero above its shallow layer. STEER's closure, with its long tail in stable air
+  (``--long-tail``), still mixes there. The hold then sets a turbulence that the patch's own closure does not produce.
+
+The runs do not show that either is the cause. Taking w alone, or the turbulence alone, out of the held fields did
+not give a steady run; both together were not tried, and nor was a hold without u and v. A shallow layer alone does
+not give the stall: the ten shallow hours over flat ground below were steady without the floor.
+
+**Steep ground, one night.** The Columbia River gorge near Wasco, Oregon (45.59, -120.67), 5 September 2016, 677 m of
+relief in the patch. All hours ran on 4 ranks with the ground's temperature (:ref:`below <hrrr-stable-surface>`). "Stopped at 1200" gives the tool's
+stall number: the median over the last 200 iterations of the largest of the three velocity residuals. The other
+residuals in the two tables are ranges of the log's residual :math:`r`.
+
+.. list-table:: Ten night hours at Wasco, hold from HRRR's height and with a floor of 300 m. Bias and rms are the 10 m wind against HRRR
+   :header-rows: 1
+   :widths: 14 28 28 30
+
+   * - Hour (UTC)
+     - Hold from HRRR's height
+     - Floor of 300 m
+     - Bias, rms with the floor (m/s)
+   * - 02
+     - steady, 274 iterations
+     - steady, 274
+     - +0.15, 0.81
+   * - 04
+     - steady, 180
+     - steady, 180
+     - +1.71, 1.92
+   * - 05
+     - steady, 197
+     - steady, 197
+     - +1.39, 1.78
+   * - 06
+     - steady, 239
+     - steady, 249
+     - +1.53, 1.77
+   * - 07
+     - steady, 222
+     - steady, 221
+     - +1.30, 1.57
+   * - 08
+     - steady, 173
+     - steady, 171
+     - +1.31, 1.58
+   * - 09
+     - stopped at 1200, residual 7.5e-4
+     - steady, 177
+     - +1.03, 1.31
+   * - 11
+     - stopped at 1200, 4.9e-3
+     - steady, 181
+     - +0.81, 1.09
+   * - 12
+     - stopped at 1200, 4.4e-3
+     - steady, 212
+     - +0.94, 1.19
+   * - 14
+     - stopped at 1200, 6.6e-3
+     - not steady after 1200, :math:`r` 3e-3 to 1.8e-2
+     - +0.78, 1.04
+
+- In the six hours that were steady before, the mean 10 m wind changes by 0.00 to 0.04 m/s with the floor.
+- 14 UTC ends in a cycle of about 430 iterations. Between iterations 910 and 1200, two thirds of a cycle apart, the
+  wind changes by more than 0.25 m/s in 13 columns of 40 000 (by more than 0.02 m/s in 132), in the lowest 25 m, on
+  slopes of 10 to 74 m per cell. The rms change of the wind at 14 m is 0.007 m/s. The tool reports the hour as not
+  steady.
+- At 12 UTC the run held from HRRR's height (a repeat, at iteration 400) and the floored run differ by 0.63 m/s (rms) at 14 m above the ground, 0.69 m/s at 60 m,
+  0.45 m/s at 141 m and 0.29 m/s at 290 m. The patch means agree within 0.11 m/s. Between two and three times
+  :math:`z_i`, in steep columns with a shallow layer, the rms vertical wind is about 0.2 m/s under the hold and
+  0.4 to 0.5 m/s with the floor, and the turbulent kinetic energy 0.005 to 0.009 and 0.05 to 0.06 m²/s² (the ranges
+  are for two choices of the columns).
+
+.. list-table:: 12 UTC at Wasco with the hold from HRRR's height and one other change each
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Change
+     - Result
+   * - None
+     - Stopped at 1200, :math:`r` 6.3e-3 to 1.8e-2
+   * - First layer of 2 m in place of 10 m (66 layers)
+     - :math:`r` 2.5e-3 to 4.1e-3 up to iteration 1180, stopped by hand
+   * - w not held (and not damped in the top layer)
+     - :math:`r` 8.7e-3 to 8.2e-2 from iteration 300 to 720, stopped by hand
+   * - Turbulence not held
+     - Not steady after 1200, :math:`r` 5.9e-3 to 1.8e-2
+   * - Floor of 300 m
+     - Steady after 212 iterations
+
+**Flat ground, two nights.** Northern Oklahoma (36.362, -97.405), 19 stable hours of 3 April and 24 August 2023. Every
+hour was steady with the hold from HRRR's height, and is steady with the floor.
+
+.. list-table:: The 10 m wind against HRRR, hold from HRRR's height → floor of 300 m. The last two columns compare the two STEER runs at 14 m above the ground
+   :header-rows: 1
+   :widths: 16 14 14 16 16 12 12
+
+   * - Hours (UTC)
+     - Median :math:`z_i` (m)
+     - Iterations
+     - Bias (m/s)
+     - rms (m/s)
+     - rms between the runs (m/s)
+     - Columns more than 0.5 m/s apart
+   * - 3 April 02 to 05, 24 August 02
+     - 259 to 328
+     - 152–163 → 153–161
+     - +0.83 to +2.15 → +0.75 to +2.19
+     - 0.94 to 2.45 → 0.87 to 2.47
+     - 0.08 to 0.21
+     - 0 to 4 %
+   * - 3 April 06 to 08, 24 August 01
+     - above 300 over the patch
+     - 154–213, the same
+     - the same
+     - the same
+     - 0
+     - 0
+   * - 24 August 03
+     - 86
+     - 117 → 160
+     - +1.24 → +0.84
+     - 1.31 → 0.92
+     - 0.61
+     - 36 %
+   * - 24 August 04
+     - 80
+     - 115 → 164
+     - +0.47 → +0.73
+     - 0.71 → 0.86
+     - 0.63
+     - 45 %
+   * - 24 August 05
+     - 77
+     - 112 → 172
+     - +0.46 → +1.05
+     - 1.06 → 1.18
+     - 0.84
+     - 54 %
+   * - 24 August 06
+     - 60
+     - 111 → 175
+     - +1.02 → +1.18
+     - 1.18 → 1.25
+     - 0.61
+     - 42 %
+   * - 24 August 07
+     - 52
+     - 106 → 172
+     - +0.86 → +1.37
+     - 1.00 → 1.47
+     - 0.71
+     - 47 %
+   * - 24 August 08
+     - 53
+     - 107 → 170
+     - +1.39 → +1.82
+     - 1.49 → 1.97
+     - 0.79
+     - 48 %
+   * - 24 August 09
+     - 55
+     - 114 → 166
+     - +1.95 → +2.23
+     - 2.06 → 2.34
+     - 0.70
+     - 45 %
+   * - 24 August 10
+     - 53
+     - 109 → 162
+     - +2.25 → +2.40
+     - 2.44 → 2.53
+     - 0.75
+     - 47 %
+   * - 24 August 11
+     - 79
+     - 127 → 163
+     - +0.50 → +1.36
+     - 0.75 → 1.55
+     - 1.09
+     - 65 %
+   * - 24 August 12
+     - 96
+     - 138 → 175
+     - +1.61 → +1.55
+     - 1.75 → 1.67
+     - 0.49
+     - 27 %
+
+What the floor costs:
+
+- Where HRRR's boundary layer is shallow, the floor frees the wind between :math:`z_i` and 300 m from HRRR's, and
+  holds it only in part up to 600 m. Over
+  the flat site the 10 m wind then rises in 8 of the 10 shallow hours, by 0.2 to 0.9 m/s in the mean, and STEER's
+  excess over HRRR grows. One hour moves towards HRRR (03 UTC) and one stays level (12 UTC).
+- The shallow hours take about half as many iterations again.
+- With the floor an hour's result is expected to depend less on HRRR and more on STEER's own stable mixing
+  (``--long-tail``). No run varied the long tail with the floor.
+
+What is not known:
+
+- 300 m was the first value tried. Other values were not run.
+- One steep site and one night show the stall and its end. Whether the floor is needed, or enough, at another steep
+  site is not known. One hour there is still not steady.
+- All numbers above compare STEER with HRRR. None is an error against a measurement.
+- A floor that depends on the terrain (none over flat ground) was not tried.
+
+The default is one setting for every site and hour: 300 m. For a flat site whose hours are steady without it,
+``--hold-floor 0`` kept the 10 m wind closer to HRRR's in 8 of the 10 shallow hours above.
+
+.. _hrrr-stable-surface:
+
+The ground of a stable hour
+---------------------------
+
+In an hour whose ground cools (the median of HRRR's heat flux over the patch is downward), the surface layer takes
+the ground's temperature from HRRR, not its heat flux:
+
+.. code-block:: text
+
+   bc.surface_stability        = surface_temperature
+   bc.surface_temperature_file = ../hrrr_thetas.xyq
+   bc.surface_stable_functions = qnse
+   bc.surface_ustar_min        = 1.e-4
+
+.. math::
+
+   \theta_s = T_s \left(\frac{10^5}{p_s}\right)^{\kappa} (1 + 0.61\, q_2)
+
+- :math:`T_s`, :math:`p_s`: HRRR's ground temperature (K) and surface pressure (Pa). :math:`q_2`: its specific
+  humidity at 2 m. :math:`\kappa` = 0.2857.
+- :math:`\theta_s`: the map's value, a virtual potential temperature as the held air temperature is.
+
+A given downward heat flux has no friction velocity where the wind is light. With a given ground temperature and
+these stability functions the surface layer has one for every wind, a bound where the air is very stable
+(:doc:`../boundary_conditions`). The solver needs the heat flux map for the daytime mixing, which does not act where
+the flux is downward; a column whose flux is upward in such an hour still gets it. The lower limit on the friction
+velocity is a guard: with these functions the friction velocity does not fall that low. Other hours keep the heat flux. ``--stable-surface heat_flux`` writes the heat flux in
+stable hours too, as before the option; the tool then warns.
+
+The heat flux the surface layer then computes is not HRRR's. With HRRR's own wind and temperature, the relation
+gives a downward flux about 1.6 times HRRR's in four night hours at Wasco (the roughness length for heat is that for
+momentum here; HRRR's is smaller), and the patch applies HRRR's lowest-level temperature, 8 m up, at its own first
+cell centre at 5 m. The temperature of the air is held, so the flux acts only on the friction velocity and the
+turbulence at the ground: the friction velocity of that check is within 10 % of HRRR's.
+
+An hour counts as stable when the median flux is below zero. HRRR's fluxes are whole W/m², so an hour in which more
+than half the points have a flux of exactly zero keeps the heat flux, whatever the ground's temperature. No such hour
+was met.
+
+The download takes the ground temperature with the other fields (GRIB ``TMP:surface``). No hour has been downloaded
+with this version yet: the runs here took that field in a separate step. The field's name was checked on GRIB
+messages made for the purpose. A cut-out made before it did (``--hrrr``,
+``--hrrr-dir``) has none: a stable hour from such a cut-out is refused, naming ``--stable-surface heat_flux``. A
+download that lacks a field stops the tool.
+
+The night hours :ref:`above <hrrr-hold-floor>` were run before the tool wrote these lines and the floored map: both
+were put into ``patch/inputs`` by hand. For 12 UTC at Wasco the tool's deck was compared with the one that was run:
+the same keys and values but ``steady.max_iterations``, the same floored map, and :math:`\theta_s` within 0.01 K. The
+daytime hours at that site were run with a map of the Obukhov length made by hand, which the tool does not write.
 
 .. _hrrr-hours:
 
@@ -361,7 +666,7 @@ What this wind is not:
 - A table that mixes ``solve`` and ``mass_consistent`` rows is not a continuous series: the wind steps where the kind
   changes.
 
-.. list-table:: Options. ``--lat``, ``--lon``, ``--out``, ``--long-tail``, ``--pressure-gradient``, ``--max-iterations``, ``--grib-dir``, ``--ranks`` and ``--steer`` are those of ``make_hrrr_case.py`` and act on every hour
+.. list-table:: Options. ``--lat``, ``--lon``, ``--out``, ``--long-tail``, ``--hold-floor``, ``--stable-surface``, ``--pressure-gradient``, ``--max-iterations``, ``--grib-dir``, ``--ranks`` and ``--steer`` are those of ``make_hrrr_case.py`` and act on every hour
    :header-rows: 1
    :widths: 32 16 52
 
@@ -390,6 +695,10 @@ What this wind is not:
        patch could not be compared. It repeats the same start with the same decks, so it is for failures from outside
        (a stopped run, a full disk). A stalled patch is run again too, and will most likely stall again
 
+Hours written before ``--hold-floor`` and ``--stable-surface`` existed have no floor and the heat flux in stable
+hours: a set-up of theirs that stopped goes on with ``--hold-floor 0 --stable-surface heat_flux``, and with other
+values the folder is refused.
+
 A run that was stopped goes on where it stopped: hours with a first wind are not given one again, and hours whose solve
 is pending are solved (a solve that was stopped starts again). An hour is given a new row when one of its decks or
 terrain files has changed, or when its parents were run from its own folder with ``make_hrrr_case.py --case``: to give an
@@ -400,7 +709,7 @@ when the request is refused or another process is running one of the hours. An h
 keeps its files and its row. An hour folder with a missing deck or a damaged ``case.json`` is refused before any hour is
 run.
 
-.. list-table:: A check of both winds: the Plains hour above given as two hours, 6 ranks, with ``--max-iterations 30`` to make both patches end unsteady; then the first hour's deck given 4000 iterations and ``--run`` again
+.. list-table:: A check of both winds: the Plains hour above given as two hours, 6 ranks, with ``--hold-floor 0`` and ``--max-iterations 30`` to make both patches end unsteady; then the first hour's deck given 4000 iterations and ``--run`` again
    :header-rows: 1
    :widths: 30 20 25 25
 
@@ -464,9 +773,13 @@ Limits
 - Dry air. Choose hours without low cloud or rain.
 - STEER's top is a wall, but HRRR's air rises or sinks through that height. In a solved run the mass this leaves over is taken out evenly
   at the four sides: by 0.07 to 0.43 m/s at every height of ``p1`` in six cases. ``compare.txt`` gives the value.
-- Stable nights are harder: a run may stop without a steady verdict. Read the log before you use the wind. The one
-  night hour tried over mountains with these nested runs stopped in the surface layer, where no friction velocity
-  fits the heat flux in one column. The tool warns when the ground cools.
+- Stable nights are harder: a run may stop without a steady verdict. Read the log before you use the wind. With the
+  heat flux at the ground (``--stable-surface heat_flux``), one night hour over mountains stopped in the surface
+  layer, where no friction velocity fits the heat flux in one column. With the ground's temperature, the default,
+  25 of 29 night hours at two sites were steady, and 28 with the floor as well
+  (:ref:`Where the hold starts <hrrr-hold-floor>`).
+- Where HRRR's boundary layer is shallower than ``--hold-floor``, the wind below the floor is STEER's own. In ten such
+  hours over flat ground it differed from the run without the floor by 0.5 to 1.1 m/s (rms at 14 m).
 - With a held temperature the patch does not make its own lee waves, and air is not blocked by terrain that the parent
   does not resolve. A held temperature that falls with height drives updrafts that do not die out. The temperature is
   taken layer by layer, not by altitude (:doc:`../solution_algorithm`, prescribed potential temperature).

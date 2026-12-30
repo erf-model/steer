@@ -1400,8 +1400,8 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
      - ``businger_dyer``
      - ``businger_dyer`` or ``qnse``: the stable side (:math:`z/L > 0`) of :math:`\phi_m, \phi_h, \psi_m, \psi_h`
        (:ref:`stable functions <stable-functions>`), for the wall model and the column. ``qnse`` needs
-       ``bc.surface_stability = heat_flux`` or a stratified column (``init.column_stability``), otherwise the run
-       stops.
+       a ``bc.surface_stability`` other than ``neutral``, or a stratified column (``init.column_stability``),
+       otherwise the run stops.
    * - ``bc.surface_qnse_am``, ``bc.surface_qnse_bm``
      - ``2.5``, ``0.2``
      - :math:`a_m, b_m` of :math:`\phi_m = (1 + a_m\zeta)/(1 + b_m\zeta)`: :math:`b_m > 0`, :math:`a_m \ge b_m`,

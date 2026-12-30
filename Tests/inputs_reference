@@ -569,8 +569,8 @@
 #
 # bc.surface_stable_functions = businger_dyer
 #     businger_dyer or qnse: the stable side (z/L > 0) of φ_m, φ_h, ψ_m, ψ_h (stable functions,
-#     docs/boundary_conditions.rst), for the wall model and the column. qnse needs bc.surface_stability = heat_flux
-#     or a stratified column (init.column_stability), otherwise the run stops.
+#     docs/boundary_conditions.rst), for the wall model and the column. qnse needs a bc.surface_stability other than
+#     neutral, or a stratified column (init.column_stability), otherwise the run stops.
 #
 # bc.surface_qnse_am = 2.5
 # bc.surface_qnse_bm = 0.2

@@ -163,6 +163,48 @@ class SetupTests(T.Folder):
         self.assertEqual(len(self.downloads), 1)
         self.assertIn("20240227_22: present", self.make(*args)[1])
 
+    def test_the_hold_floor_of_every_hour(self):
+        """--hold-floor goes to every hour; a folder written before the options had no floor and the heat flux
+        in stable hours, so it goes on with --hold-floor 0 --stable-surface heat_flux and not with the defaults."""
+        for n in ("20240227_21", "20240227_22"):
+            self.cut(n, sfc_blh=np.full_like(T.cut_out()["sfc_blh"], 40.0))
+        args = ["--first", "2024-02-27 21:00", "--hours", 2]
+        self.make(*args, "--hold-floor", 120)
+        for n in ("20240227_21", "20240227_22"):
+            self.assertEqual(self.info(n)["hold_floor"], 120.0)
+            self.assertEqual(self.info(n)["stable_surface"], "temperature")
+            self.assertEqual(set(np.loadtxt(os.path.join(self.out, n, "hrrr_zi_hold.xyq"))[:, 2]), {120.0})
+            self.assertRegex(text_of(self.out, n, "patch", "inputs"), r"bc.rayleigh_zi_file\s*= ../hrrr_zi_hold.xyq\n")
+        with self.assertRaisesRegex(CaseError, "holds another sequence"):
+            self.make(*args)                                     # the default, 300 m, is another request
+        self.assertIn("20240227_22: present", self.make(*args, "--hold-floor", 120)[1])
+        asked = os.path.join(self.out, "hours.json")
+        with open(asked) as f:
+            request = json.load(f)
+        self.assertEqual(request.pop("hold_floor"), 120.0)
+        self.assertEqual(request.pop("stable_surface"), "temperature")
+        with open(asked, "w") as f:                              # as a folder of before the option
+            json.dump(request, f)
+        with self.assertRaisesRegex(CaseError, "holds another sequence"):
+            self.make(*args)
+        with self.assertRaisesRegex(CaseError, "holds another sequence.*--hold-floor 0 --stable-surface heat_flux"):
+            self.make(*args, "--hold-floor", 0)
+        self.assertIn("20240227_21: present", self.make(*args, "--hold-floor", 0, "--stable-surface", "heat_flux")[1])
+
+    def test_a_stable_hour_without_the_ground_temperature(self):
+        """Refused before any hour is written, and the folder then takes the request with the heat flux."""
+        self.cut("20240227_21")
+        old = T.cut_out(sfc_ishf=T.cut_out()["sfc_ishf"] - 260)
+        del old["sfc_tskin"]
+        np.savez(os.path.join(self.cuts, "20240227_22.npz"), **old)
+        args = ["--first", "2024-02-27 21:00", "--hours", 2]
+        with self.assertRaisesRegex(CaseError, "20240227_22.*has no ground temperature.*--stable-surface heat_flux"):
+            self.make(*args)
+        self.assertFalse(os.path.exists(self.out))
+        self.make(*args, "--stable-surface", "heat_flux")
+        self.assertEqual(self.info("20240227_22")["surface"], "heat_flux")
+        self.assertRegex(text_of(self.out, "20240227_22", "patch", "inputs"), r"bc.surface_heat_flux\s*= -0\.")
+
     def test_hours_kept_from_other_cut_outs(self):
         """A set-up stops at the second hour, whose cut-out is then replaced by one with a deeper boundary layer: the
         first hour, kept, has 44 layers and the second would have 48."""
@@ -190,10 +232,14 @@ class SetupTests(T.Folder):
         self.make("--first", "2024-02-27 21:00", "--hours", 1)
         with open(os.path.join(self.out, "hours.json"), "w") as f:
             f.write('{"lat": 39.0, "ho')
-        for args in (["--case", self.out, "--table"],
-                     ["--lat", LAT, "--lon", LON, "--out", self.out, "--first", "2024-02-27 21:00", "--hours", 1]):
-            with self.assertRaisesRegex(CaseError, "hours.json is damaged"):
-                self.command(*args)
+        for text in (None, "[]"):                                # cut short; whole, but not a request
+            if text:
+                with open(os.path.join(self.out, "hours.json"), "w") as f:
+                    f.write(text)
+            for args in (["--case", self.out, "--table"],
+                         ["--lat", LAT, "--lon", LON, "--out", self.out, "--first", "2024-02-27 21:00", "--hours", 1]):
+                with self.assertRaisesRegex(CaseError, "hours.json is damaged"):
+                    self.command(*args)
 
     def test_status_2_for_a_refused_request(self):
         import subprocess
@@ -221,6 +267,9 @@ class SetupTests(T.Folder):
                               ({"--hrrr-dir": "/no/folder"}, "--hrrr-dir: no folder"),
                               ({"--grib-dir": "g"}, "leave out --grib-dir"),
                               ({"--long-tail": -1}, "--long-tail"), ({"--max-iterations": 0}, "--max-iterations = 0"),
+                              ({"--hold-floor": -1}, "--hold-floor"), ({"--hold-floor": 2001}, "--hold-floor"),
+                              ({"--hold-floor": "nan"}, "--hold-floor"),
+                              ({"--stable-surface": "skin"}, "--stable-surface = skin"), ({"--hold-floor": 0.5}, "--hold-floor"),
                               ({"--ranks": 2}, "--ranks is for --run"), ({"--retry": ""}, "--retry is for --run"),
                               ({"--steer": "/x/steer"}, "--steer is for --run"),
                               ({"--table": ""}, "--table needs hours"),
@@ -232,6 +281,8 @@ class SetupTests(T.Folder):
             self.assertIn(words, str(caught.exception))
         self.assertFalse(os.path.exists(self.out))               # a refused request writes nothing
         for args, words in ((["--long-tail", 30, "--run"], "leave out --long-tail"), ([], "say what to do"),
+                            (["--hold-floor", 30, "--run"], "leave out --hold-floor"),
+                            (["--stable-surface", "heat_flux", "--run"], "leave out --stable-surface"),
                             (["--table", "--run"], "leave out --run"), (["--table"], "has no hours.json")):
             with self.assertRaisesRegex(CaseError, words):
                 self.command("--case", self.dir, *args)
