@@ -398,6 +398,60 @@ that does not belong to the wind gives a flux that is not physical (:math:`1/L =
 :math:`\kappa U/m` where the first cell is low over rough ground (:math:`d/z_0` below 7 at :math:`d/L = -1`, below 34
 at −10).
 
+.. _surface-temperature:
+
+**Given ground temperature.** ``bc.surface_stability = surface_temperature`` takes the ground's potential temperature
+:math:`\theta_s` as the datum (``bc.surface_temperature``, or a map of ``x y theta_s`` points in
+``bc.surface_temperature_file``). With the wind speed :math:`U` and the air's :math:`\theta_a` at the reference point,
+a normal distance :math:`d` above the ground (θ is interpolated there as the wind is),
+
+.. math::
+
+   u_* = \frac{\kappa\,U}{D_m}, \qquad \theta_* = \frac{\kappa\,(\theta_a - \theta_s)}{D_h}, \qquad
+   \zeta = \frac{d}{L} = \frac{\kappa\,g\,d\,\theta_*}{\theta_0\,u_*^2},
+
+with :math:`D_m = \max(\ln((d + z_0)/z_0) - \psi_m(\zeta),\,m)` and :math:`D_h` the same with :math:`\psi_h`
+(the roughness of heat is :math:`z_0`). Eliminating :math:`u_*` and :math:`\theta_*` leaves one equation for
+:math:`\zeta`,
+
+.. math::
+
+   \zeta\,D_h(\zeta) = Ri_b\,D_m(\zeta)^2, \qquad Ri_b = \frac{g\,d\,(\theta_a - \theta_s)}{\theta_0\,U^2},
+
+with the bulk Richardson number :math:`Ri_b` as its datum. It is solved by bisection to round-off on the side of
+:math:`Ri_b`'s sign, with :math:`\zeta` bounded at ±100. The column's heat flux is :math:`q = -u_*\theta_*`; it is the
+one the θ equation, the ghost cells and :math:`k_w` use, and the turbulence plotfile's ``surface_heat_flux`` shows it.
+
+A given temperature difference has an answer for every wind: as the wind falls, :math:`Ri_b` grows and
+:math:`u_*` and the downward flux fall with it, where a given flux has no root below the wind that carries it. With
+Businger-Dyer's stable side and the floor not binding, :math:`\zeta = Ri_b \ln((d + z_0)/z_0)/(1 - 5\,Ri_b)`: at
+and above :math:`Ri_b = 0.2` there is no root and the column takes :math:`\zeta = 100`, with
+:math:`u_* = \kappa U/(\ln((d + z_0)/z_0) + 500)`, a ground nearly cut off from the wind. Below it
+:math:`u_* = \kappa U (1 - 5\,Ri_b)/\ln((d + z_0)/z_0)`, so a column falls steeply but continuously from a coupled
+to a nearly decoupled state as its wind falls towards that value (3 K over 5 m, :math:`z_0` = 0.03 m: critical at
+1.6 m/s, and :math:`u_*` is 39 % of its neutral value at 2 m/s). ``bc.surface_stable_functions = qnse`` keeps a root to a larger :math:`Ri_b` (of order 1 to 3).
+With ``qnse`` the option needs :math:`a_m \le 2 a_h` (the run stops otherwise): the relation has one root then, and
+can have several above it.
+``bc.surface_ustar_min`` acts on :math:`u_*` after the solve; the flux and :math:`1/L` are the ones the limited
+:math:`u_*` carries.
+
+Over a warmer ground at low wind the floor of the denominators (``bc.surface_denominator_floor``) applies to
+:math:`D_h` as well as :math:`D_m`: :math:`\psi_h` reaches it first (0.5 m over :math:`z_0` = 0.03 m: at
+:math:`Ri_b = -0.32`, 0.5 m/s over a ground 5 K warmer), and the heat transfer coefficient
+:math:`q/(U(\theta - \theta_s))` tends to :math:`\kappa^2/m^2` (0.168 for :math:`m = 1`) beyond it. Against the
+relation with :math:`\psi(z_0/L)` kept, the flux is within 5 % for :math:`|Ri_b| \lesssim 0.1` and 10 to 50 % larger
+for :math:`|Ri_b|` from 0.3 to 4; where both floors bind it is lower.
+In single precision :math:`\theta - \theta_s` carries the spacing of a float near 300 K
+(:math:`3 \times 10^{-5}` K): the flux of a 0.01 K difference is accurate to about 0.3 %.
+
+The ground's temperature does not respond to the flux (there is no soil model), and the flux enters the θ equation
+explicitly: its dependence on the first cell's θ is not in the implicit operator. The option was written for runs
+that hold θ (``simplec.theta = frozen`` or ``frozen_buoyant``) inside a weather-model state, where the ground's
+temperature comes from that model; with θ solved the flux acts on the first cell at the explicit rate :math:`C_h U/\Delta z`
+(:math:`C_h = \kappa^2/(D_m D_h)`), and for :math:`1/15 < Ri_b < 0.2` (Businger-Dyer) a warmer first cell receives
+more heat, not less. Short test decks with θ solved converged on the stable side; a strongly heated ground at low
+wind and a stretched deck (200 m cells over a 1 m first layer) did not, with or without this option.
+
 A weather model's :math:`1/L` can be formed from its own friction velocity and flux,
 :math:`1/L = -\kappa g q/(\theta_0 u_*^3)`. The run's flux then differs from the weather model's where the run's wind
 differs from it, by the cube of the ratio of the two :math:`u_*`. With ``turb.convective`` the convective layer

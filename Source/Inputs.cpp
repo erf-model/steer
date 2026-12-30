@@ -127,6 +127,7 @@ Inputs parse_inputs ()
         t.idw_for_z0_map = amrex::ParmParse("bc").contains("surface_z0_file")
                            || amrex::ParmParse("bc").contains("surface_heat_flux_file")
                            || amrex::ParmParse("bc").contains("surface_inv_obukhov_length_file")
+                           || amrex::ParmParse("bc").contains("surface_temperature_file")
                            || amrex::ParmParse("bc").contains("rayleigh_zi_file")
                            || amrex::ParmParse("turb").contains("convective_zi_file")
                            || amrex::ParmParse("vapour").contains("ground_flux_file");
@@ -299,7 +300,7 @@ std::vector<std::string> validate (const Inputs& in)
         for (const char* k : {"idw_neighbors", "idw_power"}) {
             if (given(k)) {
                 err.emplace_back(std::string("terrain.") + k + " has no effect unless terrain.type = xyz, bc.surface_z0_file, "
-                                             "bc.surface_heat_flux_file, bc.surface_inv_obukhov_length_file, bc.rayleigh_zi_file, turb.convective_zi_file or "
+                                             "bc.surface_heat_flux_file, bc.surface_inv_obukhov_length_file, bc.surface_temperature_file, bc.rayleigh_zi_file, turb.convective_zi_file or "
                                              "vapour.ground_flux_file is given or canopy.type = map");
             }
         }

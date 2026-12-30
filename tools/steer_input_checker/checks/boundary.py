@@ -418,7 +418,49 @@ class SurfaceChecker(Checker):
                 self.error("bc.surface_stability", "STEER stops: init.first_guess = column with a stratified column is not "
                                                     "supported with bc.surface_stability = obukhov_length yet.",
                            "Use bc.surface_stability = heat_flux.")
-        else:
+        if stab == "surface_temperature":
+            if flux is not None and flux != 0:
+                self.error("bc.surface_heat_flux", "STEER stops: bc.surface_heat_flux is set but bc.surface_stability is "
+                                                   "surface_temperature (the flux follows from the temperature difference).",
+                           "Remove the flux, or set bc.surface_stability = heat_flux.")
+            if not self.given("bc.surface_temperature") and not self.given("bc.surface_temperature_file"):
+                self.error("bc.surface_stability", "STEER stops: bc.surface_stability = surface_temperature needs "
+                           "bc.surface_temperature or bc.surface_temperature_file.", "Add one of the two.")
+            if self.given("bc.surface_temperature") and self.given("bc.surface_temperature_file"):
+                self.error("bc.surface_temperature_file", "STEER stops: bc.surface_temperature and "
+                           "bc.surface_temperature_file cannot both be given (one ground temperature: a value or a map).",
+                           "Keep one of the two.")
+            if self.given("bc.surface_temperature_file"):
+                if not c.solve:
+                    self.no_effect("bc.surface_temperature_file", "without steady.stage (the ground's fluxes act in a solve)")
+                if self.given("nest.names"):
+                    self.error("bc.surface_temperature_file", "STEER stops: bc.surface_temperature_file is not supported "
+                                                              "with nests yet.", "Remove the file or the nests.")
+            conv = c.s("turb.convective") not in (None, "", "none")
+            if self.given("bc.surface_heat_flux_file") and not conv:
+                self.error("bc.surface_heat_flux_file", "STEER stops: bc.surface_heat_flux_file has no effect with "
+                           "bc.surface_stability = surface_temperature unless turb.convective is set.",
+                           "Remove the file, or set turb.convective and turb.convective_zi_file.")
+            if conv and not self.given("bc.surface_heat_flux_file"):
+                self.error("turb.convective", "STEER stops: turb.convective with bc.surface_stability = surface_temperature "
+                                              "needs bc.surface_heat_flux_file (the convective layer's flux).",
+                           "Add bc.surface_heat_flux_file.")
+            if c.r("forcing.gravity") == 0:
+                self.error("forcing.gravity", "STEER stops: bc.surface_stability = surface_temperature needs forcing.gravity > 0.",
+                           "Remove forcing.gravity = 0, or use bc.surface_stability = neutral.")
+            if self.given("pv.sun_zenith"):
+                self.error("pv.sun_zenith", "STEER stops: pv.sun_zenith is not supported with bc.surface_stability = "
+                                            "surface_temperature.", "Use bc.surface_stability = heat_flux.")
+            if c.first_guess == "column" and c.column_evolves:
+                self.error("bc.surface_stability", "STEER stops: init.first_guess = column with a stratified column is not "
+                                                    "supported with bc.surface_stability = surface_temperature yet.",
+                           "Use bc.surface_stability = heat_flux.")
+        if stab != "surface_temperature":
+            for k in ("bc.surface_temperature", "bc.surface_temperature_file"):
+                if self.given(k):
+                    self.error(k, "STEER stops: %s is set but bc.surface_stability is not surface_temperature; it would be "
+                                  "ignored." % k, "Set bc.surface_stability = surface_temperature, or remove the key.")
+        if stab != "obukhov_length":
             for k in ("bc.surface_inv_obukhov_length", "bc.surface_inv_obukhov_length_file"):
                 v = c.r(k) if k.endswith("length") else None
                 if self.given(k) and (k.endswith("_file") or (v is not None and v != 0)):
@@ -437,6 +479,12 @@ class SurfaceChecker(Checker):
         q = {k: c.r("bc.surface_qnse_" + k) for k in ("am", "bm", "ah", "bh")}
         if None in q.values():
             return
+        if c.s("bc.surface_stable_functions") == "qnse" and c.s("bc.surface_stability") == "surface_temperature" \
+                and q["am"] is not None and q["ah"] is not None and q["am"] > 2 * q["ah"]:
+            self.error("bc.surface_qnse_am", "STEER stops: bc.surface_qnse_am = %s: must be <= 2 bc.surface_qnse_ah = %s "
+                                             "with bc.surface_stability = surface_temperature (the bulk relation has one "
+                                             "root then)." % (_g(q["am"]), _g(2 * q["ah"])),
+                       "Lower bc.surface_qnse_am or raise bc.surface_qnse_ah.")
         if c.s("bc.surface_stable_functions") == "qnse":
             for a, b in (("am", "bm"), ("ah", "bh")):
                 if not q[b] > 0:

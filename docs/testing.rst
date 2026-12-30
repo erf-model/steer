@@ -5191,6 +5191,31 @@ GoogleTest suite
        function sets. u* is linear in the wind speed (no fold), the wall k is raised when unstable, and at low wind
        the flux stays finite. In a first cell 300 m deep with 1/L = 1 1/m, z/L is held at 100. The keys are read; a 1/L beyond ±1 1/m or NaN, a 1/L or its file with another
        stability, a heat flux or ``fold`` with this one, and both keys together stop the run naming the key.
+   * - ``SurfaceTemperature.ZetaOfTheBulkRichardsonNumber``, ``.FrictionVelocityAndFlux``,
+       ``.LowWindUnderAColdGround``, ``.MapAndReferenceHeightOverSeveralBoxes``, ``.OptionsAndKeys``, ``.NeedsGravity``
+     - ``bc.surface_stability = surface_temperature``. z/L from the bulk Richardson number: Businger-Dyer's closed
+       form Ri_b ln/(1 − 5 Ri_b) for four roughness ratios, the bound of 100 at and above Ri_b = 0.2, and the
+       relation ζ D_h = Ri_b D_m² with the stability functions written out in the test, on both sides and with QNSE
+       coefficients for heat that differ from momentum's. On a flat column at 3 m/s: the log law and no flux when the
+       ground is as warm as the air; u*, 1/L and the flux in closed form for a ground 2 K colder; an independent
+       fixed-point solve of u*, θ* and 1/L for QNSE and for a warmer ground; the wall k raised when unstable; and
+       the ``heat_flux`` kernel given the column's flux returns the same u* and 1/L. Under a ground 3 K colder, u*
+       and the downward flux fall with the wind from 12 to 0.2 m/s, with u* = κ U/(ln + 500) past the critical
+       Richardson number, and the u* limit applies. A map over four boxes with a wind and an air temperature that
+       differ by column and a reference height between two cell centres: each column has the closed form of its own
+       data. The keys are read; a temperature outside 150 to 400 K or NaN, a temperature or its file with another
+       stability, a heat flux or ``fold`` with this one, both keys together and zero gravity stop the run naming
+       the key.
+   * - ``surface_temperature``, ``surface_temperature_check``, ``surface_temperature_map``,
+       ``surface_temperature_map_check`` (and two ``_detects_change``), ``abort_temperature_*``
+     - ``Tests/Canonical_RANS/Surface_Temperature``: a flat boundary layer with θ solved from 300 K, 40 iterations on
+       2 ranks, with a ground at 299.5 K and with a map θ_s = 299 + 0.02 x (colder than the air upstream, warmer
+       downstream). In every ground column of the turbulence plotfile u* equals κ U / D_m and ``surface_heat_flux``
+       equals −u* κ (θ − θ_s)/D_h, to 1e-9, with z/L solved in the check script from the first cell's wind and θ
+       (ζ D_h = Ri_b D_m²). A check with a ground 0.05 K warmer fails. Nine refusals: a stratified column first
+       guess, zero gravity, the shadow, a flux map without ``turb.convective``, ``turb.convective`` without a flux
+       map, the map with nests, the map without a stage, a temperature outside 150 to 400 K and a map with points
+       below 150 K.
    * - ``surface_obukhov_length``, ``surface_obukhov_length_check``, ``surface_obukhov_length_map``,
        ``surface_obukhov_length_map_check`` (and two ``_detects_change``), ``abort_obukhov_*``
      - ``Tests/Canonical_RANS/Surface_Obukhov_Length``: a flat boundary layer with θ solved, 40 iterations on
