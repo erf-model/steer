@@ -92,8 +92,8 @@ void read_ground_flux_map (const std::string& file, const std::string& key, int 
                            const std::string& symbol, const std::string& unit, const amrex::Geometry& geom,
                            const amrex::BoxArray& cell_ba, const amrex::DistributionMapping& dm, amrex::MultiFab& q);
 
-//! "min a, max b, mean c K m/s" over the valid columns (every rank).
-std::string heat_flux_summary (const amrex::MultiFab& q);
+//! "min a, max b, mean c K m/s" over the valid columns (every rank); unit replaces "K m/s" for another ground map.
+std::string heat_flux_summary (const amrex::MultiFab& q, const char* unit = "K m/s");
 
 //! The sum of f times the columns' area (m^2): the shaded ground (every rank).
 double shaded_area (const amrex::MultiFab& f, const amrex::Geometry& geom);

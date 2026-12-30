@@ -466,6 +466,29 @@ CASES = [
     ("surface_two_roughnesses", "solve", "bc.surface_z0 = 0.1\nbc.surface_z0_file = z0.xyz\n",
      ["E bc.surface_z0_file surface"], []),
     ("surface_flux_neutral", "solve", "bc.surface_heat_flux = 0.02\n", ["E bc.surface_heat_flux surface"], []),
+    ("obukhov_ok", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 0.01\n", [],
+     ["E bc.surface_inv_obukhov_length", "E bc.surface_stability"]),
+    ("obukhov_range", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 1.5\n",
+     ["E bc.surface_inv_obukhov_length"], []),
+    ("obukhov_neutral", "solve", "bc.surface_inv_obukhov_length = 0.01\n", ["E bc.surface_inv_obukhov_length surface"], []),
+    ("obukhov_file_neutral", "solve", "bc.surface_inv_obukhov_length_file = l.xyz\n",
+     ["E bc.surface_inv_obukhov_length_file surface"], []),
+    ("obukhov_both", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 0.01\n"
+     "bc.surface_inv_obukhov_length_file = l.xyz\n", ["E bc.surface_inv_obukhov_length_file surface"], []),
+    ("obukhov_flux", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 0.01\n"
+     "bc.surface_heat_flux = 0.02\n",
+     ["E bc.surface_heat_flux surface"], []),
+    ("obukhov_flux_file_alone", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 0.01\n"
+     "bc.surface_heat_flux_file = q.xyz\n",
+     ["E bc.surface_heat_flux_file surface"], []),
+    ("obukhov_no_length", "solve", "bc.surface_stability = obukhov_length\n", ["E bc.surface_stability surface"], []),
+    ("ustar_min_range", "solve", "bc.surface_ustar_min = 1.5\n", ["E bc.surface_ustar_min"], []),
+    ("stable_limit_value", "solve", "bc.surface_stable_limit = cap\n", ["E bc.surface_stable_limit"], []),
+    ("obukhov_fold", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 0.01\n"
+     "bc.surface_stable_limit = fold\n",
+     ["E bc.surface_stable_limit surface"], []),
+    ("obukhov_file_nests", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length_file = l.xyz\n"
+     "nest.names = a\nnest.a.lo = 8 4\nnest.a.hi = 24 12\n", ["E bc.surface_inv_obukhov_length_file surface"], []),
     ("surface_flux_ok", "solve", "bc.surface_heat_flux = 0.02\nbc.surface_stability = surface_flux\n",
      [], ["E bc.surface_heat_flux"]),
     ("surface_qnse_neutral", "solve", "bc.surface_stable_functions = qnse\n",

@@ -361,7 +361,36 @@ std::string run_domain (const DomainRole& role)
         g.file = !surf.heat_flux_file.empty();
         g.solve = solve;
         g.heat_flux_surface = surface_layer && surf.stability == SurfaceLayerOptions::Stability::heat_flux;
+        // bc.surface_stability = obukhov_length: 1/L is the surface's datum. Its map is refused with nests as the flux map is,
+        // and a flux map is read by turb.convective only.
+        const bool fixed_l = surface_layer && surf.stability == SurfaceLayerOptions::Stability::obukhov_length;
+        if (fixed_l && fopt.buoyancy.gravity == 0) {
+            err.emplace_back("bc.surface_stability = obukhov_length needs forcing.gravity > 0 (the ground's flux "
+                             "-u*^3 theta0 / (kappa g L) is not defined without it); use bc.surface_stability = neutral");
+        }
+        if (fixed_l && g.shadow) {
+            err.emplace_back("pv.sun_zenith is not supported with bc.surface_stability = obukhov_length (the shadow changes the "
+                             "ground's flux, which follows from 1/L here); use bc.surface_stability = heat_flux");
+        }
+        if (fixed_l && !surf.inv_L_file.empty() && !solve) {
+            err.emplace_back("bc.surface_inv_obukhov_length_file has no effect without steady.stage (the ground's fluxes act in a solve)");
+        }
+        if (fixed_l && g.file && copt.convective == ConvectiveMode::none) {
+            err.emplace_back("bc.surface_heat_flux_file has no effect with bc.surface_stability = obukhov_length unless turb.convective "
+                             "is set (the wall model's flux follows from 1/L and u*; only the convective layer reads the map)");
+        }
+        if (fixed_l && !g.file && copt.convective != ConvectiveMode::none) {
+            err.emplace_back("turb.convective with bc.surface_stability = obukhov_length needs bc.surface_heat_flux_file (the convective "
+                             "layer's flux; the wall model's follows from 1/L and u*)");
+        }
+        if (fixed_l && iopt.first_guess == InitOptions::FirstGuess::column && column_theta_evolves(iopt, surf)) {
+            err.emplace_back("init.first_guess = column with a stratified column (init.column_stability) is not supported with "
+                             "bc.surface_stability = obukhov_length yet; use bc.surface_stability = heat_flux");
+        }
         g.nests = amrex::ParmParse("nest").contains("names") || role.nests != nullptr || nest != nullptr;
+        if (fixed_l && !surf.inv_L_file.empty() && g.nests) {
+            err.emplace_back("bc.surface_inv_obukhov_length_file is not supported with nests yet");
+        }
         g.column_flux = iopt.first_guess == InitOptions::FirstGuess::column
                         && ((iopt.column_stability == InitOptions::ColumnStability::mol && iopt.column_mol != 0)
                             || iopt.column_stability == InitOptions::ColumnStability::surface_cooling);
@@ -423,6 +452,7 @@ std::string run_domain (const DomainRole& role)
             for (const amrex::Real x : th) { itf.stratified = itf.stratified || x != th[0]; }
             itf.zref_given = ppbc.contains("surface_zref");
             itf.floor_given = ppbc.contains("surface_denominator_floor");
+            itf.ustar_min_given = ppbc.contains("surface_ustar_min");
         }
         itf.wall_k_source = surf.wall_k == SurfaceLayerOptions::WallK::source;
         itf.column_guess = iopt.first_guess == InitOptions::FirstGuess::column;
@@ -533,7 +563,7 @@ std::string run_domain (const DomainRole& role)
     if (solve) {
         convective::SetupFacts cf;
         cf.mode = copt.convective;
-        cf.heat_flux_surface = surface_layer && surf.stability == SurfaceLayerOptions::Stability::heat_flux;
+        cf.heat_flux_surface = surface_layer && surf.stability != SurfaceLayerOptions::Stability::neutral;
         cf.theta_frozen = simplec.theta_frozen;
         cf.gravity = fopt.buoyancy.gravity;
         for (const auto& e : convective::check_setup(cf)) { err.push_back(e); }

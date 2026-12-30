@@ -276,13 +276,19 @@ Quick reference
      - Wall-model reference height (0: first cell centre)
    * - ``bc.surface_stability``
      - ``neutral``
-     - ``neutral`` or ``heat_flux``
+     - ``neutral``, ``heat_flux`` or ``obukhov_length``
    * - ``bc.surface_heat_flux``
      - ``0``
      - Kinematic surface heat flux (K m/s)
    * - ``bc.surface_heat_flux_file``
      - none
      - Ground heat-flux map, ``x y q`` points (K m/s)
+   * - ``bc.surface_inv_obukhov_length``
+     - ``0``
+     - :math:`1/L` of the ground (1/m), ``obukhov_length`` only
+   * - ``bc.surface_inv_obukhov_length_file``
+     - none
+     - Map of :math:`1/L`, ``x y 1/L`` points (1/m)
    * - ``bc.surface_wall_k``
      - ``dirichlet``
      - Wall treatment of the TKE
@@ -295,6 +301,12 @@ Quick reference
    * - ``bc.surface_qnse_am``, ``_bm``, ``_ah``, ``_bh``
      - ``2.5``, ``0.2``, ``2.5``, ``0.2``
      - QNSE coefficients
+   * - ``bc.surface_ustar_min``
+     - ``0``
+     - Lower limit on the wall model's :math:`u_*` (m/s)
+   * - ``bc.surface_stable_limit``
+     - ``none``
+     - Bound on a downward heat flux: ``none`` or ``fold``
    * - ``bc.nest_parent``
      - none
      - Parent run's checkpoint for ``init.first_guess = nest`` and ``nest`` faces
@@ -875,12 +887,12 @@ Quick reference
      - ``ridge_x`` (a ridge along y, varying in x), ``ridge_y`` or ``round``; ``agnesi`` only.
    * - ``terrain.idw_neighbors``
      - ``6``
-     - ≥ 1; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``bc.rayleigh_zi_file``,
+     - ≥ 1; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``bc.surface_inv_obukhov_length_file``, ``bc.rayleigh_zi_file``,
        ``turb.convective_zi_file``, ``vapour.ground_flux_file`` or ``canopy.type = map`` only. Points used for each height (and each column's :math:`z_0`, :math:`q` or
        :math:`E` of the ground maps, and the canopy's maps).
    * - ``terrain.idw_power``
      - ``2``
-     - Finite, > 0; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``bc.rayleigh_zi_file``,
+     - Finite, > 0; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``bc.surface_inv_obukhov_length_file``, ``bc.rayleigh_zi_file``,
        ``turb.convective_zi_file``, ``vapour.ground_flux_file`` or ``canopy.type = map`` only.
        Weight exponent :math:`p` in
        :math:`d^{-p}`.
@@ -1317,19 +1329,40 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
        heights of every column (m).
    * - ``bc.surface_stability``
      - ``neutral``
-     - ``neutral`` or ``heat_flux``.
+     - ``neutral``, ``heat_flux`` or ``obukhov_length``. ``heat_flux``: the ground's heat flux is given and
+       :math:`u_*` and :math:`L` are solved together. ``obukhov_length``: :math:`1/L` is given
+       (``bc.surface_inv_obukhov_length`` or its map), :math:`u_*` follows in closed form and the column's heat flux is
+       :math:`-u_*^3\theta_0/(\kappa g L)` (:ref:`given Obukhov length <obukhov-length>`). ``obukhov_length`` is
+       refused with ``forcing.gravity = 0``, with an immersed or hybrid ground, with ``pv.sun_zenith``, with ``bc.surface_stable_limit = fold``, with
+       any ``abl.theta`` and with a stratified column first guess (``init.column_stability``).
    * - ``bc.surface_heat_flux``
      - ``0``
      - Finite (K m/s); ``heat_flux`` only. With a heat-flux map (``bc.surface_heat_flux_file`` or the PV tables'
        shadow) it is the flux of the column first guess and of the inflow, and with the shadow the sunlit ground's.
    * - ``bc.surface_heat_flux_file``
      - none
-     - ``heat_flux`` only. A file of ``x y q`` points (K m/s), interpolated to the ground columns with
+     - ``heat_flux``, or ``obukhov_length`` with ``turb.convective`` (the convective layer's flux; required then).
+       A file of ``x y q`` points (K m/s), interpolated to the ground columns with
        ``terrain.idw_neighbors`` and ``terrain.idw_power`` (:ref:`heat-flux map <heat-flux-map>`). Every value finite
        with :math:`|q| \le 1` K m/s, at least ``terrain.idw_neighbors`` points, and the file readable, or the run
        aborts naming the key. Refused without ``steady.stage``, with nests, with ``pv.sun_zenith`` and with
        ``init.column_stability = mol`` and a non-zero ``init.column_mol``. Not checkpointed: a restart reads the file
        again.
+   * - ``bc.surface_inv_obukhov_length``
+     - ``0``
+     - In [−1, 1] 1/m; ``obukhov_length`` only (a non-zero value with another ``bc.surface_stability`` stops the run).
+       :math:`1/L` of every ground column: > 0 stable, < 0 unstable, 0 neutral. :math:`z/L` of the wall model is
+       bounded at ±100. ``bc.surface_heat_flux`` is then refused (the flux follows from :math:`1/L` and :math:`u_*`).
+       Not given together with ``bc.surface_inv_obukhov_length_file``; one of the two is required with
+       ``obukhov_length``. Not stored in a checkpoint: a restart uses the deck's value.
+   * - ``bc.surface_inv_obukhov_length_file``
+     - none
+     - ``obukhov_length`` only. A file of ``x y 1/L`` points (1/m), interpolated to the ground columns with
+       ``terrain.idw_neighbors`` and ``terrain.idw_power`` as the heat-flux map is. Every value finite and in
+       [−1, 1] 1/m, at least ``terrain.idw_neighbors`` points, and the file readable, or the run aborts naming the
+       key. Refused without ``steady.stage`` and with nests. With ``turb.convective`` the convective layer still
+       takes its flux from ``bc.surface_heat_flux_file``, which is then required (and refused without
+       ``turb.convective``). Not checkpointed: a restart reads the file again.
    * - ``bc.surface_wall_k``
      - ``dirichlet``
      - ``dirichlet`` or ``source``.
@@ -1350,6 +1383,26 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
    * - ``bc.surface_qnse_ah``, ``bc.surface_qnse_bh``
      - ``2.5``, ``0.2``
      - :math:`a_h, b_h` of :math:`\phi_h`, as :math:`a_m, b_m`. ``qnse`` only.
+   * - ``bc.surface_ustar_min``
+     - ``0``
+     - 0 to 1 m/s; 0: no limit. A lower limit on the wall model's :math:`u_*`, applied after the solve, with any
+       ``bc.surface_stability``; :math:`1/L`, the stress and the wall value of k use the limited :math:`u_*`. For a
+       downward heat flux there is a largest flux a given wind carries (Businger-Dyer:
+       :math:`\tfrac{4}{27}\,\theta_0\kappa^2U^3/(5\,g\,d\,\ln^2((d+z_0)/z_0))`); above it :math:`u_*` falls to its
+       value at :math:`z/L = 100`, less than a hundredth of the neutral one, unless this limit holds it. WRF's MM5 surface
+       layer uses 0.1 m/s over land and its revised scheme 0.001 m/s (Jiménez et al. 2012;
+       :ref:`lower limit <ustar-floor>`). Not applied to the column guess or the inflow profile; refused with an
+       immersed or hybrid ground (no effect).
+   * - ``bc.surface_stable_limit``
+     - ``none``
+     - ``none`` or ``fold``; ``bc.surface_stability = heat_flux`` only (with ``neutral`` or ``obukhov_length`` the run
+       stops: no effect).
+       ``none``: :math:`z/L` of the wall model is bounded at 100. ``fold``: it is bounded at the fold, the
+       :math:`z/L` of the largest downward flux the column's wind carries (:ref:`lower limit <ustar-floor>`); a
+       column whose given flux is larger keeps the fold's :math:`u_*` (two thirds of the neutral one with
+       Businger–Dyer) and the flux that wind carries, which the θ equation, the ghost cells and the turbulence
+       plotfile's ``surface_heat_flux`` then use. Columns below the fold, and upward fluxes, are unchanged bit for
+       bit. As ERF's prescribed-flux kernels. Not applied to the column guess or the inflow profile.
    * - ``bc.nest_parent``
      - none
      - A checkpoint directory of the parent run, written by this version (checkpoint format 2, which holds the

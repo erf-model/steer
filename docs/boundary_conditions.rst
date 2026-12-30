@@ -324,6 +324,88 @@ The unstable side is Businger–Dyer's with either choice. The selection applies
 :math:`u_*` (``bc.surface_stability = heat_flux``), the ground gradients of the ghost cells, and the stratified
 column (:ref:`stratified column <column-stability>`).
 
+.. _ustar-floor:
+
+**Largest downward flux and the lower limit on** :math:`u_*`. With a downward flux :math:`q < 0` a given wind
+:math:`U` at distance :math:`d` carries at most
+
+.. math::
+
+   |q|_{max} = \frac{4}{27}\,\frac{\theta_0\,\kappa^2\,U^3}{5\,g\,d\,\ln^2((d + z_0)/z_0)}
+
+with Businger–Dyer's functions (:math:`\theta_0` ``forcing.theta0``, :math:`g` gravity): 0.021 K m/s for 1.9 m/s at
+5 m over :math:`z_0 = 0.23` m. At that flux the relation for :math:`u_*` has a double root at two thirds of the neutral
+:math:`u_*`. Above it the only root left is the one at the bound :math:`z/L = 100`,
+:math:`\kappa U/(\ln((d + z_0)/z_0) + 500)`, less than a hundredth of the neutral value, so the surface stress nearly
+vanishes in that column. QNSE's functions raise the largest flux (0.05 K m/s in the same column) and leave a
+:math:`u_*` near a tenth of the neutral one above it. A flux map from a weather model can exceed the limit where the
+patch's wind is lower than the weather model's: its surface scheme uses other stable functions.
+
+``bc.surface_ustar_min`` (m/s, default 0: none) is a lower limit on the wall model's :math:`u_*`, applied after the
+solve with any ``bc.surface_stability``; :math:`1/L`, the stress and :math:`k_w` use the limited value. WRF's MM5
+surface layer applies 0.1 m/s over land; its revised scheme lowered the limit to 0.001 m/s, because nocturnal
+:math:`u_*` below 0.1 m/s is common (Jiménez et al. 2012). The limit acts on the 3-D wall model only: the column
+guess and the inflow profile do not use it, and an immersed or hybrid ground refuses the key.
+
+``bc.surface_stable_limit = fold`` (default ``none``) removes the drop instead of limiting it, as ERF's
+prescribed-flux kernels do: :math:`z/L` is bounded at the fold :math:`\zeta_f`, the :math:`z/L` at which the wind
+needed for the flux is smallest. With Businger–Dyer :math:`\zeta_f = \ln((d + z_0)/z_0)/10` (or the point
+:math:`(m - \ln((d + z_0)/z_0))/5` where the denominator's floor :math:`m` stops binding, if larger); with QNSE it
+is the first zero of :math:`\ln((d + z_0)/z_0) + c\ln(1 + b_m\zeta) - 3cb_m\zeta/(1 + b_m\zeta)`,
+:math:`c = (a_m - b_m)/b_m`, or 100 where there is none (:math:`\ln((d + z_0)/z_0) > 10.4` with the default
+coefficients). A column whose given flux is above the largest one then has
+
+.. math::
+
+   u_* = \frac{\kappa\,U}{\max(\ln((d + z_0)/z_0) - \psi_m(\zeta_f),\,m)}, \qquad
+   q = -\frac{u_*^3\,\theta_0\,\zeta_f}{\kappa\,g\,d}, \qquad \frac{1}{L} = \frac{\zeta_f}{d},
+
+so :math:`u_*` is continuous in the wind speed and in the flux, and the column carries the flux its wind supports
+rather than the given one. The reduced flux is the one the θ equation and the ghost cells use; the turbulence
+plotfile's ``surface_heat_flux`` shows it. Columns with a flux below the largest one keep the root with the larger
+:math:`u_*`, as with ``none``. The fold removes the drop, not the steep rise beside it: just above the wind
+:math:`U_f` that carries the given flux, :math:`d\ln u_*/d\ln U = (\ln((d+z_0)/z_0) + 5\zeta)/(\ln((d+z_0)/z_0) - 10\zeta)`
+with either setting, which is 5 at :math:`1.01\,U_f` and 2.5 at :math:`1.05\,U_f`. With QNSE there is no fold for
+:math:`\ln((d + z_0)/z_0) > 10.4` (a first cell above 3 m over :math:`z_0 = 10^{-4}` m), and the setting does nothing there.
+
+At a flux within round-off of the largest one, Newton's steps for :math:`u_*` are round-off divided by a slope near
+zero and do not meet the step tolerance; the solve then accepts an iterate whose residual is within the same
+tolerance of :math:`u_*`. Runs made before January 2027 stopped there ("no positive, finite friction velocity").
+
+.. _obukhov-length:
+
+**Given Obukhov length.** ``bc.surface_stability = obukhov_length`` takes :math:`1/L` of the ground as the datum
+(``bc.surface_inv_obukhov_length``, or a map of ``x y 1/L`` points in ``bc.surface_inv_obukhov_length_file``) instead
+of the heat flux. With :math:`\zeta = d/L` known, bounded at ±100,
+
+.. math::
+
+   u_* = \frac{\kappa\,U}{\max(\ln((d + z_0)/z_0) - \psi_m(\zeta),\,m)}, \qquad
+   q = -\frac{u_*^3\,\theta_0}{\kappa\,g\,L},
+
+with no iteration: :math:`u_*` is linear in the wind speed :math:`U`, and a stable column has no largest flux and no
+second root. The flux :math:`q` of each column follows from its own wind; it is the one the θ equation, the ghost
+cells and :math:`k_w` use, and the turbulence plotfile's ``surface_heat_flux`` shows it. ``bc.surface_ustar_min``
+and ``bc.surface_stable_functions`` act as with ``heat_flux``. Given the flux this form returns, the ``heat_flux``
+form returns the same :math:`u_*` for unstable columns and for stable ones with :math:`d/L` below the fold. Above
+the fold the two differ: this form's :math:`u_*` is the smaller root of the flux relation and ``heat_flux`` returns the
+larger one (4 m/s at 5 m over :math:`z_0 = 0.1` m with :math:`1/L = 0.2` 1/m: 0.18 against 0.35 m/s).
+
+The flux is not bounded: it grows with :math:`U^3`, and the ground does not respond to the air's cooling or warming.
+With θ solved, a steady θ needs the same balance as with a given flux (damping aloft, or θ frozen), and a :math:`1/L`
+that does not belong to the wind gives a flux that is not physical (:math:`1/L = 0.1` 1/m at 10 m/s and 5 m over
+:math:`z_0 = 0.1` m: −1.9 K m/s). On the unstable side the denominator's floor :math:`m` limits :math:`u_*` to
+:math:`\kappa U/m` where the first cell is low over rough ground (:math:`d/z_0` below 7 at :math:`d/L = -1`, below 34
+at −10).
+
+A weather model's :math:`1/L` can be formed from its own friction velocity and flux,
+:math:`1/L = -\kappa g q/(\theta_0 u_*^3)`. The run's flux then differs from the weather model's where the run's wind
+differs from it, by the cube of the ratio of the two :math:`u_*`. With ``turb.convective`` the convective layer
+does not use the wall model's flux: it reads ``bc.surface_heat_flux_file``, which is required then. The option is
+refused with an immersed or hybrid ground, with nests (the map), with the PV tables' shadow, with
+``bc.surface_stable_limit = fold``, with the named set-ups (``abl.theta``) and with a stratified column first guess.
+One of the two keys is required. None of these surface options is stored in a checkpoint: a restart uses the deck's.
+
 The wall model replaces the diffusive fluxes through the ground:
 
 .. list-table::

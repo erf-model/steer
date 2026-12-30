@@ -100,7 +100,7 @@ void most_phi (amrex::Real zeta, amrex::Real& phi_m, amrex::Real& phi_h) noexcep
 
 struct SurfaceLayerOptions
 {
-    enum class Stability { neutral, heat_flux };
+    enum class Stability { neutral, heat_flux, obukhov_length };
     enum class WallK { dirichlet, source };
     //! The floor m of the MOST denominator: log_law m = min(ln((d + z0)/z0), 1),
     //! one m = 1.
@@ -135,12 +135,32 @@ struct SurfaceLayerOptions
     //! The level's heat-flux map (GroundHeatFlux.H: from heat_flux_file, or the PV tables' shadow on level 0; null:
     //! the uniform heat_flux). The level that owns the map sets it (LevelSolver); on the roughness map's layout.
     const amrex::MultiFab* heat_flux_map{nullptr};
+    //! bc.surface_inv_obukhov_length: 1/L (1/m; > 0 stable, < 0 unstable), obukhov_length only: every column's when
+    //! inv_L_map is null. z/L is then given, u* follows in closed form and the column's flux (SurfaceState::qflux)
+    //! is the one that u* carries, -u*^3 theta_0 / (kappa g L).
+    amrex::Real inv_L{0};
+    //! bc.surface_inv_obukhov_length_file: a file of "x y 1/L" points (empty: no map), obukhov_length only.
+    std::string inv_L_file;
+    //! The level's 1/L map (read by the level that owns it, as heat_flux_map; null: the uniform inv_L).
+    const amrex::MultiFab* inv_L_map{nullptr};
+    //! The largest |1/L| (1/m) of the value and of a map.
+    static constexpr double kMaxInvL = 1.0;
     WallK wall_k{WallK::dirichlet};
     DenominatorFloor denominator_floor{DenominatorFloor::log_law};
     //! Axell's Cmu0 (> 0), ERF's default.
     amrex::Real Cmu0{amrex::Real(0.5562)};
     //! von Karman constant (> 0), ERF's KAPPA.
     amrex::Real kappa{amrex::Real(0.41)};
+    //! bc.surface_stable_limit (heat_flux only). none (default): z/L is bounded at 100; above the largest downward
+    //! flux a wind carries u* falls to its value at that bound. fold: z/L is bounded at the fold
+    //! (most_zeta_fold, StabilityFunctions.H), as ERF's prescribed-flux kernels (ERF#4866): u* stays at the fold's
+    //! value and the column's flux (SurfaceState::qflux) is reduced to the one that wind carries.
+    enum class StableLimit { none, fold };
+    StableLimit stable_limit{StableLimit::none};
+    //! bc.surface_ustar_min: a lower limit on the wall model's u* (m/s), 0 to 1; 0 (the default): none. As the
+    //! 0.1 m/s over land of WRF's MM5 surface layer (0.001 m/s in the revised scheme, Jimenez et al. 2012). With a
+    //! downward heat flux above the largest one the wind carries, u* otherwise falls to the value at z/L = 100.
+    amrex::Real ustar_min{0};
     //! The stable side of the stability functions (StabilityFunctions.H): Businger-Dyer or QNSE.
     enum class StableFunctions { businger_dyer, qnse };
     StableFunctions stable_functions{StableFunctions::businger_dyer};
@@ -167,10 +187,11 @@ inline Roughness ground_roughness (const SurfaceLayerOptions* opt)
 }
 
 //! Read the ground's keys, bc.surface_z0 or bc.surface_z0_file (not both), bc.surface_zref,
-//! bc.surface_stability (neutral | heat_flux), bc.surface_heat_flux and
+//! bc.surface_stability (neutral | heat_flux | obukhov_length), bc.surface_heat_flux,
+//! bc.surface_inv_obukhov_length or bc.surface_inv_obukhov_length_file (not both; one is needed with obukhov_length) and
 //! bc.surface_wall_k (dirichlet | source), bc.surface_denominator_floor
 //! (log_law | one), bc.surface_stable_functions (businger_dyer | qnse) and
-//! bc.surface_qnse_am, _bm, _ah, _bh, and range-check them; aborts
+//! bc.surface_qnse_am, _bm, _ah, _bh, bc.surface_ustar_min, bc.surface_stable_limit (none | fold), and range-check them; aborts
 //! naming the key. Cmu0 and kappa stay the closure's (Closure.H).
 SurfaceLayerOptions read_surface_layer_options ();
 

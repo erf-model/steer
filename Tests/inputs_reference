@@ -83,13 +83,14 @@
 #     ridge_x (a ridge along y, varying in x), ridge_y or round; agnesi only.
 #
 # terrain.idw_neighbors = 6
-#     ≥ 1; xyz, bc.surface_z0_file, bc.surface_heat_flux_file, bc.rayleigh_zi_file, turb.convective_zi_file,
-#     vapour.ground_flux_file or canopy.type = map only. Points used for each height (and each column's z_0, q or E
-#     of the ground maps, and the canopy's maps).
+#     ≥ 1; xyz, bc.surface_z0_file, bc.surface_heat_flux_file, bc.surface_inv_obukhov_length_file,
+#     bc.rayleigh_zi_file, turb.convective_zi_file, vapour.ground_flux_file or canopy.type = map only. Points used
+#     for each height (and each column's z_0, q or E of the ground maps, and the canopy's maps).
 #
 # terrain.idw_power = 2
-#     Finite, > 0; xyz, bc.surface_z0_file, bc.surface_heat_flux_file, bc.rayleigh_zi_file, turb.convective_zi_file,
-#     vapour.ground_flux_file or canopy.type = map only. Weight exponent p in d^(-p).
+#     Finite, > 0; xyz, bc.surface_z0_file, bc.surface_heat_flux_file, bc.surface_inv_obukhov_length_file,
+#     bc.rayleigh_zi_file, turb.convective_zi_file, vapour.ground_flux_file or canopy.type = map only. Weight
+#     exponent p in d^(-p).
 #
 # terrain.hierarchy_passes = 1
 #     Integer from 0 to 64; only with mesh.hierarchy_levels > 1. The ground of level l is smoothed by this number
@@ -506,18 +507,39 @@
 #     heights of every column (m).
 #
 # bc.surface_stability = neutral
-#     neutral or heat_flux.
+#     neutral, heat_flux or obukhov_length. heat_flux: the ground's heat flux is given and u_* and L are solved
+#     together. obukhov_length: 1/L is given (bc.surface_inv_obukhov_length or its map), u_* follows in closed form
+#     and the column's heat flux is -u_*^3θ_0/(κ g L) (given Obukhov length, docs/boundary_conditions.rst).
+#     obukhov_length is refused with forcing.gravity = 0, with an immersed or hybrid ground, with pv.sun_zenith,
+#     with bc.surface_stable_limit = fold, with any abl.theta and with a stratified column first guess
+#     (init.column_stability).
 #
 # bc.surface_heat_flux = 0
 #     Finite (K m/s); heat_flux only. With a heat-flux map (bc.surface_heat_flux_file or the PV tables' shadow) it
 #     is the flux of the column first guess and of the inflow, and with the shadow the sunlit ground's.
 #
 # bc.surface_heat_flux_file =    # none
-#     heat_flux only. A file of x y q points (K m/s), interpolated to the ground columns with terrain.idw_neighbors
-#     and terrain.idw_power (heat-flux map, docs/boundary_conditions.rst). Every value finite with |q| ≤ 1 K m/s, at
-#     least terrain.idw_neighbors points, and the file readable, or the run aborts naming the key. Refused without
+#     heat_flux, or obukhov_length with turb.convective (the convective layer's flux; required then). A file of x y
+#     q points (K m/s), interpolated to the ground columns with terrain.idw_neighbors and terrain.idw_power
+#     (heat-flux map, docs/boundary_conditions.rst). Every value finite with |q| ≤ 1 K m/s, at least
+#     terrain.idw_neighbors points, and the file readable, or the run aborts naming the key. Refused without
 #     steady.stage, with nests, with pv.sun_zenith and with init.column_stability = mol and a non-zero
 #     init.column_mol. Not checkpointed: a restart reads the file again.
+#
+# bc.surface_inv_obukhov_length = 0
+#     In [−1, 1] 1/m; obukhov_length only (a non-zero value with another bc.surface_stability stops the run). 1/L of
+#     every ground column: > 0 stable, < 0 unstable, 0 neutral. z/L of the wall model is bounded at ±100.
+#     bc.surface_heat_flux is then refused (the flux follows from 1/L and u_*). Not given together with
+#     bc.surface_inv_obukhov_length_file; one of the two is required with obukhov_length. Not stored in a
+#     checkpoint: a restart uses the deck's value.
+#
+# bc.surface_inv_obukhov_length_file =    # none
+#     obukhov_length only. A file of x y 1/L points (1/m), interpolated to the ground columns with
+#     terrain.idw_neighbors and terrain.idw_power as the heat-flux map is. Every value finite and in [−1, 1] 1/m, at
+#     least terrain.idw_neighbors points, and the file readable, or the run aborts naming the key. Refused without
+#     steady.stage and with nests. With turb.convective the convective layer still takes its flux from
+#     bc.surface_heat_flux_file, which is then required (and refused without turb.convective). Not checkpointed: a
+#     restart reads the file again.
 #
 # bc.surface_wall_k = dirichlet
 #     dirichlet or source.
@@ -538,6 +560,24 @@
 # bc.surface_qnse_ah = 2.5
 # bc.surface_qnse_bh = 0.2
 #     a_h, b_h of φ_h, as a_m, b_m. qnse only.
+#
+# bc.surface_ustar_min = 0
+#     0 to 1 m/s; 0: no limit. A lower limit on the wall model's u_*, applied after the solve, with any
+#     bc.surface_stability; 1/L, the stress and the wall value of k use the limited u_*. For a downward heat flux
+#     there is a largest flux a given wind carries (Businger-Dyer: tfrac427 θ_0κ^2U^3/(5 g d ln^2((d+z_0)/z_0)));
+#     above it u_* falls to its value at z/L = 100, less than a hundredth of the neutral one, unless this limit
+#     holds it. WRF's MM5 surface layer uses 0.1 m/s over land and its revised scheme 0.001 m/s (Jiménez et al.
+#     2012; lower limit, docs/boundary_conditions.rst). Not applied to the column guess or the inflow profile;
+#     refused with an immersed or hybrid ground (no effect).
+#
+# bc.surface_stable_limit = none
+#     none or fold; bc.surface_stability = heat_flux only (with neutral or obukhov_length the run stops: no effect).
+#     none: z/L of the wall model is bounded at 100. fold: it is bounded at the fold, the z/L of the largest
+#     downward flux the column's wind carries (lower limit, docs/boundary_conditions.rst); a column whose given flux
+#     is larger keeps the fold's u_* (two thirds of the neutral one with Businger–Dyer) and the flux that wind
+#     carries, which the θ equation, the ghost cells and the turbulence plotfile's surface_heat_flux then use.
+#     Columns below the fold, and upward fluxes, are unchanged bit for bit. As ERF's prescribed-flux kernels. Not
+#     applied to the column guess or the inflow profile.
 #
 # bc.nest_parent =    # none
 #     A checkpoint directory of the parent run, written by this version (checkpoint format 2, which holds the

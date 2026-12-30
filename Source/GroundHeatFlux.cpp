@@ -313,7 +313,7 @@ void read_ground_flux_map (const std::string& file, const std::string& key, int 
     image_ghost_columns(q, geom);
 }
 
-std::string heat_flux_summary (const amrex::MultiFab& q)
+std::string heat_flux_summary (const amrex::MultiFab& q, const char* unit)
 {
     amrex::ReduceOps<amrex::ReduceOpMin, amrex::ReduceOpMax, amrex::ReduceOpSum> ops;
     amrex::ReduceData<amrex::Real, amrex::Real, double> data(ops);   // the sum in double for single precision
@@ -331,7 +331,7 @@ std::string heat_flux_summary (const amrex::MultiFab& q)
     amrex::ParallelAllReduce::Sum(sum, amrex::ParallelDescriptor::Communicator());
     const double mean = sum / static_cast<double>(q.boxArray().numPts());
     char b[128];
-    std::snprintf(b, sizeof(b), "min %.4g, max %.4g, mean %.4g K m/s", static_cast<double>(lo), static_cast<double>(hi), mean);
+    std::snprintf(b, sizeof(b), "min %.4g, max %.4g, mean %.4g %s", static_cast<double>(lo), static_cast<double>(hi), mean, unit);
     return b;
 }
 

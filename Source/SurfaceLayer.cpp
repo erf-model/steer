@@ -117,6 +117,7 @@ struct MostRelation
     amrex::Real kappa, U, d, lz, den_min, gq;
     amrex::Real ustar_min;   //!< kUstarMin, held by value: a namespace constant is not usable in device code
     StableCoefficients sc;   //!< the stable side (StabilityFunctions.H)
+    amrex::Real zeta_cap;    //!< the bound on z/L: 100, or the fold's (bc.surface_stable_limit = fold)
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
     amrex::Real inv_L (amrex::Real u) const noexcept
     {
@@ -126,23 +127,24 @@ struct MostRelation
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
     amrex::Real operator() (amrex::Real u) const noexcept
     {
-        const amrex::Real zeta = amrex::max(amrex::min(d * inv_L(u), amrex::Real(100)), -amrex::Real(100));
+        const amrex::Real zeta = amrex::max(amrex::min(d * inv_L(u), zeta_cap), -amrex::Real(100));
         return u - kappa * U / amrex::max(lz - most_psi_m<QNSE>(zeta, sc), den_min);
     }
     // A bracket of a root, F(lower()) <= 0 <= F(upper()), for either sign of the flux: psi_m is smallest at the
-    // clamp zeta = 100 (non-increasing on the stable side, phi_m >= 1, and positive on the unstable side),
-    // so den(u) <= den(100) and F(u) <= u - kappa U / den(100); den(u) >= den_min, so F(u) >= u - kappa U / den_min.
+    // bound zeta_cap (non-increasing on the stable side, phi_m >= 1, and positive on the unstable side),
+    // so den(u) <= den(cap) and F(u) <= u - kappa U / den(cap); den(u) >= den_min, so F(u) >= u - kappa U / den_min.
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
     amrex::Real lower () const noexcept
     {
-        return kappa * U / amrex::max(lz - most_psi_m<QNSE>(amrex::Real(100), sc), den_min);
+        return kappa * U / amrex::max(lz - most_psi_m<QNSE>(zeta_cap, sc), den_min);
     }
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
     amrex::Real upper () const noexcept { return kappa * U / den_min; }
 };
 
 // Z0: the roughness accessor (SurfaceRoughness.H), uniform or the map.
-template <class Z0, bool HEAT, bool FIRST_CENTRE, bool FLOOR_ONE, bool QNSE = false>
+// FOLD: bc.surface_stable_limit = fold (heat flux only).
+template <class Z0, bool HEAT, bool FIRST_CENTRE, bool FLOOR_ONE, bool QNSE = false, bool FOLD = false, bool FIXED_L = false>
 void columns (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOptions& buoy,
               const amrex::Geometry& geom, SurfaceState& s)
 {
@@ -160,6 +162,7 @@ void columns (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOpti
     // The floors as locals: nvcc cannot use a namespace-scope constant in
     // device code (it is odr-used through amrex::max's references).
     const amrex::Real ws_min_c = kWsMin, ustar_min_c = kUstarMin;
+    const amrex::Real ustar_floor = opt.ustar_min;   // bc.surface_ustar_min (0: none)
     const StableCoefficients sc = opt.stable_coefficients();
     for (amrex::MFIter mfi(s.ustar, false); mfi.isValid(); ++mfi) {
         const amrex::Box bx = mfi.growntilebox(amrex::IntVect(1, 1, 0));
@@ -176,7 +179,9 @@ void columns (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOpti
         const auto dg = s.drag.array(mfi);
         const auto kw = s.kwall.array(mfi);
         const auto ar = s.area.array(mfi);
-        const auto qf = s.qflux.const_array(mfi);
+        // Written with FOLD (the flux the wind carries) and with FIXED_L (it comes in holding 1/L and leaves
+        // holding the flux of the column's u*).
+        const auto qf = s.qflux.array(mfi);
         const Z0 zf = Z0::of(rough, mfi);
         amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int) noexcept
         {
@@ -184,8 +189,11 @@ void columns (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOpti
             // Captured here, outside the constexpr-if blocks below: nvcc refuses
             // an extended device lambda whose first capture of a variable is
             // inside an if constexpr.
-            const amrex::Real gq_c = g_theta0 * qf(i, j, klo), hrel_c = hrel, tol_c = tol, ustar_min_l = ustar_min_c;
+            const amrex::Real qraw_c = qf(i, j, klo);
+            const amrex::Real gq_c = g_theta0 * qraw_c, hrel_c = hrel, tol_c = tol, ustar_min_l = ustar_min_c;
+            const amrex::Real g_theta0_l = g_theta0;
             const StableCoefficients sc_l = sc;
+            const amrex::Real ustar_floor_l = ustar_floor;
             const Column h{z, i, j, klo};
             const amrex::Real zx = stencil::deriv<stencil::NODE, stencil::ZF, 0>(z, i, j, klo) * dxinv[0];
             const amrex::Real zy = stencil::deriv<stencil::NODE, stencil::ZF, 1>(z, i, j, klo) * dxinv[1];
@@ -220,8 +228,21 @@ void columns (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOpti
             if constexpr (FLOOR_ONE) { den_min = amrex::Real(1); }
             amrex::Real ustar = kappa * U / amrex::max(lz, den_min);
             amrex::Real invL = 0;
-            if constexpr (HEAT) {
-                const MostRelation<QNSE> F{kappa, U, d, lz, den_min, gq_c, ustar_min_l, sc_l};
+            amrex::Real gq_w = gq_c;   // g q / theta_0 of the column for k_w
+            if constexpr (FIXED_L) {
+                // 1/L is given (it came in through qflux): z/L is known, so u* is the log law with psi_m(z/L), with
+                // no solve and one answer for any wind. The column's flux is the one this u* carries.
+                const amrex::Real zeta = amrex::max(amrex::min(d * qraw_c, amrex::Real(100)), -amrex::Real(100));
+                ustar = kappa * U / amrex::max(lz - most_psi_m<QNSE>(zeta, sc_l), den_min);
+                ustar = amrex::max(ustar, ustar_floor_l);
+                invL = zeta / d;
+                const amrex::Real uf = amrex::max(ustar, ustar_min_l);
+                gq_w = -uf * uf * uf * invL / kappa;
+                qf(i, j, klo) = gq_w / g_theta0_l;
+            } else if constexpr (HEAT) {
+                amrex::Real zeta_cap = 100;
+                if constexpr (FOLD) { zeta_cap = most_zeta_fold<QNSE>(lz, den_min, sc_l); }
+                MostRelation<QNSE> F{kappa, U, d, lz, den_min, gq_c, ustar_min_l, sc_l, zeta_cap};
                 // Newton from the neutral u*, with a bracket [a, b] of a root (F(a) <= 0 <= F(b)) kept from
                 // the iterates' signs. Where the slope is not positive (a stable F can have a positive local
                 // minimum between the neutral guess and its root), the step is the geometric midpoint of the
@@ -230,6 +251,16 @@ void columns (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOpti
                 amrex::Real a = F.lower(), b = F.upper();
                 amrex::Real prev = ustar, fprev = 0;
                 bool converged = false;
+                if constexpr (FOLD) {
+                    // A downward flux at or above the one the wind carries at the fold: F(u) = u - lower() up to
+                    // the u* where z/L leaves the bound and positive beyond it, so lower() is the only root. Taken
+                    // without iterating: just above the largest flux F has a kink next to the root, where the
+                    // difference slope is wrong and Newton's steps do not settle.
+                    if (gq_c < 0 && d * F.inv_L(a) >= zeta_cap) {
+                        ustar = a;
+                        converged = true;
+                    }
+                }
                 for (int it = 0; it < kMaxNewton && !converged; ++it) {
                     const amrex::Real fu = F(ustar);
                     const amrex::Real du = hrel_c * ustar;
@@ -248,8 +279,31 @@ void columns (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOpti
                     fprev = fu;
                     ustar = next;
                 }
+                // At a double root (the largest downward flux this wind carries: F touches zero with no slope)
+                // Newton's steps are round-off over a slope near zero and stay above tol: the iterate is a root
+                // where |F| is itself within tol of u*.
+                if (!converged && std::abs(F(ustar)) <= tol_c * ustar) { converged = true; }
+                // The floor only on a converged u*: a failed solve stays NaN and is reported. It is applied before
+                // the fold's test, so a column the floor lifts off the bound keeps the given flux, and a reduced
+                // flux is the one the limited u* carries.
+                if (converged) { ustar = amrex::max(ustar, ustar_floor_l); }
+                if constexpr (FOLD) {
+                    // At the bound the wind is below the one the given downward flux needs: the column keeps the
+                    // flux this u* carries at the fold's z/L, -u*^3 theta_0 zeta / (kappa g d) (ERF's
+                    // most_fold_flux_scale), and its 1/L is the fold's.
+                    if (converged && gq_c < 0 && d * F.inv_L(ustar) >= zeta_cap) {
+                        const amrex::Real uf = amrex::max(ustar, ustar_min_l);
+                        const amrex::Real gq_fold = -uf * uf * uf * zeta_cap / (kappa * d);
+                        if (gq_fold > gq_c) {
+                            F.gq = gq_fold;
+                            qf(i, j, klo) = gq_fold / g_theta0_l;
+                        }
+                    }
+                }
                 if (!converged) { ustar = std::numeric_limits<amrex::Real>::quiet_NaN(); }
                 invL = F.inv_L(ustar);
+            } else {
+                ustar = amrex::max(ustar, ustar_floor_l);
             }
             const amrex::Real d0 = h0 * ia;
             us(i, j, klo) = ustar;
@@ -262,10 +316,10 @@ void columns (const State& q, const SurfaceLayerOptions& opt, const BuoyancyOpti
             dg(i, j, klo) = c;
             for (int m = 0; m < 3; ++m) { ta(i, j, klo, m) = c * ut[m]; }
             amrex::Real kwall = ustar * ustar * inv_cmu2;
-            if constexpr (HEAT) {
+            if constexpr (HEAT || FIXED_L) {
                 // Axell and Liungman 2001, Eq. 16, as ERF: only an upward
                 // (destabilising) flux raises k_w.
-                kwall = inv_cmu2 * std::pow(ustar * ustar * ustar + kappa * amrex::max(gq_c, amrex::Real(0)) * d0,
+                kwall = inv_cmu2 * std::pow(ustar * ustar * ustar + kappa * amrex::max(gq_w, amrex::Real(0)) * d0,
                                             amrex::Real(2) / amrex::Real(3));
             }
             kw(i, j, klo) = kwall;
@@ -283,6 +337,35 @@ void dispatch_columns (const State& q, const SurfaceLayerOptions& opt, const Buo
     // QNSE changes only the stable psi_m of the heat-flux u* (its own kernels; neutral has no zeta).
     const bool qnse = heat && opt.stable_functions == SurfaceLayerOptions::StableFunctions::qnse;
     const bool one = opt.denominator_floor == SurfaceLayerOptions::DenominatorFloor::one;
+    if (opt.stability == SurfaceLayerOptions::Stability::obukhov_length) {
+        // A given 1/L: its own kernels (no solve), Businger-Dyer or QNSE on the stable side.
+        if (opt.stable_functions == SurfaceLayerOptions::StableFunctions::qnse) {
+            if (first && one) { columns<Z0, false, true, true, true, false, true>(q, opt, buoyancy, geom, s); }
+            else if (first) { columns<Z0, false, true, false, true, false, true>(q, opt, buoyancy, geom, s); }
+            else if (one) { columns<Z0, false, false, true, true, false, true>(q, opt, buoyancy, geom, s); }
+            else { columns<Z0, false, false, false, true, false, true>(q, opt, buoyancy, geom, s); }
+        } else {
+            if (first && one) { columns<Z0, false, true, true, false, false, true>(q, opt, buoyancy, geom, s); }
+            else if (first) { columns<Z0, false, true, false, false, false, true>(q, opt, buoyancy, geom, s); }
+            else if (one) { columns<Z0, false, false, true, false, false, true>(q, opt, buoyancy, geom, s); }
+            else { columns<Z0, false, false, false, false, false, true>(q, opt, buoyancy, geom, s); }
+        }
+        return;
+    }
+    if (heat && opt.stable_limit == SurfaceLayerOptions::StableLimit::fold) {
+        if (qnse) {
+            if (first && one) { columns<Z0, true, true, true, true, true>(q, opt, buoyancy, geom, s); }
+            else if (first) { columns<Z0, true, true, false, true, true>(q, opt, buoyancy, geom, s); }
+            else if (one) { columns<Z0, true, false, true, true, true>(q, opt, buoyancy, geom, s); }
+            else { columns<Z0, true, false, false, true, true>(q, opt, buoyancy, geom, s); }
+        } else {
+            if (first && one) { columns<Z0, true, true, true, false, true>(q, opt, buoyancy, geom, s); }
+            else if (first) { columns<Z0, true, true, false, false, true>(q, opt, buoyancy, geom, s); }
+            else if (one) { columns<Z0, true, false, true, false, true>(q, opt, buoyancy, geom, s); }
+            else { columns<Z0, true, false, false, false, true>(q, opt, buoyancy, geom, s); }
+        }
+        return;
+    }
     if (qnse) {
         if (first && one) { columns<Z0, true, true, true, true>(q, opt, buoyancy, geom, s); }
         else if (first) { columns<Z0, true, true, false, true>(q, opt, buoyancy, geom, s); }
@@ -326,6 +409,24 @@ std::vector<std::string> check_surface_layer_options (const SurfaceLayerOptions&
     if (opt.stability == SurfaceLayerOptions::Stability::neutral && (!opt.heat_flux_file.empty() || opt.heat_flux_map != nullptr)) {
         err.emplace_back("surface layer heat_flux_file is set but the stability is neutral; it would be ignored");
     }
+    if (opt.stable_limit == SurfaceLayerOptions::StableLimit::fold && opt.stability != SurfaceLayerOptions::Stability::heat_flux) {
+        err.emplace_back("surface layer stable_limit = fold is set but the stability is not heat_flux; it would be ignored");
+    }
+    const bool fixed_l = opt.stability == SurfaceLayerOptions::Stability::obukhov_length;
+    if (std::isnan(opt.inv_L) || !(std::abs(opt.inv_L) <= SurfaceLayerOptions::kMaxInvL)) {
+        err.emplace_back("surface layer inv_obukhov_length = " + std::to_string(opt.inv_L) + ": must be from -1 to 1 1/m");
+    } else if (!fixed_l && opt.inv_L != 0) {
+        err.emplace_back("surface layer inv_obukhov_length is set but the stability is not obukhov_length; it would be ignored");
+    }
+    if (!fixed_l && (!opt.inv_L_file.empty() || opt.inv_L_map != nullptr)) {
+        err.emplace_back("surface layer inv_obukhov_length_file is set but the stability is not obukhov_length; it would be ignored");
+    }
+    if (fixed_l && opt.heat_flux != 0) {
+        err.emplace_back("surface layer heat_flux is set but the stability is obukhov_length (the flux follows from 1/L and u*)");
+    }
+    if (std::isnan(opt.ustar_min) || !(opt.ustar_min >= 0 && opt.ustar_min <= 1)) {
+        err.emplace_back("surface layer ustar_min = " + std::to_string(opt.ustar_min) + ": must be from 0 (no floor) to 1 m/s");
+    }
     const amrex::Real qc[4] = {opt.qnse_am, opt.qnse_bm, opt.qnse_ah, opt.qnse_bh};
     const char* qn[4] = {"qnse_am", "qnse_bm", "qnse_ah", "qnse_bh"};
     const SurfaceLayerOptions dflt;
@@ -357,7 +458,8 @@ SurfaceLayerOptions read_surface_layer_options ()
     amrex::ParmParse pp("bc");
     for (const char* key : {"surface_z0", "surface_z0_file", "surface_zref", "surface_stability", "surface_heat_flux",
                             "surface_heat_flux_file", "surface_wall_k", "surface_denominator_floor", "surface_stable_functions", "surface_qnse_am",
-                            "surface_qnse_bm", "surface_qnse_ah", "surface_qnse_bh"}) {
+                            "surface_qnse_bm", "surface_qnse_ah", "surface_qnse_bh", "surface_ustar_min", "surface_stable_limit",
+                            "surface_inv_obukhov_length", "surface_inv_obukhov_length_file"}) {
         if (pp.countname(key) > 1) { amrex::Abort(std::string("steer: bc.") + key + " is given more than once"); }
         if (pp.contains(key) && pp.countval(key) != 1) {
             amrex::Abort(std::string("steer: bc.") + key + " takes exactly one value");
@@ -382,18 +484,42 @@ SurfaceLayerOptions read_surface_layer_options ()
         amrex::ParallelDescriptor::Bcast(&readable, 1, amrex::ParallelDescriptor::IOProcessorNumber());
         if (readable == 0) { amrex::Abort("steer: bc.surface_heat_flux_file = " + opt.heat_flux_file + ": cannot be read"); }
     }
+    if (pp.contains("surface_inv_obukhov_length") && pp.contains("surface_inv_obukhov_length_file")) {
+        amrex::Abort("steer: bc.surface_inv_obukhov_length and bc.surface_inv_obukhov_length_file cannot both be given "
+                     "(one 1/L: a value or a map)");
+    }
+    pp.query("surface_inv_obukhov_length", opt.inv_L);
+    if (pp.query("surface_inv_obukhov_length_file", opt.inv_L_file)) {
+        if (opt.inv_L_file.empty()) {
+            amrex::Abort("steer: bc.surface_inv_obukhov_length_file is empty: give a file of 'x y 1/L' points");
+        }
+        int readable = amrex::ParallelDescriptor::IOProcessor() ? (std::ifstream(opt.inv_L_file).good() ? 1 : 0) : 0;
+        amrex::ParallelDescriptor::Bcast(&readable, 1, amrex::ParallelDescriptor::IOProcessorNumber());
+        if (readable == 0) { amrex::Abort("steer: bc.surface_inv_obukhov_length_file = " + opt.inv_L_file + ": cannot be read"); }
+    }
     pp.query("surface_qnse_am", opt.qnse_am);
     pp.query("surface_qnse_bm", opt.qnse_bm);
     pp.query("surface_qnse_ah", opt.qnse_ah);
     pp.query("surface_qnse_bh", opt.qnse_bh);
-    std::string s = "neutral", w = "dirichlet", f = "log_law", sf = "businger_dyer";
+    pp.query("surface_ustar_min", opt.ustar_min);
+    std::string s = "neutral", w = "dirichlet", f = "log_law", sf = "businger_dyer", sl = "none";
+    pp.query("surface_stable_limit", sl);
+    if (sl == "none") { opt.stable_limit = SurfaceLayerOptions::StableLimit::none; }
+    else if (sl == "fold") { opt.stable_limit = SurfaceLayerOptions::StableLimit::fold; }
+    else { amrex::Abort("steer: bc.surface_stable_limit = " + sl + ": must be none or fold"); }
     pp.query("surface_stable_functions", sf);
     pp.query("surface_stability", s);
     pp.query("surface_wall_k", w);
     pp.query("surface_denominator_floor", f);
     if (s == "neutral") { opt.stability = SurfaceLayerOptions::Stability::neutral; }
     else if (s == "heat_flux") { opt.stability = SurfaceLayerOptions::Stability::heat_flux; }
-    else { amrex::Abort("steer: bc.surface_stability = " + s + ": must be neutral or heat_flux"); }
+    else if (s == "obukhov_length") { opt.stability = SurfaceLayerOptions::Stability::obukhov_length; }
+    else { amrex::Abort("steer: bc.surface_stability = " + s + ": must be neutral, heat_flux or obukhov_length"); }
+    if (opt.stability == SurfaceLayerOptions::Stability::obukhov_length && !pp.contains("surface_inv_obukhov_length")
+        && !pp.contains("surface_inv_obukhov_length_file")) {
+        amrex::Abort("steer: bc.surface_stability = obukhov_length needs bc.surface_inv_obukhov_length or "
+                     "bc.surface_inv_obukhov_length_file");
+    }
     if (w == "dirichlet") { opt.wall_k = SurfaceLayerOptions::WallK::dirichlet; }
     else if (w == "source") { opt.wall_k = SurfaceLayerOptions::WallK::source; }
     else { amrex::Abort("steer: bc.surface_wall_k = " + w + ": must be dirichlet or source"); }
@@ -491,12 +617,28 @@ void compute_surface_state (const State& q, const SurfaceLayerOptions& opt, cons
     }
     // q per column, ghost columns included: the map's, else the uniform value (data, not an option, in the kernels).
     s.heat_flux_map = (opt.heat_flux_map != nullptr);
-    if (s.heat_flux_map) {
+    if (opt.stability == SurfaceLayerOptions::Stability::obukhov_length) {
+        // qflux carries 1/L into the kernel, which leaves each column's flux in it: written to the plotfile.
+        s.heat_flux_map = true;
+        const amrex::Real g_theta0 = buoyancy.gravity / buoyancy.theta0;
+        if (std::isnan(g_theta0) || !(g_theta0 > 0) || std::isinf(g_theta0)) {
+            amrex::Abort("steer: compute_surface_state: bc.surface_stability = obukhov_length needs forcing.gravity > 0 "
+                         "and forcing.theta0 > 0 (the ground's flux is -u*^3 theta0 / (kappa g L))");
+        }
+        if (opt.inv_L_map != nullptr) {
+            check_roughness_map(op, *opt.inv_L_map, mesh.detJ);
+            amrex::MultiFab::Copy(s.qflux, *opt.inv_L_map, 0, 0, 1, amrex::IntVect(1, 1, 0));
+        } else {
+            s.qflux.setVal(opt.inv_L);
+        }
+    } else if (s.heat_flux_map) {
         check_roughness_map(op, *opt.heat_flux_map, mesh.detJ);
         amrex::MultiFab::Copy(s.qflux, *opt.heat_flux_map, 0, 0, 1, amrex::IntVect(1, 1, 0));
     } else {
         s.qflux.setVal(opt.stability == SurfaceLayerOptions::Stability::heat_flux ? opt.heat_flux : amrex::Real(0));
     }
+    // With the fold a column's flux can be below the given one: the plotfile shows the columns' flux then too.
+    if (opt.stable_limit == SurfaceLayerOptions::StableLimit::fold) { s.heat_flux_map = true; }
     if (opt.z0_map != nullptr) {
         check_roughness_map(op, *opt.z0_map, mesh.detJ);
         dispatch_columns<MapZ0>(q, opt, buoyancy, geom, s);
@@ -537,7 +679,10 @@ void compute_surface_state (const State& q, const SurfaceLayerOptions& opt, cons
                      + std::to_string(bad) + " columns ("
                      + (heat ? (opt.heat_flux_map != nullptr ? std::string("heat flux from bc.surface_heat_flux_file, ")
                                                      : "surface layer heat_flux = " + std::to_string(opt.heat_flux) + " K m/s, ")
-                            : std::string("neutral, "))
+                            : (opt.stability == SurfaceLayerOptions::Stability::obukhov_length
+                                   ? (opt.inv_L_map != nullptr ? std::string("1/L from bc.surface_inv_obukhov_length_file, ")
+                                                               : "surface layer inv_obukhov_length = " + std::to_string(opt.inv_L) + " 1/m, ")
+                                   : std::string("neutral, ")))
                      + (finite_wind ? "wind speed at z_ref " + std::to_string(smin) + " to " + std::to_string(smax) + " m/s"
                                     : std::string("a wind that is not finite"))
                      + (opt.z0_map != nullptr ? ", z0 from bc.surface_z0_file" : ", z0 = " + std::to_string(opt.z0) + " m")
