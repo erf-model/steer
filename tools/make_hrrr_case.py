@@ -11,8 +11,9 @@ Three one-way runs with the same layers:
     p1     500 m cells, 50 km wide: the parent of the patch
     patch  125 m cells, 25 km wide: the wind solved over fine terrain
 The patch takes from HRRR its side faces and first guess, the temperature (held, with its buoyancy), u, v and the
-turbulence above HRRR's boundary-layer height (held, w towards zero), the ground heat flux and the roughness length.
-Below the boundary-layer height the wind is STEER's.
+turbulence above HRRR's boundary-layer height and no lower than --hold-floor above the ground (held, w towards
+zero), the ground heat flux (in an hour whose ground cools: the ground's temperature) and the roughness length.
+Below that height the wind is STEER's.
 
 Needs numpy, scipy and PyYAML; herbie-data and cfgrib to download HRRR; to run, a double-precision STEER with MPI
 (--steer or $STEER). docs/walkthroughs/weather_model.rst explains the set-up and its limits.
@@ -33,7 +34,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from steer_case.errors import CaseError  # noqa: E402
 
-SETUP = ("lat", "lon", "valid", "out", "lead", "hrrr", "grib_dir", "long_tail", "pressure_gradient", "max_iterations")
+SETUP = ("lat", "lon", "valid", "out", "lead", "hrrr", "grib_dir", "long_tail", "hold_floor",
+         "stable_surface", "pressure_gradient", "max_iterations")
 
 
 def main(argv=None):
@@ -48,6 +50,13 @@ def main(argv=None):
     g.add_argument("--grib-dir", help="keep HRRR's downloaded files here, and reuse them (default: deleted)")
     g.add_argument("--long-tail", type=float,
                    help="turb.long_tail_length (m): mixing in stable air (default 150; 0 is off)")
+    g.add_argument("--hold-floor", type=float,
+                   help="least height above ground (m) from which the wind and turbulence are held to HRRR's; the "
+                        "hold starts at HRRR's boundary-layer height where that is higher (default 300; 0: HRRR's "
+                        "height everywhere)")
+    g.add_argument("--stable-surface",
+                   help="the surface layer of an hour whose ground cools: temperature (HRRR's ground temperature, the "
+                        "default) or heat_flux (HRRR's heat flux, as for the other hours)")
     g.add_argument("--pressure-gradient", action="store_true", default=None,
                    help="drive the patch with HRRR's pressure-gradient force in place of the buoyancy (default: off)")
     g.add_argument("--max-iterations", type=int, help="most iterations of the patch (default 4000)")
@@ -72,8 +81,9 @@ def main(argv=None):
         raise CaseError("--ranks and --steer are for --run")
     if a.hrrr and a.grib_dir:
         raise CaseError("--hrrr replaces the download: leave out --grib-dir")
-    for name, value in (("lead", 1), ("long_tail", 150.0), ("pressure_gradient", False), ("max_iterations", 4000),
-                        ("ranks", 4)):
+    for name, value in (("lead", 1), ("long_tail", 150.0), ("hold_floor", 300.0), ("stable_surface", "temperature"),
+                        ("pressure_gradient", False),
+                        ("max_iterations", 4000), ("ranks", 4)):
         if getattr(a, name) is None:
             setattr(a, name, value)
     missing = [n for n in ("numpy", "scipy", "yaml") if importlib.util.find_spec(n) is None]
@@ -94,6 +104,10 @@ def main(argv=None):
         raise CaseError("--ranks and --max-iterations must be at least 1")
     if not (math.isfinite(a.long_tail) and a.long_tail >= 0 and a.long_tail == int(a.long_tail)):
         raise CaseError(f"--long-tail = {a.long_tail}: must be a whole number of metres, 0 or more")
+    if not (math.isfinite(a.hold_floor) and 0 <= a.hold_floor <= 2000 and a.hold_floor == int(a.hold_floor)):
+        raise CaseError(f"--hold-floor = {a.hold_floor}: must be a whole number of metres, 0 to 2000")
+    if a.stable_surface not in ("temperature", "heat_flux"):
+        raise CaseError(f"--stable-surface = {a.stable_surface}: must be temperature or heat_flux")
     if a.run:
         if os.name == "nt":
             raise CaseError("--run needs Linux or macOS")

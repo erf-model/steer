@@ -67,6 +67,18 @@ def last_plot(folder):
     return max(p, key=lambda d: int(re.search(r"\d+$", d)[0])) if p else None
 
 
+def hold_height(zi, floor):
+    """The height above ground from which a column is held to HRRR: HRRR's boundary-layer height, at least the floor."""
+    return np.maximum(zi, floor)
+
+
+def no_ground(hr, a, name):
+    """Refuse a stable hour that is to take the ground's temperature from a cut-out that has none."""
+    if a.stable_surface == "temperature" and hr.ground_theta() is None and np.median(hr.heat_flux()[hr.near]) < 0:
+        raise CaseError(f"{name}: the ground cools (stable hour) and this cut-out has no ground temperature (it was "
+                        "made before the tool kept it); give a cut-out that has one, or --stable-surface heat_flux")
+
+
 def layers_top(n):
     return DZ0 * (STRETCH ** n - 1) / (STRETCH - 1)
 
@@ -174,9 +186,28 @@ def setup(a):
     th = hr.mean_theta(HALF, zero, hz)
     q = hr.heat_flux()
     qm = float(np.median(q[m]))
-    for name, v, fmt in (("zi", hr.zi, "%.2f"), ("z0", hr.z0, "%.5f"), ("flux", q, "%.6f")):
+    # The hold on the wind and turbulence starts at HRRR's boundary-layer height, and no lower than the floor: in
+    # four night hours over steep ground a patch held from a shallow HRRR layer did not become steady, and did with a
+    # floor of 300 m (docs/walkthroughs/weather_model.rst). The convection closure keeps HRRR's own height
+    # (hrrr_zi.xyq).
+    maps = [("zi", hr.zi, "%.2f"), ("z0", hr.z0, "%.5f"), ("flux", q, "%.6f")]
+    hold = "zi"
+    if a.hold_floor > 0:
+        hold = "zi_hold"
+        maps.append((hold, hold_height(hr.zi, a.hold_floor), "%.2f"))
+    # A stable hour (the ground cools in the median over the patch): the surface layer takes the ground's temperature
+    # from HRRR. A heat flux given to a stable surface layer has no friction velocity where the wind is light.
+    ground = ["bc.surface_stability=heat_flux", f"bc.surface_heat_flux={qm:.4f}"]
+    if qm < 0 and a.stable_surface == "temperature":
+        no_ground(hr, a, a.hrrr or npz)
+        theta_s = hr.ground_theta()
+        maps.append(("thetas", theta_s, "%.4f"))
+        ground = ["bc.surface_stability=surface_temperature", "bc.surface_temperature_file=../hrrr_thetas.xyq",
+                  "bc.surface_stable_functions=qnse", "bc.surface_ustar_min=1.e-4"]
+    for name, v, fmt in maps:
         np.savetxt(os.path.join(out, f"hrrr_{name}.xyq"), np.column_stack([hr.x, hr.y, v]), fmt=f"%.3f %.3f {fmt}",
-                   header=f"x y {name}: HRRR points, metres from the centre (zi, z0 in m; flux in K m/s)")
+                   header=f"x y {name}: HRRR points, metres from the centre (zi, zi_hold, z0 in m; flux in K m/s; "
+                          "thetas in K)")
 
     # terrain files from the STEER case tool
     tmp = os.path.join(out, "_tool")
@@ -228,12 +259,13 @@ surface: {{roughness: 0.05}}
         "", "# Temperature: held to HRRR's; its buoyancy, or HRRR's pressure gradient, which contains it",
         "simplec.theta=" + ("frozen" if a.pressure_gradient else "frozen_buoyant"), f"forcing.theta0={round(th[1])}.",
         "bc.theta_profile_z=" + " ".join(f"{h}." for h in hz), "bc.theta_profile=" + " ".join(f"{v:.3f}" for v in th),
-        "", "# Wind and turbulence above HRRR's boundary-layer height: held to HRRR's, w towards zero",
+        "", "# Wind and turbulence above HRRR's boundary-layer height"
+        + (f", and no lower than {a.hold_floor:g} m above ground" if a.hold_floor > 0 else "")
+        + ": held to HRRR's, w towards zero",
         "bc.rayleigh_fields=u v w tke", "bc.rayleigh_reference=parent", "bc.rayleigh_height=above_ground",
-        "bc.rayleigh_zi_file=../hrrr_zi.xyq", "bc.rayleigh_zi_factor=1.", "bc.rayleigh_zi_depth=1.",
+        f"bc.rayleigh_zi_file=../hrrr_{hold}.xyq", "bc.rayleigh_zi_factor=1.", "bc.rayleigh_zi_depth=1.",
         "bc.rayleigh_parent_w=zero",
-        "", "# Ground", "bc.surface_z0_file=../hrrr_z0.xyq", "bc.surface_stability=heat_flux",
-        f"bc.surface_heat_flux={qm:.4f}", "bc.surface_heat_flux_file=../hrrr_flux.xyq",
+        "", "# Ground", "bc.surface_z0_file=../hrrr_z0.xyq", *ground, "bc.surface_heat_flux_file=../hrrr_flux.xyq",
         "", "# Turbulence", "turb.tke_floor=1e-06", "turb.max_geom_lscale=100.", "turb.realizability=0.309",
         "turb.nut_relax=0.5", f"turb.long_tail_length={a.long_tail:g}.", "turb.convective=zi_balance",
         "turb.convective_zi_file=../hrrr_zi.xyq", "convection.hybrid_sigma_max=0.1",
@@ -255,7 +287,8 @@ surface: {{roughness: 0.05}}
 
     info = dict(lat=lat0, lon=lon0, valid=f"{valid:%Y-%m-%d %H:%M}", cycle=f"{cycle:%Y-%m-%d %H:%M}", lead=a.lead,
                 hrrr_file=a.hrrr, layers=layers, top=round(top, 2), zero_level=zero,
-                pressure_gradient=a.pressure_gradient, long_tail=a.long_tail)
+                pressure_gradient=a.pressure_gradient, long_tail=a.long_tail, hold_floor=a.hold_floor,
+                stable_surface=a.stable_surface, surface=ground[0].split("=")[1])
     with open(os.path.join(out, "case.json"), "w") as f:
         json.dump(info, f, indent=1)
     with open(os.path.join(out, "run.sh"), "w") as f:
@@ -270,9 +303,16 @@ surface: {{roughness: 0.05}}
           f"{layers} layers up to {top:.0f} m")
     print(f"HRRR over the patch: boundary layer {zi.min():.0f} to {zi.max():.0f} m, heat flux {qm:.3f} K m/s, "
           f"roughness {z0:.3f} m")
-    if qm < 0:
-        print("WARNING: the ground cools (stable hour). The one stable hour tried so far did not reach a steady wind: "
-              "the surface layer aborted. Read the log before using the result.")
+    if a.hold_floor > 0 and (zi < a.hold_floor).any():
+        print(f"the hold starts at {a.hold_floor:g} m above ground, not at HRRR's boundary-layer height, at "
+              f"{100 * np.mean(zi < a.hold_floor):.0f} % of HRRR's points over the patch (--hold-floor)")
+    if ground[0].endswith("=surface_temperature"):
+        print("the ground cools (stable hour): the surface layer takes the ground's temperature from HRRR "
+              "(--stable-surface)")
+    elif qm < 0:
+        print("WARNING: the ground cools (stable hour) and the surface layer takes HRRR's heat flux (--stable-surface "
+              "heat_flux). One such hour over mountains stopped in the surface layer. Read the log before using the "
+              "result.")
     elif (q[m] < 0).any():
         print(f"note: the ground cools at {100 * np.mean(q[m] < 0):.0f} % of HRRR's points over the patch")
     low = hr.h[:, m] < 3000.0

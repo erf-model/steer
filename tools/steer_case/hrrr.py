@@ -52,7 +52,7 @@ def fetch(cycle, lead, lat0, lon0, out, grib_dir):
     res, cut = {}, None
     for product, search, prefix in (
             ("nat", r":(UGRD|VGRD|HGT|TMP|SPFH|PRES|VVEL|DZDT|TKE|CLMR|CLWMR):\d+ hybrid level", "nat_"),
-            ("sfc", r":(SHTFL|LHTFL|FRICV|HPBL|SFCR):|:HGT:surface|:(TMP|SPFH):2 m|:PRES:surface|:(UGRD|VGRD):10 m",
+            ("sfc", r":(SHTFL|LHTFL|FRICV|HPBL|SFCR):|:HGT:surface|:(TMP|SPFH):2 m|:(PRES|TMP):surface|:(UGRD|VGRD):10 m",
              "sfc_")):
         try:
             h = Herbie(cycle, model="hrrr", product=product, fxx=lead, save_dir=grib_dir, verbose=False)
@@ -73,7 +73,11 @@ def fetch(cycle, lead, lat0, lon0, out, grib_dir):
                 res["lat"], res["lon"] = lat[cut], lon[cut]
             for name in ds.data_vars:
                 a = ds[name].values
-                res[prefix + name] = a[(slice(None),) + cut] if a.ndim == 3 else a[cut]
+                key = "sfc_tskin" if prefix + name == "sfc_t" else prefix + name     # the ground's temperature
+                res[key] = a[(slice(None),) + cut] if a.ndim == 3 else a[cut]
+    absent = [k for k in NEEDED + ["sfc_tskin"] if k not in res]
+    if absent:                                 # the GRIB library named a field otherwise, or the file lacks it
+        raise CaseError(f"the HRRR download for cycle {cycle} UTC, forecast hour {lead}, has no {', '.join(absent)}")
     np.savez_compressed(out + ".part.npz", **res)
     os.replace(out + ".part.npz", out)         # never half a file under the final name
 
@@ -180,6 +184,14 @@ class Hrrr:
         rho = ps / (RD * T2 * (1 + 0.61 * q2))
         thv2 = T2 * (1e5 / (ps * np.exp(-G * 2 / (RD * T2)))) ** KAPPA * (1 + 0.61 * q2)
         return s("ishf") / (rho * CP) * (1e5 / ps) ** KAPPA * (1 + 0.61 * q2) + 0.61 * thv2 * s("slhtf") / (rho * LV)
+
+    def ground_theta(self):
+        """The ground's virtual potential temperature (K) from HRRR's ground temperature and surface pressure, with the
+        2 m humidity. None for a cut-out made before the download kept the ground temperature."""
+        if "sfc_tskin" not in self.d:
+            return None
+        s = lambda name: self.d["sfc_" + name].ravel()
+        return s("tskin") * (1e5 / s("sp")) ** KAPPA * (1 + 0.61 * s("sh2"))
 
     def pressure_force(self):
         """-(1/rho) grad p at constant altitude, added to the tables as pgx and pgy.

@@ -59,17 +59,22 @@ def name_of(valid):
     return f"{valid:%Y%m%d_%H}"
 
 
+BEFORE = dict(hold_floor=0.0, stable_surface="heat_flux")     # hours written before these options had neither
+
+
 def setup(a):
     """Write the folder a.out: hours.json, the terrain, one case per hour and run.sh. A set-up that stopped goes on
     with the same request."""
     out = os.path.abspath(a.out)
     hours = [dict(name=name_of(v), valid=f"{v:{TIME}}", lead=n) for v, n in hours_of(a)]
-    request = dict(lat=a.lat, lon=a.lon, hours=hours, long_tail=a.long_tail, pressure_gradient=a.pressure_gradient,
+    request = dict(lat=a.lat, lon=a.lon, hours=hours, long_tail=a.long_tail, hold_floor=a.hold_floor,
+                   stable_surface=a.stable_surface, pressure_gradient=a.pressure_gradient,
                    max_iterations=a.max_iterations)
     asked = os.path.join(out, "hours.json")
     if os.path.exists(asked):
-        if read(out, "--out") != request:
-            raise CaseError(f"--out: {out} holds another sequence (hours.json); give another folder")
+        if {**BEFORE, **read(out, "--out")} != request:
+            raise CaseError(f"--out: {out} holds another sequence (hours.json); give another folder (hours written "
+                            "before --hold-floor go on with --hold-floor 0 --stable-surface heat_flux)")
     elif os.path.isdir(out) and os.listdir(out):
         raise CaseError(f"--out: {out} is not empty and holds no sequence; give another folder")
     if a.hrrr_dir:
@@ -77,6 +82,9 @@ def setup(a):
         if missing:
             raise CaseError(f"--hrrr-dir: {a.hrrr_dir} has no {', '.join(missing)} (one cut-out for each hour, named by "
                             "its valid time, YYYYMMDD_HH.npz)")
+        for h in hours:                    # before anything is written: the folder can take the request again
+            npz = os.path.join(a.hrrr_dir, h["name"] + ".npz")
+            hrrr_case.no_ground(hrrr.Hrrr(npz, a.lat, a.lon), a, npz)
     os.makedirs(out, exist_ok=True)
     write_json(asked, request)
 
@@ -140,7 +148,10 @@ def write_json(path, content):
 def read(folder, option="--case"):
     try:
         with open(os.path.join(folder, "hours.json")) as f:
-            return json.load(f)
+            request = json.load(f)
+        if not isinstance(request, dict):
+            raise ValueError
+        return request
     except FileNotFoundError:
         raise CaseError(f"{option}: {folder} has no hours.json (a folder that make_hrrr_hours.py wrote)")
     except ValueError:

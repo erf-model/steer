@@ -59,7 +59,7 @@ def cut_out(n=19, **change):
     d = dict(lat=lat, lon=lon, nat_u=full(10), nat_v=full(0), nat_w=full(0), nat_gh=z, nat_t=full(290),
              nat_pres=8.5e4 * np.exp(-9.81 * (z - 1500.0) / (287.04 * tv)), nat_q=full(0), nat_tke=full(0.5),
              nat_clwmr=full(0), sfc_orog=ground, sfc_fsr=flat(0.1), sfc_fricv=flat(0.4), sfc_blh=flat(900),
-             sfc_ishf=flat(200), sfc_slhtf=flat(0), sfc_t2m=flat(290), sfc_sh2=flat(0),
+             sfc_ishf=flat(200), sfc_slhtf=flat(0), sfc_t2m=flat(290), sfc_sh2=flat(0), sfc_tskin=flat(292),
              sfc_u10=flat(8), sfc_v10=flat(0))
     d.update(change)
     d.setdefault("sfc_sp", d["nat_pres"][0] * math.exp(9.81 * HEIGHTS[0] / (287.04 * tv)))
@@ -231,6 +231,7 @@ class FetchTests(Folder):
                 self.product = product
 
             def xarray(self, search, remove_grib):
+                calls.append(search)
                 value = lambda a: types.SimpleNamespace(values=a)
 
                 class Set(dict):
@@ -238,7 +239,9 @@ class FetchTests(Folder):
                     latitude, longitude = value(c["lat"]), value(c["lon"] % 360.0)
 
                 names = [k for k in c if k.startswith(self.product + "_")]
-                return [Set({k[4:]: value(c[k]) for k in names[::2]}), Set({k[4:]: value(c[k]) for k in names[1::2]})]
+                short = lambda k: "t" if k == "sfc_tskin" else k[4:]     # cfgrib's name of TMP:surface
+                return [Set({short(k): value(c[k]) for k in names[::2]}),
+                        Set({short(k): value(c[k]) for k in names[1::2]})]
 
         return types.SimpleNamespace(Herbie=Herbie), calls, c
 
@@ -247,11 +250,26 @@ class FetchTests(Folder):
         path = os.path.join(self.dir, "got.npz")
         with mock.patch.dict(sys.modules, herbie=module, cfgrib=types.ModuleType("cfgrib")):
             hrrr.fetch("2024-02-27 20:00", 1, LAT, LON, path, self.dir)
-        self.assertEqual(calls, [("2024-02-27 20:00", "hrrr", p, 1) for p in ("nat", "sfc")])
+        self.assertEqual(calls[::2], [("2024-02-27 20:00", "hrrr", p, 1) for p in ("nat", "sfc")])
+        lines = (":TMP:surface:1 hour fcst", ":TMP:2 m above ground:1 hour fcst", ":PRES:surface:1 hour fcst",
+                 ":HGT:surface:1 hour fcst", ":SHTFL:surface:1 hour fcst", ":HPBL:surface:1 hour fcst")
+        for line in lines:                                       # the lines of HRRR's index the surface search takes
+            self.assertRegex(line, calls[3])
+        for line in (":TMP:500 mb:1 hour fcst", ":TMP:1 hybrid level:1 hour fcst", ":DPT:2 m above ground:"):
+            self.assertNotRegex(line, calls[3])
         got = np.load(path)
         self.assertEqual(set(got.files), set(c))
         np.testing.assert_array_equal(got["nat_gh"], c["nat_gh"][:, 11:-11, 11:-11])   # 19 points to each side of 61
         np.testing.assert_allclose(got["lon"], c["lon"][11:-11, 11:-11])
+
+    def test_a_download_without_a_field(self):
+        module, calls, c = self.herbie()
+        del c["sfc_tskin"]
+        path = os.path.join(self.dir, "got.npz")
+        with mock.patch.dict(sys.modules, herbie=module, cfgrib=types.ModuleType("cfgrib")), \
+                self.assertRaisesRegex(CaseError, "has no sfc_tskin"):
+            hrrr.fetch("2024-02-27 20:00", 1, LAT, LON, path, self.dir)
+        self.assertFalse(os.path.exists(path))
 
     def test_too_near_the_edge(self):
         module = self.herbie(n=18)[0]
@@ -306,7 +324,7 @@ class CaseTests(Folder):
                 "bc.rayleigh_height": "above_ground", "bc.rayleigh_dampcoef": "0.2", "forcing.coriolis": "1",
                 "bc.surface_stability": "heat_flux", "bc.rayleigh_reference": "parent",
                 "bc.rayleigh_fields": "u v w tke", "bc.rayleigh_parent_w": "zero",
-                "bc.rayleigh_zi_file": "../hrrr_zi.xyq", "turb.convective": "zi_balance",
+                "bc.rayleigh_zi_file": "../hrrr_zi_hold.xyq", "turb.convective": "zi_balance",
                 "turb.convective_zi_file": "../hrrr_zi.xyq", "turb.long_tail_length": "150.",
                 "bc.surface_heat_flux_file": "../hrrr_flux.xyq", "bc.surface_z0_file": "../hrrr_z0.xyq",
                 "forcing.latitude": "39.0", "bc.surface_heat_flux": "0.2042", "forcing.theta0": "305.",
@@ -331,10 +349,12 @@ class CaseTests(Folder):
         """Each deck key is in Tests/inputs_reference, which CTest keeps equal to what the solver reads."""
         root = os.path.dirname(os.path.dirname(os.path.abspath(make_hrrr_case.__file__)))
         reference = open(os.path.join(root, "Tests", "inputs_reference"), encoding="utf-8").read()
-        out = self.make()[0]
-        for name in ("p0", "p1", "patch"):
-            for key in read_deck(os.path.join(out, name, "inputs")):
-                self.assertRegex(reference, r"(?m)^\W*%s\b" % key.replace(".", r"\."), key)
+        night = self.make(name="night", sfc_ishf=cut_out()["sfc_ishf"] - 260)[0]
+        self.assertIn("bc.surface_temperature_file", read_deck(os.path.join(night, "patch", "inputs")))
+        for out, names in ((self.make()[0], ("p0", "p1", "patch")), (night, ("patch",))):
+            for name in names:
+                for key in read_deck(os.path.join(out, name, "inputs")):
+                    self.assertRegex(reference, r"(?m)^\W*%s\b" % key.replace(".", r"\."), key)
 
     def test_a_deep_boundary_layer(self):
         """zi = 2900 m over 303 m of relief: a top above 4653 m, and nothing held below 2900 m."""
@@ -373,11 +393,97 @@ class CaseTests(Folder):
         self.assertRegex(text, r"max_iterations\s*= 7\n")
         self.assertEqual(json.load(open(os.path.join(out, "case.json")))["cycle"], "2024-02-27 18:00")
 
+    def test_the_hold_floor(self):
+        """The hold starts at HRRR's boundary-layer height and no lower than the floor; the convection closure
+        keeps HRRR's own height. Numbers by hand: heights of 40, 250 and 900 m with a floor of 300 m."""
+        np.testing.assert_array_equal(hrrr_case.hold_height(np.array([40.0, 250.0, 300.0, 900.0]), 300.0),
+                                      [300.0, 300.0, 300.0, 900.0])
+        c = cut_out()
+        blh = np.full_like(c["sfc_blh"], 900.0)
+        blh[:, : blh.shape[1] // 2] = 40.0                     # a shallow layer over the western half
+        out, text = self.make(name="floor", sfc_blh=blh)
+        zi = np.loadtxt(os.path.join(out, "hrrr_zi.xyq"))
+        held = np.loadtxt(os.path.join(out, "hrrr_zi_hold.xyq"))
+        np.testing.assert_array_equal(zi[:, :2], held[:, :2])
+        self.assertEqual(sorted(set(zi[:, 2])), [40.0, 900.0])
+        self.assertEqual(sorted(set(held[:, 2])), [300.0, 900.0])
+        np.testing.assert_array_equal(held[:, 2], np.maximum(zi[:, 2], 300.0))
+        deck = open(os.path.join(out, "patch", "inputs")).read()
+        self.assertRegex(deck, r"bc.rayleigh_zi_file\s*= ../hrrr_zi_hold.xyq\n")
+        self.assertRegex(deck, r"turb.convective_zi_file\s*= ../hrrr_zi.xyq\n")
+        self.assertIn("no lower than 300 m above ground", deck)
+        self.assertRegex(text, r"the hold starts at 300 m above ground.* at 45 % of HRRR's points")
+        self.assertEqual(json.load(open(os.path.join(out, "case.json")))["hold_floor"], 300.0)
+        # another floor, and none: the deck of before the option, HRRR's height everywhere
+        out, text = self.make("--hold-floor", "120", name="floor120", sfc_blh=blh)
+        self.assertEqual(sorted(set(np.loadtxt(os.path.join(out, "hrrr_zi_hold.xyq"))[:, 2])), [120.0, 900.0])
+        out, text = self.make("--hold-floor", "2000", name="floor2000", sfc_blh=blh)   # the largest floor
+        self.assertEqual(set(np.loadtxt(os.path.join(out, "hrrr_zi_hold.xyq"))[:, 2]), {2000.0})
+        out, text = self.make("--hold-floor", "0", name="nofloor", sfc_blh=blh)
+        self.assertFalse(os.path.exists(os.path.join(out, "hrrr_zi_hold.xyq")))
+        deck = open(os.path.join(out, "patch", "inputs")).read()
+        self.assertRegex(deck, r"bc.rayleigh_zi_file\s*= ../hrrr_zi.xyq\n")
+        self.assertNotIn("no lower than", deck)
+        self.assertNotIn("the hold starts at", text)
+
+    def test_the_ground_of_a_stable_hour(self):
+        """An hour whose ground cools takes HRRR's ground temperature; other hours, and --stable-surface heat_flux,
+        the heat flux. theta_s by hand: 280 K and 285 K at the cut-out's surface pressure with 0.01 kg/kg of vapour."""
+        c = cut_out()
+        skin = np.full_like(c["sfc_tskin"], 280.0)
+        skin[:, : skin.shape[1] // 2] = 285.0
+        night = dict(sfc_ishf=c["sfc_ishf"] - 260, sfc_tskin=skin, sfc_sh2=np.full_like(skin, 0.01))
+        np.testing.assert_allclose(c["sfc_sp"], 8.5e4)
+        out, text = self.make(name="stable", **night)
+        theta_s = np.loadtxt(os.path.join(out, "hrrr_thetas.xyq"))
+        np.testing.assert_array_equal(theta_s[:, :2], np.loadtxt(os.path.join(out, "hrrr_flux.xyq"))[:, :2])
+        factor = (1.0e5 / 8.5e4) ** 0.2857 * 1.0061             # 1.04753 * 1.0061
+        self.assertEqual(sorted(set(theta_s[:, 2])), [round(280.0 * factor, 4), round(285.0 * factor, 4)])
+        self.assertAlmostEqual(theta_s[:, 2].min(), 295.097, delta=0.005)   # 280 * 1.05392
+        west, east = theta_s[theta_s[:, 0] < -6000.0, 2], theta_s[theta_s[:, 0] > 6000.0, 2]
+        self.assertEqual((set(west), set(east)), ({round(285.0 * factor, 4)}, {round(280.0 * factor, 4)}))
+        deck = open(os.path.join(out, "patch", "inputs")).read()
+        for key, value in (("bc.surface_stability", "surface_temperature"),
+                           ("bc.surface_temperature_file", "../hrrr_thetas.xyq"),
+                           ("bc.surface_stable_functions", "qnse"), ("bc.surface_ustar_min", "1.e-4"),
+                           ("bc.surface_heat_flux_file", "../hrrr_flux.xyq")):
+            self.assertRegex(deck, rf"(?m)^{key}\s*= {value}$")
+        self.assertNotRegex(deck, r"(?m)^bc.surface_heat_flux\s*=")
+        self.assertIn("the surface layer takes the ground's temperature from HRRR", text)
+        self.assertNotIn("WARNING: the ground cools", text)
+        info = json.load(open(os.path.join(out, "case.json")))
+        self.assertEqual((info["stable_surface"], info["surface"]), ("temperature", "surface_temperature"))
+        # the flux form of before the option
+        out, text = self.make("--stable-surface", "heat_flux", name="flux", **night)
+        deck = open(os.path.join(out, "patch", "inputs")).read()
+        self.assertRegex(deck, r"(?m)^bc.surface_stability\s*= heat_flux$")
+        self.assertRegex(deck, r"(?m)^bc.surface_heat_flux\s*= -0\.\d+$")
+        for word in ("surface_temperature", "qnse", "ustar_min"):
+            self.assertNotIn(word, deck)
+        self.assertFalse(os.path.exists(os.path.join(out, "hrrr_thetas.xyq")))
+        self.assertEqual(json.load(open(os.path.join(out, "case.json")))["surface"], "heat_flux")
+        # a daytime hour keeps the flux whatever the ground's temperature
+        out, text = self.make(name="day", sfc_tskin=skin)
+        self.assertRegex(open(os.path.join(out, "patch", "inputs")).read(), r"(?m)^bc.surface_stability\s*= heat_flux$")
+        self.assertFalse(os.path.exists(os.path.join(out, "hrrr_thetas.xyq")))
+        self.assertNotIn("the ground cools", text)
+        # a cut-out of before the download kept the ground's temperature
+        old = cut_out(sfc_ishf=c["sfc_ishf"] - 260)
+        del old["sfc_tskin"]
+        path = os.path.join(self.dir, "old.npz")
+        np.savez(path, **old)
+        args = ["--lat", LAT, "--lon", LON, "--valid", "2024-02-27 21:00", "--hrrr", path, "--out"]
+        with self.assertRaisesRegex(CaseError, "has no ground temperature.*--stable-surface heat_flux"):
+            self.command(*args, os.path.join(self.dir, "oldnight"))
+        self.assertIn("WARNING: the ground cools",
+                      self.command(*args, os.path.join(self.dir, "oldflux"), "--stable-surface", "heat_flux")[1])
+
     def test_warnings(self):
         c = cut_out()
         cloud = c["nat_clwmr"].copy()
         cloud[4] = 1e-4
-        self.assertIn("WARNING: the ground cools", self.make(name="night", sfc_ishf=c["sfc_ishf"] - 260)[1])
+        self.assertIn("WARNING: the ground cools", self.make("--stable-surface", "heat_flux", name="night",
+                                                             sfc_ishf=c["sfc_ishf"] - 260)[1])
         self.assertIn("cloud water", self.make(name="cloud", nat_clwmr=cloud)[1])
         cloud[4], cloud[7] = 0.0, 1e-4                          # cloud at 12 km does not matter
         self.assertNotIn("cloud water", self.make(name="cirrus", nat_clwmr=cloud)[1])
@@ -389,6 +495,9 @@ class CaseTests(Folder):
                               ({"--valid": "2024-02-27"}, "--valid = '2024-02-27'"),
                               ({"--valid": "2024-02-27 21:30"}, "whole hours"), ({"--lead": 0}, "--lead = 0"),
                               ({"--long-tail": -1}, "--long-tail"), ({"--long-tail": "nan"}, "--long-tail"),
+                              ({"--hold-floor": -1}, "--hold-floor"), ({"--hold-floor": "nan"}, "--hold-floor"),
+                              ({"--stable-surface": "skin"}, "--stable-surface = skin"),
+                              ({"--hold-floor": 2001}, "--hold-floor"), ({"--hold-floor": 250.5}, "--hold-floor"),
                               ({"--ranks": 2}, "are for --run"), ({"--compare": ""}, "--compare needs a case"),
                               ({"--max-iterations": 0}, "--max-iterations"),
                               ({"--hrrr": "/no/file"}, "--hrrr: no file"),
@@ -402,7 +511,9 @@ class CaseTests(Folder):
         self.make(name="twice")
         with self.assertRaisesRegex(CaseError, "already holds a case"):
             self.make(name="twice")
-        for args, words in ((["--long-tail", 30, "--run"], "leave out --long-tail"), ([], "say what to do")):
+        for args, words in ((["--long-tail", 30, "--run"], "leave out --long-tail"), ([], "say what to do"),
+                            (["--hold-floor", 30, "--run"], "leave out --hold-floor"),
+                            (["--stable-surface", "heat_flux", "--run"], "leave out --stable-surface")):
             with self.assertRaisesRegex(CaseError, words):
                 self.command("--case", self.dir, *args)
         with open(npz, "wb") as f:
