@@ -222,6 +222,16 @@ CASES = [
      "mesh.hierarchy_levels = 2\nmesh.hierarchy_ratio = 3\nmesh.max_grid_size = 8\nsteady.sequencing = 1\n",
      ["E mesh.hierarchy_ratio values"], ["I mesh.hierarchy_levels", "E steady.sequencing", "E mesh.n_cell"]),
     ("sequencing_needs_levels", "solve", "steady.sequencing = 1\n", ["E steady.sequencing hierarchy"], []),
+    ("plot_interval_ok", "solve", "steady.plot_interval = 200\n", [], ["E steady.plot_interval"]),
+    ("plot_interval_zero_anywhere", "solve", "steady.plot_interval = 0\nio.write_plotfile = 0\nsteady.sequencing = 1\n"
+     "mesh.hierarchy_levels = 2\nmesh.max_grid_size = 8\n", [], ["E steady.plot_interval"]),
+    ("plot_interval_negative", "solve", "steady.plot_interval = -1\n", ["E steady.plot_interval values"], []),
+    ("plot_interval_no_plotfile", "solve", "steady.plot_interval = 5\nio.write_plotfile = 0\n",
+     ["E steady.plot_interval steady"], []),
+    ("plot_interval_sequencing", "solve", "steady.plot_interval = 5\nsteady.sequencing = 1\nmesh.hierarchy_levels = 2\n"
+     "mesh.max_grid_size = 8\n", ["E steady.plot_interval steady"], []),
+    ("plot_interval_unsteady", "solve", "steady.plot_interval = 5\nsteady.stage = unsteady\nunsteady.dt = 1\n"
+     "unsteady.stop_time = 10\n", ["E steady.plot_interval unsteady"], []),
     ("sequencing_ok", "solve", "steady.sequencing = 1\nmesh.hierarchy_levels = 2\nmesh.max_grid_size = 8\n",
      [], ["E steady.sequencing"]),
     ("sequencing_drop_above_total", "solve",

@@ -226,6 +226,20 @@ std::string run_domain (const DomainRole& role)
     if (solve) {
         for (auto& e : check_sequencing_options(seq, sopt.criterion, in.mesh)) { err.push_back(std::move(e)); }
     }
+    if (sopt.plot_interval > 0) {
+        // steady.plot_interval: the plotfiles of the single steady run's loop (below). The other loops
+        // (the unsteady run's, a joint run's exchanges, the coarse levels of grid sequencing) do not write them.
+        if (unsteady) {
+            err.emplace_back("steady.plot_interval has no effect with steady.stage = unsteady (unsteady.plot_interval "
+                             "writes the plotfiles of an unsteady run)");
+        } else if (solve) {
+            if (in.io.write_plotfile != 1) { err.emplace_back("steady.plot_interval > 0 needs io.write_plotfile = 1"); }
+            if (seq.enabled) { err.emplace_back("steady.plot_interval > 0 is not supported with steady.sequencing = 1"); }
+            if (role.nests != nullptr && nest == nullptr) {
+                err.emplace_back("steady.plot_interval > 0 is not supported with nest.names (a joint run)");
+            }
+        }
+    }
     if (unsteady) {
         // The steady stop and its monitors are not the stop of an unsteady run (TimeDriver.H).
         for (const auto& k : sopt.given) {
@@ -1678,6 +1692,11 @@ std::string run_domain (const DomainRole& role)
             const bool last = (v.status != SteadyStatus::NotSteady
                                || static_cast<int>(driver.history().records.size()) >= sopt.max_iterations);
             log.print(driver, simplec_stage, last, "", newton_stage);
+            // steady.plot_interval: the state after this iteration, before the next one starts. The last
+            // iteration has the run's own plotfile (finish, below).
+            if (sopt.plot_interval > 0 && !last && driver.history().records.size() % sopt.plot_interval == 0) {
+                write_full_plotfile(phys_time);
+            }
             if (v.status != SteadyStatus::NotSteady) { break; }
         }
         bool joint_pass = false;   // the outputs after the joint run (JointRun.H)

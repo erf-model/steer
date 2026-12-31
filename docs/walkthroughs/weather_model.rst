@@ -244,11 +244,9 @@ field puts the first level about 2 m higher than its 10 m wind implies.
 Set-up options are refused with ``--case``: change ``patch/inputs`` and use ``--run`` again. ``compare.txt`` holds the comparison: the 10 m wind, and
 the wind by height above each model's ground, 2.5 km or more inside the patch's sides.
 
-After 1200 iterations, a patch whose residual has fallen by less than 30 % in 600 iterations is stopped, unless
-:math:`r \le 10^{-4}` already. The tool then says so, exits with status 2 and leaves no wind
-(in ``make_hrrr_hours.py``, :ref:`below <hrrr-hours>`, the hour then keeps its mass-consistent wind). A patch that reaches
-``steady.max_iterations`` without a steady verdict does leave a wind, with a warning. A patch that diverged is refused,
-though STEER ends such a run with status 0.
+A patch that STEER does not declare steady is stopped by the tool when its residual no longer falls, and its wind
+is kept where it has stopped moving (:ref:`below <hrrr-kept-wind>`). A patch that diverged is refused, though STEER
+ends such a run with status 0.
 
 .. list-table:: Two hours run with the command above and ``--hold-floor 0`` (4 ranks)
    :header-rows: 1
@@ -285,6 +283,115 @@ existed, with the hold from HRRR's boundary-layer height everywhere, and were no
 The long tail is 150 m here. That value was chosen by the wind up to 300 m in one night hour over flat ground in
 Oklahoma. In a column test against large-eddy simulations it cooled the ground too fast, and 30 m or none was closer
 (:doc:`../turbulence_model`). Try smaller values if the wind near the ground is too well mixed.
+
+.. _hrrr-kept-wind:
+
+A patch that is not declared steady
+-----------------------------------
+
+STEER declares a run steady when every residual norm is below its limit (:doc:`../solution_algorithm`). Two kinds of
+patch do not get there although their wind no longer changes:
+
+- **Frozen.** The residual :math:`r` is below :math:`10^{-4}` and no longer falls, but one norm stays above its own
+  limit (``steady.residual_tol``, 5e-5). STEER then iterates to ``steady.max_iterations`` on a field that does not
+  move.
+- **Stalled.** :math:`r` stays above :math:`10^{-4}` because a small number of cells keep changing.
+
+The tool handles both in the same way. While the patch runs, STEER writes a plotfile every 200 iterations
+(``steady.plot_interval``, given on the command line; the deck is not changed), and the tool looks at the log at
+each of them. The STEER of ``--steer`` must know that key: one built before it existed is refused with a message
+that says so.
+
+.. list-table:: When the tool stops a patch (each value is a median over rows of the log, so one row does not decide)
+   :header-rows: 1
+   :widths: 14 86
+
+   * - Stop
+     - Rule, at iteration :math:`n`, a multiple of 200
+   * - frozen
+     - :math:`r \le 10^{-4}` over the last 200 iterations and over the 200 iterations that ended 400 iterations
+       earlier, and :math:`r` has fallen by less than a tenth between the two
+   * - stalled
+     - :math:`n \ge 1200`, :math:`r > 10^{-4}` over the last 200 iterations, and the largest of the three velocity
+       residuals over the last 200 iterations is above 0.7 of its value over the 200 iterations that ended 600
+       iterations earlier
+
+A run is stopped only once a later row is in the log, so the plotfile of iteration :math:`n` is whole, and not when
+STEER's own verdict is already in the log.
+
+For a patch that was stopped, and for one that reached ``steady.max_iterations``, the tool then compares the last
+three states (the stop's and the two before it, 200 iterations apart; four states when the run ended by itself
+between two of them, so that they span 400 iterations or more). At every cell it takes the largest change of the
+horizontal wind, as a vector, between any two of the states, and in every column the largest over the levels. It
+counts the columns in which that is above 0.25, 0.5 and 1 m/s. A wind that turns at one speed is counted.
+
+.. list-table:: The three verdicts
+   :header-rows: 1
+   :widths: 22 78
+
+   * - Verdict
+     - Meaning
+   * - ``steady``
+     - STEER's own verdict
+   * - ``steady with care``
+     - Not declared steady by STEER; at most 1 % of the columns changed by more than 0.25 m/s over the three
+       states. The wind of the last state is kept and compared with HRRR
+   * - ``not steady``
+     - More than 1 % of the columns did, or the states could not be compared (a run of fewer than 401
+       iterations, a plotfile that cannot be read). ``make_hrrr_case.py`` exits with status 2 for a stopped patch;
+       in ``make_hrrr_hours.py`` the hour keeps its mass-consistent wind
+
+``patch/outcome.json`` holds the verdict, the iteration, the reason and the counts, and the first line of
+``compare.txt`` repeats them. The plotfiles of the earlier states are deleted once they have been compared. The
+last state of a stopped patch that is not steady stays in ``patch/`` to be looked at; ``--compare`` refuses it.
+
+What the counts say, and what they do not:
+
+- They say that the wind has stopped changing, between three states of one run. They do not say that it is right, and
+  a residual that is not small means the equations are not satisfied everywhere.
+- **Cycles.** Three states 200 iterations apart do not see every cycle. One whose period is 200 iterations or a
+  whole fraction of it (100, 67, 50, ...) is not seen at all. One of 400, 133 or 80 iterations is seen at some
+  phases and not at others. A cycle of 430 iterations, the period seen in one night hour over a ridge, shows
+  between 22 % and 99 % of its range, 70 % on average. Cycles longer than about 1200 iterations show less than half.
+- **Slow drift.** A column that drifts by up to 0.25 m/s in 400 iterations is counted as still. If that drift decayed
+  at the rates of the stop rules (a tenth in 400 iterations, three tenths in 600), the wind there could still be 1 to
+  2 m/s from its end state. A flat :math:`r` does not rule a drift out: it is a norm over all cells.
+- **The share ignores the size.** Up to 1 % of the columns (400 of 40,000) may still move by any amount. The largest
+  change and its height are in the note and in ``outcome.json``; read them.
+- **A stop can come too early.** A patch whose residual falls slowly, or falls again after a flat stretch, may be
+  stopped although STEER would have declared it steady later within ``steady.max_iterations``: for the stalled
+  rule, a fall slower than three tenths in 600 iterations at iteration 1200 or later; for the frozen rule, slower
+  than a tenth in 400 iterations once :math:`r \le 10^{-4}`. Before, a patch with :math:`r \le 10^{-4}` was never
+  stopped. Such a patch now ends earlier, as steady with care or not steady, where it ended as steady or as not steady
+  at the last iteration. Rows with much scatter make an early stop more likely: each value is a median over 20
+  rows.
+- **A stop can be missed.** A patch whose :math:`r` stays above :math:`10^{-4}` because of the turbulence or
+  temperature norm, while the velocity residuals fall, runs to ``steady.max_iterations``. Only time is lost: its
+  states are compared at the end.
+- The limits (0.25 m/s, 1 % of columns, the 0.9 and 0.7 of the stop rules) are fixed in the tool
+  (``MOVING``, ``MOST`` and ``ended`` in ``tools/steer_case/hrrr_case.py``); they are not options.
+- A stopped run leaves no checkpoint and no turbulence plotfile. A patch with the blend cannot be restarted in any
+  case (``convection.hybrid_sigma_max`` is refused with ``io.restart``).
+- The plotfiles cost disk space while a patch runs: up to five at a time, about 150 MB each on the patch's mesh.
+- The stall rule acted at any iteration from 1200 on before; it now acts at a multiple of 200. A patch that would
+  have been stopped at iteration 1350 is stopped at 1400.
+
+.. list-table:: Two hours over the Jemez Mountains (35.85° N, 106.28° W, 5 September 2023; 4 ranks). Before: the patch run to its last iteration or stopped as stalled, with no wind kept.
+   :header-rows: 1
+   :widths: 18 41 41
+
+   * - Hour (UTC)
+     - Before
+     - With the stop and the comparison
+   * - 02 (night)
+     - :math:`r` = 1.3e-5 from iteration 500 on, the turbulence-energy norm 9.7e-5; on its way to
+       ``steady.max_iterations`` (4000), ended by hand at 1560
+     - Stopped at iteration 1000, frozen; 0 of 40,000 columns above 0.25 m/s (largest change below 0.001 m/s);
+       steady with care
+   * - 01 (evening)
+     - Stopped at iteration 1200, stalled (:math:`r` 1.0e-3 to 1.2e-3); no wind
+     - Stopped at iteration 1200, stalled; 0 of 40,000 columns above 0.25 m/s (largest change 0.16 m/s, 5 m above
+       ground); steady with care; 10 m wind 4.51 m/s against HRRR's 5.75
 
 .. _hrrr-hold-floor:
 
@@ -590,8 +697,9 @@ The run has two stages, so that a first wind for every hour is there early:
 #. **A first wind for every hour.** The parents of each hour and its mass-consistent wind (below), hour by hour. This
    needs no solve: about 5 s per hour in the check below (6 ranks), against 1 to 7 minutes for a solve there. The
    table then has a wind for every hour, which a fire projection can start from.
-#. **The steady solve of every hour**, in order. Where a patch becomes steady, its wind takes the place of the first
-   one in the table. Where it does not, the hour keeps the mass-consistent wind.
+#. **The steady solve of every hour**, in order. Where a patch becomes steady, or is steady with care
+   (:ref:`above <hrrr-kept-wind>`), its wind takes the place of the first one in the table. Where it does not, the
+   hour keeps the mass-consistent wind.
 
 .. code-block:: bash
 
@@ -618,20 +726,23 @@ either stage. While an hour is run again its row is left out; the rows of the ot
    * - ``valid_utc``, ``lead``
      - The hour and the age of its forecast
    * - ``verdict``
-     - Of the patch. ``pending``: not solved yet; ``steady``; ``not steady`` (stopped as stalled, or
-       ``steady.max_iterations`` reached); ``aborted`` (a run failed)
+     - Of the patch. ``pending``: not solved yet; ``steady``; ``steady with care`` and ``not steady``
+       (:ref:`A patch that is not declared steady <hrrr-kept-wind>`); ``aborted`` (a run failed)
    * - ``iterations``
      - Of the patch; empty while pending and for an aborted hour
    * - ``wind``
-     - Which wind the row holds now. ``mass_consistent``: the first wind. ``solve``: the steady patch. ``none``: the hour
-       has no wind
+     - Which wind the row holds now. ``mass_consistent``: the first wind. ``solve``: the patch, steady or steady with
+       care. ``none``: the hour has no wind
    * - ``steer_10m``, ``hrrr_10m``, ``bias``, ``rms``
      - The 10 m wind of that row's ``wind`` and of HRRR (m/s), as in ``compare.txt`` or ``compare_fast.txt``
    * - ``fast_10m``
      - The 10 m wind of the mass-consistent wind (m/s). It stays when the solve takes the row over, so the two can be
        compared. Empty when that run or its comparison failed
+   * - ``moving``
+     - For a patch that STEER did not declare steady: the percentage of columns whose wind speed changed by more
+       than 0.25 m/s over its last three states. Empty for a steady patch and where there were no states to compare
    * - ``seconds``, ``note``
-     - Time of the hour's runs; why an hour is not steady or was aborted (an error that is not a refusal of the tool
+     - Time of the hour's runs; why an hour is steady with care, not steady or was aborted, with the counts (an error that is not a refusal of the tool
        keeps its Python type), and the divergence of a mass-consistent wind before and after its adjustment
 
 **The mass-consistent wind.** The first stage runs each hour's ``fast`` folder: the patch's mesh
@@ -641,8 +752,8 @@ first guess of the patch as the tool wrote it, so it costs one projection (a lat
 copied to ``fast/inputs``). The result is ``fast/plt00000``, and ``compare_fast.txt`` holds
 its comparison with HRRR. An hour whose parent runs failed has neither wind (``wind`` is ``none``) and is not solved.
 An hour whose mass-consistent run alone failed has no first wind but is still solved.
-The wind of a patch that is not steady is not used: its hour keeps the mass-consistent one. A patch that diverged is
-aborted.
+The wind of a patch that is not steady is not used: its hour keeps the mass-consistent one. That of a patch that is
+steady with care is used. A patch that diverged is aborted.
 
 What this wind is not:
 
@@ -693,7 +804,8 @@ What this wind is not:
      - (off)
      - With ``--run``: run again the hours that have no wind, were aborted, whose patch was stopped, or whose steady
        patch could not be compared. It repeats the same start with the same decks, so it is for failures from outside
-       (a stopped run, a full disk). A stalled patch is run again too, and will most likely stall again
+       (a stopped run, a full disk). A patch that was stopped and is not steady is run again too, and will most likely
+       end in the same way; one that is steady with care is not run again
 
 Hours written before ``--hold-floor`` and ``--stable-surface`` existed have no floor and the heat flux in stable
 hours: a set-up of theirs that stopped goes on with ``--hold-floor 0 --stable-surface heat_flux``, and with other
@@ -773,7 +885,8 @@ Limits
 - Dry air. Choose hours without low cloud or rain.
 - STEER's top is a wall, but HRRR's air rises or sinks through that height. In a solved run the mass this leaves over is taken out evenly
   at the four sides: by 0.07 to 0.43 m/s at every height of ``p1`` in six cases. ``compare.txt`` gives the value.
-- Stable nights are harder: a run may stop without a steady verdict. Read the log before you use the wind. With the
+- Stable nights are harder: a run may end without STEER's steady verdict. Its wind is kept only where it has stopped
+  moving (:ref:`A patch that is not declared steady <hrrr-kept-wind>`); read the counts before you use it. With the
   heat flux at the ground (``--stable-surface heat_flux``), one night hour over mountains stopped in the surface
   layer, where no friction velocity fits the heat flux in one column. With the ground's temperature, the default,
   25 of 29 night hours at two sites were steady, and 28 with the floor as well

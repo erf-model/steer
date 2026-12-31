@@ -674,6 +674,9 @@ Quick reference
    * - ``steady.probes_file``
      - —
      - File of probe points ``x y h`` (h above the ground); one CSV row per iteration
+   * - ``steady.plot_interval``
+     - ``0``
+     - A plotfile of the state every so many iterations, besides the last one (0: the last one only)
    * - ``steady.switch_window``, ``steady.switch_residual``, ``steady.switch_back_growth``
      - ``20``, ``1e-4``, ``10``
      - Stage-switching rules (``simplec_newton`` only)
@@ -2157,6 +2160,18 @@ writes them and stops; the other ``steady.*`` keys are then refused.
        numbers of 17 digits per probe (about 110 bytes), so 2500 probes over 1500 iterations make about 0.4 GB. Aborts with
        ``steady.stage = unsteady`` (``unsteady.probes_file`` is that stage's key) and without a stage. The name
        must not be empty.
+   * - ``steady.plot_interval``
+     - ``0``
+     - 0 (off) or ≥ 1. A plotfile (``io.plot_file`` with the iteration number) after every iteration whose number in
+       the run's count is a multiple of this value, besides the plotfile at the end of the run; a last iteration
+       that is such a multiple is written once. The count goes on across a restart. The iteration does not read the
+       key: the last plotfile and the checkpoint are byte for byte those of the run without it. No checkpoint and
+       no turbulence plotfile are written at these iterations, so a run stopped from outside leaves the state of
+       the last multiple and cannot be restarted from it. The files are not deleted: one of a
+       200 × 200 × 53 mesh is about 150 MB. Needs ``io.write_plotfile = 1``. Aborts with grid sequencing
+       (``steady.sequencing = 1``), with ``nest.names`` (a joint run), with ``steady.stage = unsteady``
+       (``unsteady.plot_interval`` is that stage's key) and without a stage. A one-way patch
+       (``bc.nest_parent``) takes it.
    * - ``steady.switch_window``
      - ``20``
      - ≥ 1. Iterations below ``switch_residual`` before a switch to the next stage; no other switch within this many
