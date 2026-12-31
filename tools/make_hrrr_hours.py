@@ -11,9 +11,12 @@ Each hour is a case of make_hrrr_case.py in its own folder (YYYYMMDD_HH, the val
 All hours have one mesh, that of the deepest boundary layer among them, and share the terrain file. The run has two
 stages. First every hour gets its mass-consistent wind (the hour's folder "fast"): HRRR's wind over the fine terrain,
 changed as little as possible to conserve mass, with no solve. Then the patch of every hour is solved; where it becomes
-steady, its wind takes the place of the first one. The table, hours.csv, is written again after every step and has one
-row per hour: the verdict of the patch (pending, steady, not steady, aborted), its iterations, which wind the row holds
-(the column "wind": mass_consistent, solve or none) and that wind at 10 m against HRRR's.
+steady, its wind takes the place of the first one. A patch that STEER does not declare steady is stopped when its
+residual no longer falls; where its wind has stopped moving (at most 1 % of the columns change by more than 0.25 m/s
+over its last three states, 200 iterations apart) it is "steady with care" and its wind is taken too. The table,
+hours.csv, is written again after every step and has one row per hour: the verdict of the patch (pending, steady,
+steady with care, not steady, aborted), its iterations, which wind the row holds (the column "wind": mass_consistent,
+solve or none), that wind at 10 m against HRRR's, and the percentage of columns still moving.
 
 Needs what make_hrrr_case.py needs. docs/walkthroughs/weather_model.rst explains the set-up and its limits.
 
@@ -65,7 +68,7 @@ def main(argv=None):
     g = p.add_argument_group("run")
     g.add_argument("--case", help="folder of hours written earlier")
     g.add_argument("--run", action="store_true", help="run what is left of the hours (every mass-consistent wind, then every solve), then print the table")
-    g.add_argument("--retry", action="store_true", help="with --run: run again the hours that have no wind, were aborted, whose patch was stopped, or whose steady patch was not compared")
+    g.add_argument("--retry", action="store_true", help="with --run: run again the hours that have no wind, were aborted, whose patch was stopped and is not steady, or whose kept patch was not compared")
     g.add_argument("--table", action="store_true", help="only print the table of the hours run so far")
     g.add_argument("--ranks", type=int, help="MPI ranks (default 4)")
     g.add_argument("--steer", help="the STEER program (default $STEER)")

@@ -94,6 +94,10 @@ struct SteadyOptions
     //! the ground.
     amrex::Real confidence{0};
     amrex::Real confidence_height{0};
+    //! steady.plot_interval (0: off, or >= 1): a plotfile of the state every this many iterations of the
+    //! run's count, besides the last one. The iteration does not read it: the run is bit for bit the
+    //! run without it.
+    int plot_interval{0};
     int zline_sweeps{2};                 //!< steady.zline_sweeps (zjacobi 2..100, lusgs 1..100): line sweeps per predictor step, for the SIMPLEC stage (Predictor.H)
     SweepKind sweep{SweepKind::zjacobi}; //!< steady.sweep (zjacobi | lusgs): the line solver of the sweeps (Predictor.H)
     //! steady.newton_preconditioner (identity | simplec): the Newton step's

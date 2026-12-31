@@ -32,7 +32,11 @@ HZ = [0, 10, 40, 90, 175, 300, 450, 650, 850, 1000, 1250, 1500, 2000, 2500, 3000
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POLL = 10.0                                # seconds between two looks at a running patch
 STEPS = ("p0", "p1", "force", "patch")     # the order of a case's steps
-STALL = "stopped at iteration"             # how the message of a patch stopped as stalled begins
+STALL = "stopped at iteration"             # how the message of a patch that the tool stopped begins
+GAP = 200                                  # iterations between the plotfiles of a patch that is being run
+MOVING = (0.25, 0.5, 1.0)                  # m/s: the changes of the wind speed that are counted, column by column
+MOST = 0.01                                # share of columns above MOVING[0] up to which the wind is kept
+STEADY, WITH_CARE, NOT_STEADY = "steady", "steady with care", "not steady"
 
 
 class Stalled(CaseError):
@@ -322,8 +326,102 @@ surface: {{roughness: 0.05}}
     return out
 
 
+def states(folder, n):
+    """The plotfiles of the states that end at iteration n: n's and the two written before it by
+    steady.plot_interval = GAP. Where n is not a multiple of GAP (a run that ended by itself) the one before those
+    as well, so that the states always span 2 GAP iterations or more. None when one of them is missing."""
+    m = GAP * ((n - 1) // GAP)
+    first = m - GAP if n - m == GAP else m - 2 * GAP
+    names = [os.path.join(folder, "plt%05d" % i) for i in list(range(first, m + 1, GAP)) + [n]]
+    return names if first >= GAP and all(os.path.exists(os.path.join(p, "Header")) for p in names) else None
+
+
+def ended(R, n):
+    """Why a patch is stopped at iteration n, or "". R: its log's rows up to n as (iteration, largest velocity
+    residual, r).
+    frozen: r is at most 1e-4 over the last GAP iterations and was over the GAP iterations that ended 2 GAP
+    earlier, and has fallen by less than a tenth between the two.
+    stalled: from iteration 1200, r is above 1e-4 and the velocity residual is above 0.7 of its value 600 iterations
+    earlier. Each value is a median over rows, so that one row does not decide."""
+    def median(lo, hi, k):
+        values = [row[k] for row in R if lo < row[0] <= hi]
+        return statistics.median(values) if values else None
+
+    r_now, r_then = median(n - GAP, n, 2), median(n - 3 * GAP, n - 2 * GAP, 2)
+    if r_now is None or r_then is None:
+        return ""
+    if r_now <= 1e-4:
+        if r_then <= 1e-4 and r_now > 0.9 * r_then:
+            return f"frozen, residual r {r_now:.1e} against {r_then:.1e} {2 * GAP} iterations earlier"
+        return ""
+    now, then = median(n - 200, n, 1), median(n - 800, n - 600, 1)
+    if n >= 1200 and then is not None and now > 0.7 * then:
+        return f"stalled, residual {now:.1e} against {then:.1e} 600 iterations earlier"
+    return ""
+
+
+def movement(folder, n):
+    """How much the wind of a patch still moves at iteration n: the largest change of the horizontal wind (the
+    vector) between any two of its last states (states: three, or four), cell by cell, and its largest value in each
+    column. None without the plotfiles."""
+    names = states(folder, n)
+    if names is None:
+        return None
+    fields = [hrrr.plotfile(p) for p in names]
+    change = np.zeros(fields[0]["u"].shape)
+    for a, A in enumerate(fields):                 # a wind that turns at one speed has changed too
+        for B in fields[a + 1:]:
+            change = np.maximum(change, np.hypot(A["u"] - B["u"], A["v"] - B["v"]))
+    column = change.max(axis=0)
+    j, i = np.unravel_index(column.argmax(), column.shape)
+    k = change[:, j, i].argmax()
+    return dict(states=[int(re.search(r"\d+$", p)[0]) for p in names], columns=int(column.size),
+                over=[int((column > s).sum()) for s in MOVING], largest=float(column.max()),
+                height=float(heights(fields[-1]["z"])[k, j, i]))
+
+
+def moved(m):
+    """One line of what movement found."""
+    its = ", ".join(str(i) for i in m["states"][:-1]) + f" and {m['states'][-1]}"
+    return (f"{m['over'][0]} of {m['columns']} columns changed by more than {MOVING[0]:g} m/s over iterations {its} "
+            f"({m['over'][1]} by more than {MOVING[1]:g}, {m['over'][2]} by more than {MOVING[2]:g}); "
+            f"largest change {m['largest']:.2f} m/s, {m['height']:.0f} m above ground")
+
+
+def outcome(case):
+    """What the last run of the case's patch ended as (patch/outcome.json): verdict, iterations, reason, moved. None
+    for a patch that has not been run, or was run before the file was written."""
+    try:
+        with open(os.path.join(case, "patch", "outcome.json")) as f:
+            out = json.load(f)
+        return out if {"verdict", "iterations", "reason", "moved"} <= set(out) else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def outcome_text(out):
+    text = f"{out['verdict']} after {out['iterations']} iterations"
+    notes = [out["reason"]] * bool(out["reason"]) + ([moved(out["moved"])] if out["moved"] else [])
+    return text + (f" ({'; '.join(notes)})" if notes else "")
+
+
+VERDICT = re.compile(r"(?:(?:not )?steady|diverged) after \d+ iterations")
+
+
+def end(p):
+    """Stop a solver and its ranks (its own process group); a rank that does not go within a minute is killed."""
+    os.killpg(p.pid, signal.SIGTERM)
+    try:
+        p.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+
+
 def solve(folder, a, watch=False):
-    """Run STEER in a folder; with watch, stop a run that has stalled (never one whose residual r is <= 1e-4)."""
+    """Run STEER in a folder. With watch, the run writes a plotfile every GAP iterations (steady.plot_interval) and
+    is stopped at one of them when it has stalled or is frozen (ended), once a later row is in the log (the plotfile
+    is whole by then). Plotfiles older than the states that movement may compare are deleted as the run goes."""
     log = os.path.join(folder, "log.txt")
     for p in (glob.glob(f"{folder}/plt[0-9]*") + glob.glob(f"{folder}/chk[0-9]*") + glob.glob(f"{folder}/turb[0-9]*")):
         shutil.rmtree(p)                           # of an earlier run; AMReX would keep them under other names
@@ -335,14 +433,15 @@ def solve(folder, a, watch=False):
     old = {s: signal.signal(s, stop) for s in (signal.SIGTERM, signal.SIGHUP)}
     try:
         with open(log, "w") as f:
-            p = subprocess.Popen(["mpiexec", "-n", str(a.ranks), a.steer, "inputs"], cwd=folder, stdout=f,
+            p = subprocess.Popen(["mpiexec", "-n", str(a.ranks), a.steer, "inputs"]
+                                 + [f"steady.plot_interval={GAP}"] * watch, cwd=folder, stdout=f,
                                  stderr=subprocess.STDOUT, start_new_session=True)
     except BaseException:                          # no launcher: the caller may go on, with its own handlers
         for s, handler in old.items():
             signal.signal(s, handler)
         raise
-    row = re.compile(r"^\s*(\d+)\s+\S+\s+lusgs\s+(\S+)\s+(\S+)\s+(\S+)")
-    why = ""
+    row = re.compile(r"^\s*(\d+)\s+\S+\s+[a-z]\S*\s+(\S+)\s+(\S+)\s+(\S+)(?:\s+\S+){3}\s+(\S+)")
+    why, seen = "", 0
     try:
         while p.poll() is None:
             time.sleep(POLL if watch else min(POLL, 1.0))
@@ -350,30 +449,35 @@ def solve(folder, a, watch=False):
                 continue
             R = []
             for ln in read_log(folder).splitlines(True):
-                g = row.match(ln) if ln.endswith("\n") and len(ln.split()) >= 10 else None
-                if g:
-                    R.append((int(g[1]), max(float(g[i]) for i in (2, 3, 4)), float(ln.split()[-1])))
-            if not R or R[-1][0] < 1200:
+                g = row.match(ln) if ln.endswith("\n") else None
+                if g:                              # the residual r is the 10th word; a share of cells may follow it
+                    R.append((int(g[1]), max(float(g[i]) for i in (2, 3, 4)), float(g[5])))
+            n = GAP * ((R[-1][0] - 1) // GAP) if R else 0
+            if n <= seen:
                 continue
-            n = R[-1][0]
-            now = statistics.median(r for i, r, _ in R if i > n - 200)
-            then = statistics.median(r for i, r, _ in R if n - 800 < i <= n - 600)
-            if now > 0.7 * then and R[-1][2] > 1e-4 and p.poll() is None:
-                why = f"{STALL} {n}: stalled, residual {now:.1e} against {then:.1e} 600 iterations earlier"
-                os.killpg(p.pid, signal.SIGTERM)
-                p.wait()
+            seen = n
+            reason = ended([r for r in R if r[0] <= n], n)
+            if reason and not VERDICT.search(read_log(folder)) and p.poll() is None:
+                why = f"{STALL} {n}: {reason}"     # a run that has just ended by itself keeps its own verdict
+                end(p)
                 break
+            for state in glob.glob(f"{folder}/plt[0-9]*"):
+                if re.search(r"plt\d+$", state) and int(state[-5:]) < n - 2 * GAP:
+                    shutil.rmtree(state, ignore_errors=True)
     except BaseException:
         if p.poll() is None:
-            os.killpg(p.pid, signal.SIGTERM)       # Ctrl-C: do not leave the solver behind
-            p.wait()
+            end(p)                                 # Ctrl-C: do not leave the solver behind
         raise
     finally:
         for s, handler in old.items():
             signal.signal(s, handler)
     text = read_log(folder)
-    g = re.search(r"amrex::Abort[^\n]*", text) or re.search(r"(?:(?:not )?steady|diverged) after \d+ iterations", text)
-    return p.returncode == 0 and not why, why or (g[0][:300] if g else f"exit {p.returncode}")
+    g = re.search(r"amrex::Abort[^\n]*", text)
+    if g and "plot_interval" in g[0]:
+        raise CaseError(f"the STEER of --steer ({a.steer}) does not know steady.plot_interval: build it from this "
+                        "version of the repository")
+    g = g[0] if g else (VERDICT.findall(text) or [""])[-1]
+    return p.returncode == 0 and not why, why or (g[:300] if g else f"exit {p.returncode}")
 
 
 def write_force(case, info):
@@ -425,6 +529,8 @@ def _run(case, info, a, parents_only=False):
         for later in STEPS[STEPS.index(name):]:    # a step that fails leaves no later step marked as done
             if os.path.exists(os.path.join(case, later + ".done")):
                 os.remove(os.path.join(case, later + ".done"))
+        if os.path.exists(os.path.join(case, "patch", "outcome.json")):
+            os.remove(os.path.join(case, "patch", "outcome.json"))      # nor the outcome of the patch it had
         t0 = time.time()
         note = work()
         with open(done, "w") as f:
@@ -452,16 +558,44 @@ def _run(case, info, a, parents_only=False):
         write_force(case, info)
 
     def patch():
-        ok, msg = solve(f"{case}/patch", a, watch=True)
-        if not ok:
-            error = Stalled if msg.startswith(STALL) else CaseError
-            raise error(f"the patch did not finish: {msg} (see {case}/patch/log.txt)")
+        folder, kept = f"{case}/patch", os.path.join(case, "patch", "outcome.json")
+        ok, msg = solve(folder, a, watch=True)
+        stopped = re.match(STALL + r" (\d+): (.*)", msg)
+        if not ok and not stopped:
+            raise CaseError(f"the patch did not finish: {msg} (see {case}/patch/log.txt)")
         if msg.startswith("diverged"):             # STEER ends such a run with status 0
             raise CaseError(f"the patch {msg} (see {case}/patch/log.txt)")
-        if msg.startswith("not steady"):
+        g = re.match(r"(not )?steady after (\d+) iterations", msg)
+        if not stopped and not g:
+            return msg
+        out = dict(verdict=STEADY, iterations=int(g[2]) if g else 0, reason="", moved=None)
+        if stopped or g[1]:
+            # STEER did not declare the patch steady: its wind is kept where it has stopped moving
+            n = int(stopped[1]) if stopped else int(g[2])
+            reason = stopped[2] if stopped else "steady.max_iterations reached"
+            try:
+                m = movement(folder, n)
+            except (CaseError, OSError, ValueError, KeyError, IndexError) as e:
+                m, reason = None, f"{reason}; its states could not be compared ({type(e).__name__}: {e})"
+            care = m is not None and m["over"][0] <= MOST * m["columns"]
+            out = dict(verdict=WITH_CARE if care else NOT_STEADY, iterations=n, moved=m, reason=reason)
+        keep = os.path.join(folder, "plt%05d" % int(stopped[1])) if stopped else last_plot(folder)
+        for old in glob.glob(f"{folder}/plt[0-9]*"):
+            if re.search(r"plt\d+$", old) and old != keep:
+                shutil.rmtree(old)                 # the earlier states, and one a stopped run was still writing
+        with open(kept, "w") as f:
+            json.dump(out, f, indent=1)
+        if stopped and out["verdict"] == NOT_STEADY:
+            raise Stalled(f"the patch did not finish: {STALL} {out['iterations']}: {out['reason']}" + (f"; {moved(out['moved'])}" if out["moved"] else "")
+                          + f" (see {case}/patch/log.txt)")
+        if out["verdict"] == NOT_STEADY:
             print("WARNING: the patch is not steady; its wind may still change. A larger steady.max_iterations in "
                   "patch/inputs, then --run, starts it again.")
-        return msg
+        if out["verdict"] == WITH_CARE:
+            print("WARNING: STEER did not declare the patch steady. Its wind is kept, to be used with care: it has "
+                  f"stopped moving in all but {100 * MOST:g} % of the columns at most. That says the wind no longer "
+                  "changes, not that it is right.")
+        return outcome_text(out)
 
     step("p0", "p0 filled with HRRR", "p0", parent)
     step("p1", "p1", "p1", lambda: steer_run("p1"))
@@ -497,6 +631,10 @@ def compare(case, info, sub="patch"):
     pl = last_plot(os.path.join(case, sub))
     if not pl:
         raise CaseError(f"{case}/{sub} has no result yet")
+    out = outcome(case) if sub == "patch" else None
+    if out and out["verdict"] == NOT_STEADY and not os.path.exists(os.path.join(case, "patch.done")):
+        raise CaseError(f"{case}/patch was stopped and is not steady ({outcome_text(out)}): its last state, "
+                        f"{os.path.basename(pl)}, is not compared")
     F = hrrr.plotfile(pl)
     n = F["z"].shape[2]
     edge = int(2500 / (2 * HALF / n))
@@ -516,7 +654,8 @@ def compare(case, info, sub="patch"):
     rms = lambda e: math.sqrt(np.mean(e ** 2))
     log = read_log(os.path.join(case, sub))
     g = re.findall(r"(?:not )?steady after \d+ iterations", log)
-    verdict = "the mass-consistent wind, no solve" if sub == "fast" else g[-1] if g else "no steady verdict"
+    verdict = ("the mass-consistent wind, no solve" if sub == "fast" else outcome_text(out) if out
+               else g[-1] if g else "no steady verdict")
     p10, h10 = at(10.0), over(np.hypot(d["sfc_u10"], d["sfc_v10"]).ravel())
     h1 = over(hr.h[0])
     p1, s1 = at(h1), over(np.hypot(d["nat_u"][0], d["nat_v"][0]).ravel())

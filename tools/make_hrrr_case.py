@@ -15,6 +15,10 @@ turbulence above HRRR's boundary-layer height and no lower than --hold-floor abo
 zero), the ground heat flux (in an hour whose ground cools: the ground's temperature) and the roughness length.
 Below that height the wind is STEER's.
 
+A patch that STEER does not declare steady is stopped when its residual no longer falls. Its last three states, 200
+iterations apart, are compared: with at most 1 % of the columns changed by more than 0.25 m/s the patch is "steady
+with care" and its wind is kept; otherwise it is not steady (patch/outcome.json holds the counts).
+
 Needs numpy, scipy and PyYAML; herbie-data and cfgrib to download HRRR; to run, a double-precision STEER with MPI
 (--steer or $STEER). docs/walkthroughs/weather_model.rst explains the set-up and its limits.
 

@@ -4265,6 +4265,20 @@ Current tests
        ``mean`` not passed on in ``sample``, in ``check``, in ``rushil.py compare``. ``rushil.py plot --mean`` is
        not run (it needs matplotlib). The Hill 5 and Askervein comparisons of :ref:`urans-time-mean` are not
        CTests. Label ``regression;smoke``; double only.
+   * - ``rt_steady_hill2d_plot_interval``, ``abort_steady_plot_interval_negative``,
+       ``abort_steady_plot_interval_no_plotfile``, ``abort_steady_plot_interval_sequencing``,
+       ``abort_steady_plot_interval_no_stage``, ``abort_steady_plot_interval_unsteady``,
+       ``abort_steady_plot_interval_joint``
+     - ``steady.plot_interval`` on the steady 2-D hill (``check_plot_interval.py``, 2 ranks): 12 iterations with an
+       interval of 5 leave the plotfiles of iterations 5, 10 and 12, and with 4 those of 4, 8 and 12 (the last
+       iteration once); the plotfile of iteration 10 is byte for byte the last one of a 10-iteration run; the last
+       plotfile and the checkpoint's fields are byte for byte those of the run without the key; five iterations and
+       a restart to 12 with an interval of 4 write the plotfiles of iterations 8 and 12, and that of iteration 8 is
+       byte for byte the straight run's. Mutants that fail:
+       the last iteration written twice; the plotfile one iteration late; five of the six
+       refusals removed, one at a time (the one without a stage is the check every ``steady.*`` key has). The six refusals: a negative value,
+       ``io.write_plotfile = 0``, grid sequencing, no stage, the unsteady stage and a joint run. Label
+       ``regression;smoke``.
    * - ``rt_steady_hill2d_probes``, ``abort_steady_probes_with_unsteady``, ``abort_steady_probes_missing``,
        ``abort_steady_probes_empty``
      - ``steady.probes_file`` on the steady 2-D hill with the four
@@ -4472,13 +4486,20 @@ Current tests
        hand, the pressure force of a known slope over level and sloping ground, the download's cut-out, each value
        written into the parent checkpoint (two boxes, ghosts and other fields untouched), the force file's layout, the
        three decks and their maps, that every key is in ``Tests/inputs_reference``, the comparison of a log-law patch,
-       the order of the runs, what is run again after a change, the stop of a stalled patch, a stopped tool taking the
-       solver with it, the base of the hold (``--hold-floor``: boundary layers of 40 and 900 m with floors of 300, 120
+       the order of the runs, what is run again after a change, a stopped tool taking the
+       solver with it, the patch that STEER does not declare steady (the frozen and the stalled stop and their limits
+       on rows of a log, by hand; the three states compared, and four for a run that ended between two; the columns
+       counted on plotfiles with 3, 4 and 5 of 400 columns moved by a known amount on either side of each limit, a
+       wind turned by 10° at one speed, 1 % kept and more not; a patch stopped, one that ran to its last iteration,
+       a converging one left alone, a steady one, one whose verdict is in the log as it would be stopped; the states
+       deleted and the compared one kept by its number; states that cannot be read; ``--compare`` of a stopped patch
+       refused; a solver without ``steady.plot_interval``; rows of another sweep; the outcome removed when an
+       earlier step is run again; a log row with a share of cells after :math:`r`), the base of the hold (``--hold-floor``: boundary layers of 40 and 900 m with floors of 300, 120
        and 0 m, by hand; the daytime mixing keeps HRRR's height), the ground of a stable hour (``--stable-surface``:
        :math:`\theta_s` by hand from 280 and 285 K at 85 kPa with vapour, the deck's keys, the heat flux in daytime and
        with ``heat_flux``, a cut-out without the ground temperature refused, the download's name of that field), and
        the refused options. Registered when Python has
-       numpy, scipy and PyYAML. Label ``unit``. Each of the 84 one-line mutants of ``tools/hrrr_case_mutants.py`` fails
+       numpy, scipy and PyYAML. Label ``unit``. Each of the 117 one-line mutants of ``tools/hrrr_case_mutants.py`` fails
        it.
    * - ``hrrr_hours_selftest``
      - ``tools/make_hrrr_hours.py`` on the cut-outs, terrain and plotfiles of ``hrrr_case_selftest``, with a stand-in for
@@ -4490,7 +4511,10 @@ Current tests
        options going on only with ``--hold-floor 0 --stable-surface heat_flux``; the refused options. Three hours of which one is steady,
        one stalls and one aborts: the mass-consistent wind of every hour before the first solve (the order of the runs,
        and the table as the first solve finds it), then every patch in order, the verdicts, iterations and notes of the
-       table, the solved wind in the steady hour's row and the first wind kept in the other two; a run stopped between
+       table, the solved wind in the steady hour's row and the first wind kept in the other two; a stopped patch with
+       1 % of its columns moving (steady with care, its wind in the row, the count in ``moving`` and the note) and
+       one with more (not steady, run again with ``--retry``); a kept patch that could not be compared; an hour run
+       before the outcome file existed; a row kept from before the ``moving`` column; a run stopped between
        the stages (the next one only solves); an hour that reaches its last
        iteration; a patch with no verdict; a failed parent (no wind, the next hour is run); a failed mass-consistent
        run and its ``--retry``; what is run again (nothing, the stopped hour with ``--retry``, the hour of an edited
@@ -4506,7 +4530,7 @@ Current tests
        meshes refused); one run at a time; the exit status, also through the command itself, and ``--table`` (it
        writes the csv); the divergence in the row's note; the comparison of the mass-consistent wind (its own plotfile,
        log and file, and the numbers returned). Registered when Python has numpy, scipy and PyYAML. Label ``unit``. Each
-       of the 104 mutants of ``tools/hrrr_hours_mutants.py`` fails it.
+       of the 112 mutants of ``tools/hrrr_hours_mutants.py`` fails it.
    * - ``hybrid_width_selftest``
      - ``tools/hybrid_width.py``: the envelope against a direct loop over each node's square (cut and periodic
        faces), zero width giving the terrain, the envelope never above the terrain, the closed form on a ramp

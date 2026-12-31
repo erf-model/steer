@@ -14,6 +14,7 @@ with different solver settings and first guesses.
 | `inputs_steady_hill2d_restart` | The Jacobi deck for the restart chain (iterations and first guess on the command line). |
 | `inputs_steady_hill2d_newton` | The hill coarsened to 32 x 1 x 16 and driven by a pressure gradient, with `steady.stage = simplec_newton` (`rt_steady_hill2d_newton`). |
 | `check_steady_probes.py` | `steady.probes_file` on the restart deck: ten iterations straight, and five then a restart to ten (`rt_steady_hill2d_probes`). |
+| `check_plot_interval.py` | `steady.plot_interval` on the restart deck: the plotfiles written on the way, and the run byte for byte the run without the key (`rt_steady_hill2d_plot_interval`). |
 | `check_column_guess.py` | Compares the Driver histories of the LU-SGS profile run and the column run. |
 
 The three runs use `Supporting_Files/check_steady_hill.py --erf-check check_hill.py --orders 2` (shared with
@@ -40,7 +41,10 @@ the pre-#60 atomic sum, 5 of 5 pairs differed on the H100s.
 stage once and ends steady there. `rt_steady_hill2d_probes` (labels `regression;smoke`, 2 ranks, double precision
 only) runs `check_steady_probes.py`. Refusals on `inputs_steady_hill2d_restart` (labels `regression;smoke`):
 `abort_steady_probes_missing`, `abort_steady_probes_empty` and `abort_unsteady_key_without_stage`.
-`abort_simplec_theta_newton` also runs a deck of this folder.
+`abort_simplec_theta_newton` also runs a deck of this folder. `rt_steady_hill2d_plot_interval` (labels
+`regression;smoke`, 2 ranks) runs `check_plot_interval.py`; its refusals on `inputs_steady_hill2d_restart` are
+`abort_steady_plot_interval_negative`, `abort_steady_plot_interval_no_plotfile` and
+`abort_steady_plot_interval_sequencing`.
 
 ## Expected Results
 - ERF's checks: the wall distance against the exact distance to the ridge, finite fields, k >= 0, the length-scale

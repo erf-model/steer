@@ -275,6 +275,7 @@ steady.monitor_rel_tol real 1 >0
 steady.monitor_window int 1 >=2
 steady.confidence real 1 >=0&<=1
 steady.confidence_height real 1 >=0
+steady.plot_interval int 1 >=0
 steady.cfl0 real 1 >0
 steady.cfl_max real 1 >0
 steady.ser_exponent real 1 >=0

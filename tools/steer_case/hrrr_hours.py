@@ -23,10 +23,11 @@ from .errors import CaseError
 
 TIME = "%Y-%m-%d %H:%M"
 MOST = 48                                  # hours of one sequence
-PENDING, STEADY, NOT_STEADY, ABORTED = "pending", "steady", "not steady", "aborted"
+PENDING, ABORTED = "pending", "aborted"
+STEADY, WITH_CARE, NOT_STEADY = hrrr_case.STEADY, hrrr_case.WITH_CARE, hrrr_case.NOT_STEADY
 SOLVE, FAST, NONE = "solve", "mass_consistent", "none"
 COLUMNS = ("valid_utc", "lead", "verdict", "iterations", "wind", "steer_10m", "hrrr_10m", "bias", "rms", "fast_10m",
-           "seconds", "note")
+           "moving", "seconds", "note")
 
 
 def hours_of(a):
@@ -226,7 +227,7 @@ def first_wind(case, a, started=lambda: None):
     row; only a case that another process is running is passed on, before anything of the hour is deleted. started()
     is called once the hour is this process's and its earlier results are gone."""
     row = dict(verdict=PENDING, iterations="", wind=NONE, steer_10m="", hrrr_10m="", bias="", rms="", fast_10m="",
-               note="")
+               moving="", note="")
     t0 = time.time()
     with hrrr_case.locked(case):
         for old in glob.glob(os.path.join(case, "compare*.txt")) + [os.path.join(case, "verdict.json")]:
@@ -257,8 +258,18 @@ def first_wind(case, a, started=lambda: None):
 
 
 def solved_wind(case, a, row):
-    """The second stage of an hour: the steady solve of the patch. Its verdict goes to the row, and where it is steady
-    its wind takes the place of the mass-consistent one (whose 10 m mean stays in fast_10m)."""
+    """The second stage of an hour: the steady solve of the patch. Its verdict goes to the row, and where it is steady,
+    or steady with care, its wind takes the place of the mass-consistent one (whose 10 m mean stays in fast_10m).
+    moving: the percentage of columns whose wind speed still changed by more than hrrr_case.MOVING[0], for a patch
+    that STEER did not declare steady."""
+
+    def take(out):
+        row.update(verdict=out["verdict"], iterations=out["iterations"])
+        if out["moved"]:
+            row["moving"] = round(100 * out["moved"]["over"][0] / out["moved"]["columns"], 3)
+        if out["reason"]:
+            add_note(row, out["reason"] + ("; " + hrrr_case.moved(out["moved"]) if out["moved"] else ""))
+
     t0 = time.time()
     with hrrr_case.locked(case):           # Busy is passed on
         try:
@@ -266,21 +277,22 @@ def solved_wind(case, a, row):
                 info = json.load(f)
             hrrr_case._run(case, info, a)
             g = re.findall(r"(not )?steady after (\d+) iterations", hrrr_case.read_log(os.path.join(case, "patch")))
-            if not g:
+            out = hrrr_case.outcome(case)
+            if out:
+                take(out)
+            elif not g:
                 row["verdict"] = ABORTED
                 add_note(row, "the patch's log has no steady verdict")
             else:
                 row["verdict"], row["iterations"] = (NOT_STEADY if g[-1][0] else STEADY), int(g[-1][1])
                 if g[-1][0]:
                     add_note(row, "steady.max_iterations reached")
-        except hrrr_case.Stalled as error:
-            g = re.search(hrrr_case.STALL + r" (\d+): (stalled[^(]*)", str(error))
-            row.update(verdict=NOT_STEADY, iterations=int(g[1]))
-            add_note(row, g[2].strip())
+        except hrrr_case.Stalled:               # stopped by the tool, and its wind still moves
+            take(hrrr_case.outcome(case))
         except Exception as error:
             row["verdict"] = ABORTED
             add_note(row, brief(error))
-        if row["verdict"] == STEADY:
+        if row["verdict"] in (STEADY, WITH_CARE):
             try:
                 c = quiet(hrrr_case.compare, case, info, "patch")
                 row.update(wind=SOLVE, **{k: round(v, 3) for k, v in c.items()})
@@ -320,7 +332,7 @@ def run(folder, a):
             again = a.retry and row is not None and (
                 row["wind"] == NONE or row["verdict"] == ABORTED
                 or row["verdict"] == NOT_STEADY and not os.path.exists(os.path.join(case, "patch.done"))
-                or row["verdict"] == STEADY and row["wind"] != SOLVE)
+                or row["verdict"] in (STEADY, WITH_CARE) and row["wind"] != SOLVE)
             if row is None or state != state_hash(case) or again:
                 row = dict(valid_utc=h["valid"], lead=h["lead"], **first_wind(case, a, lambda: gone(i)))
                 keep(case, row)
@@ -372,6 +384,7 @@ def table(folder):
 
 def summary(rows, hours):
     n = lambda key, value: sum(r[key] == value for r in rows)
-    return (f"{len(rows)} of {hours} hours run: {n('verdict', STEADY)} steady, {n('verdict', NOT_STEADY)} not steady, "
+    return (f"{len(rows)} of {hours} hours run: {n('verdict', STEADY)} steady, {n('verdict', WITH_CARE)} steady with "
+            f"care, {n('verdict', NOT_STEADY)} not steady, "
             f"{n('verdict', ABORTED)} aborted, {n('verdict', PENDING)} with the solve pending; wind from the solve in "
             f"{n('wind', SOLVE)}, mass-consistent in {n('wind', FAST)}, none in {n('wind', NONE)}")

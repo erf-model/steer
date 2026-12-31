@@ -342,12 +342,15 @@ class RunTests(T.Folder):
             os.remove(path)
         return text
 
-    def stalled(self, name):
-        """A patch whose residual stays at 1e-3 over 2000 iterations, then waits to be stopped."""
+    def stalled(self, name, moving=None):
+        """A patch whose residual stays at 1e-3 over 2000 iterations, then waits to be stopped. With moving, it leaves
+        its states, in which that many of 400 columns still change by more than 0.25 m/s."""
         with open(os.path.join(self.dir, name, "patch", "rows.txt"), "w") as f:
             for n in range(10, 2001, 10):
                 f.write("  %d  1.6e+01  lusgs  1.000e-03  5.000e-04  3.333e-04  1e-3  0.0  1e-7  2.000e-03\n" % n)
-        self.say(name, "patch", "cat rows.txt\nexec sleep 20\n")
+        states = "" if moving is None else T.write_states(os.path.join(self.dir, name, "patch"), moving,
+                                                          (1400, 1600, 1800))
+        self.say(name, "patch", states + "cat rows.txt\nexec sleep 20\n")
 
     def go(self, retry=False):
         a = types.SimpleNamespace(ranks=3, steer="/x/steer", retry=retry)
@@ -370,7 +373,7 @@ class RunTests(T.Folder):
                          [("2024-02-27 %d:00" % h, "pending", "mass_consistent", "7.5", "7.5") for h in (21, 22, 23)])
         self.assertEqual([(r["valid_utc"], r["verdict"], r["iterations"], r["wind"]) for r in rows],
                          [("2024-02-27 21:00", "steady", 12, "solve"),
-                          ("2024-02-27 22:00", "not steady", 2000, "mass_consistent"),
+                          ("2024-02-27 22:00", "not steady", 1800, "mass_consistent"),
                           ("2024-02-27 23:00", "aborted", "", "mass_consistent")])
         self.assertEqual(self.compared, [(a, "fast"), (b, "fast"), (c, "fast"), (a, "patch")])
         self.assertEqual([(r["steer_10m"], r["fast_10m"]) for r in rows], [(6.25, 7.5), (7.5, 7.5), (7.5, 7.5)])
@@ -385,16 +388,96 @@ class RunTests(T.Folder):
                    for h in (21, 22, 23)]
         self.assertLess(max(pending), lines.index("the steady solve of every hour"))
         self.assertIn("2024-02-27 21:00 UTC: steady after 12 iterations; 10 m wind 6.25 m/s (HRRR 5.00)", lines)
-        self.assertTrue(any(ln.startswith("2024-02-27 22:00 UTC: not steady after 2000 iterations; 10 m wind 7.50 m/s "
+        self.assertTrue(any(ln.startswith("2024-02-27 22:00 UTC: not steady after 1800 iterations; 10 m wind 7.50 m/s "
                                           "(HRRR 5.00), mass-consistent; stalled") for ln in lines), text)
         with open(os.path.join(self.dir, "hours.csv"), newline="") as f:
             table = list(csv.DictReader(f))
         self.assertEqual(list(table[0]), list(hrrr_hours.COLUMNS))
         self.assertEqual([(r["verdict"], r["iterations"], r["wind"], r["steer_10m"]) for r in table],
-                         [("steady", "12", "solve", "6.25"), ("not steady", "2000", "mass_consistent", "7.5"),
+                         [("steady", "12", "solve", "6.25"), ("not steady", "1800", "mass_consistent", "7.5"),
                           ("aborted", "", "mass_consistent", "7.5")])
-        self.assertEqual(hrrr_hours.summary(rows, 3), "3 of 3 hours run: 1 steady, 1 not steady, 1 aborted, 0 with the "
+        self.assertEqual(hrrr_hours.summary(rows, 3), "3 of 3 hours run: 1 steady, 0 steady with care, 1 not steady, 1 aborted, 0 with the "
                          "solve pending; wind from the solve in 1, mass-consistent in 2, none in 0")
+
+    def test_a_patch_whose_wind_has_stopped_moving(self):
+        """A stopped patch in which 1 % of the columns still move is steady with care and gives the hour's wind; with
+        more, it is not steady and the hour keeps the mass-consistent wind. Both rows say how many."""
+        a, b, c = self.NAMES
+        self.stalled(b, 4)
+        self.stalled(c, 5)
+        rows, text = self.go()
+        self.assertEqual([(r["verdict"], r["iterations"], r["wind"], r["steer_10m"], r["moving"]) for r in rows],
+                         [("steady", 12, "solve", 6.25, ""), ("steady with care", 1800, "solve", 6.25, 1.0),
+                          ("not steady", 1800, "mass_consistent", 7.5, 1.25)])
+        self.assertEqual(self.compared[3:], [(a, "patch"), (b, "patch")])
+        for row, count in ((rows[1], 4), (rows[2], 5)):
+            self.assertRegex(row["note"], r"^stalled, residual 1\.0e-03 against 1\.0e-03 600 iterations earlier; %d of "
+                             r"400 columns changed by more than 0\.25 m/s over iterations 1400, 1600 and 1800 \(0 by more "
+                             r"than 0\.5, 0 by more than 1\); largest change 0\.30 m/s, 27 m above ground$" % count)
+        self.assertIn("2024-02-27 22:00 UTC: steady with care after 1800 iterations; 10 m wind 6.25 m/s (HRRR 5.00); "
+                      "stalled", text)
+        self.assertEqual(hrrr_hours.summary(rows, 3), "3 of 3 hours run: 1 steady, 1 steady with care, 1 not steady, 0 "
+                         "aborted, 0 with the solve pending; wind from the solve in 2, mass-consistent in 1, none in 0")
+        with open(os.path.join(self.dir, "hours.csv"), newline="") as f:
+            self.assertEqual([r["moving"] for r in csv.DictReader(f)], ["", "1.0", "1.25"])
+        self.assertTrue(os.path.exists(os.path.join(self.dir, b, "patch.done")))
+        self.assertFalse(os.path.exists(os.path.join(self.dir, c, "patch.done")))
+        for n in self.NAMES:
+            self.calls(n)
+        # --retry: the hour whose patch was stopped and still moved is run again; the one kept with care is not
+        rows = self.go(retry=True)[0]
+        self.assertEqual([self.calls(n) for n in self.NAMES], [[], [], ["fast", "patch"]])
+        self.assertEqual(rows[1]["verdict"], "steady with care")
+
+    def test_a_patch_kept_with_care_that_could_not_be_compared(self):
+        """Its row keeps the mass-consistent wind, and --retry gives the hour a new row."""
+        a = self.NAMES[0]
+        self.stalled(a, 0)
+        seen = []
+
+        def compare(case, info, sub="patch"):
+            seen.append((os.path.basename(case), sub))
+            if seen.count((a, "patch")) == 1 and seen[-1] == (a, "patch"):
+                raise ValueError("no such level")
+            return dict(steer_10m=6.25 if sub == "patch" else 7.5, hrrr_10m=5.0, bias=1.25, rms=1.5)
+
+        with mock.patch.object(hrrr_case, "compare", compare):
+            row = self.go()[0][0]
+            self.assertEqual((row["verdict"], row["wind"], row["moving"]), ("steady with care", "mass_consistent", 0.0))
+            self.assertIn("ValueError: no such level", row["note"])
+            self.calls(a)
+            row = self.go(retry=True)[0][0]
+        self.assertEqual(self.calls(a), ["fast"])                # the patch is present: compared again, not run again
+        self.assertEqual((row["verdict"], row["wind"], row["moving"]), ("steady with care", "solve", 0.0))
+
+    def test_an_hour_run_before_the_outcome_was_kept(self):
+        """Its patch is present and has no outcome file: the row comes from the last verdict of STEER's log."""
+        a = self.NAMES[0]
+        self.go()
+        for name in ("verdict.json", os.path.join("patch", "outcome.json")):
+            os.remove(os.path.join(self.dir, a, name))
+        self.calls(a)
+        row = self.go()[0][0]
+        self.assertEqual((row["verdict"], row["iterations"], row["wind"], row["moving"]), ("steady", 12, "solve", ""))
+        self.assertNotIn("patch", self.calls(a))
+
+    def test_a_row_kept_from_before_the_moving_column(self):
+        """--table and a later --run take it as it is; its place in the table is empty."""
+        a = self.NAMES[0]
+        self.go()
+        path = os.path.join(self.dir, a, "verdict.json")
+        with open(path) as f:
+            kept = json.load(f)
+        del kept["moving"]
+        with open(path, "w") as f:
+            json.dump(kept, f)
+        rows = hrrr_hours.table(self.dir)
+        self.assertNotIn("moving", rows[0])
+        with open(os.path.join(self.dir, "hours.csv"), newline="") as f:
+            self.assertEqual([(r["verdict"], r["moving"]) for r in csv.DictReader(f)][0], ("steady", ""))
+        self.calls(a)
+        self.assertEqual(self.go()[0][0]["verdict"], "steady")
+        self.assertEqual(self.calls(a), [])
 
     def test_the_last_iteration_reached(self):
         a = self.NAMES[0]
@@ -621,7 +704,7 @@ class RunTests(T.Folder):
         self.stalled(a)
         self.say(a, "patch", "trap 'exit 0' TERM\ncat rows.txt\nsleep 20 &\nwait\n")
         row = self.go()[0][0]
-        self.assertEqual((row["verdict"], row["iterations"], row["wind"]), ("not steady", 2000, "mass_consistent"))
+        self.assertEqual((row["verdict"], row["iterations"], row["wind"]), ("not steady", 1800, "mass_consistent"))
         self.assertFalse(os.path.exists(os.path.join(self.dir, a, "patch.done")))
 
     def test_a_patch_that_diverged(self):
@@ -798,7 +881,7 @@ class RunTests(T.Folder):
         self.say(a, "p0", "exit 3\n")
         status, text = T.quiet(make_hrrr_hours.main, ["--case", self.dir, "--run", "--steer", steer, "--ranks", "3"])
         self.assertEqual(status, 1)
-        self.assertIn("3 of 3 hours run: 2 steady, 0 not steady, 1 aborted, 0 with the solve pending", text)
+        self.assertIn("3 of 3 hours run: 2 steady, 0 steady with care, 0 not steady, 1 aborted, 0 with the solve pending", text)
         os.remove(os.path.join(self.dir, a, "p0", "say.sh"))
         status, text = T.quiet(make_hrrr_hours.main, ["--case", self.dir, "--run", "--retry", "--steer", steer])
         self.assertEqual(status, 0)

@@ -572,6 +572,10 @@ steer_add_test(NAME abort_steady_probes_with_unsteady NP 1 LABELS "regression;sm
               COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
                       steady.probes_file=${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Unsteady_Hill_2D/probes_hill2d.txt
                       init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_steady_plot_interval_unsteady NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "steady\\.plot_interval has no effect with steady\\.stage = unsteady" --
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
+                      steady.plot_interval=5 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME abort_steady_probes_missing NP 2 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.probes_file = no_such_probes\\.txt: no such file" --
               COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Neutral_Hill_2D/inputs_steady_hill2d_restart
@@ -3719,6 +3723,9 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
                   PREFIX ${EXPECT_ABORT} "its joint record names nest checkpoints that are not here: chk_a_missing00010" --
                   COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=defect io.restart=${JOINT_RECORDS}/missing
                           steady.max_iterations=100 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_steady_plot_interval_joint NP 1 LABELS "regression;smoke"
+                  PREFIX ${EXPECT_ABORT} "steady\\.plot_interval > 0 is not supported with nest\\.names \\(a joint run\\)" --
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} steady.plot_interval=5 ${STEER_TEST_AMREX_FLAGS})
     # Nests_One_Process damps every field (the default bc.rayleigh_fields).
     steer_add_test(NAME abort_nests_feedback_damping NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback = defect needs bc\\.rayleigh_fields without u, v and tke" --
@@ -4253,6 +4260,28 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
                   COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_steady_hill2d_probes PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
 endif()
+# steady.plot_interval: a plotfile every so many iterations (check_plot_interval.py): the files of iterations 5, 10
+# and 12, the one of iteration 10 byte for byte a 10-iteration run's last, and the run byte for byte the run
+# without the key. Its refusals follow.
+steer_add_test(NAME rt_steady_hill2d_plot_interval NP 2 LABELS "regression;smoke"
+              PREFIX ${Python3_EXECUTABLE} ${HILL2D_CASE}/check_plot_interval.py --
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart ${STEER_TEST_AMREX_FLAGS})
+set_tests_properties(rt_steady_hill2d_plot_interval PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+steer_add_test(NAME abort_steady_plot_interval_negative NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "steady\\.plot_interval = -1: must be 0 \\(off\\) or >= 1" --
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.plot_interval=-1
+                      steady.max_iterations=1 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_steady_plot_interval_no_plotfile NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "steady\\.plot_interval > 0 needs io\\.write_plotfile = 1" --
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.plot_interval=5
+                      io.write_plotfile=0 steady.max_iterations=1 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_steady_plot_interval_sequencing NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "steady\\.plot_interval > 0 is not supported with steady\\.sequencing = 1" --
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.plot_interval=5
+                      steady.sequencing=1 steady.max_iterations=1 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_steady_plot_interval_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "steady\\.plot_interval has no effect without steady\\.stage = simplec" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.plot_interval=5 ${STEER_TEST_AMREX_FLAGS})
 # An unsteady checkpoint (two steps of 60 s) and the refusals of a restart from
 # it: another averaging start, and a stop time not after the checkpoint's.
 set(UNSTEADY_CHK_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_unsteady_hill2d_chk)
