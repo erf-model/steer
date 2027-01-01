@@ -499,6 +499,18 @@ Quick reference
    * - ``vapour.budget_file``
      - none
      - CSV of the vapour budget at the end of the run
+   * - **Measured wind profiles** (`mast`_)
+     -
+     -
+   * - ``mast.profile_files``
+     - none
+     - Files with the wind measured at a station: u and v relax towards it near the station
+   * - ``mast.time_scale``
+     - ``30``
+     - Relaxation time at a station (s)
+   * - ``mast.horizontal_radius``, ``mast.vertical_radius``
+     - ``500``, ``25``
+     - Reach around a station, and above and below its measured heights (m)
    * - **Named set-ups** (`abl`_)
      -
      -
@@ -1810,6 +1822,39 @@ and written to the plotfile as ``qv``. Any ``vapour.*`` key other than ``vapour.
        ``iterations,converged,residual,reference,ground,transpiration,outflow,imbalance,qv_min,qv_max,rh_max``
        (:doc:`vapour`, Budget). The file is opened before the flow's iterations: a path that cannot be written
        stops the run there.
+
+.. _inputs-mast:
+
+``mast``
+--------
+
+See :doc:`mast_relaxation`. The solved u and v relax towards wind profiles measured at stations. Read with a steady
+stage only. Without ``mast.profile_files`` the term is absent, and the other ``mast.*`` keys are refused. All of them
+may change on a restart.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 62
+
+   * - Input
+     - Default
+     - Range and meaning
+   * - ``mast.profile_files``
+     - none
+     - 1 to 100 different file names, one per station. A file holds ``x y`` (m, the run's coordinates), then one line
+       ``z u v`` per height (m above ground, m/s), lowest first; ``#`` starts a comment. Heights above 0 and at most
+       5000 m, u and v from -150 to 150 m/s, the station inside the domain and no two at one place. The run stops when a
+       station reaches no point of the mesh. Refused with ``steady.stage = none`` or
+       ``unsteady``, with ``nest.names`` and with ``terrain.representation = immersed_forcing`` or ``hybrid``.
+   * - ``mast.time_scale``
+     - ``30``
+     - From 1 to 1e6 (s): the relaxation time :math:`\tau` where the stations' weights add up to 1 or more.
+   * - ``mast.horizontal_radius``
+     - ``500``
+     - From 1 to 1e6 (m): :math:`R_h`. The weight is 0.78 at this distance from the station and 0.37 at twice it.
+   * - ``mast.vertical_radius``
+     - ``25``
+     - From 1 to 1e4 (m): :math:`R_z`, the same below the lowest and above the highest measured height.
 
 ``abl``
 -------

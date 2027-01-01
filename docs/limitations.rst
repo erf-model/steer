@@ -44,6 +44,8 @@ Weather models
 - ``make_hrrr_hours.py`` runs several HRRR hours, each a steady run from its own start. Every hour first gets the
   mass-consistent wind over the fine terrain, and keeps it, marked in the table, where its patch does not become steady; it has no wakes, separation,
   buoyancy or drag of that terrain, and it keeps the parent's vertical wind through the top (:ref:`Several hours <hrrr-hours>`).
+- ``mast.profile_files`` relaxes the solved wind towards measured profiles near their stations. It has been compared
+  with towers at one site on one day, and it hides a model error near a station, it does not explain it (:doc:`mast_relaxation`).
 
 Forests, buildings and solar arrays
 -----------------------------------

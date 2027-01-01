@@ -119,6 +119,7 @@ inline bool takes_profile (FaceType t) { return t == FaceType::inflow || t == Fa
 //! Whether this face type fixes p' = 0 (outflow, mass_inflow_outflow): the pressure level and a sink for the flux.
 inline bool fixes_pressure (FaceType t) { return t == FaceType::outflow || t == FaceType::mass_inflow_outflow; }
 
+class MastRelaxation;
 class NestFaces;
 
 //! The face type's name in the inputs (bc.xlo etc.), and ERF's name for it.
@@ -340,6 +341,10 @@ public:
     //! when the file is given (add_damping aborts without it).
     void set_rayleigh_zi (const amrex::MultiFab* zi) { m_zi = zi; }
 
+    //! The relaxation towards measured profiles (mast.*, MastRelaxation.H) on this level, which must outlive this
+    //! object and its copies; null: none. add_damping adds its source, apply_to_implicit its diagonal.
+    void set_mast (const MastRelaxation* mast) { m_mast = mast; }
+
     //! The solid fractions of the x and y faces of an immersed ground (Buildings::beta_face; buildings decks pass none),
     //! which must outlive this object and its copies; null: none. An inflow face's normal velocity is then 0
     //! where the face is solid (fraction 1), not the profile's value: the solid rows of the momentum residual
@@ -370,6 +375,7 @@ private:
     bool m_theta_ground_extension{false};   //!< set_theta_ground_extension
     const NestFaces* m_nest{nullptr};       //!< set_nest_faces
     const amrex::MultiFab* m_zi{nullptr};   //!< set_rayleigh_zi
+    const MastRelaxation* m_mast{nullptr};  //!< set_mast
     std::array<const amrex::MultiFab*, 2> m_solid_face{nullptr, nullptr};   //!< set_solid_faces
     //! Built once per layout: a new BoxArray per fill would rebuild AMReX's
     //! copy pattern every time. The cache holds its layouts (no id reuse).

@@ -3425,6 +3425,16 @@ Current tests
        reaches the θ flux through the ground and the ghost fill but not :math:`u_*`, :math:`L` or :math:`k_w`; that
        path is checked column by column by the unit test ``EachColumnTakesItsOwnFlux``. The refusals name their
        inputs.
+   * - ``mast_column_clean``, ``mast_column``, ``mast_column_profile``, ``mast_column_profile_detects_change``,
+       ``abort_mast_file_missing``, ``abort_mast_station_outside``, ``abort_mast_no_reach``, ``abort_mast_ranges``,
+       ``abort_mast_no_files``, ``abort_mast_no_stage``, ``abort_mast_unsteady``,
+       ``abort_mast_nests``, ``abort_mast_hybrid``
+     - The relaxation towards measured profiles (:doc:`mast_relaxation`, ``Tests/Canonical_RANS/Mast_Column``). A laminar
+       column that one mast's wind drives, 2 ranks, against the closed form: the largest error is 2.3e-3 m/s (second
+       order in the cell height; 3e-3 allowed), and the same check against a 3 % longer time scale fails (expected). The
+       refusals name their inputs. The rate and target at every u and v point over a hill, the source, the diagonal, periodic
+       sides, a station out of reach and the file format are the unit tests ``MastRelaxation.*``. Each of the 74 one-line mutants of
+       ``tools/mast_mutants.py`` is caught.
    * - ``vapour_clean``, ``vapour_plate``, ``vapour_plate_profile``, ``vapour_plate_profile_detects_change``,
        ``vapour_plate_budget``, ``vapour_plate_budget_detects_change``, ``vapour_plate_map``,
        ``vapour_plate_map_budget``, ``vapour_plate_chk``, ``vapour_plate_restart``, ``vapour_plate_restart_same``,

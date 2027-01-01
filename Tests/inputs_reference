@@ -1008,6 +1008,29 @@
 #     stops the run there.
 
 # ==================================================================================================================
+# mast
+# ==================================================================================================================
+# See docs/mast_relaxation.rst. The solved u and v relax towards wind profiles measured at stations. Read with a
+# steady stage only. Without mast.profile_files the term is absent, and the other mast.* keys are refused. All of
+# them may change on a restart.
+#
+# mast.profile_files =    # none
+#     1 to 100 different file names, one per station. A file holds x y (m, the run's coordinates), then one line z u
+#     v per height (m above ground, m/s), lowest first; # starts a comment. Heights above 0 and at most 5000 m, u
+#     and v from -150 to 150 m/s, the station inside the domain and no two at one place. The run stops when a
+#     station reaches no point of the mesh. Refused with steady.stage = none or unsteady, with nest.names and with
+#     terrain.representation = immersed_forcing or hybrid.
+#
+# mast.time_scale = 30
+#     From 1 to 1e6 (s): the relaxation time τ where the stations' weights add up to 1 or more.
+#
+# mast.horizontal_radius = 500
+#     From 1 to 1e6 (m): R_h. The weight is 0.78 at this distance from the station and 0.37 at twice it.
+#
+# mast.vertical_radius = 25
+#     From 1 to 1e4 (m): R_z, the same below the lowest and above the highest measured height.
+
+# ==================================================================================================================
 # abl
 # ==================================================================================================================
 # See named-setups, docs/howto.rst. Read with the SIMPLEC stage only; refused otherwise. Without these keys nothing

@@ -45,6 +45,9 @@ ERROR:
   thickness, and terrain.hybrid_half_width not given: 2 cells);
   terrain.hybrid_half_width above the domain's larger lateral length, or given without hybrid.
 
+- mast.* (Source/MastRelaxation.cpp check_mast_options): keys given without mast.profile_files; a file given twice; no
+  stage, the unsteady stage, nests, immersed or hybrid terrain.
+
 The files themselves are checked by `files`.
 """
 import math
@@ -415,6 +418,32 @@ class ImmersedTerrainChecker(Checker):
             refuse("solver.poisson_backend", "cannot use solver.poisson_backend = mlmg", "Use gmres_mlmg or gmres_fft.")
         if c.reads_bc and c.closure == "none":
             refuse("turb.closure", "needs turb.closure = kl")
+
+
+@register
+class MastChecker(Checker):
+    """The relaxation towards measured profiles (mast.*)."""
+
+    name = "mast"
+
+    def run(self):
+        c = self.ctx
+        key = "mast.profile_files"
+        if not self.given(key):
+            for k in ("time_scale", "horizontal_radius", "vertical_radius"):
+                self.no_effect("mast." + k, "without mast.profile_files")
+            return
+        files = c.tokens(key)
+        if len(set(files)) != len(files):
+            self.error(key, "STEER stops: mast.profile_files names a file twice.", "Give each file once.")
+        shape = c.s("terrain.representation")
+        for bad, what in ((not c.solve, "has no effect with steady.stage = none"),
+                          (c.unsteady, "is not supported with steady.stage = unsteady"),
+                          (self.given("nest.names"), "is not supported with nest.names"),
+                          (shape in ("immersed_forcing", "hybrid"),
+                           "is not supported with terrain.representation = %s" % shape)):
+            if bad:
+                self.error(key, "STEER stops: mast.profile_files %s." % what, "Remove the mast.* keys, or change that input.")
 
 
 @register

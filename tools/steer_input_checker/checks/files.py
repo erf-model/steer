@@ -21,6 +21,8 @@ ERROR:
   increase, theta > 0, k >= 0, at least two rows;
 - mesh.zlevels_file (ZLevels.cpp): mesh.n_cell z + 1 numbers, the first 0,
   increasing;
+- mast.profile_files (MastRelaxation.cpp): each file exists and holds "x y" inside the domain, then "z u v" lines
+  with increasing heights; no two at one place;
 - unsteady.probes_file and steady.probes_file (UnsteadyOutput.cpp,
   parse_probes): rows of three numbers "x y h" with h > 0, at least one
   probe; steady.probes_file must not be empty (Driver.cpp).
@@ -149,6 +151,13 @@ class FilesChecker(Checker):
                     problem = "terrain.idw_neighbors = %d must be between 1 and the number of points (%d)" % (k, len(rows))
                 if problem:
                     self._format("vapour.ground_flux_file", problem, advice)
+        if self.given("mast.profile_files"):
+            places = {}
+            for name in c.tokens("mast.profile_files"):
+                place = self._mast(name)
+                if place is not None and places.setdefault(place, name) != name:
+                    self.error("mast.profile_files", "STEER stops: %s and %s are at the same place." % (places[place], name),
+                               "Give their heights in one file.")
         if c.slope_wind:
             if not c.s("init.slope_wind_file"):
                 self.error("init.slope_wind_file", "STEER stops: init.slope_wind_file must name a file.",
@@ -230,6 +239,47 @@ class FilesChecker(Checker):
 
     def _format(self, key, problem, advice):
         self.error(key, "STEER stops: %s = %s: %s." % (key, self.ctx.s(key), problem), advice)
+
+    def _mast(self, name):
+        """One station's file of mast.profile_files (Source/MastRelaxation.cpp parse_station, check_places): its place, None when
+        the file is refused."""
+        key, c = "mast.profile_files", self.ctx
+        advice = "The file holds 'x y' (m), then 'z u v' per height, lowest first."
+        path, where = c.find_file(name)
+        if path is None and self._made_by_run(key, name):
+            return None
+        if path is None or os.path.isdir(path):
+            self.error(key, "STEER stops: %s: %s: no such file (looked in %s and beside the deck)." % (key, name, c.cwd),
+                       "Give the path from the directory the run starts in.")
+            return None
+        if where == "deck":
+            self.warn(key, "%s: %s is beside the deck, not in the current directory (%s): STEER opens it relative to the "
+                           "directory the run starts in." % (key, name, c.cwd),
+                      "Start the run in the deck's directory, or give the path from where the run starts.")
+        rows, problem = read_rows(path)
+        last = 0.0
+        for n, (line, v) in enumerate(rows):
+            if problem:
+                break
+            if n == 0 and len(v) != 2:
+                problem = "line %d: the first line must be the station's x and y (m)" % line
+            elif n == 0:
+                if c.prob_lo and c.prob_hi and not all(c.prob_lo[d] <= v[d] <= c.prob_hi[d] for d in (0, 1)):
+                    problem = "the station is outside the domain"
+            elif len(v) != 3:
+                problem = "line %d: a height's line must be z (m above ground), u and v (m/s)" % line
+            elif not last < v[0] <= 5000:
+                problem = "line %d: the heights must be above 0, at most 5000 m, and increase" % line
+            elif not (abs(v[1]) <= 150 and abs(v[2]) <= 150):
+                problem = "line %d: u and v must be from -150 to 150 m/s" % line
+            else:
+                last = v[0]
+        if not problem and len(rows) < 2:
+            problem = "no height"
+        if problem:
+            self.error(key, "STEER stops: %s: %s: %s." % (key, name, problem), advice)
+            return None
+        return tuple(rows[0][1])
 
     def _slope_wind(self, path):
         """The file's header and size against mesh.n_cell (SlopeWind.cpp read_slope_wind_file). The values are not

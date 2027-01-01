@@ -275,6 +275,22 @@ std::string run_domain (const DomainRole& role)
     // the stage writes the drag field with its plotfile.
     const CanopyOptions canopy_opt = read_canopy_options(in.terrain.idw_neighbors, static_cast<double>(in.terrain.idw_power));
     for (auto& e : check_canopy_options(canopy_opt)) { err.push_back(std::move(e)); }
+    // The relaxation towards measured profiles (MastRelaxation.H).
+    MastRelaxationOptions mast_opt = read_mast_options();
+    {
+        MastRelaxationFacts mf;
+        mf.solve = solve;
+        mf.unsteady = unsteady;
+        mf.nests = amrex::ParmParse("nest").contains("names") || role.nest != nullptr;
+        mf.ground_immersed = in.terrain.ground_immersed();
+        mf.representation = in.terrain.representation;
+        auto merr = check_mast_options(mast_opt, mf);
+        if (merr.empty() && mast_opt.active()) {   // the files before the mesh is built
+            read_stations(mast_opt);
+            merr = mast::check_places(mast_opt.stations, in.mesh.prob_lo, in.mesh.prob_hi);
+        }
+        for (auto& e : merr) { err.push_back(std::move(e)); }
+    }
     // The buildings (Buildings.H, BuildingForcing.H): one level and SIMPLEC with z-line sweeps.
     BuildingsOptions buildings_opt = read_buildings_options();
     // The lee options' zone acts with the closure's cap (and the upwind blend, which needs the cap).
@@ -1322,6 +1338,7 @@ std::string run_domain (const DomainRole& role)
         setup.sopt = sopt;
         setup.newton = newton_opt;
         setup.nest = nest_faces.get();
+        setup.mast = mast_opt;
         setup.log = iteration_log(in.io.iteration_log);
         // The panels' momentum terms (PvForcing.H), level 0 only (pv.type needs mesh.hierarchy_levels = 1).
         PvForcing pv_forcing;

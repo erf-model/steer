@@ -217,6 +217,10 @@ vapour.shaded_ground_flux real 1 >=-0.001&<=0.001
 vapour.max_iterations int 1 >=1&<=1000000
 vapour.tolerance real 1 >=1e-12&<1
 vapour.budget_file str 1
+mast.profile_files str 1-100
+mast.time_scale real 1 >=1&<=1e6
+mast.horizontal_radius real 1 >=1&<=1e6
+mast.vertical_radius real 1 >=1&<=1e4
 abl.drive inflow_only,couette,pressure_driven,geostrophic_column,geostrophic_inflow 1
 abl.theta neutral,capped,frozen,surface_flux 1
 forcing.gravity real 1 >=0
