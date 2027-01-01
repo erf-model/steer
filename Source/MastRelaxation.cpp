@@ -232,8 +232,11 @@ Station read_station (const std::string& file)
     if (exists == 0) { file_error(file, 0, "no such file"); }
     amrex::Vector<char> text;
     amrex::ParallelDescriptor::ReadAndBcastFile(file, text);
-    // ReadAndBcastFile adds one null character; any other is the file's own and stops the run as a word that is no number.
-    return parse_station(file, std::string(text.begin(), text.empty() ? text.end() : text.end() - 1));
+    // Null characters at the end are the buffer's: one is always added, and on Windows one more for each line that ends
+    // in CR LF. Any other is the file's own and stops the run as a word that is no number.
+    std::string content(text.begin(), text.end());
+    content.erase(content.find_last_not_of('\0') + 1);
+    return parse_station(file, content);
 }
 
 std::vector<std::string> check_places (const std::vector<Station>& stations, const amrex::Array<amrex::Real, 3>& prob_lo,

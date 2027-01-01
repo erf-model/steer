@@ -265,16 +265,21 @@ TEST (MastRelaxation, FileBytes)
 {
     // A byte-order mark is skipped, as in the other tables.
     EXPECT_EQ(steer::mast::parse_station("m.txt", "\xEF\xBB\xBF" "1 2\n10 3 4\n").x, 1.0);
-    // A null character in the file does not end it.
-    const std::string name = "ut_mast_null.txt";
-    if (amrex::ParallelDescriptor::IOProcessor()) {
-        std::ofstream f(name, std::ios::binary);
-        f << "1 2\n10 3 4\n" << '\0' << "\n20 5 6\n";
-    }
-    amrex::ParallelDescriptor::Barrier();
-    EXPECT_NE(abort_message([&] { (void) steer::mast::read_station(name); }).find("line 3"), std::string::npos);
-    amrex::ParallelDescriptor::Barrier();
-    if (amrex::ParallelDescriptor::IOProcessor()) { std::remove(name.c_str()); }
+    auto read = [] (const std::string& content, Station& st) {
+        const std::string name = "ut_mast_null.txt";
+        if (amrex::ParallelDescriptor::IOProcessor()) { std::ofstream(name, std::ios::binary) << content; }
+        amrex::ParallelDescriptor::Barrier();
+        const std::string got = abort_message([&] { st = steer::mast::read_station(name); });
+        amrex::ParallelDescriptor::Barrier();
+        if (amrex::ParallelDescriptor::IOProcessor()) { std::remove(name.c_str()); }
+        return got;
+    };
+    Station st;
+    // A null character between the lines does not end the file.
+    EXPECT_NE(read(std::string("1 2\n10 3 4\n") + '\0' + "\n20 5 6\n", st).find("line 3"), std::string::npos);
+    // Those at the end are skipped: a read of CR LF lines on Windows leaves them in the buffer.
+    EXPECT_EQ(read(std::string("1 2\r\n10 3 4\r\n20 5 6\r\n") + std::string(3, '\0'), st), "");
+    EXPECT_EQ(st.z, (std::vector<double>{10, 20}));
 }
 
 // Periodic in x and y, stations near and on the high seams: every point against the nearest image's closed form, and
@@ -397,6 +402,7 @@ TEST (MastRelaxation, OptionChecks)
     EXPECT_TRUE(steer::check_mast_options(options(1, 1, 1), ok).empty());
     EXPECT_TRUE(steer::check_mast_options(options(1e6, 1e6, 1e4), ok).empty());
     EXPECT_TRUE(steer::check_mast_options(steer::MastRelaxationOptions{}, ok).empty());
+    const steer::test::ScopedNoInvalidTrap no_trap;   // the ranges are compared with a NaN
     for (const double bad : {0.5, 2e6, std::nan("")}) {
         EXPECT_TRUE(has(steer::check_mast_options(options(bad, 500, 25), ok), "mast.time_scale ="));
         EXPECT_TRUE(has(steer::check_mast_options(options(30, bad, 25), ok), "mast.horizontal_radius ="));

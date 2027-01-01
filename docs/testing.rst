@@ -3433,7 +3433,7 @@ Current tests
        column that one mast's wind drives, 2 ranks, against the closed form: the largest error is 2.3e-3 m/s (second
        order in the cell height; 3e-3 allowed), and the same check against a 3 % longer time scale fails (expected). The
        refusals name their inputs. The rate and target at every u and v point over a hill, the source, the diagonal, periodic
-       sides, a station out of reach and the file format are the unit tests ``MastRelaxation.*``. Each of the 73 one-line mutants of
+       sides, a station out of reach and the file format are the unit tests ``MastRelaxation.*``. Each of the 74 one-line mutants of
        ``tools/mast_mutants.py`` is caught.
    * - ``vapour_clean``, ``vapour_plate``, ``vapour_plate_profile``, ``vapour_plate_profile_detects_change``,
        ``vapour_plate_budget``, ``vapour_plate_budget_detects_change``, ``vapour_plate_map``,
