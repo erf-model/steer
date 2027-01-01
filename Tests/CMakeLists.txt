@@ -100,6 +100,7 @@ add_executable(unit_tests
     Unit_Tests/test_NestFaces.cpp
     Unit_Tests/test_NestParent.cpp
     Unit_Tests/test_RayleighColumn.cpp
+    Unit_Tests/test_MastRelaxation.cpp
     Unit_Tests/test_Nests.cpp
     Unit_Tests/test_Transfer.cpp
     Unit_Tests/test_Sequencing.cpp
@@ -1062,6 +1063,47 @@ steer_add_test(NAME abort_heat_flux_file_missing NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file = no_such_file\\.xyz: cannot be read" --
               COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${PVF_SHADOW} bc.surface_heat_flux_file=no_such_file.xyz
                       ${STEER_TEST_AMREX_FLAGS})
+
+# --- mast.* (MastRelaxation.H) ------------------------------------------------
+# A laminar column driven by the relaxation towards one mast, against its closed form; the refusals.
+set(MAST_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Mast_Column)
+set(MAST_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/mast_column)
+set(MAST_DECK ${MAST_CASE}/inputs_mast_column)
+set(MAST_FILE mast.profile_files=${MAST_CASE}/mast.txt)
+set(MAST_CHECK ${Python3_EXECUTABLE} ${MAST_CASE}/check_mast_column.py)
+add_test(NAME mast_column_clean
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
+                 ${MAST_DIR})
+set_tests_properties(mast_column_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP mast_clean)
+steer_add_test(NAME mast_column NP 2 LABELS "regression;smoke" RUN_DIR ${MAST_DIR}
+              FIXTURES_REQUIRED mast_clean FIXTURES_SETUP mast_column
+              COMMAND $<TARGET_FILE:steer> ${MAST_DECK} ${MAST_FILE} io.plot_file=mast_plt io.write_checkpoint=0
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME mast_column_profile NP 1 LABELS "regression;smoke" RUN_DIR ${MAST_DIR}
+              FIXTURES_REQUIRED mast_column COMMAND ${MAST_CHECK} mast_plt)
+steer_add_test(NAME mast_column_profile_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${MAST_DIR}
+              FIXTURES_REQUIRED mast_column COMMAND ${MAST_CHECK} mast_plt --time-scale 103)
+set_tests_properties(mast_column_profile_detects_change PROPERTIES WILL_FAIL TRUE)
+function(mast_abort name message deck)
+    steer_add_test(NAME abort_mast_${name} NP 1 LABELS "regression;smoke" PREFIX ${EXPECT_ABORT} ${message} --
+                  COMMAND $<TARGET_FILE:steer> ${deck} io.plot_file=x_plt io.chk_file=x_chk ${ARGN} ${STEER_TEST_AMREX_FLAGS})
+endfunction()
+set(MAST_SMOKE ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/Smoke_Restart/inputs_smoke)   # no stage
+mast_abort(file_missing "mast\\.profile_files: no_such\\.txt: no such file" ${MAST_DECK} mast.profile_files=no_such.txt)
+mast_abort(station_outside "far\\.txt: the station is outside the domain" ${MAST_DECK}
+           mast.profile_files=${MAST_CASE}/far.txt)
+mast_abort(no_reach "high\\.txt: the station reaches no point of the mesh" ${MAST_DECK}
+           mast.profile_files=${MAST_CASE}/high.txt)
+mast_abort(no_files "mast\\.time_scale has no effect without mast\\.profile_files" ${MAST_DECK})
+mast_abort(no_stage "mast\\.profile_files has no effect with steady\\.stage = none" ${MAST_SMOKE} ${MAST_FILE})
+mast_abort(ranges "mast\\.time_scale = 0\\.5: must be from 1 to 1e\\+06" ${MAST_SMOKE} ${MAST_FILE} mast.time_scale=0.5)
+mast_abort(unsteady "mast\\.profile_files is not supported with steady\\.stage = unsteady" ${UNSTEADY_DECK} ${MAST_FILE}
+           unsteady.stop_time=600 unsteady.dt=60 init.first_guess=profile)
+mast_abort(nests "mast\\.profile_files is not supported with nest\\.names" ${MAST_DECK} ${MAST_FILE}
+           nest.names=a "nest.a.lo=100 100" "nest.a.hi=300 300")
+mast_abort(hybrid "mast\\.profile_files is not supported with terrain\\.representation = hybrid" ${MAST_DECK} ${MAST_FILE}
+           terrain.representation=hybrid)
 
 # --- Water vapour (Vapour.H) ------------------------------------------------------
 # A passive q_v solved after the flow's iterations: the constant-flux plate of Canonical_RANS/Vapour_Plate against its

@@ -160,6 +160,7 @@ December 2026 (:doc:`development`).
    buildings
    pv_arrays
    vapour
+   mast_relaxation
    immersed_terrain
 
 .. toctree::

@@ -274,6 +274,11 @@ LevelSolver::LevelSolver (const RunSetup& s, const Mesh& mesh, const amrex::Geom
         amrex::Print() << "steer: " << label << "bc.rayleigh_zi_file: the Rayleigh layer also starts at "
                        << s.bin.rayleigh_zi_factor << " zi above the ground, zi " << rayleigh_zi_summary(rayleigh_zi_field) << "\n";
     }
+    if (s.mast.active()) {
+        mast.define(s.mast, geom, z_nd, ba, dm);
+        mast.report(s.mast, label, label.empty());
+        bc.set_mast(&mast);
+    }
     if (s.bin.rayleigh_parent_w_zero) {
         amrex::Print() << "steer: " << label << "bc.rayleigh_parent_w = zero: the parent's layer relaxes w towards 0\n";
     }

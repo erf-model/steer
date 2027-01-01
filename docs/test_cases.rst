@@ -132,6 +132,8 @@ give the CTest names.
    * - PV arrays (:doc:`pv_arrays`) and water vapour (:doc:`vapour`)
      - ``PV_Geometry`` (under ``Tests/Infrastructure``), ``PV_Array_Flow``, ``PV_Array_Sweep``, ``PV_Porous_Array``,
        ``PV_Porous_Hill``, ``PV_Moment_Table``, ``PV_Torsion_Patch``, ``Vapour_Plate``
+   * - Measured wind profiles (:doc:`mast_relaxation`)
+     - ``Mast_Column``
    * - Nests (:ref:`nests-one-run`, :ref:`two-way-nests`)
      - ``Nest_Faces``, ``Nest_Validation``, ``Nest_Shapes``, ``Nests_One_Process``, ``Nests_Two_Way``,
        ``Nests_Flat_ABL``, and ``Askervein_Nest`` and ``Columbia_Gorge`` on real terrain

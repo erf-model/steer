@@ -1,0 +1,36 @@
+# A laminar periodic column with no force of its own: the relaxation towards one mast's wind (mast.*) drives it, and
+# viscosity brings it to 0 at the ground. 4 x 4 x 100 cells of 100 m x 100 m x 0.1 m in four boxes. The closed form is in
+# README.md. The mast's file and the output names are given on the command line.
+mesh.n_cell        = 4 4 100
+mesh.prob_hi       = 400. 400. 10.
+mesh.is_periodic   = 1 1 0
+mesh.max_grid_size = 2 2
+
+terrain.type = flat
+
+bc.zlo = no_slip_wall
+bc.zhi = slip_wall
+bc.inflow_profile   = log_law
+bc.inflow_ustar     = 0.05
+bc.inflow_z0        = 0.01
+bc.inflow_direction = 270.
+bc.theta_profile_z  = 0.
+bc.theta_profile    = 300.
+
+forcing.gravity = 0.
+
+turb.closure         = none
+turb.nu_molecular    = 0.01
+turb.alpha_molecular = 0.01
+
+mast.time_scale        = 100.
+mast.horizontal_radius = 1.e6
+mast.vertical_radius   = 25.
+
+init.first_guess = profile
+
+steady.stage          = simplec
+steady.sweep          = zjacobi
+steady.cfl0           = 1000
+steady.cfl_max        = 1000
+steady.max_iterations = 200
