@@ -760,6 +760,7 @@ TEST (ImmersedTerrain, RefusesWhatItDoesNotSupport)
         {[] (auto& x) { x.probes = true; }, "steady.probes_file"},
         {[] (auto& x) { x.zref_given = true; }, "bc.surface_zref"},
         {[] (auto& x) { x.floor_given = true; }, "bc.surface_denominator_floor"},
+        {[] (auto& x) { x.ustar_min_given = true; }, "bc.surface_ustar_min"},
         {[] (auto& x) { x.wall_k_source = true; }, "bc.surface_wall_k"},
         {[] (auto& x) { x.laminar = true; }, "turb.closure = kl"}};
     for (const auto& cs : cases) {

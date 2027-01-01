@@ -127,7 +127,7 @@ def shell_loop(label, retries, extra):
              '    [ "$n" -lt %d ] || { echo "run.sh: %s: the run $why, also on the smoothest ground (see log.txt)" >&2; '
              "exit $status; }" % (retries, label),
              "    n=$((n + 1)); deck=inputs_smooth$n; mkdir failed_try$n",
-             "    awk '/^steer: wrote [^\/]+$/ {print substr($0, 14)}' log.txt | while IFS= read -r f; do",
+             "    awk '/^steer: wrote [^\\/]+$/ {print substr($0, 14)}' log.txt | while IFS= read -r f; do",
              '      if [ -e "$f" ]; then mv "$f" failed_try$n/; fi',
              "    done",
              "    mv log.txt failed_try$n/",

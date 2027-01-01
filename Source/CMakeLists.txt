@@ -71,10 +71,12 @@ set(STEER_SOURCES
     PvArray.cpp
     PressureGradientField.cpp
     RayleighColumn.cpp
+    MastRelaxation.cpp
     PvForcing.cpp
     PvHeat.cpp
     PvLoads.cpp
     PvPorous.cpp
+    PvTableWind.cpp
     JointRecord.cpp
     JointRun.cpp
     NestDefect.cpp

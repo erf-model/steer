@@ -2,6 +2,7 @@
 // top and the lateral sponge, in the residual and on the implicit diagonal.
 #include "BoundaryConditions.H"
 #include "BoundaryConditions_K.H"
+#include "MastRelaxation.H"
 #include "NestFaces.H"
 #include "RayleighColumn.H"
 #include "SurfaceRoughness.H"
@@ -206,6 +207,7 @@ void check_zi_map (const BoundaryInputs& in, const amrex::MultiFab* zi, const am
 void BoundaryConditions::add_damping (const State& q, ResidualFields& R) const
 {
     if (m_nest != nullptr) { m_nest->add_relaxation(q, R); }
+    if (m_mast != nullptr) { m_mast->add(q, R); }
     if (!damping_on()) { return; }
     if (m_in.rayleigh_parent && m_in.rayleigh_zdamp > 0) { add_rayleigh_to_parent(q, R); }
     const int klo = m_geom.Domain().smallEnd(2);
@@ -383,6 +385,7 @@ BoundaryConditions::CanopyZoneCounts BoundaryConditions::canopy_in_boundary_zone
 void BoundaryConditions::add_damping_to_implicit (Equation eq, Loc loc, const amrex::MultiFab& z_nd, amrex::MultiFab& A) const
 {
     if (m_nest != nullptr) { m_nest->add_relaxation_to_implicit(eq, loc, A); }
+    if (m_mast != nullptr && (eq == Equation::u || eq == Equation::v)) { m_mast->add_to_implicit(eq == Equation::u ? 0 : 1, A); }
     if (!damping_on()) { return; }
     const int klo = m_geom.Domain().smallEnd(2);
     const DampingCoef coef = damping_coef(m_in, m_geom, m_mesh.zlevels().back());

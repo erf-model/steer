@@ -693,7 +693,7 @@ class OptionTests(GisCase):
                               (["--formats", "kmz", "--kmz-max-speed", "0.04"], "--kmz-max-speed: 0.04; the top"),
                               (["--formats", "kmz", "--kmz-max-speed", "nan"], "--kmz-max-speed: nan;"),
                               (["--formats", "shp", "--resolution", "10", "--vector-resolution", "50"],
-                               "--resolution: not used with --vector-resolution and no asc or tif"),
+                               "--resolution: not used with --vector-resolution and no asc, tif or json"),
                               (["--formats", "kmz", "--prj", __file__], "--prj: not used by --formats kmz"),
                               (["--formats", "asc", "tif", "shp", "kmz", "--speed", "0.005"],
                                "--formats kmz: the largest speed of the field is 0.00625 m/s"),

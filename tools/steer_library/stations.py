@@ -10,7 +10,8 @@
 
 fit, direction_ranges and leave_one_out also take winds = Winds(lib, stations), so that the library is sampled once.
 
-The station CSV has a header line naming its columns (any order): station, height (m above the ground, or 20ft), speed,
+The station CSV has a header line naming its columns (any order): station, height (m, or 20ft; above
+the ground, or the vegetation for a library of such heights), speed,
 direction (degrees the wind comes from, clockwise from true north), and either lat and lon (degrees, WGS 84) or x
 and y (m, case frame); time (YYYY-MM-DDTHH:MM) is optional. Lines that start with # are comments. A blank speed is
 a missing report. A speed of 0 is a calm and may have a blank direction.
@@ -215,22 +216,28 @@ def at_time(reports, when=None, max_gap=MAX_GAP):
 
 
 def place(lib, winds):
-    """([Station], [(name, why left out)], note): the stations in the case frame. The measured directions are from
-    true north; where the case has a UTM zone they are turned to grid north, which the library uses."""
+    """([Station], [(name, why left out)], note): the stations in the case frame, for a library (:func:`locate`)."""
+    found, left_out, note = locate(georeference(lib), lib.x, lib.y, winds, "library")
+    return [Station(r.station, x, y, _library_height(lib, r), u, v) for r, x, y, u, v in found], left_out, note
+
+
+def locate(frame, xs, ys, winds, holder):
+    """([(Report, x, y, u, v)], [(name, why left out)], note): the stations of at_time inside the column centres xs, ys
+    of the case. The measured directions are from true north; where the case has a UTM zone they are turned to grid
+    north. ``holder``: what has the frame, for the message."""
     from steer_case import geo                            # steer_case sits beside steer_library in tools/
-    frame = georeference(lib)
-    stations, left_out, turned = [], [], []
+    found, left_out, turned = [], [], []
     for r, u, v in winds:
         if r.lat is not None:
             if frame.zone is None:
                 raise LibraryError("--stations: lat and lon need a case placed by domain.center_lat_lon (the "
-                                   "library has %s); give x and y in the case frame" % frame.source)
+                                   "%s has %s); give x and y in the case frame" % (holder, frame.source))
             lat, lon = r.lat, r.lon
             east, north, _, _ = geo.latlon_to_utm(lat, lon, frame.zone, frame.south)
             x, y = float(east) - frame.origin[0], float(north) - frame.origin[1]
         else:
             x, y = r.x, r.y
-        if not (lib.x[0] <= x <= lib.x[-1] and lib.y[0] <= y <= lib.y[-1]):
+        if not (xs[0] <= x <= xs[-1] and ys[0] <= y <= ys[-1]):
             left_out.append((r.station, "outside the domain"))
             continue
         if frame.zone is not None:
@@ -241,12 +248,12 @@ def place(lib, winds):
             turned.append(gamma)
             c, s = math.cos(math.radians(gamma)), math.sin(math.radians(gamma))
             u, v = c * u - s * v, s * u + c * v           # a bearing from grid north is the true one less gamma
-        stations.append(Station(r.station, x, y, _library_height(lib, r), u, v))
+        found.append((r, x, y, u, v))
     if turned:
         note = "station directions turned from true to grid north by %.3g to %.3g degrees" % (min(turned), max(turned))
     else:
         note = "station directions taken from grid north (%s: no UTM zone)" % frame.source
-    return stations, left_out, note
+    return found, left_out, note
 
 
 def _library_height(lib, report):

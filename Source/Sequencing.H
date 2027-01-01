@@ -73,6 +73,7 @@
 #include "Forcing.H"
 #include "ImmersedStrain.H"
 #include "LogShear.H"
+#include "MastRelaxation.H"
 #include "InflowProfile.H"
 #include "Initializer.H"
 #include "MeshHierarchy.H"
@@ -178,6 +179,8 @@ struct RunSetup
     //! The ground's heat flux from the PV tables' shadow (GroundHeatFlux.H; level 0 only, with pv); null: none. It
     //! must outlive the solver.
     const amrex::MultiFab* shadow_heat_flux{nullptr};
+    //! The relaxation towards measured profiles (MastRelaxation.H), its stations read; on every level.
+    MastRelaxationOptions mast;
 };
 
 //! The SIMPLEC stage and its driver on one level's mesh, with the level's
@@ -219,8 +222,11 @@ public:
     SurfaceLayerOptions surf;
     amrex::MultiFab z0_map_field;  //!< the roughness map (empty without bc.surface_z0_file)
     amrex::MultiFab rayleigh_zi_field;   //!< the map of bc.rayleigh_zi_file (RayleighColumn.H; empty without the file)
+    MastRelaxation mast;                 //!< mast.profile_files (unused without files)
     amrex::MultiFab pressure_gradient_field;   //!< forcing.pressure_gradient_file (PressureGradientField.H)
     ConvectiveLength convective_length;   //!< turb.convective
+    amrex::MultiFab temperature_map_field;   //!< the theta_s map (empty without bc.surface_temperature_file)
+    amrex::MultiFab inv_L_map_field;      //!< the 1/L map (empty without bc.surface_inv_obukhov_length_file)
     amrex::MultiFab heat_flux_map_field;  //!< the heat-flux map (GroundHeatFlux.H; empty without bc.surface_heat_flux_file)
     //! A hybrid mesh's columns whose lower face lies inside the terrain (surf.immersed_columns; else empty).
     amrex::MultiFab immersed_columns;

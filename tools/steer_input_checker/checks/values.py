@@ -127,7 +127,11 @@ bc.surface_z0 real 1 >0
 bc.surface_z0_file str 1
 bc.surface_heat_flux_file str 1
 bc.surface_zref real 1
-bc.surface_stability neutral,heat_flux 1
+bc.surface_stability neutral,heat_flux,obukhov_length,surface_temperature 1
+bc.surface_temperature real 1 >=150&<=400
+bc.surface_temperature_file str 1
+bc.surface_inv_obukhov_length real 1 >=-1&<=1
+bc.surface_inv_obukhov_length_file str 1
 bc.surface_heat_flux real 1
 bc.surface_wall_k dirichlet,source 1
 bc.surface_denominator_floor log_law,one 1
@@ -136,6 +140,8 @@ bc.surface_qnse_am real 1
 bc.surface_qnse_bm real 1
 bc.surface_qnse_ah real 1
 bc.surface_qnse_bh real 1
+bc.surface_ustar_min real 1 >=0&<=1
+bc.surface_stable_limit none,fold 1
 bc.nest_parent str 1
 bc.nest_relax_width int 1 >=0
 bc.nest_relax_factor real 1 >0
@@ -190,6 +196,7 @@ pv.clearance real 1 >0
 pv.axis_height real 1 >0
 pv.z0 real 1 >0&<=0.1
 pv.force_file str 1
+pv.table_wind_file str 1
 pv.porous_table str 1
 pv.theta_mode none,ambient,fixed,energy_balance 1
 pv.theta_panel real 1 >0
@@ -210,6 +217,10 @@ vapour.shaded_ground_flux real 1 >=-0.001&<=0.001
 vapour.max_iterations int 1 >=1&<=1000000
 vapour.tolerance real 1 >=1e-12&<1
 vapour.budget_file str 1
+mast.profile_files str 1-100
+mast.time_scale real 1 >=1&<=1e6
+mast.horizontal_radius real 1 >=1&<=1e6
+mast.vertical_radius real 1 >=1&<=1e4
 abl.drive inflow_only,couette,pressure_driven,geostrophic_column,geostrophic_inflow 1
 abl.theta neutral,capped,frozen,surface_flux 1
 forcing.gravity real 1 >=0
@@ -239,6 +250,9 @@ turb.nut_relax_end real 1 0|>0&<1
 turb.frozen_switch flag 1
 turb.ri_gate real 1 0|>=1e-6&<=1
 turb.realizability real 1 0|>=0.01&<=10
+turb.realizability_low real 1 0|>=0.01&<=10
+turb.realizability_ramp_start real 1 >=1&<=100
+turb.realizability_ramp_end real 1 >1&<=100
 turb.long_tail_length real 1 >=0
 turb.long_tail_ri_onset real 1 0|>=1e-6&<=1
 turb.convective none,zi_fraction,zi_balance 1
@@ -265,6 +279,7 @@ steady.monitor_rel_tol real 1 >0
 steady.monitor_window int 1 >=2
 steady.confidence real 1 >=0&<=1
 steady.confidence_height real 1 >=0
+steady.plot_interval int 1 >=0
 steady.cfl0 real 1 >0
 steady.cfl_max real 1 >0
 steady.ser_exponent real 1 >=0

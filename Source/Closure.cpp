@@ -2,6 +2,7 @@
 
 #include "CVFluxes.H"
 #include "CanopyTke.H"
+#include "CapRamp.H"
 #include "ClosureWake.H"
 #include "LongTail.H"
 #include "Reductions.H"
@@ -25,7 +26,8 @@ namespace {
 
 const char* const kKeys[] = {"Cmu0", "Cb", "Rt_crit", "Rt_min", "max_geom_lscale", "tke_floor", "sigma_k",
                              "nu_molecular", "alpha_molecular", "kappa", "nut_relax", "nut_relax_end", "frozen_switch", "face_mean",
-                             "wall_distance", "ri_gate", "realizability", "closure", "shear_stencil", "long_tail_length",
+                             "wall_distance", "ri_gate", "realizability", "realizability_low",
+                             "realizability_ramp_start", "realizability_ramp_end", "closure", "shear_stencil", "long_tail_length",
                              "long_tail_ri_onset", "convective", "convective_zi_file", "convective_fraction", "convective_cmu", "convective_c1"};
 
 //! The keys turb.closure = none keeps: every other key belongs to the k–L closure. turb.face_mean is not
@@ -200,6 +202,54 @@ const ClosureOptions& checked (const ClosureOptions& opt)
     return opt;
 }
 
+//! The problems of turb.realizability_low and its ramp (CapRamp.H). isnan first everywhere: an ordered comparison
+//! traps on NaN under fpe_trap_invalid.
+void check_cap_ramp (const ClosureOptions& opt, std::vector<std::string>& err)
+{
+    const amrex::Real cr = opt.realizability, low = opt.realizability_low;
+    const amrex::Real x1 = opt.realizability_ramp_start, x2 = opt.realizability_ramp_end;
+    if (!std::isfinite(cr)) { return; }   // reported by the check of turb.realizability
+    if (std::isnan(low) || !(low == 0 || (low >= amrex::Real(0.01) && low <= 10))) {
+        err.emplace_back("turb.realizability_low = " + short_value(low) + ": must be 0 (off) or finite, >= 0.01 and < "
+                         "turb.realizability");
+        return;
+    }
+    if (low == 0) {
+        for (const char* key : {"realizability_ramp_start", "realizability_ramp_end"}) {
+            if (std::find(opt.given.begin(), opt.given.end(), key) != opt.given.end()) {
+                err.emplace_back(std::string("turb.") + key + " has no effect without turb.realizability_low > 0");
+            }
+        }
+        return;
+    }
+    if (!(cr > 0)) {
+        err.emplace_back("turb.realizability_low has no effect without turb.realizability > 0 (it lowers that cap's constant)");
+        return;
+    }
+    if (!(low < cr)) {
+        err.emplace_back("turb.realizability_low = " + short_value(low) + ": must be < turb.realizability = " + short_value(cr));
+        return;
+    }
+    if (std::isnan(x1) || !(x1 >= 1 && x1 <= 100)) {
+        err.emplace_back("turb.realizability_ramp_start = " + short_value(x1) + ": must be finite, >= 1 and <= 100");
+        return;
+    }
+    if (std::isnan(x2) || !(x2 > x1 && x2 <= 100)) {
+        err.emplace_back("turb.realizability_ramp_end = " + short_value(x2) + ": must be finite, > turb.realizability_ramp_start = "
+                         + short_value(x1) + " and <= 100");
+        return;
+    }
+    if (!std::isfinite(opt.Cmu0)) { return; }   // reported by its own check
+    const double least = cap_ramp::least_equilibrium(cr, low, x1, x2);
+    const double need = double(opt.Cmu0) * double(opt.Cmu0);
+    if (!(least > need)) {
+        err.emplace_back("turb.realizability_ramp_start = " + short_value(x1) + " and turb.realizability_ramp_end = " + short_value(x2)
+                         + " change the steady state of neutral flat ground: a second one, or its only one on the ramp (the least C_r(x) sqrt(x) on the ramp is "
+                         + short_value(least) + ", it must be > turb.Cmu0^2 = " + short_value(need)
+                         + "): raise them, or raise turb.realizability_low");
+    }
+}
+
 } // namespace
 
 std::vector<std::string> check_closure_options (const ClosureOptions& opt)
@@ -253,6 +303,7 @@ std::vector<std::string> check_closure_options (const ClosureOptions& opt)
     }
     bad(opt.realizability, "realizability", "0 (off) or finite, >= 0.01 and <= 10",
         [&] { return opt.realizability == 0 || (opt.realizability >= amrex::Real(0.01) && opt.realizability <= 10); });
+    check_cap_ramp(opt, err);
     bad(opt.long_tail_length, "long_tail_length", "0 (off) or finite and > 0 (m)", [&] { return opt.long_tail_length >= 0; });
     bad(opt.long_tail_ri_onset, "long_tail_ri_onset", "0 (no ramp) or in [1e-6, 1]",
         [&] { return opt.long_tail_ri_onset == 0
@@ -316,6 +367,9 @@ ClosureOptions read_closure_options ()
     pp.query("nut_relax_end", opt.nut_relax_end);
     pp.query("ri_gate", opt.ri_gate);
     pp.query("realizability", opt.realizability);
+    pp.query("realizability_low", opt.realizability_low);
+    pp.query("realizability_ramp_start", opt.realizability_ramp_start);
+    pp.query("realizability_ramp_end", opt.realizability_ramp_end);
     pp.query("long_tail_length", opt.long_tail_length);
     pp.query("long_tail_ri_onset", opt.long_tail_ri_onset);
     pp.query("convective", opt.convective_name);
@@ -517,12 +571,15 @@ struct EvalParams
 {
     ClosureConstants c;
     amrex::Real z0{0}, alpha{0}, nu_mol{0}, alpha_mol{0}, inv_sigma{1}, w{1}, lt_length{0}, lt_onset{0};
+    amrex::Real ramp_drop{0}, ramp_x1{0}, ramp_inv_dx{0};
 };
 
 //! The closure at one cell. LongTail (turb.long_tail_length > 0): nu_t and nu_t' raised to the
 //! long-tail K_m and K_h (LongTail.H) after the cap and before the relaxation; each value of
-//! LongTail is its own kernel, and LongTail = false is the k-L closure's arithmetic unchanged.
-template <bool LongTail>
+//! LongTail is its own kernel, and LongTail = false is the k-L closure's arithmetic unchanged. Ramp
+//! (turb.realizability_low > 0): the cap's constant falls with the uncapped P / eps (CapRamp.H), a kernel
+//! of its own in the same way.
+template <bool LongTail, bool Ramp>
 AMREX_GPU_DEVICE AMREX_FORCE_INLINE
 void evaluate_point (int i, int j, int k, const EvalArrays& a, const EvalParams& pm) noexcept
 {
@@ -538,7 +595,15 @@ void evaluate_point (int i, int j, int k, const EvalArrays& a, const EvalParams&
     const amrex::Real ratio_kl = p.cmu_prime / p.cmu;   // 1/Pr_t(Rt)
     // The cap acts on the new nu_t before the relaxation, so turb.nut_relax < 1 also damps
     // its changes between iterations; with w = 1 this is min(nu_t, cap).
-    const amrex::Real nut_c = amrex::min(p.nut, a.cp(i, j, k));
+    // With Ramp the cap's constant is C_r(x), x = P / eps of the uncapped closure (eps > 0: k is floored). A lifted
+    // cap (the largest Real) stays lifted.
+    amrex::Real cap = a.cp(i, j, k);
+    cap_ramp::Factor rf{1, 0};
+    if (Ramp && cap < cap_none) {
+        rf = cap_ramp::factor(p.Ps / p.eps, pm.ramp_drop, pm.ramp_x1, pm.ramp_inv_dx);
+        cap *= rf.f;
+    }
+    const amrex::Real nut_c = amrex::min(p.nut, cap);
     // The long-tail floor (N^2 as the theta equation sees it, not gated; z = d + z0, the distance of l_g,
     // with z0 the map's where there is one: then d holds d + z0 and pm.z0 = 0).
     long_tail::Raised lt{nut_c, ratio_kl, false, false};
@@ -553,7 +618,7 @@ void evaluate_point (int i, int j, int k, const EvalArrays& a, const EvalParams&
     a.gth(i, j, k) = pm.alpha_mol + ratio * nt;
     a.gk(i, j, k) = pm.nu_mol + nt * pm.inv_sigma;
     if (a.vb.contains(amrex::IntVect(i, j, k))) {
-        a.cr(i, j, k) = (a.cp(i, j, k) < cap_none) ? p.nut / a.cp(i, j, k) : amrex::Real(0);
+        a.cr(i, j, k) = (cap < cap_none) ? p.nut / cap : amrex::Real(0);
         // The sources with the relaxed nu_t: P_s = nu_t S^2, P_b = -nu_t' N^2
         // (N^2 not gated: the sink of the heat flux nu_t' dtheta/dz).
         const amrex::Real Ps = nt * a.s2(i, j, k), Pb = -ratio * nt * a.n2r(i, j, k);
@@ -569,8 +634,13 @@ void evaluate_point (int i, int j, int k, const EvalArrays& a, const EvalParams&
         // The exact derivative on dual numbers: nu_t relaxed by w, eps as is.
         const auto pd = closure::closure_point<Dual>(Dual{a.kk(i, j, k), 1}, a.n2(i, j, k), a.s2(i, j, k), l_g, c, s, L_cap);
         // d min(nu_t, cap)/dk: where the cap holds, cap = C_r max(k, floor)/S gives cap/k (0 at the floor).
-        const amrex::Real dnut_c = (p.nut <= a.cp(i, j, k)) ? pd.nut.d
-                                 : ((a.kk(i, j, k) > c.tke_floor) ? a.cp(i, j, k) / a.kk(i, j, k) : amrex::Real(0));
+        // Only there: a lifted cap is the largest Real, and cap/k would overflow.
+        amrex::Real dnut_c = pd.nut.d;
+        if (p.nut > cap) {
+            dnut_c = (a.kk(i, j, k) > c.tke_floor) ? cap / a.kk(i, j, k) : amrex::Real(0);
+            // With Ramp the constant depends on k through x: + (C_r k / S) f'(x) dx/dk (dx/dk = 0 at the floor).
+            if (Ramp && rf.dfdx < 0) { dnut_c += a.cp(i, j, k) * rf.dfdx * (pd.Ps / pd.eps).d; }
+        }
         // P_b = -(cmu'/cmu) nu_t N^2: the ratio depends on k through Rt (stratified), so both
         // factors are differentiated.
         const Dual rd = pd.cmu_prime / pd.cmu;
@@ -670,6 +740,12 @@ void Closure::evaluate (const State& q, const amrex::MultiFab& dist_in, const Ro
     pm.lt_length = m_opt.long_tail_length;
     pm.lt_onset = m_opt.long_tail_ri_onset;
     const bool use_long_tail = (m_opt.long_tail_length > 0);
+    const bool use_ramp = (m_opt.realizability > 0 && m_opt.realizability_low > 0);
+    if (use_ramp) {
+        pm.ramp_drop = 1 - m_opt.realizability_low / m_opt.realizability;
+        pm.ramp_x1 = m_opt.realizability_ramp_start;
+        pm.ramp_inv_dx = 1 / (m_opt.realizability_ramp_end - m_opt.realizability_ramp_start);
+    }
     const amrex::MultiFab& lcap = length_cap(dist);
     for (amrex::MFIter mfi(f.nu, false); mfi.isValid(); ++mfi) {
         const amrex::Box bx = lateral_grown(mfi.validbox());
@@ -703,11 +779,16 @@ void Closure::evaluate (const State& q, const amrex::MultiFab& dist_in, const Ro
         a.dsf = f.dSdk.array(mfi);
         a.dse = f.dSdk_exact.array(mfi);
         a.dnf = f.dnutdk.array(mfi);
-        // turb.long_tail_length: its own kernel (LongTail.H); without it the kernel is the k-L closure alone.
-        if (use_long_tail) {
-            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept { evaluate_point<true>(i, j, k, a, pm); });
+        // turb.long_tail_length (LongTail.H) and turb.realizability_low (CapRamp.H): their own kernels; without them
+        // the kernel is the k-L closure alone.
+        if (use_long_tail && use_ramp) {
+            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept { evaluate_point<true, true>(i, j, k, a, pm); });
+        } else if (use_long_tail) {
+            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept { evaluate_point<true, false>(i, j, k, a, pm); });
+        } else if (use_ramp) {
+            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept { evaluate_point<false, true>(i, j, k, a, pm); });
         } else {
-            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept { evaluate_point<false>(i, j, k, a, pm); });
+            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept { evaluate_point<false, false>(i, j, k, a, pm); });
         }
     }
     for (auto* mf : {&f.nu, &f.gamma_theta, &f.gamma_tke, &f.nut}) { copy_vertical_ghosts(*mf); }

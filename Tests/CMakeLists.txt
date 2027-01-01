@@ -42,6 +42,7 @@ add_executable(unit_tests
     Unit_Tests/test_TimeTerm.cpp
     Unit_Tests/test_ResidualWorkspace.cpp
     Unit_Tests/test_SurfaceLayer.cpp
+    Unit_Tests/test_SurfaceTemperature.cpp
     Unit_Tests/test_SurfaceRoughness.cpp
     Unit_Tests/test_BuildingForcing.cpp
     Unit_Tests/test_ImmersedTerrain.cpp
@@ -57,6 +58,7 @@ add_executable(unit_tests
     Unit_Tests/test_PvForcing.cpp
     Unit_Tests/test_PvHeat.cpp
     Unit_Tests/test_PvPorous.cpp
+    Unit_Tests/test_PvTableWind.cpp
     Unit_Tests/test_GroundHeatFlux.cpp
     Unit_Tests/test_Vapour.cpp
     Unit_Tests/test_Canopy.cpp
@@ -98,6 +100,7 @@ add_executable(unit_tests
     Unit_Tests/test_NestFaces.cpp
     Unit_Tests/test_NestParent.cpp
     Unit_Tests/test_RayleighColumn.cpp
+    Unit_Tests/test_MastRelaxation.cpp
     Unit_Tests/test_Nests.cpp
     Unit_Tests/test_Transfer.cpp
     Unit_Tests/test_Sequencing.cpp
@@ -570,6 +573,10 @@ steer_add_test(NAME abort_steady_probes_with_unsteady NP 1 LABELS "regression;sm
               COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
                       steady.probes_file=${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Unsteady_Hill_2D/probes_hill2d.txt
                       init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_steady_plot_interval_unsteady NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "steady\\.plot_interval has no effect with steady\\.stage = unsteady" --
+              COMMAND $<TARGET_FILE:steer> ${UNSTEADY_DECK} unsteady.stop_time=600 unsteady.dt=60 io.write_checkpoint=0
+                      steady.plot_interval=5 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME abort_steady_probes_missing NP 2 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "steady\\.probes_file = no_such_probes\\.txt: no such file" --
               COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Neutral_Hill_2D/inputs_steady_hill2d_restart
@@ -874,6 +881,171 @@ steer_add_test(NAME abort_heat_flux_file_nests NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file is not supported with nests yet" --
               COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${PVF_SHADOW} bc.surface_heat_flux_file=${PVF_CASE}/inputs_heat
                       nest.names=a "nest.a.lo=8 4" "nest.a.hi=24 12" ${STEER_TEST_AMREX_FLAGS})
+# bc.surface_stability = obukhov_length (Canonical_RANS/Surface_Obukhov_Length): with 1/L given, u* and the ground's
+# flux of every column in closed form from the first cell's wind, for one value and for a map (stable upstream,
+# unstable downstream); the check fails for another 1/L. The script reads the plotfile without numpy.
+set(OBK_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Surface_Obukhov_Length)
+set(OBK_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/surface_obukhov)
+add_test(NAME surface_obukhov_clean
+         COMMAND ${CMAKE_COMMAND} -E rm -rf ${OBK_DIR})
+add_test(NAME surface_obukhov_dir
+         COMMAND ${CMAKE_COMMAND} -E make_directory ${OBK_DIR})
+set_tests_properties(surface_obukhov_clean PROPERTIES FIXTURES_SETUP surface_obukhov_cleaned LABELS "regression;smoke")
+set_tests_properties(surface_obukhov_dir PROPERTIES FIXTURES_REQUIRED surface_obukhov_cleaned
+                     FIXTURES_SETUP surface_obukhov_clean LABELS "regression;smoke")
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(OBK_RTOL --rtol 1e-4)
+else()
+    set(OBK_RTOL "")
+endif()
+steer_add_test(NAME surface_obukhov_length NP 2 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_clean FIXTURES_SETUP surface_obukhov_length
+              COMMAND $<TARGET_FILE:steer> ${OBK_CASE}/inputs_obukhov bc.surface_inv_obukhov_length=0.02
+                      io.turb_plot_file=obk_turb io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME surface_obukhov_length_check NP 1 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_length
+              COMMAND ${Python3_EXECUTABLE} ${OBK_CASE}/check_obukhov.py check obk_turb --z0 0.03 --inv-l 0.02 ${OBK_RTOL})
+steer_add_test(NAME surface_obukhov_length_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_length
+              PREFIX ${EXPECT_ABORT} "largest relative difference" "FAIL" --
+              COMMAND ${Python3_EXECUTABLE} ${OBK_CASE}/check_obukhov.py check obk_turb --z0 0.03 --inv-l 0.021 ${OBK_RTOL})
+steer_add_test(NAME surface_obukhov_length_points NP 1 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_clean FIXTURES_SETUP surface_obukhov_points
+              COMMAND ${Python3_EXECUTABLE} ${OBK_CASE}/check_obukhov.py map obk_inv_l.xyl --slope -0.0005 --offset 0.03)
+steer_add_test(NAME surface_obukhov_length_map NP 2 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_points FIXTURES_SETUP surface_obukhov_length_map
+              COMMAND $<TARGET_FILE:steer> ${OBK_CASE}/inputs_obukhov bc.surface_inv_obukhov_length_file=obk_inv_l.xyl
+                      terrain.idw_neighbors=1 io.turb_plot_file=obm_turb io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME surface_obukhov_length_map_check NP 1 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_length_map
+              COMMAND ${Python3_EXECUTABLE} ${OBK_CASE}/check_obukhov.py check obm_turb --z0 0.03 --slope -0.0005
+                      --offset 0.03 ${OBK_RTOL})
+steer_add_test(NAME surface_obukhov_length_map_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${OBK_DIR}
+              FIXTURES_REQUIRED surface_obukhov_length_map
+              PREFIX ${EXPECT_ABORT} "largest relative difference" "FAIL" --
+              COMMAND ${Python3_EXECUTABLE} ${OBK_CASE}/check_obukhov.py check obm_turb --z0 0.03 --slope -0.0005
+                      --offset 0.031 ${OBK_RTOL})
+# Its refusals.
+steer_add_test(NAME abort_obukhov_column NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "init\\.first_guess = column with a stratified column .* is not supported with bc\\.surface_stability = obukhov_length" --
+              COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Column_Inflow/inputs_column
+                      bc.surface_stability=obukhov_length bc.surface_inv_obukhov_length=0.01 init.column_stability=mol
+                      init.column_mol=200 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_obukhov_gravity NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_stability = obukhov_length needs forcing\\.gravity > 0" --
+              COMMAND $<TARGET_FILE:steer> ${OBK_CASE}/inputs_obukhov bc.surface_inv_obukhov_length=0.02 forcing.gravity=0
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_obukhov_shadow NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.sun_zenith is not supported with bc\\.surface_stability = obukhov_length" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat bc.surface_stability=obukhov_length
+                      bc.surface_inv_obukhov_length=0.02 pv.sun_zenith=30 pv.sun_azimuth=270 pv.shaded_heat_flux=0.02
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_obukhov_flux_file NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file has no effect with bc\\.surface_stability = obukhov_length" --
+              COMMAND $<TARGET_FILE:steer> ${OBK_CASE}/inputs_obukhov bc.surface_inv_obukhov_length=0.02
+                      bc.surface_heat_flux_file=${OBK_CASE}/inputs_obukhov ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_obukhov_convective NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.convective with bc\\.surface_stability = obukhov_length needs bc\\.surface_heat_flux_file" --
+              COMMAND $<TARGET_FILE:steer> ${OBK_CASE}/inputs_obukhov bc.surface_inv_obukhov_length=-0.02
+                      simplec.theta=frozen turb.convective=zi_balance turb.convective_zi_file=${OBK_CASE}/inputs_obukhov
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_obukhov_file_nests NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_inv_obukhov_length_file is not supported with nests yet" --
+              COMMAND $<TARGET_FILE:steer> ${OBK_CASE}/inputs_obukhov bc.surface_inv_obukhov_length_file=${OBK_CASE}/inputs_obukhov
+                      nest.names=a "nest.a.lo=40 20" "nest.a.hi=80 60" io.write_checkpoint=1 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_obukhov_file_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_inv_obukhov_length_file has no effect without steady\\.stage" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows init.first_guess=profile bc.zlo=surface_layer
+                      bc.surface_stability=obukhov_length bc.surface_inv_obukhov_length_file=${PV_CASE}/inputs_rows
+                      ${STEER_TEST_AMREX_FLAGS})
+# bc.surface_stability = surface_temperature (Canonical_RANS/Surface_Temperature): with the ground's temperature given,
+# u* and the ground's flux of every column from the first cell's wind and theta through the bulk Richardson number, for
+# one value and for a map (a colder ground upstream, a warmer one downstream); the check fails for another temperature.
+set(SKT_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Surface_Temperature)
+set(SKT_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/surface_temperature)
+add_test(NAME surface_temperature_clean
+         COMMAND ${CMAKE_COMMAND} -E rm -rf ${SKT_DIR})
+add_test(NAME surface_temperature_dir
+         COMMAND ${CMAKE_COMMAND} -E make_directory ${SKT_DIR})
+set_tests_properties(surface_temperature_clean PROPERTIES FIXTURES_SETUP surface_temperature_cleaned LABELS "regression;smoke")
+set_tests_properties(surface_temperature_dir PROPERTIES FIXTURES_REQUIRED surface_temperature_cleaned
+                     FIXTURES_SETUP surface_temperature_clean LABELS "regression;smoke")
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(SKT_RTOL --rtol 1e-3)
+else()
+    set(SKT_RTOL "")
+endif()
+steer_add_test(NAME surface_temperature NP 2 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_clean FIXTURES_SETUP surface_temperature
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature=299.5
+                      io.turb_plot_file=skt_turb io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME surface_temperature_check NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature
+              COMMAND ${Python3_EXECUTABLE} ${SKT_CASE}/check_temperature.py check skt_turb --z0 0.03 --theta-s 299.5 ${SKT_RTOL})
+steer_add_test(NAME surface_temperature_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature
+              PREFIX ${EXPECT_ABORT} "largest relative difference" "FAIL" --
+              COMMAND ${Python3_EXECUTABLE} ${SKT_CASE}/check_temperature.py check skt_turb --z0 0.03 --theta-s 299.45 ${SKT_RTOL})
+steer_add_test(NAME surface_temperature_points NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_clean FIXTURES_SETUP surface_temperature_points
+              COMMAND ${Python3_EXECUTABLE} ${SKT_CASE}/check_temperature.py map skt_theta_s.xyt --slope 0.02 --offset 299.0)
+steer_add_test(NAME surface_temperature_map NP 2 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_points FIXTURES_SETUP surface_temperature_map
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature_file=skt_theta_s.xyt
+                      terrain.idw_neighbors=1 io.turb_plot_file=skm_turb io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME surface_temperature_map_check NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_map
+              COMMAND ${Python3_EXECUTABLE} ${SKT_CASE}/check_temperature.py check skm_turb --z0 0.03 --slope 0.02
+                      --offset 299.0 ${SKT_RTOL})
+steer_add_test(NAME surface_temperature_map_check_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_map
+              PREFIX ${EXPECT_ABORT} "largest relative difference" "FAIL" --
+              COMMAND ${Python3_EXECUTABLE} ${SKT_CASE}/check_temperature.py check skm_turb --z0 0.03 --slope 0.02
+                      --offset 299.05 ${SKT_RTOL})
+# Its refusals.
+steer_add_test(NAME abort_temperature_column NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "init\\.first_guess = column with a stratified column .* is not supported with bc\\.surface_stability = surface_temperature" --
+              COMMAND $<TARGET_FILE:steer> ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Column_Inflow/inputs_column
+                      bc.surface_stability=surface_temperature bc.surface_temperature=299 init.column_stability=mol
+                      init.column_mol=200 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_gravity NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_stability = surface_temperature needs forcing\\.gravity > 0" --
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature=299 forcing.gravity=0
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_shadow NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.sun_zenith is not supported with bc\\.surface_stability = surface_temperature" --
+              COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat bc.surface_stability=surface_temperature
+                      bc.surface_temperature=299 pv.sun_zenith=30 pv.sun_azimuth=270 pv.shaded_heat_flux=0.02
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_flux_file NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file has no effect with bc\\.surface_stability = surface_temperature" --
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature=299
+                      bc.surface_heat_flux_file=${SKT_CASE}/inputs_temperature ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_convective NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.convective with bc\\.surface_stability = surface_temperature needs bc\\.surface_heat_flux_file" --
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature=301
+                      simplec.theta=frozen turb.convective=zi_balance turb.convective_zi_file=${SKT_CASE}/inputs_temperature
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_file_nests NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_temperature_file is not supported with nests yet" --
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature_file=${SKT_CASE}/inputs_temperature
+                      nest.names=a "nest.a.lo=40 20" "nest.a.hi=80 60" io.write_checkpoint=1 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_file_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_temperature_file has no effect without steady\\.stage" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows init.first_guess=profile bc.zlo=surface_layer
+                      bc.surface_stability=surface_temperature bc.surface_temperature_file=${PV_CASE}/inputs_rows
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_temperature_range NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_temperature = 120.*must be from 150 to 400 K" --
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature=120 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME surface_temperature_cold_points NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_clean FIXTURES_SETUP surface_temperature_cold_points
+              COMMAND ${Python3_EXECUTABLE} ${SKT_CASE}/check_temperature.py map skt_cold.xyt --slope 1.0 --offset 100.0)
+steer_add_test(NAME abort_temperature_file_range NP 1 LABELS "regression;smoke" RUN_DIR ${SKT_DIR}
+              FIXTURES_REQUIRED surface_temperature_cold_points
+              PREFIX ${EXPECT_ABORT} "bc\\.surface_temperature_file = skt_cold\\.xyt:" "points have theta_s below 150 K" --
+              COMMAND $<TARGET_FILE:steer> ${SKT_CASE}/inputs_temperature bc.surface_temperature_file=skt_cold.xyt
+                      terrain.idw_neighbors=1 io.write_checkpoint=0 ${STEER_TEST_AMREX_FLAGS})
 # A column first guess with init.column_stability = mol (the 3-D run would take the column's flux): the file and the
 # shadow are refused, on the column deck of Column_Inflow.
 set(GHF_COLUMN ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Column_Inflow/inputs_column bc.surface_stability=heat_flux
@@ -891,6 +1063,47 @@ steer_add_test(NAME abort_heat_flux_file_missing NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "bc\\.surface_heat_flux_file = no_such_file\\.xyz: cannot be read" --
               COMMAND $<TARGET_FILE:steer> ${PVF_CASE}/inputs_heat ${PVF_SHADOW} bc.surface_heat_flux_file=no_such_file.xyz
                       ${STEER_TEST_AMREX_FLAGS})
+
+# --- mast.* (MastRelaxation.H) ------------------------------------------------
+# A laminar column driven by the relaxation towards one mast, against its closed form; the refusals.
+set(MAST_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/Mast_Column)
+set(MAST_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/mast_column)
+set(MAST_DECK ${MAST_CASE}/inputs_mast_column)
+set(MAST_FILE mast.profile_files=${MAST_CASE}/mast.txt)
+set(MAST_CHECK ${Python3_EXECUTABLE} ${MAST_CASE}/check_mast_column.py)
+add_test(NAME mast_column_clean
+         COMMAND ${Python3_EXECUTABLE} -c
+                 "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(sys.argv[1])"
+                 ${MAST_DIR})
+set_tests_properties(mast_column_clean PROPERTIES LABELS "regression;smoke" FIXTURES_SETUP mast_clean)
+steer_add_test(NAME mast_column NP 2 LABELS "regression;smoke" RUN_DIR ${MAST_DIR}
+              FIXTURES_REQUIRED mast_clean FIXTURES_SETUP mast_column
+              COMMAND $<TARGET_FILE:steer> ${MAST_DECK} ${MAST_FILE} io.plot_file=mast_plt io.write_checkpoint=0
+                      ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME mast_column_profile NP 1 LABELS "regression;smoke" RUN_DIR ${MAST_DIR}
+              FIXTURES_REQUIRED mast_column COMMAND ${MAST_CHECK} mast_plt)
+steer_add_test(NAME mast_column_profile_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${MAST_DIR}
+              FIXTURES_REQUIRED mast_column COMMAND ${MAST_CHECK} mast_plt --time-scale 103)
+set_tests_properties(mast_column_profile_detects_change PROPERTIES WILL_FAIL TRUE)
+function(mast_abort name message deck)
+    steer_add_test(NAME abort_mast_${name} NP 1 LABELS "regression;smoke" PREFIX ${EXPECT_ABORT} ${message} --
+                  COMMAND $<TARGET_FILE:steer> ${deck} io.plot_file=x_plt io.chk_file=x_chk ${ARGN} ${STEER_TEST_AMREX_FLAGS})
+endfunction()
+set(MAST_SMOKE ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/Smoke_Restart/inputs_smoke)   # no stage
+mast_abort(file_missing "mast\\.profile_files: no_such\\.txt: no such file" ${MAST_DECK} mast.profile_files=no_such.txt)
+mast_abort(station_outside "far\\.txt: the station is outside the domain" ${MAST_DECK}
+           mast.profile_files=${MAST_CASE}/far.txt)
+mast_abort(no_reach "high\\.txt: the station reaches no point of the mesh" ${MAST_DECK}
+           mast.profile_files=${MAST_CASE}/high.txt)
+mast_abort(no_files "mast\\.time_scale has no effect without mast\\.profile_files" ${MAST_DECK})
+mast_abort(no_stage "mast\\.profile_files has no effect with steady\\.stage = none" ${MAST_SMOKE} ${MAST_FILE})
+mast_abort(ranges "mast\\.time_scale = 0\\.5: must be from 1 to 1e\\+06" ${MAST_SMOKE} ${MAST_FILE} mast.time_scale=0.5)
+mast_abort(unsteady "mast\\.profile_files is not supported with steady\\.stage = unsteady" ${UNSTEADY_DECK} ${MAST_FILE}
+           unsteady.stop_time=600 unsteady.dt=60 init.first_guess=profile)
+mast_abort(nests "mast\\.profile_files is not supported with nest\\.names" ${MAST_DECK} ${MAST_FILE}
+           nest.names=a "nest.a.lo=100 100" "nest.a.hi=300 300")
+mast_abort(hybrid "mast\\.profile_files is not supported with terrain\\.representation = hybrid" ${MAST_DECK} ${MAST_FILE}
+           terrain.representation=hybrid)
 
 # --- Water vapour (Vapour.H) ------------------------------------------------------
 # A passive q_v solved after the flow's iterations: the constant-flux plate of Canonical_RANS/Vapour_Plate against its
@@ -1129,7 +1342,8 @@ foreach(np 1 2 4)
     steer_add_test(NAME pv_moment_short_np${np} NP ${np} LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short${np}
                   FIXTURES_REQUIRED pv_moment_clean FIXTURES_SETUP pv_moment_short_np${np}
                   PREFIX ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py exec --
-                  COMMAND $<TARGET_FILE:steer> ${PVM_CASE}/inputs_base ${PVM_SHORT} ${STEER_TEST_AMREX_FLAGS})
+                  COMMAND $<TARGET_FILE:steer> ${PVM_CASE}/inputs_base ${PVM_SHORT}
+                          ${STEER_TEST_AMREX_FLAGS})
     steer_add_test(NAME pv_moment_short_np${np}_rows NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short${np}
                   FIXTURES_REQUIRED pv_moment_short_np${np} FIXTURES_SETUP pv_moment_short_np${np}_rows
                   COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py rows . p25 --out rows.csv)
@@ -1146,6 +1360,24 @@ steer_add_test(NAME pv_moment_short_same_detects_change NP 1 LABELS "regression;
                       --case p25 --skip converged --rtol ${PVM_STORED_RTOL})
 set_tests_properties(pv_moment_short_same_detects_change PROPERTIES PASS_REGULAR_EXPRESSION
                      "largest relative difference [0-9.e+-]+ at p25 row [0-9]+ (un2|fx|fz|moment|cm|cx|cz|cm_ref|xcp)")
+# The tables' torsion (tools/pv_torsion.py; docs/pv_arrays.rst): closed forms, and the wind file the solver writes read
+# as it is (the first row's table is the last of the file; by hand from its un2 0.331 degrees, before the twist changes the moment).
+if(STEER_PYTHON_NUMPY)
+    add_test(NAME pv_torsion_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_pv_torsion
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(pv_torsion_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    steer_add_test(NAME pv_torsion_solver_file NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short4
+                  FIXTURES_REQUIRED pv_moment_short_np4
+                  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/pv_torsion.py wind.csv
+                          ${PVM_CASE}/moment_table.txt --out torsion.csv --geometry 2 6 1.5 7.8 --azimuth 270 --angle 25
+                          --inertia 60 --stiffness 6000 --damping-ratio 0.02 --arm 0.25)
+    set_tests_properties(pv_torsion_solver_file PROPERTIES PASS_REGULAR_EXPRESSION
+                         "8 tables, 1 in the row class first.*largest static twist: 0\\.3(2[89]|30)[0-9]* degrees at table 8")
+else()
+    message(STATUS "STEER: numpy not found for ${Python3_EXECUTABLE}; pv_torsion_selftest and pv_torsion_solver_file "
+                   "are not registered")
+endif()
 # Nightly: the 25 degree case with the wind onto the front and onto the back, to the steady state, against the
 # stored rows.
 foreach(case p25 m25)
@@ -1153,7 +1385,7 @@ foreach(case p25 m25)
                   FIXTURES_REQUIRED pv_moment_clean FIXTURES_SETUP pv_moment_${case}
                   PREFIX ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py exec --
                   COMMAND $<TARGET_FILE:steer> ${PVM_CASE}/inputs_base ${PVM_FULL_${case}} ${STEER_TEST_AMREX_FLAGS})
-    set_tests_properties(pv_moment_${case} PROPERTIES TIMEOUT 3600)
+    set_tests_properties(pv_moment_${case} PROPERTIES TIMEOUT 7200)
     steer_add_test(NAME pv_moment_${case}_rows NP 1 LABELS "nightly" RUN_DIR ${PVM_DIR}/${case}
                   FIXTURES_REQUIRED pv_moment_${case} FIXTURES_SETUP pv_moment_${case}_rows
                   COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py rows . ${case} --out rows.csv)
@@ -1162,6 +1394,108 @@ foreach(case p25 m25)
                   COMMAND ${Python3_EXECUTABLE} ${PVM_CASE}/pv_moment.py same rows.csv ${PVM_CASE}/moment_results.csv
                           --case ${case} --rtol ${PVM_STORED_RTOL})
 endforeach()
+# PV_Torsion_Patch: three rows of resolved tables that turn under their own load, against the torsion tool
+# (Tests/Canonical_RANS/PV_Torsion_Patch/README.md). The loop itself runs mpiexec, one run at a time.
+set(PVT_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/PV_Torsion_Patch)
+set(PVT_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/pv_patch)
+# The two layouts number the tables in opposite orders, which differs in round-off. The default tolerance of the pressure solve
+# (1e-3) lets that grow to 1e-5 of a load in 30 iterations, 1e-6 to 2e-8: the short runs take the tighter one.
+set(PVT_TIGHT simplec.pressure_reltol=1e-6)
+set(PVT_ROWS_RTOL 1e-6)
+set(PVT_STIFF_RTOL 1e-5)
+set(PVT_STORED_RTOL 1e-3)
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(PVT_TIGHT simplec.pressure_reltol=1e-5)     # at least 10 machine epsilon
+    set(PVT_ROWS_RTOL 1e-3)
+    set(PVT_STIFF_RTOL 1e-3)
+    set(PVT_STORED_RTOL 1e-2)
+endif()
+add_test(NAME pv_patch_selftest COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py selftest)
+set_tests_properties(pv_patch_selftest PROPERTIES LABELS "regression;smoke" ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+if(STEER_PYTHON_NUMPY)
+    # the stored loops: every run steady, every loop ended as known (u040 in a cycle, without a verdict), the first row's
+    # twist within the tolerances set before the runs
+    add_test(NAME pv_patch_stored_compare
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py compare ${PVT_CASE}/patch_results.csv)
+    set_tests_properties(pv_patch_stored_compare PROPERTIES LABELS "regression;smoke"
+                         ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+endif()
+if(STEER_MPI)
+    set(PVT_NP 4)
+    set(PVT_EXTRA)
+    foreach(flag ${MPIEXEC_PREFLAGS} ${_extra_mpiexec})
+        list(APPEND PVT_EXTRA --mpiexec-flag=${flag})
+    endforeach()
+    foreach(key ${STEER_TEST_AMREX_FLAGS})
+        list(APPEND PVT_EXTRA --extra ${key})
+    endforeach()
+    add_test(NAME pv_patch_clean
+             COMMAND ${Python3_EXECUTABLE} -c
+                     "import shutil, os, sys; shutil.rmtree(sys.argv[1], ignore_errors=True); os.makedirs(os.path.join(sys.argv[1], 'rows'))"
+                     ${PVT_DIR})
+    set_tests_properties(pv_patch_clean PROPERTIES LABELS "regression;smoke;nightly" FIXTURES_SETUP pv_patch_clean)
+    # 30 iterations a run: the loop from start to end, and tables too stiff to turn keep the first run's loads.
+    add_test(NAME pv_patch_stiff
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py run stiff --force --steer $<TARGET_FILE:steer> --np ${PVT_NP}
+                     --mpiexec ${MPIEXEC_EXECUTABLE} --max-iterations 30 --dir ${PVT_DIR}/short ${PVT_EXTRA} --extra ${PVT_TIGHT})
+    add_test(NAME pv_patch_stiff_collect
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py collect stiff --dir ${PVT_DIR}/short
+                     --out ${PVT_DIR}/short/stiff.csv)
+    add_test(NAME pv_patch_stiff_same_loads
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py stiff ${PVT_DIR}/short/stiff.csv
+                     --rtol ${PVT_STIFF_RTOL})
+    # the same tables from pv.layout = rows: the file the loop writes is the array it stands for
+    execute_process(COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py args stiff --layout rows --max-iterations 30
+                    OUTPUT_VARIABLE _pvt_args OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _pvt_rc)
+    if(NOT _pvt_rc EQUAL 0)
+        message(FATAL_ERROR "STEER: pv_patch.py args stiff failed")
+    endif()
+    string(REPLACE "\n" ";" PVT_ROWS "${_pvt_args}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PVT_CASE}/pv_patch.py)
+    steer_add_test(NAME pv_patch_rows NP ${PVT_NP} LABELS "regression;smoke" RUN_DIR ${PVT_DIR}/rows
+                  FIXTURES_REQUIRED pv_patch_clean FIXTURES_SETUP pv_patch_rows
+                  COMMAND $<TARGET_FILE:steer> ${PVT_CASE}/inputs_patch ${PVT_ROWS} ${PVT_TIGHT} ${STEER_TEST_AMREX_FLAGS})
+    add_test(NAME pv_patch_layouts
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py layouts ${PVT_DIR}/rows ${PVT_DIR}/short/stiff/step00
+                     --rtol ${PVT_ROWS_RTOL})
+    # turned tables close other faces and get other loads
+    add_test(NAME pv_patch_turned_run
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py at stiff 14 12 13.5 --force --steer $<TARGET_FILE:steer>
+                     --np ${PVT_NP} --mpiexec ${MPIEXEC_EXECUTABLE} --max-iterations 30 --dir ${PVT_DIR}/short ${PVT_EXTRA}
+                     --extra ${PVT_TIGHT})
+    add_test(NAME pv_patch_turned
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py turned ${PVT_DIR}/short/stiff_at_14_12_13.5
+                     ${PVT_DIR}/short/stiff/step00)
+    # nightly: the loop at the lower wind to its end, against the stored one
+    add_test(NAME pv_patch_u030
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py run u030 --force --steer $<TARGET_FILE:steer> --np ${PVT_NP}
+                     --mpiexec ${MPIEXEC_EXECUTABLE} --dir ${PVT_DIR}/full ${PVT_EXTRA})
+    add_test(NAME pv_patch_u030_collect
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py collect u030 --dir ${PVT_DIR}/full
+                     --out ${PVT_DIR}/full/u030.csv)
+    add_test(NAME pv_patch_u030_stored
+             COMMAND ${Python3_EXECUTABLE} ${PVT_CASE}/pv_patch.py same ${PVT_CASE}/patch_results.csv
+                     ${PVT_DIR}/full/u030.csv --rtol ${PVT_STORED_RTOL})
+    set_tests_properties(pv_patch_stiff pv_patch_stiff_collect pv_patch_stiff_same_loads pv_patch_layouts
+                         pv_patch_turned_run pv_patch_turned
+                         PROPERTIES LABELS "regression;smoke" ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    set_tests_properties(pv_patch_u030 pv_patch_u030_collect pv_patch_u030_stored
+                         PROPERTIES LABELS nightly ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    set_tests_properties(pv_patch_stiff PROPERTIES PROCESSORS ${PVT_NP} FIXTURES_REQUIRED pv_patch_clean
+                         FIXTURES_SETUP pv_patch_stiff)
+    set_tests_properties(pv_patch_stiff_collect PROPERTIES FIXTURES_REQUIRED pv_patch_stiff
+                         FIXTURES_SETUP pv_patch_stiff_collect)
+    set_tests_properties(pv_patch_stiff_same_loads PROPERTIES FIXTURES_REQUIRED pv_patch_stiff_collect)
+    set_tests_properties(pv_patch_layouts PROPERTIES FIXTURES_REQUIRED "pv_patch_stiff;pv_patch_rows")
+    set_tests_properties(pv_patch_turned_run PROPERTIES PROCESSORS ${PVT_NP} FIXTURES_REQUIRED pv_patch_clean
+                         FIXTURES_SETUP pv_patch_turned)
+    set_tests_properties(pv_patch_turned PROPERTIES FIXTURES_REQUIRED "pv_patch_stiff;pv_patch_turned")
+    set_tests_properties(pv_patch_u030 PROPERTIES PROCESSORS ${PVT_NP} FIXTURES_REQUIRED pv_patch_clean
+                         FIXTURES_SETUP pv_patch_u030 TIMEOUT 28800)
+    set_tests_properties(pv_patch_u030_collect PROPERTIES FIXTURES_REQUIRED pv_patch_u030
+                         FIXTURES_SETUP pv_patch_u030_collect)
+    set_tests_properties(pv_patch_u030_stored PROPERTIES FIXTURES_REQUIRED pv_patch_u030_collect)
+endif()
 # The porous array (PvPorous.H). The table of coefficients beside the comparison's decks is the one
 # pv_porous_table.py writes from the sweep's stored table.
 set(PVP_CASE ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/PV_Porous_Array)
@@ -1198,7 +1532,7 @@ foreach(np 1 2 4)
                   FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_short_np${np}
                   PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
                   COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_TABLE}
-                          steady.max_iterations=30 ${STEER_TEST_AMREX_FLAGS})
+                          steady.max_iterations=30 pv.table_wind_file=wind.csv ${STEER_TEST_AMREX_FLAGS})
     steer_add_test(NAME pv_porous_short_np${np}_numbers NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/short${np}
                   FIXTURES_REQUIRED pv_porous_short_np${np} FIXTURES_SETUP pv_porous_short_np${np}_numbers
                   COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py numbers . --zlevels
@@ -1207,7 +1541,7 @@ foreach(np 1 2 4)
                   FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_hill_short_np${np}
                   PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
                   COMMAND $<TARGET_FILE:steer> ${PVH_CASE}/inputs_hill ${PVH_ARGS} steady.max_iterations=20
-                          ${STEER_TEST_AMREX_FLAGS})
+                          pv.table_wind_file=wind.csv ${STEER_TEST_AMREX_FLAGS})
     steer_add_test(NAME pv_porous_hill_short_np${np}_numbers NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/hill${np}
                   FIXTURES_REQUIRED pv_porous_hill_short_np${np} FIXTURES_SETUP pv_porous_hill_short_np${np}_numbers
                   COMMAND ${Python3_EXECUTABLE} ${PVH_CASE}/check_hill.py numbers log --out numbers.csv)
@@ -1255,7 +1589,8 @@ set_tests_properties(pv_porous_compare_detects_change PROPERTIES PASS_REGULAR_EX
 steer_add_test(NAME pv_porous_coarse NP 4 LABELS "regression" RUN_DIR ${PVP_DIR}/coarse
               FIXTURES_REQUIRED pv_porous_clean FIXTURES_SETUP pv_porous_coarse
               PREFIX ${Python3_EXECUTABLE} ${PVS_CASE}/pv_sweep.py exec --
-              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_TABLE} ${PVP_FULL} ${STEER_TEST_AMREX_FLAGS})
+              COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_TABLE} ${PVP_FULL}
+                      pv.table_wind_file=wind.csv ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME pv_porous_coarse_numbers NP 1 LABELS "regression" RUN_DIR ${PVP_DIR}/coarse
               FIXTURES_REQUIRED pv_porous_coarse FIXTURES_SETUP pv_porous_coarse_numbers
               COMMAND ${Python3_EXECUTABLE} ${PVP_CASE}/pv_porous_compare.py numbers . --zlevels
@@ -1332,6 +1667,88 @@ steer_add_test(NAME abort_pv_porous_table_missing NP 2 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "pv\\.porous_table = no_such_table\\.txt: cannot be read" --
               COMMAND $<TARGET_FILE:steer> ${PVP_CASE}/inputs_porous_coarse ${PVP_COARSE} ${PVP_FULL}
                       pv.porous_table=no_such_table.txt ${STEER_TEST_AMREX_FLAGS})
+# The wind at every table (pv.table_wind_file; PvTableWind.H), written by the runs above: the same file on 1, 2 and 4
+# ranks for the resolved trackers, the porous rows and the hill's 600 tables; every number against the same means taken
+# from the run's plotfile by the check's own loops; the porous array's force against 1/2 A K_n sum(un2) (1.4 % apart
+# at the steady state: the solver applies it at the faces).
+set(PVW_CHECK ${CMAKE_CURRENT_SOURCE_DIR}/Canonical_RANS/PV_Array_Flow/check_pv_wind.py)
+# Measured: the plotfile's means agree to 2e-15 (the plotfile holds doubles; 1e-5 with a single-precision solver).
+set(PVW_PLT_RTOL 1e-10)
+if(STEER_PRECISION STREQUAL "SINGLE")
+    set(PVW_PLT_RTOL 1e-5)
+endif()
+set(PVW_FILE_ARGS steady.stage=simplec steady.sweep=zjacobi steady.max_iterations=5 init.first_guess=profile bc.xlo=inflow
+    bc.xhi=outflow bc.inflow_profile=log_law bc.inflow_ustar=0.3 bc.inflow_z0=0.03)
+# The deck without its plotfile's name, which the command line then gives.
+file(STRINGS ${PV_CASE}/inputs_file _pvw_lines)
+list(FILTER _pvw_lines EXCLUDE REGEX "^io\\.plot_file ")
+list(JOIN _pvw_lines "\n" _pvw_deck)
+set(PVW_FILE_DECK ${CMAKE_CURRENT_BINARY_DIR}/pv_wind_file_deck)
+file(WRITE ${PVW_FILE_DECK} "${_pvw_deck}\n")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PV_CASE}/inputs_file)
+add_test(NAME pv_wind_selftest COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} selftest)
+set_tests_properties(pv_wind_selftest PROPERTIES LABELS "regression;smoke" ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+steer_add_test(NAME pv_wind_panels_ranks NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}
+              FIXTURES_REQUIRED "pv_moment_short_np1;pv_moment_short_np2;pv_moment_short_np4"
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} same short1/wind.csv short2/wind.csv short4/wind.csv
+                      --rtol ${PVM_SHORT_RTOL})
+steer_add_test(NAME pv_wind_porous_ranks NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}
+              FIXTURES_REQUIRED "pv_porous_short_np1;pv_porous_short_np2;pv_porous_short_np4"
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} same short1/wind.csv short2/wind.csv short4/wind.csv
+                      --rtol ${PVP_RANK_RTOL})
+steer_add_test(NAME pv_wind_hill_ranks NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}
+              FIXTURES_REQUIRED "pv_porous_hill_short_np1;pv_porous_hill_short_np2;pv_porous_hill_short_np4"
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} same hill1/wind.csv hill2/wind.csv hill4/wind.csv
+                      --rtol ${PVP_RANK_RTOL})
+# The tracker at 25 degrees: 1.5 -+ sin 25 m. The porous array at 25 degrees from 0.8 m: the top at 0.8 + 2 sin 25 m.
+steer_add_test(NAME pv_wind_panels_plotfile NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short4
+              FIXTURES_REQUIRED pv_moment_short_np4
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} plotfile wind.csv plt00030 --zlevels ${PVM_CASE}/zlevels.txt
+                      --low 1.0773817382593006 --top 1.9226182617406994 --axis 1.5 --pitch 6 --length 7.8
+                      --rtol ${PVW_PLT_RTOL})
+steer_add_test(NAME pv_wind_porous_plotfile NP 1 LABELS "regression;smoke" RUN_DIR ${PVP_DIR}/short4
+              FIXTURES_REQUIRED pv_porous_short_np4
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} plotfile wind.csv plt00030 --zlevels ${PVP_CASE}/zlevels_coarse.txt
+                      --low 0.8 --top 1.6452365234813989 --axis 1.2226182617406994 --pitch 6 --length 7.8
+                      --rtol ${PVW_PLT_RTOL})
+steer_add_test(NAME pv_wind_plotfile_detects_change NP 1 LABELS "regression;smoke" RUN_DIR ${PVM_DIR}/short4
+              FIXTURES_REQUIRED pv_moment_short_np4
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} plotfile wind.csv plt00030 --zlevels ${PVM_CASE}/zlevels.txt
+                      --low 1.0773817382593006 --top 1.9226182617406994 --axis 1.5 --pitch 5.9 --length 7.8
+                      --rtol ${PVW_PLT_RTOL})
+set_tests_properties(pv_wind_plotfile_detects_change PROPERTIES PASS_REGULAR_EXPRESSION "FAIL")
+steer_add_test(NAME pv_wind_porous_force NP 1 LABELS "regression" RUN_DIR ${PVP_DIR}/coarse
+              FIXTURES_REQUIRED pv_porous_coarse
+              COMMAND ${Python3_EXECUTABLE} ${PVW_CHECK} force wind.csv log --area 15.6 --kn 15.93870849 --tol 0.03)
+# Turned tables from pv.file, 5 iterations with and without the file: the same plotfile at zero tolerance.
+steer_add_test(NAME pv_wind_file_layout NP 3 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_clean FIXTURES_SETUP pv_wind_file_layout
+              COMMAND $<TARGET_FILE:steer> ${PVW_FILE_DECK} pv.file=${PV_CASE}/pv_tables.txt ${PVW_FILE_ARGS}
+                      io.plot_file=pv_wind_on_plt pv.table_wind_file=pv_wind_file.csv pv.pitch=9 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_wind_file_layout_off NP 3 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_clean FIXTURES_SETUP pv_wind_file_layout
+              COMMAND $<TARGET_FILE:steer> ${PVW_FILE_DECK} pv.file=${PV_CASE}/pv_tables.txt ${PVW_FILE_ARGS}
+                      io.plot_file=pv_wind_off_plt ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME pv_wind_file_layout_same_flow NP 1 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_wind_file_layout
+              COMMAND ${FCOMPARE} pv_wind_on_plt00005 pv_wind_off_plt00005)
+# Its refusals.
+steer_add_test(NAME abort_pv_table_wind_pitch NP 2 LABELS "regression;smoke" RUN_DIR ${PVF_DIR}
+              FIXTURES_REQUIRED pv_flow_clean
+              PREFIX ${EXPECT_ABORT} "pv\\.pitch must be larger than the panels' horizontal run" --
+              COMMAND $<TARGET_FILE:steer> ${PVW_FILE_DECK} pv.file=${PV_CASE}/pv_tables.txt ${PVW_FILE_ARGS}
+                      pv.table_wind_file=pv_wind_abort.csv pv.pitch=1.9 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_table_wind_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "pv\\.table_wind_file has no effect without steady\\.stage" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows pv.table_wind_file=wind.csv ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_pv_table_wind_unsteady NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT}
+                     "pv\\.table_wind_file is not supported with steady\\.stage = unsteady"
+                     "pv\\.table_wind_file and pv\\.force_file must be two files"
+                     "pv\\.table_wind_file and vapour\\.budget_file must be two files" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.stage=unsteady unsteady.dt=0.1 unsteady.stop_time=1
+                      pv.table_wind_file=a.csv pv.force_file=a.csv
+                      vapour.type=passive vapour.budget_file=a.csv ${STEER_TEST_AMREX_FLAGS})
 # The solve's refusals with the porous type: a copy of the coarse deck without steady.stage.
 file(STRINGS ${PVP_CASE}/inputs_porous_coarse _pvp_lines)
 set(_pvp_no_stage "")
@@ -2314,6 +2731,16 @@ steer_add_test(NAME abort_ri_gate_range NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "turb\\.ri_gate = 2\\.0+: must be 0 \\(off\\) or finite, >= 1e-6 and <= 1" --
               COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
                       turb.ri_gate=2 ${STEER_TEST_AMREX_FLAGS})
+# turb.realizability_low (CapRamp.H): refused without the cap, and where the ramp changes the steady state of flat ground.
+steer_add_test(NAME abort_realizability_low_needs_cap NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "turb\\.realizability_low has no effect without turb\\.realizability > 0" --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      turb.realizability_low=0.25 ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_realizability_ramp_two_states NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "change the steady state of neutral flat ground" --
+              COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
+                      turb.realizability=0.309 turb.realizability_low=0.25 turb.realizability_ramp_start=1.05
+                      turb.realizability_ramp_end=1.5 ${STEER_TEST_AMREX_FLAGS})
 steer_add_test(NAME abort_long_tail_length_range NP 1 LABELS "regression;smoke"
               PREFIX ${EXPECT_ABORT} "turb\\.long_tail_length = -1\\.0+: must be 0 \\(off\\) or finite and > 0 \\(m\\)" --
               COMMAND $<TARGET_FILE:steer> ${HILL3D_NEUTRAL_CASE}/inputs_steady_hill3d_neutral
@@ -3338,6 +3765,9 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
                   PREFIX ${EXPECT_ABORT} "its joint record names nest checkpoints that are not here: chk_a_missing00010" --
                   COMMAND ${NESTS_OUTER} ${NESTS_A} nest.feedback=defect io.restart=${JOINT_RECORDS}/missing
                           steady.max_iterations=100 ${STEER_TEST_AMREX_FLAGS})
+    steer_add_test(NAME abort_steady_plot_interval_joint NP 1 LABELS "regression;smoke"
+                  PREFIX ${EXPECT_ABORT} "steady\\.plot_interval > 0 is not supported with nest\\.names \\(a joint run\\)" --
+                  COMMAND ${NESTS_OUTER} ${NESTS_A} steady.plot_interval=5 ${STEER_TEST_AMREX_FLAGS})
     # Nests_One_Process damps every field (the default bc.rayleigh_fields).
     steer_add_test(NAME abort_nests_feedback_damping NP 1 LABELS "regression;smoke"
                   PREFIX ${EXPECT_ABORT} "nest\\.feedback = defect needs bc\\.rayleigh_fields without u, v and tke" --
@@ -3872,6 +4302,28 @@ if(STEER_PRECISION STREQUAL "DOUBLE")
                   COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart ${STEER_TEST_AMREX_FLAGS})
     set_tests_properties(rt_steady_hill2d_probes PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
 endif()
+# steady.plot_interval: a plotfile every so many iterations (check_plot_interval.py): the files of iterations 5, 10
+# and 12, the one of iteration 10 byte for byte a 10-iteration run's last, and the run byte for byte the run
+# without the key. Its refusals follow.
+steer_add_test(NAME rt_steady_hill2d_plot_interval NP 2 LABELS "regression;smoke"
+              PREFIX ${Python3_EXECUTABLE} ${HILL2D_CASE}/check_plot_interval.py --
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart ${STEER_TEST_AMREX_FLAGS})
+set_tests_properties(rt_steady_hill2d_plot_interval PROPERTIES ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+steer_add_test(NAME abort_steady_plot_interval_negative NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "steady\\.plot_interval = -1: must be 0 \\(off\\) or >= 1" --
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.plot_interval=-1
+                      steady.max_iterations=1 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_steady_plot_interval_no_plotfile NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "steady\\.plot_interval > 0 needs io\\.write_plotfile = 1" --
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.plot_interval=5
+                      io.write_plotfile=0 steady.max_iterations=1 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_steady_plot_interval_sequencing NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "steady\\.plot_interval > 0 is not supported with steady\\.sequencing = 1" --
+              COMMAND $<TARGET_FILE:steer> ${HILL2D_CASE}/inputs_steady_hill2d_restart steady.plot_interval=5
+                      steady.sequencing=1 steady.max_iterations=1 init.first_guess=profile ${STEER_TEST_AMREX_FLAGS})
+steer_add_test(NAME abort_steady_plot_interval_no_stage NP 1 LABELS "regression;smoke"
+              PREFIX ${EXPECT_ABORT} "steady\\.plot_interval has no effect without steady\\.stage = simplec" --
+              COMMAND $<TARGET_FILE:steer> ${PV_CASE}/inputs_rows steady.plot_interval=5 ${STEER_TEST_AMREX_FLAGS})
 # An unsteady checkpoint (two steps of 60 s) and the refusals of a restart from
 # it: another averaging start, and a stop time not after the checkpoint's.
 set(UNSTEADY_CHK_DIR ${CMAKE_CURRENT_BINARY_DIR}/run/rt_unsteady_hill2d_chk)
@@ -4999,8 +5451,13 @@ if(_steer_hrrr_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_hrrr_case
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(hrrr_case_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Several HRRR hours in order (tools/make_hrrr_hours.py), with a stand-in for mpiexec.
+    add_test(NAME hrrr_hours_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_hrrr_hours
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(hrrr_hours_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
 else()
-    message(STATUS "STEER: numpy, scipy or PyYAML not found for ${Python3_EXECUTABLE}; hrrr_case_selftest is not registered")
+    message(STATUS "STEER: numpy, scipy or PyYAML not found for ${Python3_EXECUTABLE}; hrrr_case_selftest and hrrr_hours_selftest are not registered")
 endif()
 
 # The plotting tool (tools/steer_plot.py) on hand-made plotfiles with closed-form fields; it needs numpy and
@@ -5131,6 +5588,12 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_hourly
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_hourly_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Runs started from weather stations and matched to them (tools/steer_library/station_runs.py,
+    # tools/make_station_run.py), with a stand-in for STEER.
+    add_test(NAME steer_station_runs_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_station_runs
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_station_runs_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # Fire-behaviour files of a wind library (tools/steer_library/atm.py): the FARSITE/FlamMap atmosphere file
     # and the cloud grid, on a library written in the test.
     add_test(NAME steer_atm_selftest
@@ -5143,6 +5606,12 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_gis
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_gis_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Velocity-fluctuation, u/v and JSON grids of a wind library (tools/steer_library/turbulence.py, jsongrid.py), on a
+    # library written in the test.
+    add_test(NAME steer_turbulence_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_turbulence
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_turbulence_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # Latitude and longitude points, EPSG:4326 grids and directions from true north (wind.direction_north,
     # tools/steer_library/geographic.py), against the projection itself, on a library written in the test.
     add_test(NAME steer_north_selftest
@@ -5201,6 +5670,12 @@ if(_steer_case_python EQUAL 0)
              COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_landscape
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
     set_tests_properties(steer_landscape_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+    # Heights above the vegetation (tools/steer_case/displacement.py and tools/steer_library/vegetation.py;
+    # wind.height_above, build --heights-above) against closed forms, on plotfiles made in the test.
+    add_test(NAME steer_vegetation_heights_selftest
+             COMMAND ${Python3_EXECUTABLE} -m unittest -v test_steer_vegetation_heights
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools)
+    set_tests_properties(steer_vegetation_heights_selftest PROPERTIES LABELS unit ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
     # Units, void filling, the retry on smoother ground, the stations' KML, time zones and the PDF map
     # (tools/steer_case/quantity.py, voids.py, smooth_retry.py; tools/steer_library/station_kml.py, localtime.py, pdfmap.py).
     add_test(NAME steer_conveniences_selftest
@@ -5272,6 +5747,19 @@ if(_steer_case_python EQUAL 0)
                  WORKING_DIRECTORY ${_case_dir})
         set_tests_properties(rt_slope_wind PROPERTIES LABELS "regression;smoke" PROCESSORS 2
                              ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+        # Runs started from stations sampled from a known run, matched until its driving wind comes back;
+        # Tests/Infrastructure/Station_Matching/README.md.
+        foreach(part IN ITEMS one fast spread uniform)
+            set(_case_dir ${CMAKE_CURRENT_BINARY_DIR}/run/rt_station_matching_${part})
+            file(MAKE_DIRECTORY ${_case_dir})
+            add_test(NAME rt_station_matching_${part}
+                     COMMAND ${Python3_EXECUTABLE}
+                             ${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure/Station_Matching/check_station_matching.py ${part}
+                             --steer $<TARGET_FILE:steer> --mpi "${_case_launch}" -- ${STEER_TEST_AMREX_FLAGS}
+                     WORKING_DIRECTORY ${_case_dir})
+            set_tests_properties(rt_station_matching_${part} PROPERTIES LABELS regression PROCESSORS 2
+                                 ENVIRONMENT PYTHONDONTWRITEBYTECODE=1)
+        endforeach()
         # A wind library from a hill sweep: the blend at 270 of the 260 and 280 runs against the 270 run;
         # Tests/Infrastructure/Library_Hill/README.md.
         set(_case_dir ${CMAKE_CURRENT_BINARY_DIR}/run/rt_library_hill)
@@ -5300,7 +5788,7 @@ if(_steer_case_python EQUAL 0)
     endif()
 else()
     message(STATUS "STEER: PyYAML or numpy not found for ${Python3_EXECUTABLE}; "
-                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_atm_selftest, steer_gis_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_slope_wind_selftest, steer_stability_selftest, steer_landscape_selftest, steer_conveniences_selftest, steer_package_selftest, "
-                   "steer_dem_selftest, steer_projects_selftest, steer_site_selftest, steer_window_selftest, rt_case_setup_*, rt_slope_wind, rt_library_ensemble and "
+                   "steer_case_selftest, steer_library_selftest, steer_ensemble_selftest, steer_stations_selftest, steer_forecast_selftest, steer_hourly_selftest, steer_station_runs_selftest, steer_atm_selftest, steer_gis_selftest, steer_north_selftest, steer_resume_selftest, steer_fetch_selftest, steer_gryning_selftest, steer_jet_selftest, steer_presets_selftest, steer_slope_wind_selftest, steer_stability_selftest, steer_landscape_selftest, steer_vegetation_heights_selftest, steer_conveniences_selftest, steer_package_selftest, "
+                   "steer_dem_selftest, steer_projects_selftest, steer_site_selftest, steer_window_selftest, rt_case_setup_*, rt_slope_wind, rt_station_matching_*, rt_library_ensemble and "
                    "rt_library_hill are not registered")
 endif()

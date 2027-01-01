@@ -63,6 +63,10 @@ Weather Review* 138, 2174–2187. https://doi.org/10.1175/2010MWR3080.1
 Holtslag, A. A. M., Boville, B. A. (1993). Local versus nonlocal boundary-layer diffusion in a global climate
 model. *Journal of Climate* 6, 1825–1842.
 
+Jiménez, P. A., Dudhia, J., González-Rouco, J. F., Navarro, J., Montávez, J. P., García-Bustamante, E. (2012). A
+revised scheme for the WRF surface layer formulation. *Monthly Weather Review* 140, 898–918.
+https://doi.org/10.1175/MWR-D-11-00056.1
+
 Klemp, J. B. (2011). A terrain-following coordinate with smoothed coordinate surfaces. *Monthly Weather Review* 139,
 2163–2169.
 

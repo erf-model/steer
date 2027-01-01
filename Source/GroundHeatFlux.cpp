@@ -268,7 +268,8 @@ void read_heat_flux_map (const std::string& file, const std::string& key, int k,
 
 void read_ground_flux_map (const std::string& file, const std::string& key, int k, double power, double limit,
                            const std::string& symbol, const std::string& unit, const amrex::Geometry& geom,
-                           const amrex::BoxArray& cell_ba, const amrex::DistributionMapping& dm, amrex::MultiFab& q)
+                           const amrex::BoxArray& cell_ba, const amrex::DistributionMapping& dm, amrex::MultiFab& q,
+                           double lower)
 {
     const TerrainPoints pts = read_xyz_points(file, key);
     const auto n = static_cast<long>(pts.z.size());
@@ -281,6 +282,13 @@ void read_ground_flux_map (const std::string& file, const std::string& key, int 
     if (big > 0) {
         char b[200];
         std::snprintf(b, sizeof(b), "%ld points have |%s| above %g %s", big, symbol.c_str(), limit, unit.c_str());
+        err.emplace_back(b);
+    }
+    long low = 0;
+    for (const double v : pts.z) { if (v < lower) { ++low; } }
+    if (low > 0) {
+        char b[200];
+        std::snprintf(b, sizeof(b), "%ld points have %s below %g %s", low, symbol.c_str(), lower, unit.c_str());
         err.emplace_back(b);
     }
     if (k < 1 || k > n) {
@@ -313,7 +321,7 @@ void read_ground_flux_map (const std::string& file, const std::string& key, int 
     image_ghost_columns(q, geom);
 }
 
-std::string heat_flux_summary (const amrex::MultiFab& q)
+std::string heat_flux_summary (const amrex::MultiFab& q, const char* unit)
 {
     amrex::ReduceOps<amrex::ReduceOpMin, amrex::ReduceOpMax, amrex::ReduceOpSum> ops;
     amrex::ReduceData<amrex::Real, amrex::Real, double> data(ops);   // the sum in double for single precision
@@ -331,7 +339,7 @@ std::string heat_flux_summary (const amrex::MultiFab& q)
     amrex::ParallelAllReduce::Sum(sum, amrex::ParallelDescriptor::Communicator());
     const double mean = sum / static_cast<double>(q.boxArray().numPts());
     char b[128];
-    std::snprintf(b, sizeof(b), "min %.4g, max %.4g, mean %.4g K m/s", static_cast<double>(lo), static_cast<double>(hi), mean);
+    std::snprintf(b, sizeof(b), "min %.4g, max %.4g, mean %.4g %s", static_cast<double>(lo), static_cast<double>(hi), mean, unit);
     return b;
 }
 

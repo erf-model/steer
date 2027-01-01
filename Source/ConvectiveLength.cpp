@@ -65,7 +65,7 @@ std::vector<std::string> check_setup (const SetupFacts& f)
     if (f.mode == ConvectiveMode::none) { return err; }
     const std::string what = "turb.convective = " + std::string(f.mode == ConvectiveMode::zi_fraction ? "zi_fraction" : "zi_balance");
     if (!f.heat_flux_surface) {
-        err.emplace_back(what + " needs bc.zlo = surface_layer with bc.surface_stability = heat_flux (the ground's heat flux)");
+        err.emplace_back(what + " needs bc.zlo = surface_layer with bc.surface_stability = heat_flux, obukhov_length or surface_temperature (the ground's heat flux)");
     }
     if (!f.theta_frozen) {
         err.emplace_back(what + " needs simplec.theta = frozen or frozen_buoyant (with theta solved the closure's own buoyant production acts)");

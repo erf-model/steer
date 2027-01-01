@@ -963,4 +963,522 @@ TEST(SurfaceLayer, InvalidOptionsAreRefused)
                                           c.geom, tri), std::runtime_error);
 }
 
+// The largest downward flux a wind carries (Businger-Dyer): q_c = (4/27) theta_0 kappa^2 U^3 / (5 g d ln^2((d + z0)/z0)),
+// where the relation has a double root at u* = (2/3) kappa U / ln((d + z0)/z0). Fluxes within 1e-5 to 1e-13 of q_c,
+// below and above it, for 8 winds and 3 roughness lengths (14 400 solves of 36 columns): every solve returns a u*,
+// near the double root (within 1 %: the root moves as the square root of the offset) or, above q_c, at the root of
+// z/L = 100, kappa U / (ln + 500), to 1e-8. Before the stop on a residual at round-off, Newton's steps at the nearly
+// flat root stayed above the step tolerance for 50 passes in some of these solves and the run stopped.
+TEST(SurfaceLayer, StableFrictionVelocityAtTheLargestFlux)
+{
+    if (sizeof(amrex::Real) < 8) { GTEST_SKIP() << "offsets of 1e-13 need double precision"; }
+    PCase c = flat_column(24, 4, 1.0);
+    steer::State q;
+    define_state(q, c);
+    q.v.setVal(0.0);
+    q.w.setVal(0.0);
+    const double d = 0.5, kappa = 0.41, g = kBuoyancy.gravity, th0 = kBuoyancy.theta0;
+    int solves = 0, failed = 0, at_fold = 0, at_limit = 0, elsewhere = 0;
+    int fold_solves = 0, fold_failed = 0, fold_off = 0;
+    for (const double z0 : {0.01, 0.1, 0.5}) {
+        const double lz = std::log((d + z0) / z0);
+        for (int iu = 0; iu < 8; ++iu) {
+            const double U = 0.5 + 0.37 * iu;
+            q.u.setVal(static_cast<amrex::Real>(U));
+            const double qc = (4.0 / 27.0) * th0 * kappa * kappa * U * U * U / (5.0 * g * d * lz * lz);
+            const double fold = (2.0 / 3.0) * kappa * U / lz, limit = kappa * U / (lz + 500.0);
+            for (int n = 0; n < 300; ++n) {
+                const double rel = std::pow(10.0, -5.0 - 8.0 * n / 299.0);
+                for (const double sign : {-1.0, 1.0}) {
+                    SurfaceLayerOptions opt;
+                    opt.z0 = static_cast<amrex::Real>(z0);
+                    opt.stability = SurfaceLayerOptions::Stability::heat_flux;
+                    opt.heat_flux = static_cast<amrex::Real>(-qc * (1.0 + sign * rel));
+                    steer::SurfaceState s;
+                    ++solves;
+                    try {
+                        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+                    } catch (const std::runtime_error&) {
+                        ++failed;
+                        continue;
+                    }
+                    const double u = at00(s.ustar);
+                    if (std::abs(u - fold) <= 1e-2 * fold) { ++at_fold; }
+                    else if (std::abs(u - limit) <= 1e-8 * limit) { ++at_limit; }
+                    else { ++elsewhere; }
+                    // The same flux with bc.surface_stable_limit = fold: a u* at the double root on both sides.
+                    opt.stable_limit = SurfaceLayerOptions::StableLimit::fold;
+                    steer::SurfaceState sf;
+                    ++fold_solves;
+                    try {
+                        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, sf);
+                    } catch (const std::runtime_error&) {
+                        ++fold_failed;
+                        continue;
+                    }
+                    if (!(std::abs(at00(sf.ustar) - fold) <= 1e-2 * fold)) { ++fold_off; }
+                }
+            }
+        }
+    }
+    EXPECT_EQ(solves, 14400);
+    EXPECT_EQ(failed, 0);
+    EXPECT_EQ(elsewhere, 0);
+    EXPECT_GE(at_fold, 7200);    // every flux below q_c
+    EXPECT_GT(at_limit, 3600);   // most fluxes above it (within round-off of q_c either root is one)
+    EXPECT_EQ(fold_solves, 14400);
+    EXPECT_EQ(fold_failed, 0);
+    EXPECT_EQ(fold_off, 0);
+}
+
+// bc.surface_ustar_min: with a downward flux above the largest the wind carries (U = 1 m/s, d = 0.5 m,
+// z0 = 0.1 m: q_c = 0.095 K m/s; q = -0.3) u* is kappa U / (ln + 500) = 0.00082 m/s without the limit and exactly
+// 0.1 m/s with ustar_min = 0.1, and 1/L, the drag u*^2 / U and the wall k u*^2 / Cmu0^2 are those of 0.1. Below q_c
+// (q = -0.05: u* = 0.20) and with the default 0 the limit changes nothing, bit for bit. Neutral, U = 0.2 m/s:
+// kappa U / ln 6 = 0.0458 becomes 0.1. The key is read and refused outside 0 to 1, naming it.
+TEST(SurfaceLayer, FrictionVelocityFloor)
+{
+    PCase c = flat_column(24, 4, 1.0);
+    steer::State q;
+    define_state(q, c);
+    q.v.setVal(0.0);
+    q.w.setVal(0.0);
+    const double d = 0.5, z0 = 0.1, kappa = 0.41, U = 1.0;
+    const double lz = std::log((d + z0) / z0);
+    q.u.setVal(static_cast<amrex::Real>(U));
+    auto run = [&] (double qs, double floor, steer::SurfaceState& s) {
+        SurfaceLayerOptions opt;
+        opt.z0 = static_cast<amrex::Real>(z0);
+        if (qs != 0) {
+            opt.stability = SurfaceLayerOptions::Stability::heat_flux;
+            opt.heat_flux = static_cast<amrex::Real>(qs);
+        }
+        opt.ustar_min = static_cast<amrex::Real>(floor);
+        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+        return opt;
+    };
+    steer::SurfaceState s0, s1;
+    run(-0.3, 0.0, s0);
+    EXPECT_NEAR(at00(s0.ustar), kappa * U / (lz + 500.0), tol(1e-10, 1e-4) * kappa * U / (lz + 500.0));
+    const SurfaceLayerOptions o1 = run(-0.3, 0.1, s1);
+    const double f = static_cast<double>(amrex::Real(0.1));
+    EXPECT_EQ(at00(s1.ustar), f);
+    EXPECT_NEAR(at00(s1.inv_L), kappa * kBuoyancy.gravity * 0.3 / (kBuoyancy.theta0 * f * f * f), tol(1e-12, 1e-5) * 10);
+    EXPECT_NEAR(at00(s1.drag), f * f / U, tol(1e-13, 1e-6));
+    EXPECT_NEAR(at00(s1.kwall), f * f / (o1.Cmu0 * o1.Cmu0), tol(1e-13, 1e-6));
+    // A u* above the limit, and the default, are untouched.
+    steer::SurfaceState a, b;
+    run(-0.05, 0.0, a);
+    run(-0.05, 0.1, b);
+    EXPECT_GT(at00(a.ustar), 0.15);
+    EXPECT_EQ(at00(a.ustar), at00(b.ustar));
+    EXPECT_EQ(at00(a.inv_L), at00(b.inv_L));
+    // Neutral at low wind.
+    q.u.setVal(static_cast<amrex::Real>(0.2));
+    steer::SurfaceState n0, n1;
+    run(0.0, 0.0, n0);
+    run(0.0, 0.1, n1);
+    EXPECT_NEAR(at00(n0.ustar), kappa * 0.2 / lz, tol(1e-12, 1e-6));
+    EXPECT_EQ(at00(n1.ustar), f);
+    EXPECT_EQ(at00(n1.inv_L), 0.0);
+
+    // The key.
+    amrex::ParmParse pp("bc");
+    auto message = [] () {
+        try { (void) steer::read_surface_layer_options(); } catch (const std::runtime_error& e) { return std::string(e.what()); }
+        return std::string();
+    };
+    EXPECT_EQ(steer::read_surface_layer_options().ustar_min, amrex::Real(0));
+    pp.add("surface_ustar_min", amrex::Real(0.1));
+    EXPECT_EQ(steer::read_surface_layer_options().ustar_min, amrex::Real(0.1));
+    while (pp.remove("surface_ustar_min") > 0) {}
+    for (const double bad : {-0.01, 1.5}) {
+        pp.add("surface_ustar_min", static_cast<amrex::Real>(bad));
+        EXPECT_NE(message().find("bc.surface_ustar_min = "), std::string::npos) << bad;
+        while (pp.remove("surface_ustar_min") > 0) {}
+    }
+    SurfaceLayerOptions o;
+    o.ustar_min = std::numeric_limits<amrex::Real>::quiet_NaN();
+    ASSERT_FALSE(steer::check_surface_layer_options(o).empty());
+    EXPECT_NE(steer::check_surface_layer_options(o).at(0).find("ustar_min"), std::string::npos);
+    o.ustar_min = 1;
+    EXPECT_TRUE(steer::check_surface_layer_options(o).empty());
+}
+
+// bc.surface_stability = obukhov_length: 1/L is given, so u* is the log law with psi_m(d/L), with no solve.
+// d = 0.5 m, z0 = 0.1 m, U = 3 m/s. Stable, 1/L = 0.2: Businger-Dyer u* = kappa U / (ln 6 + 5 d/L) exactly; QNSE
+// from its psi_m. The column's flux is the one u* carries, -u*^3 theta_0 / (kappa g L), and 1/L is the given one.
+// A heat-flux run given that flux returns the same u* and 1/L (the other kernel, by its Newton solve), stable and
+// unstable (1/L = -0.5). u* is linear in the wind (twice the wind, twice u*; with a given flux it is not).
+// d/L is bounded at 100 (a first cell 300 m deep with 1/L = 1). The keys are read; a value outside -1 to 1, both a value and a file, and a value without the
+// mode stop the run naming the key.
+TEST(SurfaceLayer, FixedObukhovLength)
+{
+    PCase c = flat_column(24, 4, 1.0);
+    steer::State q;
+    define_state(q, c);
+    q.v.setVal(0.0);
+    q.w.setVal(0.0);
+    const double d = 0.5, z0 = 0.1, kappa = 0.41, U = 3.0;
+    const double lz = std::log((d + z0) / z0);
+    const double gth = static_cast<double>(kBuoyancy.gravity) / static_cast<double>(kBuoyancy.theta0);
+    q.u.setVal(static_cast<amrex::Real>(U));
+    auto fixed = [&] (double invL, bool qnse, steer::SurfaceState& s) {
+        SurfaceLayerOptions opt;
+        opt.z0 = static_cast<amrex::Real>(z0);
+        opt.stability = SurfaceLayerOptions::Stability::obukhov_length;
+        opt.inv_L = static_cast<amrex::Real>(invL);
+        if (qnse) { opt.stable_functions = SurfaceLayerOptions::StableFunctions::qnse; }
+        EXPECT_TRUE(steer::check_surface_layer_options(opt).empty());
+        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+        return opt;
+    };
+    auto flux = [&] (double qs, bool qnse, steer::SurfaceState& s) {
+        SurfaceLayerOptions opt;
+        opt.z0 = static_cast<amrex::Real>(z0);
+        opt.stability = SurfaceLayerOptions::Stability::heat_flux;
+        opt.heat_flux = static_cast<amrex::Real>(qs);
+        if (qnse) { opt.stable_functions = SurfaceLayerOptions::StableFunctions::qnse; }
+        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+    };
+    const double rt = tol(1e-12, 2e-5);
+    // Stable, Businger-Dyer: the closed form.
+    steer::SurfaceState s;
+    const SurfaceLayerOptions o = fixed(0.2, false, s);
+    const double us = kappa * U / (lz + 5.0 * d * 0.2);
+    EXPECT_NEAR(at00(s.ustar), us, rt * us);
+    EXPECT_NEAR(at00(s.inv_L), 0.2, rt);
+    EXPECT_NEAR(at00(s.qflux), -us * us * us * 0.2 / (kappa * gth), rt);
+    EXPECT_LT(at00(s.qflux), 0.0);
+    EXPECT_NEAR(at00(s.drag), us * us / U, rt);
+    EXPECT_NEAR(at00(s.kwall), us * us / (o.Cmu0 * o.Cmu0), 10 * rt);   // a downward flux does not raise k_w
+    // QNSE on the stable side.
+    steer::SurfaceState sq;
+    const SurfaceLayerOptions oq = fixed(0.2, true, sq);
+    const double am = oq.qnse_am, bm = oq.qnse_bm;
+    const double usq = kappa * U / (lz + ((am - bm) / bm) * std::log(1.0 + bm * d * 0.2));
+    EXPECT_NEAR(at00(sq.ustar), usq, 10 * rt * usq);
+    EXPECT_NEAR(at00(sq.ustar), most_ustar(U, d, z0, at00(sq.qflux), std::min(lz, 1.0), true), 1e3 * rt);
+    EXPECT_GT(at00(sq.ustar), at00(s.ustar));   // QNSE's psi_m is the smaller correction at this z/L
+    // The heat-flux kernel given the column's flux: the same u* and 1/L, stable and unstable, both function sets.
+    for (const double invL : {0.2, 0.05, -0.5, -0.02}) {
+        for (const bool qnse : {false, true}) {
+            steer::SurfaceState a, b;
+            fixed(invL, qnse, a);
+            flux(at00(a.qflux), qnse, b);
+            EXPECT_NEAR(at00(b.ustar), at00(a.ustar), tol(1e-9, 1e-4) * at00(a.ustar)) << invL << " " << qnse;
+            EXPECT_NEAR(at00(b.inv_L), invL, tol(1e-8, 1e-3) * std::abs(invL)) << invL << " " << qnse;
+            EXPECT_NEAR(at00(b.kwall), at00(a.kwall), tol(1e-8, 1e-3) * at00(a.kwall)) << invL << " " << qnse;
+            EXPECT_EQ(at00(a.qflux) > 0, invL < 0);
+        }
+    }
+    // Unstable raises k_w above u*^2 / Cmu0^2.
+    steer::SurfaceState un;
+    const SurfaceLayerOptions ou = fixed(-0.5, false, un);
+    EXPECT_GT(at00(un.kwall), 1.01 * at00(un.ustar) * at00(un.ustar) / (ou.Cmu0 * ou.Cmu0));
+    EXPECT_GT(at00(un.ustar), kappa * U / lz);
+    // Linear in the wind.
+    q.u.setVal(static_cast<amrex::Real>(2 * U));
+    steer::SurfaceState s2;
+    fixed(0.2, false, s2);
+    EXPECT_NEAR(at00(s2.ustar), 2 * us, 2 * rt * us);
+    EXPECT_NEAR(at00(s2.qflux), 8 * at00(s.qflux), 8 * rt);
+    // A very low wind: no failure, u* small and positive, the flux small.
+    q.u.setVal(static_cast<amrex::Real>(0.01));
+    steer::SurfaceState lo;
+    fixed(1.0, false, lo);
+    EXPECT_GT(at00(lo.ustar), 0.0);
+    EXPECT_LT(std::abs(at00(lo.qflux)), 1e-3);   // the wall model's lowest wind speed, not zero
+
+    // z/L is held at 100: a first cell 300 m deep (d = 150 m) with 1/L = 1 1/m.
+    {
+        PCase ct = flat_column(3, 4, 300.0);
+        steer::State qt;
+        define_state(qt, ct);
+        qt.u.setVal(static_cast<amrex::Real>(U));
+        qt.v.setVal(0.0);
+        qt.w.setVal(0.0);
+        SurfaceLayerOptions opt;
+        opt.z0 = static_cast<amrex::Real>(z0);
+        opt.stability = SurfaceLayerOptions::Stability::obukhov_length;
+        opt.inv_L = amrex::Real(1);
+        steer::SurfaceState st;
+        steer::compute_surface_state(qt, opt, kBuoyancy, ct.mesh, ct.geom, st);
+        const double dt = 150.0, ut = kappa * U / (std::log((dt + z0) / z0) + 500.0);
+        EXPECT_NEAR(at00(st.ustar), ut, 10 * rt * ut);
+        EXPECT_NEAR(at00(st.inv_L), 100.0 / dt, 10 * rt);
+    }
+
+    // The checks and the keys.
+    SurfaceLayerOptions bad;
+    bad.inv_L = amrex::Real(0.1);
+    ASSERT_FALSE(steer::check_surface_layer_options(bad).empty());
+    EXPECT_NE(steer::check_surface_layer_options(bad).at(0).find("inv_obukhov_length"), std::string::npos);
+    bad.stability = SurfaceLayerOptions::Stability::obukhov_length;
+    EXPECT_TRUE(steer::check_surface_layer_options(bad).empty());
+    bad.inv_L = amrex::Real(1.5);
+    EXPECT_FALSE(steer::check_surface_layer_options(bad).empty());
+    bad.inv_L = std::numeric_limits<amrex::Real>::quiet_NaN();
+    EXPECT_FALSE(steer::check_surface_layer_options(bad).empty());
+    bad.inv_L = amrex::Real(0.1);
+    bad.heat_flux = amrex::Real(0.05);
+    EXPECT_FALSE(steer::check_surface_layer_options(bad).empty());
+    bad.heat_flux = 0;
+    bad.stable_limit = SurfaceLayerOptions::StableLimit::fold;
+    EXPECT_FALSE(steer::check_surface_layer_options(bad).empty());
+    amrex::ParmParse pp("bc");
+    auto message = [] () {
+        try { (void) steer::read_surface_layer_options(); } catch (const std::runtime_error& e) { return std::string(e.what()); }
+        return std::string();
+    };
+    pp.add("surface_stability", std::string("obukhov_length"));
+    EXPECT_NE(message().find("needs bc.surface_inv_obukhov_length or bc.surface_inv_obukhov_length_file"), std::string::npos);
+    pp.add("surface_inv_obukhov_length", amrex::Real(-0.25));
+    const SurfaceLayerOptions r = steer::read_surface_layer_options();
+    EXPECT_TRUE(r.stability == SurfaceLayerOptions::Stability::obukhov_length);
+    EXPECT_EQ(r.inv_L, amrex::Real(-0.25));
+    pp.add("surface_inv_obukhov_length_file", std::string("no_such_file.xyq"));
+    EXPECT_NE(message().find("cannot both be given"), std::string::npos);
+    while (pp.remove("surface_inv_obukhov_length") > 0) {}
+    EXPECT_NE(message().find("bc.surface_inv_obukhov_length_file = no_such_file.xyq: cannot be read"), std::string::npos);
+    while (pp.remove("surface_inv_obukhov_length_file") > 0) {}
+    while (pp.remove("surface_stability") > 0) {}
+    pp.add("surface_stability", std::string("mol"));
+    EXPECT_NE(message().find("must be neutral, heat_flux, obukhov_length or surface_temperature"), std::string::npos);
+    while (pp.remove("surface_stability") > 0) {}
+}
+
+// z/L at the first minimum of the wind a z/L supports, (z/L)^(-1/3) max(lz - psi_m, m), by a scan of z/L from
+// 1e-4 to 100 in steps of 0.02 %: independent of most_zeta_fold's closed form and Newton iteration. 100 where the
+// wind falls all the way.
+double zeta_fold_scan (double lz, double m, bool qnse)
+{
+    auto wind = [&] (double z) {
+        const double psi = qnse ? -((2.5 - 0.2) / 0.2) * std::log(1 + 0.2 * z) : -5 * z;
+        return std::pow(z, -1.0 / 3.0) * std::max(lz - psi, m);
+    };
+    double z = 1e-4, w = wind(z);
+    while (z < 100) {
+        const double zn = z * 1.0002, wn = wind(zn);
+        if (wn > w) { return z; }
+        z = zn;
+        w = wn;
+    }
+    return 100;
+}
+
+// most_zeta_fold against the scan: Businger-Dyer lz / 10 (lz = 0.5 to 9), and the kink (1 - lz) / 5 where the
+// floor m = 1 binds (lz = 0.2: 0.16, above lz / 10 = 0.02); QNSE's first zero for lz = 0.2 to 10, 100 for
+// lz = 11 (no zero above c (2 - ln 3) = 10.4), with both floors. To 3e-4 (the scan's step; single 1e-3).
+TEST(SurfaceLayer, ZetaAtTheFold)
+{
+    const steer::StableCoefficients bd{}, qn{amrex::Real(2.5), amrex::Real(0.2), amrex::Real(2.5), amrex::Real(0.2)};
+    for (const double lz : {0.2, 0.5, 0.9, 1.7, 3.0, 5.0, 9.0, 10.0, 11.0}) {
+        for (const bool one : {false, true}) {
+            const double m = one ? 1.0 : std::min(lz, 1.0);
+            const double zb = steer::most_zeta_fold<false>(amrex::Real(lz), amrex::Real(m), bd);
+            const double zq = steer::most_zeta_fold<true>(amrex::Real(lz), amrex::Real(m), qn);
+            EXPECT_NEAR(zb, std::max(lz / 10, (m - lz) / 5), tol(1e-14, 1e-6)) << lz << " " << one;
+            EXPECT_NEAR(zb, zeta_fold_scan(lz, m, false), tol(3e-4, 1e-3) * zb) << lz << " " << one;
+            EXPECT_NEAR(zq, zeta_fold_scan(lz, m, true), tol(3e-4, 1e-3) * zq) << lz << " " << one;
+        }
+    }
+    EXPECT_NEAR(steer::most_zeta_fold<false>(amrex::Real(0.2), amrex::Real(1), bd), 0.16, tol(1e-14, 1e-6));
+    EXPECT_EQ(steer::most_zeta_fold<true>(amrex::Real(11), amrex::Real(1), qn), amrex::Real(100));
+    EXPECT_LT(steer::most_zeta_fold<true>(amrex::Real(10), amrex::Real(1), qn), amrex::Real(10));
+}
+
+// bc.surface_stable_limit = fold. U = 1 m/s, d = 0.5 m, z0 = 0.1 m (lz = ln 6), theta_0 = 300 K: the largest
+// downward flux is q_c = 0.0949 K m/s.
+// - q = -0.3 (above q_c), Businger-Dyer: u* = (2/3) kappa U / lz = 0.1525 (0.00082 with none), the column's flux
+//   becomes -q_c and 1/L = lz / (10 d). QNSE: u* = kappa U / (lz + c ln(1 + b zf)) with zf from the scan, and the
+//   flux -u*^3 theta_0 zf / (kappa g d).
+// - q = -0.05 (below q_c) and q = +0.05: u*, 1/L and the flux equal those of none, bit for bit.
+// - 41 fluxes from 0.5 q_c to 1.5 q_c: u* never rises with the flux and never steps by more than 15 % (9 % just
+//   below q_c, where u* varies as the square root of the distance to it; with none it drops by a factor of 186).
+// - The key is read; another value, and fold with a neutral surface, stop the run naming the key.
+TEST(SurfaceLayer, StableLimitFold)
+{
+    PCase c = flat_column(24, 4, 1.0);
+    steer::State q;
+    define_state(q, c);
+    q.v.setVal(0.0);
+    q.w.setVal(0.0);
+    const double d = 0.5, z0 = 0.1, kappa = 0.41, U = 1.0, g = kBuoyancy.gravity, th0 = kBuoyancy.theta0;
+    const double lz = std::log((d + z0) / z0);
+    const double qc = (4.0 / 27.0) * th0 * kappa * kappa * U * U * U / (5.0 * g * d * lz * lz);
+    q.u.setVal(static_cast<amrex::Real>(U));
+    auto run = [&] (double qs, bool fold, bool qnse, steer::SurfaceState& s) {
+        SurfaceLayerOptions opt;
+        opt.z0 = static_cast<amrex::Real>(z0);
+        opt.stability = SurfaceLayerOptions::Stability::heat_flux;
+        opt.heat_flux = static_cast<amrex::Real>(qs);
+        if (fold) { opt.stable_limit = SurfaceLayerOptions::StableLimit::fold; }
+        if (qnse) { opt.stable_functions = SurfaceLayerOptions::StableFunctions::qnse; }
+        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+    };
+    {
+        steer::SurfaceState n, f;
+        run(-0.3, false, false, n);
+        run(-0.3, true, false, f);
+        const double uf = (2.0 / 3.0) * kappa * U / lz;
+        EXPECT_NEAR(at00(n.ustar), kappa * U / (lz + 500), tol(1e-10, 1e-4) * uf);
+        EXPECT_NEAR(at00(f.ustar), uf, tol(1e-12, 1e-5) * uf);
+        EXPECT_NEAR(at00(f.qflux), -qc, tol(1e-11, 1e-4) * qc);
+        EXPECT_NEAR(at00(f.inv_L), lz / (10 * d), tol(1e-11, 1e-4));
+        EXPECT_EQ(at00(n.qflux), static_cast<double>(amrex::Real(-0.3)));
+    }
+    {
+        steer::SurfaceState f;
+        run(-0.3, true, true, f);
+        const double zf = zeta_fold_scan(lz, 1.0, true), cq = (2.5 - 0.2) / 0.2;
+        const double uf = kappa * U / (lz + cq * std::log(1 + 0.2 * zf));
+        EXPECT_GT(zf, 0.2);
+        EXPECT_LT(zf, 10.0);
+        EXPECT_NEAR(at00(f.ustar), uf, tol(2e-4, 1e-3) * uf);
+        EXPECT_NEAR(at00(f.qflux), -uf * uf * uf * th0 * zf / (kappa * g * d), tol(1e-3, 3e-3) * 0.3);
+        EXPECT_NEAR(at00(f.inv_L), zf / d, tol(3e-4, 1e-3) * zf / d);
+        EXPECT_GT(at00(f.qflux), -0.3);
+    }
+    for (const double qs : {-0.05, 0.05}) {
+        for (const bool qnse : {false, true}) {
+            steer::SurfaceState n, f;
+            run(qs, false, qnse, n);
+            run(qs, true, qnse, f);
+            EXPECT_EQ(at00(n.ustar), at00(f.ustar)) << qs << " " << qnse;
+            EXPECT_EQ(at00(n.inv_L), at00(f.inv_L)) << qs << " " << qnse;
+            EXPECT_EQ(at00(f.qflux), static_cast<double>(amrex::Real(qs))) << qs << " " << qnse;
+            EXPECT_EQ(at00(n.kwall), at00(f.kwall)) << qs << " " << qnse;
+        }
+    }
+    double prev = 1, prev_none = 1, worst = 0, worst_none = 0;
+    for (int n = 0; n <= 40; ++n) {
+        const double qs = -qc * (0.5 + n / 40.0);
+        steer::SurfaceState f, o;
+        run(qs, true, false, f);
+        run(qs, false, false, o);
+        const double u = at00(f.ustar), un = at00(o.ustar);
+        if (n > 0) {
+            EXPECT_LE(u, prev * (1 + tol(1e-12, 1e-5))) << n;
+            worst = std::max(worst, prev / u);
+            worst_none = std::max(worst_none, prev_none / un);
+        }
+        prev = u;
+        prev_none = un;
+    }
+    EXPECT_LT(worst, 1.15);
+    EXPECT_GT(worst_none, 100.0);
+
+    amrex::ParmParse pp("bc");
+    auto message = [] () {
+        try { (void) steer::read_surface_layer_options(); } catch (const std::runtime_error& e) { return std::string(e.what()); }
+        return std::string();
+    };
+    EXPECT_EQ(steer::read_surface_layer_options().stable_limit, SurfaceLayerOptions::StableLimit::none);
+    pp.add("surface_stable_limit", std::string("fold"));
+    EXPECT_NE(message().find("bc.surface_stable_limit = fold is set but the stability is not heat_flux"), std::string::npos) << message();
+    pp.add("surface_stability", std::string("heat_flux"));
+    EXPECT_EQ(steer::read_surface_layer_options().stable_limit, SurfaceLayerOptions::StableLimit::fold);
+    while (pp.remove("surface_stable_limit") > 0) {}
+    pp.add("surface_stable_limit", std::string("cap"));
+    EXPECT_NE(message().find("bc.surface_stable_limit = cap"), std::string::npos);
+    for (const char* k : {"surface_stable_limit", "surface_stability"}) { while (pp.remove(k) > 0) {} }
+}
+
+// The sweep of StableFrictionVelocitySweep with bc.surface_stable_limit = fold (16 winds, 8 fluxes, 5 roughness
+// lengths, first centres 0.5 and 5 m, both stable functions, both floors: 81 920 columns). Every column has a u*,
+// not below the fold's kappa U / max(lz - psi_m(zf), m) with zf from the scan (to 0.1 %); its flux is the given
+// one, or a weaker one that equals -u*^3 theta_0 zf / (kappa g d) (to 0.2 %; u* not below the 0.001 m/s of L); and where the flux is the given
+// one, u* is the root of none with the larger u*.
+TEST(SurfaceLayer, StableLimitFoldSweep)
+{
+    const int nx = 16;
+    double Us[nx];
+    for (int j = 0; j < nx; ++j) { Us[j] = 0.1 * std::pow(107.0, double(j) / (nx - 1)); }
+    const double kappa = 0.41, g = kBuoyancy.gravity, th0 = kBuoyancy.theta0;
+    amrex::Long checked = 0, wrong = 0, reduced = 0, kept = 0;
+    for (const double dz0 : {1.0, 10.0}) {
+        PCase c = flat_column(24, nx, dz0, nx / 2);
+        steer::State q;
+        define_state(q, c);
+        const double dy = 400.0 / nx;
+        steer::trtest::fill_loc(q.u, Loc::xface, c, [&] (double, double y, double) {
+            const int j = ((static_cast<int>(std::floor(y / dy)) % nx) + nx) % nx;
+            return Us[j];
+        });
+        q.v.setVal(0.0);
+        q.w.setVal(0.0);
+        const double d = 0.5 * dz0;
+        for (const bool qnse : {false, true}) {
+            for (const bool one : {false, true}) {
+                for (int iq = 0; iq < 8; ++iq) {
+                    const double qs = -0.15 + 0.02 * iq;
+                    for (const double z0 : {1e-4, 1e-3, 1e-2, 0.1, 1.0}) {
+                        SurfaceLayerOptions opt;
+                        opt.z0 = static_cast<amrex::Real>(z0);
+                        opt.stability = SurfaceLayerOptions::Stability::heat_flux;
+                        opt.heat_flux = static_cast<amrex::Real>(qs);
+                        opt.stable_limit = SurfaceLayerOptions::StableLimit::fold;
+                        if (qnse) { opt.stable_functions = SurfaceLayerOptions::StableFunctions::qnse; }
+                        if (one) { opt.denominator_floor = SurfaceLayerOptions::DenominatorFloor::one; }
+                        steer::SurfaceState s;
+                        steer::compute_surface_state(q, opt, kBuoyancy, c.mesh, c.geom, s);
+                        const double lz = std::log((d + z0) / z0);
+                        const double m = one ? 1.0 : std::min(lz, 1.0);
+                        const double zf = zeta_fold_scan(lz, m, qnse);
+                        const double psi = qnse ? -((2.5 - 0.2) / 0.2) * std::log(1 + 0.2 * zf) : -5 * zf;
+                        const double den = std::max(lz - psi, m);
+                        std::vector<std::vector<double>> roots(nx);
+                        for (int j = 0; j < nx; ++j) { roots[j] = most_roots(Us[j], d, z0, qs, m, qnse); }
+                        for (amrex::MFIter mfi(s.ustar, false); mfi.isValid(); ++mfi) {
+                            const amrex::Box vb = mfi.validbox();
+                            amrex::FArrayBox h(vb, 2, amrex::The_Pinned_Arena());
+                            h.copy<amrex::RunOn::Device>(s.ustar[mfi], vb, 0, vb, 0, 1);
+                            h.copy<amrex::RunOn::Device>(s.qflux[mfi], vb, 0, vb, 1, 1);
+                            amrex::Gpu::streamSynchronize();
+                            amrex::LoopOnCpu(vb, [&] (int i, int j, int k) {
+                                const double u = h(amrex::IntVect(i, j, k), 0), qf = h(amrex::IntVect(i, j, k), 1);
+                                const double ufold = kappa * Us[j] / den;
+                                bool ok = std::isfinite(u) && u >= ufold * (1 - 1e-3);
+                                if (qf > static_cast<double>(amrex::Real(qs))) {   // the stored flux is the given one rounded to Real
+                                    // A weaker flux: the one this u* carries at the fold.
+                                    ++reduced;
+                                    const double uf = std::max(u, 0.001);   // the u* floor in L
+                                    const double carried = -uf * uf * uf * th0 * zf / (kappa * g * d);
+                                    ok = ok && std::abs(qf - carried) <= 2e-3 * std::abs(carried)
+                                         && std::abs(u - ufold) <= 1e-3 * ufold;
+                                } else {
+                                    // The given flux: the root of none with the larger u*.
+                                    ++kept;
+                                    double top = 0;
+                                    for (const double r : roots[j]) { top = std::max(top, r); }
+                                    ok = ok && qf == static_cast<double>(amrex::Real(qs))
+                                         && std::abs(u - top) <= tol(1e-6, 2e-3) * top;
+                                }
+                                ++checked;
+                                if (!ok) {
+                                    ++wrong;
+                                    if (wrong <= 5) {
+                                        ADD_FAILURE() << "U " << Us[j] << " d " << d << " z0 " << z0 << " q " << qs << " qnse "
+                                                      << qnse << " one " << one << ": u* " << u << " fold u* " << ufold
+                                                      << " flux " << qf << " zf " << zf;
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    amrex::ParallelDescriptor::ReduceLongSum(checked);
+    amrex::ParallelDescriptor::ReduceLongSum(wrong);
+    amrex::ParallelDescriptor::ReduceLongSum(reduced);
+    amrex::ParallelDescriptor::ReduceLongSum(kept);
+    EXPECT_EQ(checked, amrex::Long(2 * 2 * 2 * 8 * 5 * nx * nx));
+    EXPECT_EQ(wrong, amrex::Long(0));
+    EXPECT_GT(reduced, amrex::Long(20000));
+    EXPECT_GT(kept, amrex::Long(20000));
+}
+
 } // namespace

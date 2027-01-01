@@ -24,6 +24,7 @@
 #include "PvHeat.H"
 #include "PvLoads.H"
 #include "PvPorous.H"
+#include "PvTableWind.H"
 #include "NestDefect.H"
 #include "NestFaceFlux.H"
 #include "NestRelax.H"
@@ -225,6 +226,20 @@ std::string run_domain (const DomainRole& role)
     if (solve) {
         for (auto& e : check_sequencing_options(seq, sopt.criterion, in.mesh)) { err.push_back(std::move(e)); }
     }
+    if (sopt.plot_interval > 0) {
+        // steady.plot_interval: the plotfiles of the single steady run's loop (below). The other loops
+        // (the unsteady run's, a joint run's exchanges, the coarse levels of grid sequencing) do not write them.
+        if (unsteady) {
+            err.emplace_back("steady.plot_interval has no effect with steady.stage = unsteady (unsteady.plot_interval "
+                             "writes the plotfiles of an unsteady run)");
+        } else if (solve) {
+            if (in.io.write_plotfile != 1) { err.emplace_back("steady.plot_interval > 0 needs io.write_plotfile = 1"); }
+            if (seq.enabled) { err.emplace_back("steady.plot_interval > 0 is not supported with steady.sequencing = 1"); }
+            if (role.nests != nullptr && nest == nullptr) {
+                err.emplace_back("steady.plot_interval > 0 is not supported with nest.names (a joint run)");
+            }
+        }
+    }
     if (unsteady) {
         // The steady stop and its monitors are not the stop of an unsteady run (TimeDriver.H).
         for (const auto& k : sopt.given) {
@@ -260,6 +275,22 @@ std::string run_domain (const DomainRole& role)
     // the stage writes the drag field with its plotfile.
     const CanopyOptions canopy_opt = read_canopy_options(in.terrain.idw_neighbors, static_cast<double>(in.terrain.idw_power));
     for (auto& e : check_canopy_options(canopy_opt)) { err.push_back(std::move(e)); }
+    // The relaxation towards measured profiles (MastRelaxation.H).
+    MastRelaxationOptions mast_opt = read_mast_options();
+    {
+        MastRelaxationFacts mf;
+        mf.solve = solve;
+        mf.unsteady = unsteady;
+        mf.nests = amrex::ParmParse("nest").contains("names") || role.nest != nullptr;
+        mf.ground_immersed = in.terrain.ground_immersed();
+        mf.representation = in.terrain.representation;
+        auto merr = check_mast_options(mast_opt, mf);
+        if (merr.empty() && mast_opt.active()) {   // the files before the mesh is built
+            read_stations(mast_opt);
+            merr = mast::check_places(mast_opt.stations, in.mesh.prob_lo, in.mesh.prob_hi);
+        }
+        for (auto& e : merr) { err.push_back(std::move(e)); }
+    }
     // The buildings (Buildings.H, BuildingForcing.H): one level and SIMPLEC with z-line sweeps.
     BuildingsOptions buildings_opt = read_buildings_options();
     // The lee options' zone acts with the closure's cap (and the upwind blend, which needs the cap).
@@ -316,6 +347,9 @@ std::string run_domain (const DomainRole& role)
             if (pv_opt.has("force_file")) {
                 err.emplace_back("pv.force_file has no effect without steady.stage (the load is the residual of a solved state)");
             }
+            if (pv_opt.has("table_wind_file")) {
+                err.emplace_back("pv.table_wind_file has no effect without steady.stage (the wind is that of a solved state)");
+            }
             if (pv_opt.has("theta_mode")) { err.emplace_back("pv.theta_mode has no effect without steady.stage (the panels' heat acts in a solve)"); }
         } else {
             if (simplec.theta_frozen && pv_opt.has("theta_mode") && pv_opt.theta_mode() != PvThetaMode::none) {
@@ -329,6 +363,9 @@ std::string run_domain (const DomainRole& role)
             }
             if (unsteady && pv_opt.has("force_file")) {
                 err.emplace_back("pv.force_file is not supported with steady.stage = unsteady yet (one row per table at the end of a steady run)");
+            }
+            if (unsteady && pv_opt.has("table_wind_file")) {
+                err.emplace_back("pv.table_wind_file is not supported with steady.stage = unsteady yet (one row per table at the end of a steady run)");
             }
             if (sopt.sweep != SweepKind::zjacobi) { err.emplace_back("pv.type = panels needs z-line sweeps (steady.sweep) for now"); }
             if (popt.backend == "mlmg") {
@@ -354,7 +391,66 @@ std::string run_domain (const DomainRole& role)
         g.file = !surf.heat_flux_file.empty();
         g.solve = solve;
         g.heat_flux_surface = surface_layer && surf.stability == SurfaceLayerOptions::Stability::heat_flux;
+        // bc.surface_stability = obukhov_length: 1/L is the surface's datum. Its map is refused with nests as the flux map is,
+        // and a flux map is read by turb.convective only.
+        const bool fixed_l = surface_layer && surf.stability == SurfaceLayerOptions::Stability::obukhov_length;
+        if (fixed_l && fopt.buoyancy.gravity == 0) {
+            err.emplace_back("bc.surface_stability = obukhov_length needs forcing.gravity > 0 (the ground's flux "
+                             "-u*^3 theta0 / (kappa g L) is not defined without it); use bc.surface_stability = neutral");
+        }
+        if (fixed_l && g.shadow) {
+            err.emplace_back("pv.sun_zenith is not supported with bc.surface_stability = obukhov_length (the shadow changes the "
+                             "ground's flux, which follows from 1/L here); use bc.surface_stability = heat_flux");
+        }
+        if (fixed_l && !surf.inv_L_file.empty() && !solve) {
+            err.emplace_back("bc.surface_inv_obukhov_length_file has no effect without steady.stage (the ground's fluxes act in a solve)");
+        }
+        if (fixed_l && g.file && copt.convective == ConvectiveMode::none) {
+            err.emplace_back("bc.surface_heat_flux_file has no effect with bc.surface_stability = obukhov_length unless turb.convective "
+                             "is set (the wall model's flux follows from 1/L and u*; only the convective layer reads the map)");
+        }
+        if (fixed_l && !g.file && copt.convective != ConvectiveMode::none) {
+            err.emplace_back("turb.convective with bc.surface_stability = obukhov_length needs bc.surface_heat_flux_file (the convective "
+                             "layer's flux; the wall model's follows from 1/L and u*)");
+        }
+        if (fixed_l && iopt.first_guess == InitOptions::FirstGuess::column && column_theta_evolves(iopt, surf)) {
+            err.emplace_back("init.first_guess = column with a stratified column (init.column_stability) is not supported with "
+                             "bc.surface_stability = obukhov_length yet; use bc.surface_stability = heat_flux");
+        }
         g.nests = amrex::ParmParse("nest").contains("names") || role.nests != nullptr || nest != nullptr;
+        if (fixed_l && !surf.inv_L_file.empty() && g.nests) {
+            err.emplace_back("bc.surface_inv_obukhov_length_file is not supported with nests yet");
+        }
+        // bc.surface_stability = surface_temperature: the ground's theta is the surface's datum; refused as a given
+        // 1/L is (the flux follows from the temperature difference).
+        const bool skin = surface_layer && surf.stability == SurfaceLayerOptions::Stability::surface_temperature;
+        if (skin && fopt.buoyancy.gravity == 0) {
+            err.emplace_back("bc.surface_stability = surface_temperature needs forcing.gravity > 0 (the bulk Richardson number "
+                             "g d (theta - theta_s) / (theta0 U^2) is not defined without it); use bc.surface_stability = neutral");
+        }
+        if (skin && g.shadow) {
+            err.emplace_back("pv.sun_zenith is not supported with bc.surface_stability = surface_temperature (the shadow changes the "
+                             "ground's flux, which follows from the temperature difference here); use bc.surface_stability = heat_flux");
+        }
+        if (skin && !surf.temperature_file.empty() && !solve) {
+            err.emplace_back("bc.surface_temperature_file has no effect without steady.stage (the ground's fluxes act in a solve)");
+        }
+        if (skin && g.file && copt.convective == ConvectiveMode::none) {
+            err.emplace_back("bc.surface_heat_flux_file has no effect with bc.surface_stability = surface_temperature unless "
+                             "turb.convective is set (the wall model's flux follows from the temperature difference; only the "
+                             "convective layer reads the map)");
+        }
+        if (skin && !g.file && copt.convective != ConvectiveMode::none) {
+            err.emplace_back("turb.convective with bc.surface_stability = surface_temperature needs bc.surface_heat_flux_file (the "
+                             "convective layer's flux; the wall model's follows from the temperature difference)");
+        }
+        if (skin && iopt.first_guess == InitOptions::FirstGuess::column && column_theta_evolves(iopt, surf)) {
+            err.emplace_back("init.first_guess = column with a stratified column (init.column_stability) is not supported with "
+                             "bc.surface_stability = surface_temperature yet; use bc.surface_stability = heat_flux");
+        }
+        if (skin && !surf.temperature_file.empty() && g.nests) {
+            err.emplace_back("bc.surface_temperature_file is not supported with nests yet");
+        }
         g.column_flux = iopt.first_guess == InitOptions::FirstGuess::column
                         && ((iopt.column_stability == InitOptions::ColumnStability::mol && iopt.column_mol != 0)
                             || iopt.column_stability == InitOptions::ColumnStability::surface_cooling);
@@ -386,6 +482,9 @@ std::string run_domain (const DomainRole& role)
             }
         }
         for (auto& e : check_vapour_options(vapour_opt, vs)) { err.push_back(std::move(e)); }
+        if (!vapour_opt.budget_file.empty() && vapour_opt.budget_file == pv_opt.table_wind_file) {
+            err.emplace_back("pv.table_wind_file and vapour.budget_file must be two files (got " + vapour_opt.budget_file + " for both)");
+        }
         // The nested patches of nest.names read the outer run's faces as the parent's; the per-point face is not
         // part of that exchange yet.
         if (vs.nests && std::any_of(bin.face.begin(), bin.face.end(), [] (FaceType t) { return t == FaceType::mass_inflow_outflow; })) {
@@ -413,6 +512,7 @@ std::string run_domain (const DomainRole& role)
             for (const amrex::Real x : th) { itf.stratified = itf.stratified || x != th[0]; }
             itf.zref_given = ppbc.contains("surface_zref");
             itf.floor_given = ppbc.contains("surface_denominator_floor");
+            itf.ustar_min_given = ppbc.contains("surface_ustar_min");
         }
         itf.wall_k_source = surf.wall_k == SurfaceLayerOptions::WallK::source;
         itf.column_guess = iopt.first_guess == InitOptions::FirstGuess::column;
@@ -523,7 +623,7 @@ std::string run_domain (const DomainRole& role)
     if (solve) {
         convective::SetupFacts cf;
         cf.mode = copt.convective;
-        cf.heat_flux_surface = surface_layer && surf.stability == SurfaceLayerOptions::Stability::heat_flux;
+        cf.heat_flux_surface = surface_layer && surf.stability != SurfaceLayerOptions::Stability::neutral;
         cf.theta_frozen = simplec.theta_frozen;
         cf.gravity = fopt.buoyancy.gravity;
         for (const auto& e : convective::check_setup(cf)) { err.push_back(e); }
@@ -1238,6 +1338,7 @@ std::string run_domain (const DomainRole& role)
         setup.sopt = sopt;
         setup.newton = newton_opt;
         setup.nest = nest_faces.get();
+        setup.mast = mast_opt;
         setup.log = iteration_log(in.io.iteration_log);
         // The panels' momentum terms (PvForcing.H), level 0 only (pv.type needs mesh.hierarchy_levels = 1).
         PvForcing pv_forcing;
@@ -1377,6 +1478,13 @@ std::string run_domain (const DomainRole& role)
         if (pv.active() && !pv_opt.force_file.empty()) {
             pv_loads = std::make_unique<PvLoads>(pv_opt.force_file);
             pv_loads->open(pv_heat.active());   // a path that cannot be written stops the run before the solve, as buildings.force_file
+        }
+        // pv.table_wind_file (PvTableWind.H): the wind at each table at the final state of a steady run.
+        const std::vector<PvPanel>& wind_panels = pv_opt.porous() ? porous_panels : pv.panels();
+        std::unique_ptr<PvTableWind> pv_wind;
+        if (pv_opt.active() && !pv_opt.table_wind_file.empty()) {
+            pv_wind = std::make_unique<PvTableWind>(pv_opt.table_wind_file);
+            pv_wind->open(wind_panels, pv_opt.pitch, geom);
         }
         auto force_now = [&] () {
             bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
@@ -1601,6 +1709,11 @@ std::string run_domain (const DomainRole& role)
             const bool last = (v.status != SteadyStatus::NotSteady
                                || static_cast<int>(driver.history().records.size()) >= sopt.max_iterations);
             log.print(driver, simplec_stage, last, "", newton_stage);
+            // steady.plot_interval: the state after this iteration, before the next one starts. The last
+            // iteration has the run's own plotfile (finish, below).
+            if (sopt.plot_interval > 0 && !last && driver.history().records.size() % sopt.plot_interval == 0) {
+                write_full_plotfile(phys_time);
+            }
             if (v.status != SteadyStatus::NotSteady) { break; }
         }
         bool joint_pass = false;   // the outputs after the joint run (JointRun.H)
@@ -1677,6 +1790,15 @@ std::string run_domain (const DomainRole& role)
             bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
             amrex::Print() << pv_porous_report(pv_porous.totals(state.u, state.v, state.w, state.theta), pv_porous.heat(),
                                                pv_porous.angle_lo(), pv_porous.angle_hi());
+        }
+        if (pv_wind && v.status != SteadyStatus::Diverged) {
+            bc.fill_ghosts(state, res_in.surface, fopt.buoyancy, false, nullptr);
+            const auto wind_t = pv_table_wind(wind_panels, pv_opt.pitch, geom, state);
+            pv_wind->write(wind_t, wind_panels);
+            amrex::Print() << pv_wind->report(wind_t);
+            if (v.status != SteadyStatus::Steady) {
+                amrex::Print() << "steer: pv: warning: the run stopped before the steady state; " << pv_wind->file() << " holds the wind of its last iteration\n";
+            }
         }
         if (vapour.active() && v.status == SteadyStatus::Diverged) {
             amrex::Print() << "steer: vapour: warning: the flow diverged; q_v is not solved (the plotfile's qv is its starting "

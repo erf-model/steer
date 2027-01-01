@@ -455,9 +455,9 @@ class TurbulenceChecker(Checker):
         if not c.theta_frozen:
             self.error("turb.convective", "STEER stops: turb.convective = %s needs simplec.theta = frozen." % mode,
                        "With theta solved the closure's own buoyant production acts; remove turb.convective.")
-        if not (c.surface_layer and c.s("bc.surface_stability") == "heat_flux"):
+        if not (c.surface_layer and c.s("bc.surface_stability") in ("heat_flux", "obukhov_length", "surface_temperature")):
             self.error("turb.convective", "STEER stops: turb.convective = %s needs bc.zlo = surface_layer with "
-                       "bc.surface_stability = heat_flux." % mode, "The option uses the ground's heat flux.")
+                       "bc.surface_stability = heat_flux, obukhov_length or surface_temperature." % mode, "The option uses the ground's heat flux.")
         g = c.r("forcing.gravity")
         if g is not None and not g > 0:
             self.error("turb.convective", "STEER stops: turb.convective = %s needs forcing.gravity > 0." % mode)
@@ -479,6 +479,7 @@ class TurbulenceChecker(Checker):
         elif c.closure == "kl":
             if not c.positive("turb.long_tail_length"):
                 self.no_effect("turb.long_tail_ri_onset", "without turb.long_tail_length > 0")
+            self._cap_ramp()
             self._convective()
             relax = c.r("turb.nut_relax")
             if c.r("turb.nut_relax_end") and (relax is None or relax >= 1):
@@ -489,6 +490,37 @@ class TurbulenceChecker(Checker):
                                                  "unsteady.", "Remove turb.nut_relax_end.")
             self._log_shear()
             self._lee()
+
+    def _cap_ramp(self):
+        """turb.realizability_low (CapRamp.H): needs the cap, lies below it, and leaves flat ground one steady state."""
+        c = self.ctx
+        low, cr = c.r("turb.realizability_low"), c.r("turb.realizability")
+        if not low:
+            for key in ("turb.realizability_ramp_start", "turb.realizability_ramp_end"):
+                self.no_effect(key, "without turb.realizability_low > 0")
+            return
+        if not cr:
+            self.no_effect("turb.realizability_low", "without turb.realizability > 0 (it lowers that cap's constant)")
+            return
+        if not low < cr:
+            self.error("turb.realizability_low", "STEER stops: turb.realizability_low = %s: must be below "
+                                                 "turb.realizability = %s." % (_g(low), _g(cr)))
+            return
+        x1, x2, cmu0 = c.r("turb.realizability_ramp_start"), c.r("turb.realizability_ramp_end"), c.r("turb.Cmu0")
+        x1, x2 = 1.5 if x1 is None else x1, 2.5 if x2 is None else x2
+        if not 1 <= x1:
+            return                                    # the values check reports it
+        if not x2 > x1:
+            self.error("turb.realizability_ramp_end", "STEER stops: turb.realizability_ramp_end = %s: must be above "
+                                                      "turb.realizability_ramp_start = %s." % (_g(x2), _g(x1)))
+            return
+        need = (0.5562 if cmu0 is None else cmu0) ** 2
+        ts = [i / 1000 for i in range(1001)]
+        least = min((cr - (cr - low) * t * t * (3 - 2 * t)) * (x1 + t * (x2 - x1)) ** 0.5 for t in ts)
+        if not least > need:
+            self.error("turb.realizability_ramp_end", "STEER stops: this ramp of turb.realizability changes the "
+                       "steady state of neutral flat ground (a second one, or its only one on the ramp).",
+                       "Raise turb.realizability_ramp_start and turb.realizability_ramp_end, or turb.realizability_low.")
 
     def _log_shear(self):
         c = self.ctx
@@ -720,6 +752,12 @@ class AblChecker(Checker):
             need("simplec.theta", "refuses simplec.theta = frozen", "Use abl.theta = frozen.")
         if theta != "surface_flux" and c.heat_flux_surface:
             need("bc.surface_stability", "refuses bc.surface_stability = heat_flux", "Use abl.theta = surface_flux.")
+        if theta != "surface_flux" and c.surface_layer and c.s("bc.surface_stability") == "obukhov_length":
+            need("bc.surface_stability", "refuses bc.surface_stability = obukhov_length",
+                 "The presets do not cover a given Obukhov length; set the deck without abl.theta.")
+        if theta != "surface_flux" and c.surface_layer and c.s("bc.surface_stability") == "surface_temperature":
+            need("bc.surface_stability", "refuses bc.surface_stability = surface_temperature",
+                 "The presets do not cover a given ground temperature; set the deck without abl.theta.")
         column = c.first_guess == "column"
         mode, mol = c.s("init.column_stability"), c.r("init.column_mol")
         if theta != "surface_flux" and column and (mode != "mol" or mol):

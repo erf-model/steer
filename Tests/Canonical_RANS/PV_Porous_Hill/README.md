@@ -67,6 +67,7 @@ On four ranks (macOS arm64, AppleClang, double precision):
 - `pv_porous_hill_selftest` (smoke): `check_hill.py selftest`.
 - `pv_porous_hill_short_np1`, `_np2`, `_np4` and their `_numbers` (smoke): 20 iterations on 1, 2 and 4 ranks.
 - `pv_porous_hill_short_ranks` (smoke): the force, heat and panel temperatures of the three agree to 1e-6.
+- `pv_wind_hill_ranks` (smoke): the wind at the 600 tables (`pv.table_wind_file`) of the three agrees to 1e-6.
 - `pv_porous_hill_area` (smoke): the cells hold 600 x 15.6 m2.
 - `pv_porous_hill_turned`, `pv_porous_hill_turned_residual` (regression, four ranks): 300 iterations with the array
   turned 20° from the grid; the relative residual is then below 0.05 (0.026; 0.16 when the rows' implicit

@@ -225,11 +225,11 @@ def table(rows, zone):
              r.direction, r.library_speed, r.rms, r.fit_direction, r.fit_speed] for r in rows]
 
 
-def write_schedule(path, rows, zone, title, height):
+def write_schedule(path, rows, zone, title, height, above="ground"):
     """The schedule as the text file that atm --schedule reads; height: the library's first, where its speed holds."""
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("# %s\n# local time, degrees from grid north, m/s at the library's reference point, %g m "
-                 "above the ground\n" % (title, height))
+                 "above the %s\n" % (title, height, above))
         for when, direction, speed, _ in schedule_of(rows, zone):
             fh.write("%s %.10g %.3f\n" % (when.strftime(TIME), direction, speed))
     return [path]

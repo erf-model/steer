@@ -951,6 +951,160 @@ closer to the model (`Fast wind without a solve`_); the table then says ``no sol
   (`A wind that varies over the domain`_). So is a calm hour.
 - Each hour's folder holds its own copy of the terrain.
 
+.. _station-runs:
+
+A run from weather stations
+---------------------------
+
+``tools/make_station_run.py`` starts a run from the winds of weather stations and, when asked, changes the driving wind
+until the run is as close to them as one speed factor and one turn can bring it. Each step is a full solve.
+
+.. code-block:: bash
+
+   python3 tools/make_station_run.py write site.yaml --stations stations.csv --station-time 2026-08-14T21:00 \
+       --hold-out RIDGE --set run.executable=/path/to/steer
+   python3 tools/make_station_run.py match site_stations --report stations_out.csv
+
+``site.yaml`` is a case description of ``make_steer_case.py``. Its ``wind.speed``, ``wind.direction``,
+``wind.directions``, ``wind.direction_north`` and ``wind.side_faces`` are not used, and a note says so. ``wind.height`` is 10 m when it is left out. The station
+file is that of :ref:`make_steer_library.py fit <library-stations>`; a station may be at any height from the first cell
+centre up, with no list of heights to keep.
+
+``make_steer_library.py fit`` finds one wind from a finished library in seconds. Use it first. This tool is for a case
+without a library, or for stations whose winds differ from one side of the domain to the other.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 20 50
+
+   * - Option of ``write``
+     - Default
+     - Effect
+   * - ``--stations``, ``--station-time``, ``--max-gap``, ``--station-units``
+     - as for ``fit``
+     - The reports and the time they are taken at.
+   * - ``--drive``
+     - ``spread``
+     - ``spread``: the stations' winds spread over the domain, through ``wind.speed_grid``. ``one``: their mean, as
+       ``wind.speed`` and ``wind.direction``.
+   * - ``--distance-power P``
+     - 2
+     - The weights of ``spread`` are :math:`1 / d^P` of the distance (above 0, at most 10). Refused with ``--drive one``.
+   * - ``--hold-out NAME ...``
+     - none
+     - Stations that are only compared: they enter neither the start nor the matching.
+   * - ``--out DIR``
+     - ``<case>_stations`` in ``case.output_dir``
+     - The folder of the runs.
+   * - ``--set section.key=value``
+     - none
+     - Any key of the case description, as for ``make_steer_case.py``; repeatable.
+   * - ``--overwrite``
+     - off
+     - Writes into a folder that is not empty.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 20 50
+
+   * - Option of ``match``
+     - Default
+     - Effect
+   * - ``--max-runs N``
+     - 6
+     - The most runs, those already made among them (1 to 20).
+   * - ``--no-run``
+     - off
+     - Writes the next step and stops. Run its ``run.sh`` (on a cluster, say), then ``match`` again.
+   * - ``--report FILE.csv``
+     - none
+     - The station table of the closest run (m/s; degrees from grid north). Also an option of ``compare``.
+
+``compare`` prints the misfit of the finished runs and runs nothing. The exit status is 0 when done, 1 when ``match`` has not
+settled or a step waits for its run, and 2 when something is refused.
+
+*What is written.* ``step_00/`` is a case folder that starts from the stations, usable without ``match``. ``match`` runs it
+as ``make_steer_case.py --run`` does, with the case's ``run.executable``, ``run.ranks`` and ``run.mpi_launcher``, and adds
+``step_01/`` and so on. A finished step is not run again. ``winds/`` holds the rasters, ``case.yaml`` the
+case description and ``station_run.json`` the stations and the driving wind of each step.
+
+*The start.* The wind of a station at the height :math:`h` is multiplied by :math:`P(z_r) / P(h)`:
+
+.. math::
+
+   P(z) = \ln\frac{z + z_0}{z_0} \;\text{(log law)}, \qquad P(z) = z^{\alpha} \;\text{(power law)}
+
+- :math:`z_r`: ``wind.height``; :math:`z_0`: the upstream roughness; :math:`\alpha`: ``wind.power_law_exponent``, or 0.14.
+- With ``spread``, :math:`u` and :math:`v` at a point are the mean of the stations' with the weights :math:`1 / d^P`. A site
+  keeps its own wind. The rasters have the mesh's cell size.
+- Sensors within 1 m of each other in plan (a mast) are averaged into one site.
+- This step knows nothing of the ground: a station on a ridge raises the wind around it. The solve then finds its own
+  wind inside the domain, which is what the matching corrects for.
+
+*The matching.* The driving wind is multiplied by a factor :math:`c` and turned clockwise by :math:`T`, the same everywhere.
+Neutral air driven by its inflow alone has, at the stations and with winds written as :math:`u + i v`,
+
+.. math::
+
+   \mathbf{r} = c\, e^{-iT}\, \mathbf{G}(T)
+
+- :math:`\mathbf{r}`: the run's winds at the stations; :math:`\mathbf{G}`: those of a run with :math:`c = 1`, turned back by
+  its :math:`T`. Over flat ground it does not change with :math:`T`.
+- After one run :math:`\mathbf{G}` is taken as constant, after more as linear in :math:`T` through the closest run and its
+  nearest neighbour. The next step is the :math:`c` and :math:`T` with the least sum of squared vector differences
+  over the stations used, with :math:`T` within 90 degrees of the first run. Later it stays within 30 degrees of the closest
+  run, or within five times the turn between the two runs when that is less (at least 5 degrees).
+- It has settled when that step is within 0.5 degrees and 0.5 % of a run already made that is the closest, or is behind it by at
+  most 1 % of the stations' rms wind. A step that would repeat a worse run goes halfway back to the closest. The answer
+  is the closest run made.
+- The scaling with :math:`c` is exact without a solve. A solve's damping layer near the top has a fixed rate, so
+  :math:`\mathbf{G}` changes by 0.1 % for half or twice the wind and by 0.4 % for a fifth of it, over the hill below.
+- With ``--drive one`` the side faces are walls for a wind exactly along x or y, and open a little off it. The wind at a
+  station can then jump by up to 2 %, and so can the match near those directions.
+- Every station counts the same, at its own height.
+
+.. list-table:: Winds at four stations sampled from a known run, one held out: a 150 m hill, 75 m cells, 8 m/s
+   :header-rows: 1
+   :widths: 40 10 25 25
+
+   * - Case
+     - Runs
+     - Driving wind, off by
+     - Held-out misfit, of 8 m/s
+   * - One wind
+     - 2
+     - 0.07 %, 0.09 degrees
+     - 0.13 %
+   * - One wind, ``solver.mode: mass_consistent``
+     - 2
+     - 0.38 %, 0.28 degrees
+     - 0.61 %
+   * - A spread wind, 0.8 of the start and turned by 15 degrees
+     - 3
+     - 0.04 %, 0.00 degrees
+     - 0.02 %
+
+These stations have no error, and the runs that made them are the model itself. The table shows that the search finds the
+wind, not how close a run comes to real stations. No comparison with measured stations has been made with this tool.
+
+*Limits.*
+
+- Two numbers are fitted, not the pattern: stations that differ because of the weather or of a valley the mesh does not
+  hold keep their misfit. The solution is not nudged at the stations.
+- The search is local. Where a valley turns every wind along itself the stations barely fix the driving direction: ``match``
+  may settle on a wind that is not the closest of all directions, or not settle. For such a site
+  use a library, which looks at every direction.
+- The misfit of the stations used does not test the run. Hold one out. One station alone is met by the two
+  numbers, whatever the run.
+- Neutral air, ``wind.profile`` ``log_law`` or ``power_law``, ``wind.drive: inflow_only`` and a numeric
+  ``wind.upstream_roughness``. Refused: ``nests``, ``slope_wind``, ``stability``, ``terrain.smooth_retries``, ``wind.height_above: vegetation``,
+  wind grids of the case's own, and ``steer_inputs`` of the namespaces ``abl``, ``bc``, ``forcing``, ``mesh`` and ``terrain``
+  (an immersed ground among them). A step run by hand with an argument of ``run.sh`` that can change the wind is refused too.
+- A station below the first cell centre or above the last is refused before anything is solved; with
+  ``terrain.smoothing`` ``stf`` or ``sullivan`` this shows only after the first run, and a note says so. A station outside the domain is left
+  out and named. The reports are not checked for quality, and nothing is downloaded.
+- For ``.atm`` files and grids, run a sweep of the matched wind, or build a library.
+
 Mesh presets
 ------------
 
@@ -1474,9 +1628,50 @@ results and does not enter the run. WindNinja's law at a height :math:`z_v` abov
 
    z = z_v + h - d - z_0 = z_v + 0.15\,h
 
-above STEER's ground: 13 m for 10 m above a 20 m forest. The same holds for ``wind.height`` when the ground upwind is
-a forest taken as roughness. With ``trees: canopy`` heights are above the ground, and 10 m
-above the trees is :math:`z = h + 10` m.
+above STEER's ground, which is 1.5 :math:`z_0` more: 13 m for 10 m above a 20 m forest, and 10.015 m above grass of
+:math:`z_0 = 0.01` m. With ``trees: canopy`` heights are above the ground, and 10 m above the trees is
+:math:`z = h + 10` m. The heights of STEER's tools are above its ground by default. Two options take them above the
+vegetation instead and apply this conversion; the solver and its wall law are the same with either.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 14 52
+
+   * - Option
+     - Default
+     - Effect
+   * - ``wind.height_above``
+     - ``ground``
+     - ``vegetation``: ``wind.height`` is above the vegetation upwind. The run takes
+       ``wind.height`` + 1.5 ``wind.upstream_roughness`` (``surface.roughness`` when that is not given). The summary gives
+       both heights, and ``case_resolved.yaml`` holds the converted one with ``height_above: ground``, so it is
+       not raised twice.
+   * - ``--heights-above`` (``make_steer_library.py build``)
+     - ``ground``
+     - ``vegetation``: the library's heights are above the vegetation of each column
+       (`A wind library from a sweep`_).
+
+For 8 m/s at 10 m above 20 m trees (:math:`z_0 = 2` m), :math:`u_* = 0.41 \times 8 / \ln(15/2) = 1.63` m/s, as from WindNinja's
+law; with the height above the ground it is :math:`0.41 \times 8 / \ln(12/2) = 1.83` m/s, 12 % more. Over grass of
+:math:`z_0 = 0.01` m the two differ by 0.02 %, and at :math:`z_0 = 0.18` m by 0.7 %.
+
+The conversion is exact for the neutral log law, WindNinja's neutral profile. With ``profile: gryning`` or ``power_law``,
+and for the target height of the geostrophic column, it is a shift of ``wind.height`` by the same amount; in unstable air over tall trees the
+Gryning profile then differs from one displaced by :math:`d` (by about 5 % for :math:`z_0 = 2` m and an Obukhov length of -50 m, less over lower
+vegetation). ``stability.time`` takes its class from the wind at 10 m above STEER's ground: with 5.5 m/s at 10 m above
+20 m trees that is 4.9 m/s.
+
+``height_above: vegetation`` is refused with ``wind.upstream_roughness: auto`` (each direction would have another
+height), with ``wind.speed_grid`` (the vegetation differs from cell to cell), with ``wind.profile: low_level_jet`` (the
+height is the jet's), without ``wind.height``, and with a canopy file when ``wind.upstream_roughness`` is not given
+(``surface.roughness`` is then that of the ground under the trees). ``tools/make_forecast_runs.py`` refuses it too: the
+model's 10 m wind is taken above the ground.
+
+The trees upwind count as roughness here, also when those inside the domain are a canopy: the inflow profile has no
+canopy. The two options then have different planes: with :math:`z_0 = 2` m upwind and a canopy of 20 m trees,
+``wind.height_above: vegetation`` puts the wind at 13 m above the ground, and a library reads 10 m above the
+trees at 30 m, where the inflow profile has 38 % more. Where a canopy reaches the inflow face, give ``wind.height`` above
+the ground instead (30 m here).
 
 The summary gives the share of points with trees, the range of :math:`z_0` and :math:`d`, the points that took
 ``default_height`` or had no canopy data, and the points where the centre of the first cell, over the
@@ -1510,7 +1705,8 @@ in between, blended from the two directions either side. It needs PyYAML and num
 
 .. code-block:: bash
 
-   tools/make_steer_library.py build CASE_DIR --heights 10 50 [--reference-point X Y] [--directions D ...]
+   tools/make_steer_library.py build CASE_DIR --heights 10 50 [--heights-above ground|vegetation]
+       [--reference-point X Y] [--directions D ...]
    tools/make_steer_library.py query CASE_DIR --direction 272 --speed 6 --height 10 [--point X Y] [--out wind.npz]
 
 ``build`` reads each ``dir_<deg>/`` run of the case folder and writes ``CASE_DIR/wind_library/``. It is not the
@@ -1532,8 +1728,11 @@ With ``--point-coordinates lat_lon`` the two options take a latitude and a longi
      - Effect
    * - ``--heights H ...``
      - 10
-     - Heights above the ground (m). Each must be at or above the first cell centre and at or below the last
-       in every column, and given once; otherwise refused.
+     - Heights above the ground (m), or above the vegetation with the next option. Each must be at or above the
+       first cell centre and at or below the last in every column, and given once; otherwise refused.
+   * - ``--heights-above``
+     - ``ground``
+     - ``vegetation``: the heights are above the top of the vegetation of each column, WindNinja's convention (below).
    * - ``--reference-point X Y``
      - domain centre
      - Where the reference speed is taken, at the first height (m, case frame). Refused outside the outermost
@@ -1563,6 +1762,28 @@ centre's height above the ground is :math:`h = z_c - z_g`. Between two cell cent
 :math:`h`. Below the first centre the profile depends on the wall law, so the library does not extrapolate there. Over the
 log layer, linear sampling between centres reads low: 0.5 to 0.7 % at 10 m on the test hill below.
 
+**Heights above the vegetation.** With ``--heights-above vegetation`` a height :math:`z_v` is read in each column at
+:math:`h = z_v + t`, where :math:`t` is the top of its vegetation as a height of STEER's:
+
+- vegetation that acts as roughness: :math:`t = 1.5\,z_0`, the conversion of `Fuels and canopy from a landscape file`_,
+  with :math:`z_0` the run's ``bc.surface_z0`` or ``bc.surface_z0_file``;
+- trees that act as a canopy (``canopy.type = map``): the canopy's height in the columns under trees, or
+  :math:`1.5\,z_0` where that is higher. The interpolation gives every column near a tree a little leaf area; a column
+  counts as under trees when points with leaves hold at least half of its interpolation weight. Trees that cover less are
+  read as open ground, and the height jumps by the trees' height at a forest's edge. ``build`` prints the share of
+  the columns under trees. A drag coefficient of 0 is not looked at.
+
+The points of a file are interpolated to the column centres as the solver does it (inverse distance, of
+:math:`\ln z_0` for the roughness, with the run's ``terrain.idw_neighbors`` and ``terrain.idw_power``). Refused: a run with canopy patches
+(``canopy.type = patches``), a run with no roughness in its deck, and runs whose vegetation differs. The heights'
+range is then checked above the vegetation: over tall trees the first cell can be used for a lower height than
+over grass, and the lowest height is set by the column with the least vegetation. ``index.json`` holds ``heights_above``
+(``ground`` or ``vegetation``; a library without it is above the ground), ``format_version`` 2 in place of 1, which
+earlier copies of the tool refuse, and ``canopy_share`` in each direction's entry; ``grid.npz`` holds the top :math:`t`,
+``vegetation_top``. ``query``, ``fit``, ``atm``, ``forecast`` and ``ensemble`` take the library's convention: all but ``atm``
+say it in what they print, and their default file names have ``_veg`` in place of ``_agl``; the ``.npz`` of ``--out`` does not hold it. ``--speed`` is then the speed above the
+vegetation of the reference point.
+
 **What is stored.** Let :math:`S_i` be the horizontal wind speed of run :math:`i` at the reference point and the
 first height (bilinear between column centres). The library stores
 
@@ -1574,7 +1795,7 @@ at each height, in the case frame (:math:`u` towards :math:`+x`, east; :math:`v`
 ``wind_library/`` holds ``index.json``, ``grid.npz`` (the column centres ``x``, ``y`` and the ``ground``) and one
 ``sector_<deg>.npz`` per direction (``u``, ``v``, ``w``, ``k``, each of shape (heights, nx, ny)).
 
-``index.json`` holds ``format_version`` (1), ``case``, ``heights``, ``reference_point``, ``reference_height`` (the
+``index.json`` holds ``format_version`` (1), ``case``, ``heights``, ``heights_above``, ``reference_point``, ``reference_height`` (the
 first height), ``grid``, ``frame``, ``stored`` and one entry per direction, sorted by direction:
 
 .. list-table::
@@ -1702,8 +1923,8 @@ each member is a blend and scaling of the library's runs, with the limits below.
      - none
      - The statistics (``mean_speed``, ``std_speed``, ``mean_u``, ``mean_v``, ``mean_direction``, ``p<P>``,
        ``pexceed_<T>``, ``preversal``, ``x``, ``y``) as a ``.npz`` file; a ``.`` in :math:`P` or :math:`T` is
-       written ``p`` (``pexceed_7p5``). ``mean_u`` and ``mean_v`` are in this file and the CSV, not written as
-       grids.
+       written ``p`` (``pexceed_7p5``). ``mean_u`` and ``mean_v`` are in this file and the CSV, and
+       with ``--uv`` are the grids ``<prefix>_u`` and ``<prefix>_v``.
 
 A weight, speed or direction that is not a finite number, a negative weight, weights that sum to 0, and a
 percentile or threshold out of range are refused, with the option named (exit status 2). A member whose
@@ -1737,11 +1958,11 @@ output grids, for fire models and GIS:
    * - ``--prefix TEXT``
      - from the case
      - The start of the file names; by default ``<case>_<D>deg_<S>mps_<H>m_agl`` (``query``) or
-       ``<case>_ensemble_<H>m_agl``.
+       ``<case>_ensemble_<H>m_agl`` (``_veg`` for a library of heights above the vegetation).
    * - ``--speed-units``
      - ``mps``
-     - The units of every speed grid: ``_vel``, and for ``ensemble`` also ``std_speed`` and ``p<P>``: ``mps``,
-       ``mph``, ``kph`` or ``kts``. Probabilities and directions have no units; the CSV stays in m/s. WindNinja writes m/s
+     - The units of every speed grid: ``_vel``, ``_u``, ``_v``, ``_velfluct`` and ``_velfluct_max``, and for
+       ``ensemble`` also ``std_speed`` and ``p<P>``: ``mps``, ``mph``, ``kph`` or ``kts``. Probabilities and directions have no units; the CSV stays in m/s. WindNinja writes m/s
        by default; some fire models read mph or km/h.
    * - ``--prj FILE``
      - none
@@ -1749,16 +1970,28 @@ output grids, for fire models and GIS:
        is read once before any grid is written, so it may be one of the outputs. An empty file is refused, and
        so is ``--prj`` with only ``kmz`` or ``pdf`` in ``--formats``: the KMZ takes its place from
        ``domain.center_lat_lon`` and the PDF holds no projection.
+   * - ``--uv``
+     - off
+     - Two more grids, ``<prefix>_u`` and ``<prefix>_v``: the wind's components towards the east and the north, in
+       ``--speed-units``; for ``ensemble`` those of the vector mean. Refused without ``asc``, ``tif`` or ``json``.
+   * - ``--turbulence`` (``query``, ``fit``)
+     - off
+     - One more grid, ``<prefix>_velfluct``: the velocity fluctuation :math:`\sqrt{2k/3}`, in ``--speed-units``. Refused
+       without ``--grids`` and ``asc``, ``tif`` or ``json``.
+   * - ``--turbulence-column H`` (``query``, ``fit``)
+     - none
+     - One more grid, ``<prefix>_velfluct_max``: the largest velocity fluctuation at the library's heights up to ``H`` (m
+       above the ground, one of those heights). Refused as ``--turbulence``. See below for what it misses.
    * - ``--formats F [F ...]``
      - ``asc``
      - The files of ``--grids``, one or more of ``asc`` (the ESRI ASCII grids), ``tif`` (the same grids as
-       GeoTIFF), ``shp`` (a point shapefile of the wind), ``kmz`` (arrows for Google Earth) and ``pdf`` (a map on one
+       GeoTIFF), ``json`` (the same grids as JSON), ``shp`` (a point shapefile of the wind), ``kmz`` (arrows for Google Earth) and ``pdf`` (a map on one
        page), each once.
        ``kmz`` needs a case whose centre is given as ``domain.center_lat_lon``.
    * - ``--resolution M``
      - the columns
      - The cell size of the files of ``--grids`` in m, above 0. At least 2 cells must fit each way and at most
-       100 million in all. Refused with ``--vector-resolution`` when neither ``asc`` nor ``tif`` is written, and with
+       100 million in all. Refused with ``--vector-resolution`` when none of ``asc``, ``tif`` and ``json`` is written, and with
        ``pdf`` alone.
    * - ``--vector-resolution M``
      - ``--resolution``; ``pdf``: about 45 arrows
@@ -1774,7 +2007,7 @@ output grids, for fire models and GIS:
      - The top of the KMZ's and the PDF's colour scale, a number in ``--speed-units``, 0.05 or more (the legend has two
        decimals). Give the same value to several runs to compare them. Only with ``kmz`` or ``pdf``.
 
-``--prj``, ``--formats``, ``--resolution``, ``--vector-resolution``, ``--clip``, ``--kmz-max-speed`` and
+``--prj``, ``--formats``, ``--uv``, ``--resolution``, ``--vector-resolution``, ``--clip``, ``--kmz-max-speed`` and
 ``--speed-units`` other than ``mps`` without ``--grids``, ``--prefix`` without ``--grids`` or
 ``--points``, a ``--prj`` file that does not exist and a ``--grids`` that is a file are refused before anything
 is read. Everything else ``--grids`` and ``--points`` can refuse (the columns, the points file) is checked before
@@ -1825,14 +2058,14 @@ leaves every output as it was.
      - ``grid``
      - ``true``: the directions written and printed for the wind are from true north, each turned at its own cell or
        point: the printed one of ``--point``, ``_ang``, the CSV's ``direction`` or ``mean_direction``, and ``dir`` of
-       the shapefile. The file names are the same for both; the tool prints which it wrote. ``AM_dir`` and ``QGIS_dir`` of the shapefile turn an arrow on the map and stay on the map's
+       the shapefile. The grids ``_u`` and ``_v`` are turned with them. The file names are the same for both; the tool prints which it wrote. ``AM_dir`` and ``QGIS_dir`` of the shapefile turn an arrow on the map and stay on the map's
        north. Refused with ``--atm``.
    * - ``--grid-coordinates`` (``query``, ``fit``, ``ensemble``)
      - ``projected``
-     - ``geographic``: the ``asc`` and ``tif`` grids are in latitude and longitude (EPSG:4326), in place of the
+     - ``geographic``: the ``asc``, ``tif`` and ``json`` grids are in latitude and longitude (EPSG:4326), in place of the
        projected ones, and every direction the command writes or prints is from true north. The names end in ``-4326``
        (``<prefix>_vel-4326.asc``), as WindNinja's do. Refused with ``--prj``, ``--atm``, ``--cloud-cover``,
-       ``--output-north grid``, without ``asc`` or ``tif``, and for a domain across the 180 degree meridian.
+       ``--output-north grid``, without ``asc``, ``tif`` or ``json``, and for a domain across the 180 degree meridian.
 
 .. code-block:: bash
 
@@ -1865,9 +2098,49 @@ outside that has no data, so the edges, which are not along the meridians, show 
 bilinear between the library's columns at the cell's centre, with the nearest column's value in the outer half
 column, and the direction is taken from the components there.
 
-The fields of ``--out`` stay in the case frame, and so do ``u`` and ``v`` of the CSV. The misfit tables of
+The fields of ``--out`` stay in the case frame, and so do ``u`` and ``v`` of the CSV and those printed for ``--point``. The misfit tables of
 ``fit`` and ``forecast`` and their ``--report`` stay from grid north. The KMZ is in latitude and longitude, with
 ``Angle`` from true north, whatever these options are.
+
+**Turbulence, u and v, and JSON.** These grids are off by default. WindNinja can write u and v and JSON grids too; of the
+turbulence it draws the column maximum, in its KMZ, and writes no grid.
+
+.. code-block:: bash
+
+   tools/make_steer_library.py build CASE_DIR --heights 10 25 50 100 200
+   tools/make_steer_library.py query CASE_DIR --direction 240 --speed 8 --height 10 --grids DIR --formats asc json
+       --uv --turbulence --turbulence-column 200
+
+*The velocity fluctuation* is the root mean square of one component of the turbulent velocity when the three are equal,
+
+.. math::
+
+   u' = \sqrt{\tfrac{2}{3}\,k},
+
+with :math:`k` the turbulence kinetic energy per unit mass (m\ :sup:`2`/s\ :sup:`2`) of the blend at the height. It is
+the quantity WindNinja's momentum solver computes. It is not the turbulence intensity, which is divided by the wind speed. It scales with
+the speed asked for, as the wind does.
+
+*The column maximum* is the largest :math:`u'` at the heights the library holds, from its lowest up to ``H``; the tool prints
+them. The :math:`k` of each height is blended between the directions first, and the maximum is taken after. The library does not
+hold the 3-D field, so a peak between two of its heights, or below the lowest, is not seen and the grid is at or below
+the maximum of the 3-D field. Build the library with heights close enough for the layer of interest: in neutral air over flat
+ground :math:`k` is largest near the ground, and behind a hill the peak is about as high as the crest. WindNinja looks at every layer
+of its mesh from the ground up, to 457.2 m (1500 ft) unless told otherwise.
+
+*u and v* are the components the direction of ``_ang`` is taken from, from the same north: with ``--output-north true`` or
+geographic grids they are turned with it. For ``query`` on the library's own columns their length is the speed of ``_vel``. On other cells
+``_vel`` is resampled on its own and can be above it, as said below; WindNinja computes its u and v from the speed and the direction.
+For ``ensemble`` they are the vector mean, whose length is not the mean speed.
+
+*JSON.* One object per grid with the names and the order of WindNinja's ``AsciiGrid::write_json_Grid``: ``ncols``, ``nrows``,
+``xllcorner``, ``yllcorner``, ``cellsize``, ``NODATA_value`` (-9999), ``WKT`` (the text of the ``.prj``, empty when the projection is
+not known) and ``data``, one flat list with the north row first, west to east. WindNinja's file lacks the commas after five of
+the header's lines and has one after the last value, so a strict JSON reader refuses it; the file here is valid JSON. The
+values have 9 significant digits where WindNinja writes 2 decimals (whole degrees for the direction). It is not GeoJSON.
+
+What is said here of WindNinja is from its source (``ninjafoam.cpp``, ``ninja.cpp``, ``ascii_grid.cpp``; the master branch as
+read on 28 December 2026); no WindNinja output file was compared.
 
 **GeoTIFF, shapefile, KMZ and PDF.** ``--formats`` adds the formats WindNinja writes for GIS and Google Earth, and a map. They
 are written by the tool itself (the standard library and numpy; GDAL is not needed). What is said here of
@@ -1891,7 +2164,7 @@ master branch of firelab/windninja as read on 9 December 2026); no WindNinja out
      - ``<prefix>_vel.tif``, ``<prefix>_ang.tif``, and for ``ensemble`` one per statistic
      - The cells and values of the ``.asc`` grids as 64-bit floats, the north row first, no data -9999. The
        tags follow WindNinja's ``AsciiGrid::exportToTiff``: the corner and cell size, pixel-is-area, the band's
-       description (``Wind Speed``, ``Wind Direction``) and ``UNITS``. The projection is the EPSG code of
+       description (``Wind Speed``, ``Wind Direction``, ``Wind U Component``, ``Velocity Fluctuation``, ...) and ``UNITS``. The projection is the EPSG code of
        WGS 84 / UTM (326zz north, 327zz south) for a centre given in latitude and longitude. With ``--prj`` the
        file has no code and the text goes to ``<name>.tif.aux.xml``, the sidecar GDAL and ArcGIS read. WindNinja
        compresses the band (LZW, tiled); here it is one uncompressed strip, so the bytes differ and the content
@@ -1977,7 +2250,8 @@ written here when a cloud cover is given, and only then, for a reader that still
 one file per run for runs with a given wind, and one file for all times of a weather-model run; ``atm`` writes
 the second kind. The units line is ``ENGLISH`` for mph at 20 ft (6.096 m) or ``METRIC`` for km/h at 10 m;
 as in WindNinja, any other pair of units and height is refused, so the library is built with that height
-(``build --heights 6.096 10``). The library's heights are above the ground; WindNinja's are above the vegetation.
+(``build --heights 6.096 10``). WindNinja's heights are above the vegetation; the library's are too when it is built with
+``--heights-above vegetation``, and above the ground otherwise.
 The file holds no year and no folders: the grids are named without their paths and stand beside it, which
 FlamMap requires, and all have the same cells. The times are written as given (WindNinja writes local time).
 
@@ -2018,7 +2292,7 @@ FlamMap requires, and all have the same cells. The times are written as given (W
      - required
      - 6.096 with ``mph``, 10 with ``kph``; one of the library's heights.
    * - ``--prefix TEXT`` (``atm``)
-     - ``<case>_<H>m_agl``
+     - ``<case>_<H>m_agl`` (``_veg`` above the vegetation)
      - The file is ``<prefix>.atm`` and each wind's grids ``<prefix>_<D>deg_<S>mps_vel.asc`` and ``_ang.asc``. A
        prefix with white space, a character outside ASCII or a folder in it is refused (also for ``query`` with
        ``--atm`` or ``--cloud-cover``; a case name outside ASCII then needs ``--prefix``).
@@ -2040,8 +2314,9 @@ extent, datum and projection of the landscape file; the grids here are on the li
 is to be set up on the landscape's cells or the grids resampled in a GIS. The first line of the file is to be at
 or before the first burn period. Where the wind is calm the direction grid holds the no-data value. The grids'
 numbers are written with nine digits and spaces, where WindNinja writes fixed decimals and tabs. The cloud grid is
-uniform. The wind at 20 ft is sampled from the run at 6.096 m above the ground with no correction for
-vegetation. The file does not hold the time zone. The GeoTIFF grids the FlamMap help also lists are not written.
+uniform. The wind at 20 ft is sampled at 6.096 m above the ground, or above the vegetation when the library is built
+so; the runs of `One run for each forecast hour`_ are sampled above the ground only. The file does not hold the time
+zone. The GeoTIFF grids the FlamMap help also lists are not written.
 
 The grids are also available from Python (and the atmosphere file through ``steer_library.atm``):
 
@@ -2055,6 +2330,8 @@ The grids are also available from Python (and the atmosphere file through ``stee
 
 ``Tests/Infrastructure/Library_Ensemble`` (CTest ``rt_library_ensemble``, 4 ranks) checks the statistics against
 the runs and the grids' corner against the map.
+
+.. _library-stations:
 
 **The wind from weather stations.** ``fit`` finds the one direction and speed whose wind is closest to the reports
 of weather stations, with no new runs, and then gives that wind as ``query`` does:
@@ -2082,7 +2359,8 @@ The station file is a CSV with a header line:
    * - ``station``
      - The name; one position and one height per name (give each sensor of a mast its own).
    * - ``height``
-     - The sensor's height above the ground (m, above 0). The library must hold it, within 0.01 m (``build --heights
+     - The sensor's height above the ground (m, above 0), or above the vegetation for a library built with
+       ``--heights-above vegetation``. The library must hold it, within 0.01 m (``build --heights
        6.096 10`` for 20 ft and 10 m stations): the wind is not moved between heights.
    * - ``speed``
      - 0 to 150 m/s, given in ``--station-units``. Blank: a missing report. Use the mean wind, not the gust.
@@ -2288,7 +2566,7 @@ command names it and stops before it writes any wind. A file that arrives damage
      - none
      - 6.096 with ``mph`` or 10 with ``kph``, as for ``atm``. The library must hold this height too.
    * - ``--prefix``, ``--prj``, ``--cloud-cover``
-     - ``<case>_<model>_<cycle>_<H>m_agl``; none; none
+     - ``<case>_<model>_<cycle>_<H>m_agl`` (``_veg`` above the vegetation); none; none
      - As for ``atm``. The cloud cover is yours; it is not read from the model.
    * - ``--schedule FILE``
      - none
@@ -2950,4 +3228,9 @@ Limits
 - A nested patch takes the roughness and canopy points of its parent, at the parent's spacing.
 - With ``surface.landscape`` and ``trees: roughness`` the displacement height is written to ``vegetation.xyz`` and does
   not enter the run (`Fuels and canopy from a landscape file`_).
+- ``forecast`` compares the model's 10 m wind with the library's at 10 m in the library's convention. Over forest taken as roughness (:math:`z_0 = 2` m)
+  a library of heights above the vegetation gives an 11 % lower wind than one above the ground; the tool prints a note.
+- Heights above the vegetation (``wind.height_above``, ``--heights-above``) take the displacement height as 0.75 and :math:`z_0` as 0.1 of the
+  vegetation's height everywhere, also where :math:`z_0` comes from a land-cover map or stands for something else than
+  plants, such as buildings. The STEER window has no control for either option.
 - A terrain file must cover the domain and its margin; gaps are refused unless ``terrain.fill_voids`` is given.

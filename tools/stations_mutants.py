@@ -42,7 +42,7 @@ M = [
  ("W26", S, "the convergence added", "            u, v = c * u - s * v, s * u + c * v ", "            u, v = c * u + s * v, -s * u + c * v "),
  ("W27", "steer_case/geo.py", "the convergence without the latitude", " * np.sin(np.radians(lat))", ""),
  ("W28", S, "the origin added", "float(east) - frame.origin[0]", "float(east) + frame.origin[0]"),
- ("W29", S, "a station outside the domain accepted", "        if not (lib.x[0] <= x <= lib.x[-1] and lib.y[0] <= y <= lib.y[-1]):", "        if False:"),
+ ("W29", S, "a station outside the domain accepted", "        if not (xs[0] <= x <= xs[-1] and ys[0] <= y <= ys[-1]):", "        if False:"),
  ("W30", S, "a wind blowing backwards counted as close", "bool(speed > 0.0 and math", "bool(math"),
  ("W31", S, "the nearest height, however far", "> HEIGHT_TOL:", "> 1.0e9:"),
  ("W32", S, "a stratified library accepted", '    if theta != "neutral":', "    if False:"),

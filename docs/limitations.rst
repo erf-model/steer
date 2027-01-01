@@ -37,7 +37,15 @@ Weather models
   fits one neutral library wind to each hour (:ref:`Forecast hours of a weather model <library-forecast>`).
 - ``make_forecast_runs.py`` starts one neutral run from each hour's 10 m wind. The run holds that wind at the faces, and
   ``collect`` corrects its speed with one factor, not its pattern (:ref:`One run for each forecast hour <hourly-runs>`).
-- One hour at a time, taken as steady. In the patches of ``make_hrrr_case.py`` the wind aloft is the parent's.
+- ``make_station_run.py`` matches one speed factor and one turn of the driving wind to weather stations, in neutral air. It has
+  not been compared with measured stations (:ref:`A run from weather stations <station-runs>`).
+- One hour at a time, taken as steady. In the patches of ``make_hrrr_case.py`` the wind aloft is the parent's:
+  above HRRR's boundary-layer height, and no lower than 300 m above the ground (``--hold-floor``).
+- ``make_hrrr_hours.py`` runs several HRRR hours, each a steady run from its own start. Every hour first gets the
+  mass-consistent wind over the fine terrain, and keeps it, marked in the table, where its patch does not become steady; it has no wakes, separation,
+  buoyancy or drag of that terrain, and it keeps the parent's vertical wind through the top (:ref:`Several hours <hrrr-hours>`).
+- ``mast.profile_files`` relaxes the solved wind towards measured profiles near their stations. It has been compared
+  with towers at one site on one day, and it hides a model error near a station, it does not explain it (:doc:`mast_relaxation`).
 
 Forests, buildings and solar arrays
 -----------------------------------
@@ -61,7 +69,8 @@ What works with what
 
 - a frozen temperature *needs* coarse levels, unless the run is a patch of a parent;
 - a forest on hybrid terrain cannot heat the air (``canopy.heat``);
-- panels in an unsteady run cannot use ``pv.theta_mode = energy_balance`` or ``pv.force_file``.
+- panels in an unsteady run cannot use ``pv.theta_mode = energy_balance``, ``pv.force_file`` or
+  ``pv.table_wind_file``.
 
 .. list-table::
    :header-rows: 1

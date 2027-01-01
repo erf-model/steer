@@ -76,10 +76,11 @@ def add_outputs(p, heights):
     p.add_argument("--report", metavar="FILE.csv", help="write the table of the hours to this CSV (m/s, degrees from "
                                                         "grid north)")
     p.add_argument("--grids", metavar="DIR", help="the folder of the .atm and its grids")
-    p.add_argument("--height", type=quantity.length, help="of the grids, m above the ground, %s: 6.096 (or 20ft) with mph, 10 with "
+    p.add_argument("--height", type=quantity.length, help="of the grids, %s: 6.096 (or 20ft) with mph, 10 with "
                                                 "kph; needed with --grids" % heights)
     p.add_argument("--speed-units", choices=list(atm.UNITS), help="mph (ENGLISH) or kph (METRIC); needed with --grids")
-    p.add_argument("--prefix", help="the start of the file names (default <case>_<model>_<cycle>_<H>m_agl)")
+    p.add_argument("--prefix", help="the start of the file names (default <case>_<model>_<cycle>_<H>m_agl; _veg for a library of heights above "
+                                    "the vegetation)")
     p.add_argument("--prj", metavar="FILE", help="copy this projection file beside each grid")
     p.add_argument("--cloud-cover", type=float, metavar="P",
                    help="percent, 0 to 100: write a cloud grid (_cld.asc) and name it in the .atm (the earlier "

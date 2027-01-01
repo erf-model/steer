@@ -1,8 +1,10 @@
 // The lee-wake additions: the realizability cap of the k-L
 // closure (ClosureWake.H, turb.realizability), the lee-gated blend of the
 // convection towards upwind (HybridConvection.H, convection.hybrid_*) and
-// the confidence-percentage stop (steady.confidence, confidence_height).
+// the confidence-percentage stop (steady.confidence, confidence_height); the
+// cap's strain-dependent constant (CapRamp.H, turb.realizability_low).
 #include "BoundaryConditions.H"
+#include "CapRamp.H"
 #include "Closure.H"
 #include "Driver.H"
 #include "HybridConvection.H"
@@ -214,6 +216,182 @@ TEST (LeeWake, RealizabilityCapComesBeforeTheRelaxation)
     }
     amrex::ParallelDescriptor::ReduceIntSum(held);
     EXPECT_GT(held, 0);
+}
+
+// The strain-dependent constant (turb.realizability_low): in neutral air x = P / eps = L^2 S^2 / (Cmu0^2 k), and
+// nu_t = min(Cmu0 sqrt(k) L, C(x) k / S) with C(x) = C_r - (C_r - C_low) s((x - x1) / (x2 - x1)), S and L in closed
+// form. Cells below, on and above the ramp are all present; below it (and for the ramp's kernel where the cap is
+// lifted) every field is that of the constant cap bit for bit. The derivative the Newton stage reads is the
+// closed form's, and where nu_t is capped it matches a centred difference of evaluate() in k.
+TEST (LeeWake, CapRampMatchesTheClosedForm)
+{
+    PCase c = make_mesh(8, 8, 8, 0, false);
+    steer::State q;
+    define_state(q, c);
+    const double k0 = 0.1;
+    fill_closure_state(q, c, k0);
+    amrex::MultiFab dist;
+    steer::height_above_ground(q.z_phys_nd, dist);
+    const steer::BuoyancyOptions buoy;
+    const amrex::Real z0 = amrex::Real(0.1);
+    ClosureOptions flat, ramp;
+    flat.realizability = ramp.realizability = amrex::Real(0.309);
+    ramp.realizability_low = amrex::Real(0.25);
+    ramp.realizability_ramp_start = 2;
+    ramp.realizability_ramp_end = 12;
+    const steer::Closure constant(flat), closure(ramp);
+    steer::ClosureFields f0, f1, fp, fm;
+    constant.evaluate(q, dist, z0, buoy, c.mesh, c.geom, f0);
+    closure.evaluate(q, dist, z0, buoy, c.mesh, c.geom, f1);
+    // k (1 +- h): the centred difference of the capped nu_t.
+    const double h = tol(1e-5, 1e-2);
+    fill_closure_state(q, c, k0 * (1 + h));
+    closure.evaluate(q, dist, z0, buoy, c.mesh, c.geom, fp);
+    fill_closure_state(q, c, k0 * (1 - h));
+    closure.evaluate(q, dist, z0, buoy, c.mesh, c.geom, fm);
+    fill_closure_state(q, c, k0);
+    const double cmu = 0.5562, chi = 0.309, clo = 0.25, x1 = 2, x2 = 12, kappa = 0.41, lmax = 100;
+    // The long tail's kernel with the ramp: its floor is 0 in neutral air, so the fields are the ramp's own.
+    ClosureOptions tail = ramp;
+    tail.long_tail_length = 30;
+    steer::ClosureFields ft;
+    steer::Closure(tail).evaluate(q, dist, z0, buoy, c.mesh, c.geom, ft);
+    int below = 0, on = 0, above = 0, wrong = 0, differ = 0;
+    const double t = tol(1e-11, 1e-4), td = tol(1e-7, 2e-2);
+    for (amrex::MFIter mfi(f1.nut, false); mfi.isValid(); ++mfi) {
+        const auto n0 = host_copy(f0.nut, mfi), n1 = host_copy(f1.nut, mfi), kk = host_copy(q.tke, mfi), dh = host_copy(dist, mfi),
+                   cr = host_copy(f1.cap_ratio, mfi), ps = host_copy(f1.Ps, mfi), dn = host_copy(f1.dnutdk, mfi),
+                   dn0 = host_copy(f0.dnutdk, mfi), np = host_copy(fp.nut, mfi), nm = host_copy(fm.nut, mfi),
+                   ds = host_copy(f1.dSdk_exact, mfi), ep = host_copy(f1.eps, mfi),
+                   nt = host_copy(ft.nut, mfi), dt = host_copy(ft.dnutdk, mfi);
+        amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k) {
+            const amrex::IntVect iv(i, j, k);
+            const double S = strain_rate(c, i, j), tk = double(kk(iv));
+            const double lr = kappa * (double(dh(iv)) + 0.1), L = lmax * lr / (lmax + lr);
+            const double x = L * L * S * S / (cmu * cmu * tk);
+            const double s = std::min(std::max((x - x1) / (x2 - x1), 0.0), 1.0);
+            const double C = chi - (chi - clo) * s * s * (3 - 2 * s);
+            const double dCdx = -(chi - clo) * 6 * s * (1 - s) / (x2 - x1);
+            const double plain = cmu * std::sqrt(tk) * L, cap = C * tk / S, want = std::min(plain, cap);
+            const double dwant = plain > cap ? (C - dCdx * x) / S : 0.5 * plain / tk;   // x falls as 1 / k
+            const auto near = [] (double a, double b, double e) { return std::abs(a - b) <= e * std::abs(b); };
+            const double dS = dwant * S * S - 1.5 * double(ep(iv)) / tk;
+            const bool ok = near(double(n1(iv)), want, t) && near(double(cr(iv)), plain / cap, t)
+                            && near(double(ps(iv)), want * S * S, t) && near(double(dn(iv)), dwant, t)
+                            && std::abs(double(ds(iv)) - dS) <= t * (std::abs(dwant * S * S) + 1.5 * double(ep(iv)) / tk)
+                            && near((double(np(iv)) - double(nm(iv))) / (2 * h * tk), dwant, td);
+            wrong += ok ? 0 : 1;
+            differ += (nt(iv) != n1(iv) || dt(iv) != dn(iv)) ? 1 : 0;
+            if (x < x1) {
+                ++below;
+                differ += (n1(iv) != n0(iv) || dn(iv) != dn0(iv)) ? 1 : 0;
+            } else if (x < x2) { ++on; }
+            else { ++above; }
+        });
+    }
+    for (int* n : {&below, &on, &above, &wrong, &differ}) { amrex::ParallelDescriptor::ReduceIntSum(*n); }
+    EXPECT_GT(below, 0);
+    EXPECT_GT(on, 0);
+    EXPECT_GT(above, 0);
+    EXPECT_EQ(wrong, 0);
+    EXPECT_EQ(differ, 0);
+}
+
+// The ramp's factor at its ends, its middle and a quarter, and the slope there: exactly 1 up to x1, C_low / C_r from x2.
+TEST (LeeWake, CapRampFactorAtItsLimits)
+{
+    const amrex::Real drop = amrex::Real(0.2), x1 = amrex::Real(1.5), inv = amrex::Real(1);
+    const auto f = [&] (double x) { return steer::cap_ramp::factor(static_cast<amrex::Real>(x), drop, x1, inv); };
+    EXPECT_EQ(f(0).f, amrex::Real(1));
+    EXPECT_EQ(f(1.5).f, amrex::Real(1));
+    EXPECT_EQ(f(1.5).dfdx, amrex::Real(0));
+    EXPECT_NEAR(f(1.75).f, 1 - 0.2 * 0.15625, tol(1e-14, 1e-6));   // s(1/4) = 5/32
+    EXPECT_NEAR(f(2).f, 0.9, tol(1e-14, 1e-6));
+    EXPECT_NEAR(f(2).dfdx, -0.3, tol(1e-14, 1e-6));                 // -0.2 s'(1/2) = -0.2 * 1.5
+    EXPECT_NEAR(f(2.5).f, 0.8, tol(1e-14, 1e-6));
+    EXPECT_EQ(f(2.5).dfdx, amrex::Real(0));
+    EXPECT_NEAR(f(1e6).f, 0.8, tol(1e-14, 1e-6));
+}
+
+// The buildings' weight with the ramp: w = 1/2 doubles C(x) k / S, w = 0 lifts it (cap_ratio 0, the plain nu_t).
+TEST (LeeWake, CapRampKeepsTheCapsWeight)
+{
+    PCase c = make_mesh(8, 8, 8, 0, false);
+    steer::State q;
+    define_state(q, c);
+    fill_closure_state(q, c, 0.02);
+    amrex::MultiFab dist;
+    steer::height_above_ground(q.z_phys_nd, dist);
+    const steer::BuoyancyOptions buoy;
+    const amrex::Real z0 = amrex::Real(0.1);
+    ClosureOptions opt;
+    opt.realizability = amrex::Real(0.309);
+    opt.realizability_low = amrex::Real(0.25);
+    steer::Closure closure(opt), plain(ClosureOptions{});
+    steer::ClosureFields f1, fw, f0;
+    plain.evaluate(q, dist, z0, buoy, c.mesh, c.geom, f0);
+    closure.evaluate(q, dist, z0, buoy, c.mesh, c.geom, f1);
+    amrex::MultiFab weight(c.ba, c.dm, 1, 1);
+    for (const double w : {0.5, 0.0}) {
+        weight.setVal(static_cast<amrex::Real>(w));
+        closure.set_cap_weight(&weight);
+        closure.evaluate(q, dist, z0, buoy, c.mesh, c.geom, fw);
+        int wrong = 0, held = 0;
+        for (amrex::MFIter mfi(fw.nut, false); mfi.isValid(); ++mfi) {
+            const auto a = host_copy(fw.cap_ratio, mfi), a1 = host_copy(f1.cap_ratio, mfi), n = host_copy(fw.nut, mfi), n0 = host_copy(f0.nut, mfi);
+            amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k) {
+                const amrex::IntVect iv(i, j, k);
+                held += a1(iv) > 1 ? 1 : 0;
+                if (w > 0) { wrong += std::abs(double(a(iv)) - w * double(a1(iv))) <= tol(1e-13, 1e-6) * double(a1(iv)) ? 0 : 1; }
+                else { wrong += (a(iv) == 0 && n(iv) == n0(iv)) ? 0 : 1; }
+            });
+        }
+        amrex::ParallelDescriptor::ReduceIntSum(wrong);
+        amrex::ParallelDescriptor::ReduceIntSum(held);
+        EXPECT_GT(held, 0);
+        EXPECT_EQ(wrong, 0) << w;
+    }
+}
+
+// The refusals: each names its key; a ramp that would give flat ground a second equilibrium is refused.
+TEST (LeeWake, CapRampOptionChecks)
+{
+    const auto errors = [] (double cr, double low, double x1, double x2) {
+        ClosureOptions o;
+        o.realizability = static_cast<amrex::Real>(cr);
+        o.realizability_low = static_cast<amrex::Real>(low);
+        o.realizability_ramp_start = static_cast<amrex::Real>(x1);
+        o.realizability_ramp_end = static_cast<amrex::Real>(x2);
+        return steer::check_closure_options(o);
+    };
+    const double nan = std::numeric_limits<double>::quiet_NaN(), inf = std::numeric_limits<double>::infinity();
+    EXPECT_TRUE(errors(0.309, 0, 1.5, 2.5).empty());
+    EXPECT_TRUE(errors(0.309, 0.25, 1.5, 2.5).empty());
+    EXPECT_TRUE(mentions(errors(0, 0.25, 1.5, 2.5), "turb.realizability_low has no effect without turb.realizability > 0"));
+    for (const double low : {-0.1, 0.005, nan, inf}) { EXPECT_TRUE(mentions(errors(0.309, low, 1.5, 2.5), "turb.realizability_low")) << low; }
+    EXPECT_TRUE(mentions(errors(0.309, 0.309, 1.5, 2.5), "must be < turb.realizability"));
+    for (const double x1 : {0.99, 101.0, nan, inf}) { EXPECT_TRUE(mentions(errors(0.309, 0.25, x1, 200), "must be finite, >= 1 and <= 100")) << x1; }
+    for (const double x2 : {1.5, 1.0, 101.0, nan, inf}) { EXPECT_TRUE(mentions(errors(0.309, 0.25, 1.5, x2), "must be finite, > turb.realizability_ramp_start")) << x2; }
+    for (const double cr : {nan, inf}) {   // reported once, by the cap's own check
+        EXPECT_EQ(errors(cr, 0.25, 1.5, 2.5).size(), 1u) << cr;
+        EXPECT_TRUE(mentions(errors(cr, 0.25, 1.5, 2.5), "turb.realizability =")) << cr;
+    }
+    for (const char* key : {"realizability_ramp_start", "realizability_ramp_end"}) {
+        ClosureOptions o;
+        o.realizability = amrex::Real(0.309);
+        o.given = {key};
+        EXPECT_TRUE(mentions(steer::check_closure_options(o), std::string("turb.") + key + " has no effect without")) << key;
+        o.realizability_low = amrex::Real(0.25);
+        EXPECT_TRUE(steer::check_closure_options(o).empty()) << key;
+    }
+    // C_low = 0.25: the second state is at x = (0.30936 / 0.25)^2 = 1.531. A ramp from 1.05 that ends below it has
+    // one; ending at 1.6 the end is clear of it.
+    EXPECT_TRUE(mentions(errors(0.309, 0.25, 1.05, 1.5), "change the steady state of neutral flat ground"));
+    EXPECT_TRUE(errors(0.309, 0.25, 1.05, 1.6).empty());
+    // The minimum inside the ramp: C_low = 0.1 from 1.5 to 9.6. Both ends are clear of 0.30936 (0.3784 and
+    // 0.3098), the ramp is not (C(x) sqrt(x) = 0.3075 near x = 9.3).
+    EXPECT_TRUE(mentions(errors(0.309, 0.1, 1.5, 9.6), "change the steady state of neutral flat ground"));
+    EXPECT_NEAR(steer::cap_ramp::least_equilibrium(0.309, 0.25, 1.5, 2.5), 0.309 * std::sqrt(1.5), 1e-6);
 }
 
 TEST (LeeWake, RealizabilityRangeCheck)

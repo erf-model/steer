@@ -1,4 +1,4 @@
-"""Fields at fixed heights above the ground, and at a point.
+"""Fields at fixed heights above the ground (or the vegetation), and at a point.
 
     ground(z_nodes)                      the ground under each column's centre: (nx, ny)
     heights_above_ground(z_cc, z_nodes)  each cell centre's height above its column's ground: (nx, ny, nz)
@@ -30,8 +30,8 @@ def heights_above_ground(z_cc, z_nodes):
     return z_cc - ground(z_nodes)[:, :, None]
 
 
-def check_heights(agl, heights, option="--heights"):
-    """Refuse heights outside every column's cell centres (message names ``option``)."""
+def check_heights(agl, heights, option="--heights", above="ground"):
+    """Refuse heights outside every column's cell centres (message names ``option``, and what ``agl`` is above)."""
     first = float(agl[:, :, 0].max())
     last = float(agl[:, :, -1].min())
     seen = set()
@@ -43,15 +43,16 @@ def check_heights(agl, heights, option="--heights"):
         seen.add(h)
         if h < first:
             raise SampleError("%s: %g m is below the first cell centre of some column (the highest first centre is "
-                              "%.4g m above its ground; the library does not extrapolate below it)" % (option, h, first))
+                              "%.4g m above its %s; the library does not extrapolate below it)" % (option, h, first, above))
         if h > last:
             raise SampleError("%s: %g m is above the last cell centre of some column (the lowest is %.6g m above "
-                              "its ground)" % (option, h, last))
+                              "its %s)" % (option, h, last, above))
 
 
-def at_heights(field, agl, heights):
-    """field and agl: (nx, ny, nz); returns (len(heights), nx, ny), linear in the height between centres."""
-    check_heights(agl, heights)
+def at_heights(field, agl, heights, above="ground"):
+    """field and agl: (nx, ny, nz); returns (len(heights), nx, ny), linear in the height between centres.
+    With the vegetation's top taken off agl the heights are above the vegetation (above = "vegetation")."""
+    check_heights(agl, heights, above=above)
     nz = agl.shape[2]
     out = np.empty((len(heights),) + agl.shape[:2])
     for n, h in enumerate(heights):

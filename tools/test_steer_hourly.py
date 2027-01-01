@@ -448,6 +448,7 @@ class WriteTests(RunDir):
                                (dict(wind=3), "wind: must be a section of keys, not 3"),
                                (dict(case="x"), "case: must be a section of keys"),
                                (dict(nests={"a": dict(half_width=500.0)}), "nests: not with hourly runs"),
+                               (dict(wind=dict(height_above="vegetation")), "wind.height_above = vegetation: not with hourly runs"),
                                (dict(terrain=dict(file="absent.asc", smooth_retries=1)), "terrain.smooth_retries: not with hourly runs")):
             status, _, err, asked = self.write(case=self.case(**sections))
             self.assertEqual((status, asked), (2, []), text)

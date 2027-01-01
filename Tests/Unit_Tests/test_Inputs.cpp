@@ -65,7 +65,7 @@ TEST (Inputs, OwnedNamespacesAreThoseOfThisVersion)
     // The original eight plus the SIMPLEC stage's forcing, convection and simplec, the forest canopy, the buildings, the named set-ups, the time driver, the nests, the PV panels and the water vapour.
     const std::vector<std::string> expect{
         "mesh", "terrain", "init", "turb", "bc", "steady", "solver", "io", "forcing", "convection", "simplec", "canopy", "buildings", "abl",
-        "unsteady", "nest", "pv", "vapour"};
+        "unsteady", "nest", "pv", "vapour", "mast"};
     EXPECT_EQ(steer::owned_namespaces(), expect);
 }
 

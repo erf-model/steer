@@ -125,6 +125,15 @@ CASES = [
     ("theta_ref_height_ok", "solve", "bc.theta_profile_z = 0 1000\nbc.theta_profile = 300 310\nbc.theta_ref_height = absolute\n",
      [], ["E bc.theta_ref_height"]),
     ("theta_ref_height_uniform", "solve", "bc.theta_ref_height = absolute\n", ["E bc.theta_ref_height sounding"], []),
+    ("cap_ramp_ok", "solve", "turb.realizability = 0.309\nturb.realizability_low = 0.25\n", [],
+     ["E turb.realizability_low", "E turb.realizability_ramp_start", "E turb.realizability_ramp_end"]),
+    ("cap_ramp_no_cap", "solve", "turb.realizability_low = 0.25\n", ["E turb.realizability_low turbulence"], []),
+    ("cap_ramp_order", "solve", "turb.realizability = 0.309\nturb.realizability_low = 0.32\n", ["E turb.realizability_low turbulence"], []),
+    ("cap_ramp_ends", "solve", "turb.realizability = 0.309\nturb.realizability_low = 0.25\nturb.realizability_ramp_end = 1.4\n",
+     ["E turb.realizability_ramp_end turbulence"], []),
+    ("cap_ramp_two_states", "solve", "turb.realizability = 0.309\nturb.realizability_low = 0.25\n"
+     "turb.realizability_ramp_start = 1.05\nturb.realizability_ramp_end = 1.5\n", ["E turb.realizability_ramp_end turbulence"], []),
+    ("cap_ramp_no_low", "solve", "turb.realizability_ramp_start = 1.6\n", ["E turb.realizability_ramp_start turbulence"], []),
     ("ri_onset_range", "solve", "turb.long_tail_length = 30\nturb.long_tail_ri_onset = 1e-7\n", ["E turb.long_tail_ri_onset values"], []),
     ("ri_onset_ok", "solve", "turb.long_tail_length = 30\nturb.long_tail_ri_onset = 0\n", [], ["E turb.long_tail_ri_onset"]),
     ("ri_onset_no_tail", "solve", "turb.long_tail_ri_onset = 0.02\n", ["E turb.long_tail_ri_onset turbulence"], []),
@@ -213,6 +222,16 @@ CASES = [
      "mesh.hierarchy_levels = 2\nmesh.hierarchy_ratio = 3\nmesh.max_grid_size = 8\nsteady.sequencing = 1\n",
      ["E mesh.hierarchy_ratio values"], ["I mesh.hierarchy_levels", "E steady.sequencing", "E mesh.n_cell"]),
     ("sequencing_needs_levels", "solve", "steady.sequencing = 1\n", ["E steady.sequencing hierarchy"], []),
+    ("plot_interval_ok", "solve", "steady.plot_interval = 200\n", [], ["E steady.plot_interval"]),
+    ("plot_interval_zero_anywhere", "solve", "steady.plot_interval = 0\nio.write_plotfile = 0\nsteady.sequencing = 1\n"
+     "mesh.hierarchy_levels = 2\nmesh.max_grid_size = 8\n", [], ["E steady.plot_interval"]),
+    ("plot_interval_negative", "solve", "steady.plot_interval = -1\n", ["E steady.plot_interval values"], []),
+    ("plot_interval_no_plotfile", "solve", "steady.plot_interval = 5\nio.write_plotfile = 0\n",
+     ["E steady.plot_interval steady"], []),
+    ("plot_interval_sequencing", "solve", "steady.plot_interval = 5\nsteady.sequencing = 1\nmesh.hierarchy_levels = 2\n"
+     "mesh.max_grid_size = 8\n", ["E steady.plot_interval steady"], []),
+    ("plot_interval_unsteady", "solve", "steady.plot_interval = 5\nsteady.stage = unsteady\nunsteady.dt = 1\n"
+     "unsteady.stop_time = 10\n", ["E steady.plot_interval unsteady"], []),
     ("sequencing_ok", "solve", "steady.sequencing = 1\nmesh.hierarchy_levels = 2\nmesh.max_grid_size = 8\n",
      [], ["E steady.sequencing"]),
     ("sequencing_drop_above_total", "solve",
@@ -457,6 +476,53 @@ CASES = [
     ("surface_two_roughnesses", "solve", "bc.surface_z0 = 0.1\nbc.surface_z0_file = z0.xyz\n",
      ["E bc.surface_z0_file surface"], []),
     ("surface_flux_neutral", "solve", "bc.surface_heat_flux = 0.02\n", ["E bc.surface_heat_flux surface"], []),
+    ("obukhov_ok", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 0.01\n", [],
+     ["E bc.surface_inv_obukhov_length", "E bc.surface_stability"]),
+    ("obukhov_range", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 1.5\n",
+     ["E bc.surface_inv_obukhov_length"], []),
+    ("obukhov_neutral", "solve", "bc.surface_inv_obukhov_length = 0.01\n", ["E bc.surface_inv_obukhov_length surface"], []),
+    ("obukhov_file_neutral", "solve", "bc.surface_inv_obukhov_length_file = l.xyz\n",
+     ["E bc.surface_inv_obukhov_length_file surface"], []),
+    ("obukhov_both", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 0.01\n"
+     "bc.surface_inv_obukhov_length_file = l.xyz\n", ["E bc.surface_inv_obukhov_length_file surface"], []),
+    ("obukhov_flux", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 0.01\n"
+     "bc.surface_heat_flux = 0.02\n",
+     ["E bc.surface_heat_flux surface"], []),
+    ("obukhov_flux_file_alone", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 0.01\n"
+     "bc.surface_heat_flux_file = q.xyz\n",
+     ["E bc.surface_heat_flux_file surface"], []),
+    ("obukhov_no_length", "solve", "bc.surface_stability = obukhov_length\n", ["E bc.surface_stability surface"], []),
+    ("skin_ok", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n", [],
+     ["E bc.surface_temperature", "E bc.surface_stability"]),
+    ("skin_range", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 120\n",
+     ["E bc.surface_temperature"], []),
+    ("skin_neutral", "solve", "bc.surface_temperature = 288\n", ["E bc.surface_temperature surface"], []),
+    ("skin_file_neutral", "solve", "bc.surface_temperature_file = t.xyz\n", ["E bc.surface_temperature_file surface"], []),
+    ("skin_both", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n"
+     "bc.surface_temperature_file = t.xyz\n", ["E bc.surface_temperature_file surface"], []),
+    ("skin_flux", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n"
+     "bc.surface_heat_flux = 0.02\n", ["E bc.surface_heat_flux surface"], []),
+    ("skin_flux_file_alone", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n"
+     "bc.surface_heat_flux_file = q.xyz\n", ["E bc.surface_heat_flux_file surface"], []),
+    ("skin_no_temperature", "solve", "bc.surface_stability = surface_temperature\n", ["E bc.surface_stability surface"], []),
+    ("skin_fold", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n"
+     "bc.surface_stable_limit = fold\n", ["E bc.surface_stable_limit surface"], []),
+    ("skin_file_nests", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature_file = t.xyz\n"
+     "nest.names = a\nnest.a.lo = 8 4\nnest.a.hi = 24 12\n", ["E bc.surface_temperature_file surface"], []),
+    ("skin_qnse_roots", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n"
+     "bc.surface_stable_functions = qnse\nbc.surface_qnse_am = 6\n", ["E bc.surface_qnse_am surface"], []),
+    ("skin_gravity", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 288\n"
+     "forcing.gravity = 0\n", ["E forcing.gravity surface"], []),
+    ("skin_convective", "solve", "bc.surface_stability = surface_temperature\nbc.surface_temperature = 301\n"
+     "simplec.theta = frozen\nturb.convective = zi_balance\nturb.convective_zi_file = zi.xyz\n",
+     ["E turb.convective surface"], []),
+    ("ustar_min_range", "solve", "bc.surface_ustar_min = 1.5\n", ["E bc.surface_ustar_min"], []),
+    ("stable_limit_value", "solve", "bc.surface_stable_limit = cap\n", ["E bc.surface_stable_limit"], []),
+    ("obukhov_fold", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length = 0.01\n"
+     "bc.surface_stable_limit = fold\n",
+     ["E bc.surface_stable_limit surface"], []),
+    ("obukhov_file_nests", "solve", "bc.surface_stability = obukhov_length\nbc.surface_inv_obukhov_length_file = l.xyz\n"
+     "nest.names = a\nnest.a.lo = 8 4\nnest.a.hi = 24 12\n", ["E bc.surface_inv_obukhov_length_file surface"], []),
     ("surface_flux_ok", "solve", "bc.surface_heat_flux = 0.02\nbc.surface_stability = surface_flux\n",
      [], ["E bc.surface_heat_flux"]),
     ("surface_qnse_neutral", "solve", "bc.surface_stable_functions = qnse\n",
@@ -782,6 +848,23 @@ CASES = [
      "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E steady.stage pv", "E steady.sweep pv", "E solver.poisson_backend pv"], []),
     ("pv_force_file_unsteady", "solve", "steady.stage = unsteady\nsteady.sweep = zjacobi\npv.force_file = loads.csv\n"
      "pv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.force_file pv"], []),
+    ("pv_table_wind_one_row", "solve", "steady.sweep = zjacobi\npv.table_wind_file = wind.csv\npv.pitch = 6\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     [], ["E pv.type", "E pv.pitch", "E pv.table_wind_file", "E steady.sweep"]),
+    ("pv_table_wind_needs_pitch", "solve", "steady.sweep = zjacobi\npv.table_wind_file = wind.csv\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.pitch pv"], ["E pv.table_wind_file"]),
+    ("pv_pitch_of_one_row_unused", "solve", "steady.sweep = zjacobi\npv.pitch = 6\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.pitch pv"], []),
+    ("pv_table_wind_unsteady", "solve", "steady.stage = unsteady\nsteady.sweep = zjacobi\n"
+     "pv.table_wind_file = a.csv\npv.pitch = 6\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n", ["E pv.table_wind_file pv"], []),
+    ("pv_table_wind_same_file", "solve", "steady.sweep = zjacobi\npv.force_file = a.csv\npv.table_wind_file = a.csv\npv.pitch = 6\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.table_wind_file pv"], ["E pv.force_file"]),
+    ("pv_table_wind_without_stage", "guess", "steady.stage = none\npv.table_wind_file = wind.csv\npv.pitch = 6\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
+     ["E pv.table_wind_file pv"], ["E pv.pitch"]),
+    ("pv_table_wind_file_layout", "solve", "steady.sweep = zjacobi\npv.type = panels\npv.layout = file\npv.file = t.txt\n"
+     "pv.table_wind_file = wind.csv\npv.pitch = 6\n", [], ["E pv.type", "E pv.pitch", "E pv.table_wind_file", "E pv.file"], {"files": {"t.txt": "500 500 180 20 4 2 0.5\n"}}),
+    ("pv_table_wind_overwrites_tables", "solve", "steady.sweep = zjacobi\npv.type = panels\npv.layout = file\npv.file = t.txt\n"
+     "pv.table_wind_file = t.txt\npv.pitch = 6\n", ["E pv.table_wind_file pv"], [], {"files": {"t.txt": "500 500 180 20 4 2 0.5\n"}}),
+    ("pv_file_layout_pitch_unused", "solve", "steady.sweep = zjacobi\npv.type = panels\npv.layout = file\npv.file = t.txt\n"
+     "pv.pitch = 6\n", ["E pv.pitch pv"], [], {"files": {"t.txt": "500 500 180 20 4 2 0.5\n"}}),
     ("pv_z0_without_stage", "guess", "steady.stage = none\npv.z0 = 1.e-3\npv.force_file = loads.csv\npv.type = panels\npv.rows = 1\npv.chord = 2\npv.table_length = 10\npv.center = 500 500\npv.tilt = 25\npv.clearance = 0.5\n",
      ["E pv.z0 pv", "E pv.force_file pv"], []),
     ("pv_heat_balance", "solve", "steady.sweep = zjacobi\npv.theta_mode = energy_balance\npv.poa_irradiance = 800\n"
@@ -819,6 +902,21 @@ CASES = [
      ["E bc.surface_heat_flux_file init"], []),
     ("heat_flux_file_neutral", "solve", "bc.zlo = surface_layer\nbc.surface_heat_flux_file = q.xyz\n", ["E bc.surface_heat_flux_file surface"], []),
     ("heat_flux_file_nests", "solve", "bc.zlo = surface_layer\nbc.surface_stability = heat_flux\nbc.surface_heat_flux = 0.1\nbc.surface_heat_flux_file = q.xyz\nnest.names = a\n", ["E bc.surface_heat_flux_file surface"], []),
+    ("mast_ok", "inflow", "mast.profile_files = m.txt\nmast.time_scale = 60\nmast.horizontal_radius = 2000\nmast.vertical_radius = 50\n", [], ["E mast.*", "W mast.*"], {"files": {"m.txt": "800 800\n10 3 1\n50 5 1\n"}}),
+    ("mast_no_files", "inflow", "mast.time_scale = 60\n", ["E mast.time_scale mast"], []),
+    ("mast_ranges", "inflow", "mast.profile_files = m.txt\nmast.time_scale = 0.5\nmast.horizontal_radius = 0\nmast.vertical_radius = 2e4\n",
+     ["E mast.time_scale values", "E mast.horizontal_radius values", "E mast.vertical_radius values"], [], {"files": {"m.txt": "800 800\n10 3 1\n50 5 1\n"}}),
+    ("mast_twice", "inflow", "mast.profile_files = m.txt m.txt\n", ["E mast.profile_files mast"], [], {"files": {"m.txt": "800 800\n10 3 1\n50 5 1\n"}}),
+    ("mast_same_place", "inflow", "mast.profile_files = m.txt ./m.txt\n", ["E mast.profile_files files"], [], {"files": {"m.txt": "800 800\n10 3 1\n50 5 1\n"}}),
+    ("mast_two_places", "inflow", "mast.profile_files = m.txt n.txt\n", [], ["E mast.*", "W mast.*"], {"files": {"m.txt": "800 800\n10 3 1\n", "n.txt": "800 801\n10 3 1\n"}}),
+    ("mast_no_stage", "guess", "steady.stage = none\nmast.profile_files = m.txt\n", ["E mast.profile_files mast"], [], {"files": {"m.txt": "800 800\n10 3 1\n50 5 1\n"}}),
+    ("mast_unsteady", "solve", "steady.stage = unsteady\nunsteady.dt = 1\nunsteady.stop_time = 10\nmast.profile_files = m.txt\n", ["E mast.profile_files mast"], [], {"files": {"m.txt": "800 800\n10 3 1\n50 5 1\n"}}),
+    ("mast_nests", "inflow", "nest.names = a\nmast.profile_files = m.txt\n", ["E mast.profile_files mast"], [], {"files": {"m.txt": "800 800\n10 3 1\n50 5 1\n"}}),
+    ("mast_hybrid", "inflow", "terrain.representation = hybrid\nmast.profile_files = m.txt\n", ["E mast.profile_files mast"], [], {"files": {"m.txt": "800 800\n10 3 1\n50 5 1\n"}}),
+    ("mast_missing_file", "inflow", "mast.profile_files = m.txt\n", ["E mast.profile_files files"], []),
+    ("mast_file_heights", "inflow", "mast.profile_files = m.txt\n", ["E mast.profile_files files"], [], {"files": {"m.txt": "800 800\n10 3 1\n10 5 1\n"}}),
+    ("mast_file_columns", "inflow", "mast.profile_files = m.txt\n", ["E mast.profile_files files"], [], {"files": {"m.txt": "800 800\n10 3\n"}}),
+    ("mast_file_outside", "inflow", "mast.profile_files = m.txt\n", ["E mast.profile_files files"], [], {"files": {"m.txt": "-1e6 800\n10 3 1\n"}}),
     ("vapour_ok", "inflow", "vapour.type = passive\nvapour.inflow_qv = 0.008\nvapour.ground_flux = 1e-5\n", [], ["E vapour.*", "E *"]),
     ("vapour_none_keys", "inflow", "vapour.inflow_qv = 0.008\n", ["E vapour.inflow_qv vapour"], []),
     ("vapour_without_stage", "guess", "steady.stage = none\nvapour.type = passive\n", ["E vapour.type vapour"], []),

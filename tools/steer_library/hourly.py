@@ -79,6 +79,9 @@ def _raw(case_file, assignments):
     given = [k for k in REFUSED if wind.get(k) is not None]
     if given:
         raise LibraryError("wind.%s: the model gives the wind; leave it out" % given[0])
+    if wind.get("height_above") not in (None, "ground"):
+        raise LibraryError("wind.height_above = %s: not with hourly runs (the model's 10 m wind is taken above the ground); "
+                           "leave it out" % wind["height_above"])
     if raw.get("nests"):
         raise LibraryError("%s: nests: not with hourly runs (collect reads one mesh)" % case_file)
     if isinstance(raw.get("terrain"), dict) and raw["terrain"].get("smooth_retries"):
@@ -283,11 +286,11 @@ def _read_index(folder):
     return record
 
 
-def _run_of(folder):
-    """(status, iterations, plotfile) of an hour's run; refuses one that did not finish, or whose case was written again
-    since."""
+def _run_of(folder, wind_grid=True):
+    """(status, iterations, plotfile) of a run, with wind grids or one wind; refuses one that did not finish, or whose case
+    was written again since."""
     from steer_case import resume
-    run = {"dir": ".", "column": False, "wind_grid": True, "patches": []}
+    run = {"dir": ".", "column": False, "wind_grid": wind_grid, "patches": []}
     try:
         with open(os.path.join(folder, resume.RECORD), "rb") as fh:
             ran = fh.read()

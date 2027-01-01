@@ -63,6 +63,18 @@ class SteadyChecker(Checker):
                                           "guess and stops, without solving.",
                           "Set steady.stage = simplec to solve; give steady.stage = none to say the stop is meant.")
             return
+        if c.positive("steady.plot_interval") and not c.unsteady:
+            # Source/App.cpp: the plotfiles of the single steady run's loop
+            key = "steady.plot_interval"
+            if not c.flag("io.write_plotfile"):
+                self.error(key, "STEER stops: %s > 0 needs io.write_plotfile = 1 (it writes plotfiles)." % key,
+                           "Set io.write_plotfile = 1, or remove %s." % key)
+            if c.flag("steady.sequencing"):
+                self.error(key, "STEER stops: %s > 0 is not supported with steady.sequencing = 1." % key,
+                           "Remove %s, or steady.sequencing." % key)
+            if self.given("nest.names"):
+                self.error(key, "STEER stops: %s > 0 is not supported with nest.names (a joint run)." % key,
+                           "Remove %s." % key)
         if not c.newton:
             for key in self.deck.keys("steady."):
                 tail = key.split(".", 1)[1]
@@ -189,6 +201,9 @@ class UnsteadyChecker(Checker):
             self.no_effect("steady." + k, "with steady.stage = unsteady (the run stops at unsteady.stop_time)")
         self.no_effect("steady.probes_file", "with steady.stage = unsteady (unsteady.probes_file names the probes "
                                              "of an unsteady run)", "Use unsteady.probes_file.")
+        if c.positive("steady.plot_interval"):
+            self.no_effect("steady.plot_interval", "with steady.stage = unsteady (unsteady.plot_interval writes the "
+                                                   "plotfiles of an unsteady run)", "Use unsteady.plot_interval.")
         if c.flag("steady.sequencing"):
             self.error("steady.sequencing", "STEER stops: steady.sequencing = 1 is not supported with steady.stage = "
                                             "unsteady.", "Remove steady.sequencing.")

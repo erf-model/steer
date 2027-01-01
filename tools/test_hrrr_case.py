@@ -7,6 +7,7 @@ import io
 import json
 import math
 import os
+import shutil
 import signal
 import stat
 import sys
@@ -59,7 +60,7 @@ def cut_out(n=19, **change):
     d = dict(lat=lat, lon=lon, nat_u=full(10), nat_v=full(0), nat_w=full(0), nat_gh=z, nat_t=full(290),
              nat_pres=8.5e4 * np.exp(-9.81 * (z - 1500.0) / (287.04 * tv)), nat_q=full(0), nat_tke=full(0.5),
              nat_clwmr=full(0), sfc_orog=ground, sfc_fsr=flat(0.1), sfc_fricv=flat(0.4), sfc_blh=flat(900),
-             sfc_ishf=flat(200), sfc_slhtf=flat(0), sfc_t2m=flat(290), sfc_sh2=flat(0),
+             sfc_ishf=flat(200), sfc_slhtf=flat(0), sfc_t2m=flat(290), sfc_sh2=flat(0), sfc_tskin=flat(292),
              sfc_u10=flat(8), sfc_v10=flat(0))
     d.update(change)
     d.setdefault("sfc_sp", d["nat_pres"][0] * math.exp(9.81 * HEIGHTS[0] / (287.04 * tv)))
@@ -231,6 +232,7 @@ class FetchTests(Folder):
                 self.product = product
 
             def xarray(self, search, remove_grib):
+                calls.append(search)
                 value = lambda a: types.SimpleNamespace(values=a)
 
                 class Set(dict):
@@ -238,7 +240,9 @@ class FetchTests(Folder):
                     latitude, longitude = value(c["lat"]), value(c["lon"] % 360.0)
 
                 names = [k for k in c if k.startswith(self.product + "_")]
-                return [Set({k[4:]: value(c[k]) for k in names[::2]}), Set({k[4:]: value(c[k]) for k in names[1::2]})]
+                short = lambda k: "t" if k == "sfc_tskin" else k[4:]     # cfgrib's name of TMP:surface
+                return [Set({short(k): value(c[k]) for k in names[::2]}),
+                        Set({short(k): value(c[k]) for k in names[1::2]})]
 
         return types.SimpleNamespace(Herbie=Herbie), calls, c
 
@@ -247,11 +251,26 @@ class FetchTests(Folder):
         path = os.path.join(self.dir, "got.npz")
         with mock.patch.dict(sys.modules, herbie=module, cfgrib=types.ModuleType("cfgrib")):
             hrrr.fetch("2024-02-27 20:00", 1, LAT, LON, path, self.dir)
-        self.assertEqual(calls, [("2024-02-27 20:00", "hrrr", p, 1) for p in ("nat", "sfc")])
+        self.assertEqual(calls[::2], [("2024-02-27 20:00", "hrrr", p, 1) for p in ("nat", "sfc")])
+        lines = (":TMP:surface:1 hour fcst", ":TMP:2 m above ground:1 hour fcst", ":PRES:surface:1 hour fcst",
+                 ":HGT:surface:1 hour fcst", ":SHTFL:surface:1 hour fcst", ":HPBL:surface:1 hour fcst")
+        for line in lines:                                       # the lines of HRRR's index the surface search takes
+            self.assertRegex(line, calls[3])
+        for line in (":TMP:500 mb:1 hour fcst", ":TMP:1 hybrid level:1 hour fcst", ":DPT:2 m above ground:"):
+            self.assertNotRegex(line, calls[3])
         got = np.load(path)
         self.assertEqual(set(got.files), set(c))
         np.testing.assert_array_equal(got["nat_gh"], c["nat_gh"][:, 11:-11, 11:-11])   # 19 points to each side of 61
         np.testing.assert_allclose(got["lon"], c["lon"][11:-11, 11:-11])
+
+    def test_a_download_without_a_field(self):
+        module, calls, c = self.herbie()
+        del c["sfc_tskin"]
+        path = os.path.join(self.dir, "got.npz")
+        with mock.patch.dict(sys.modules, herbie=module, cfgrib=types.ModuleType("cfgrib")), \
+                self.assertRaisesRegex(CaseError, "has no sfc_tskin"):
+            hrrr.fetch("2024-02-27 20:00", 1, LAT, LON, path, self.dir)
+        self.assertFalse(os.path.exists(path))
 
     def test_too_near_the_edge(self):
         module = self.herbie(n=18)[0]
@@ -306,7 +325,7 @@ class CaseTests(Folder):
                 "bc.rayleigh_height": "above_ground", "bc.rayleigh_dampcoef": "0.2", "forcing.coriolis": "1",
                 "bc.surface_stability": "heat_flux", "bc.rayleigh_reference": "parent",
                 "bc.rayleigh_fields": "u v w tke", "bc.rayleigh_parent_w": "zero",
-                "bc.rayleigh_zi_file": "../hrrr_zi.xyq", "turb.convective": "zi_balance",
+                "bc.rayleigh_zi_file": "../hrrr_zi_hold.xyq", "turb.convective": "zi_balance",
                 "turb.convective_zi_file": "../hrrr_zi.xyq", "turb.long_tail_length": "150.",
                 "bc.surface_heat_flux_file": "../hrrr_flux.xyq", "bc.surface_z0_file": "../hrrr_z0.xyq",
                 "forcing.latitude": "39.0", "bc.surface_heat_flux": "0.2042", "forcing.theta0": "305.",
@@ -331,10 +350,12 @@ class CaseTests(Folder):
         """Each deck key is in Tests/inputs_reference, which CTest keeps equal to what the solver reads."""
         root = os.path.dirname(os.path.dirname(os.path.abspath(make_hrrr_case.__file__)))
         reference = open(os.path.join(root, "Tests", "inputs_reference"), encoding="utf-8").read()
-        out = self.make()[0]
-        for name in ("p0", "p1", "patch"):
-            for key in read_deck(os.path.join(out, name, "inputs")):
-                self.assertRegex(reference, r"(?m)^\W*%s\b" % key.replace(".", r"\."), key)
+        night = self.make(name="night", sfc_ishf=cut_out()["sfc_ishf"] - 260)[0]
+        self.assertIn("bc.surface_temperature_file", read_deck(os.path.join(night, "patch", "inputs")))
+        for out, names in ((self.make()[0], ("p0", "p1", "patch")), (night, ("patch",))):
+            for name in names:
+                for key in read_deck(os.path.join(out, name, "inputs")):
+                    self.assertRegex(reference, r"(?m)^\W*%s\b" % key.replace(".", r"\."), key)
 
     def test_a_deep_boundary_layer(self):
         """zi = 2900 m over 303 m of relief: a top above 4653 m, and nothing held below 2900 m."""
@@ -373,11 +394,97 @@ class CaseTests(Folder):
         self.assertRegex(text, r"max_iterations\s*= 7\n")
         self.assertEqual(json.load(open(os.path.join(out, "case.json")))["cycle"], "2024-02-27 18:00")
 
+    def test_the_hold_floor(self):
+        """The hold starts at HRRR's boundary-layer height and no lower than the floor; the convection closure
+        keeps HRRR's own height. Numbers by hand: heights of 40, 250 and 900 m with a floor of 300 m."""
+        np.testing.assert_array_equal(hrrr_case.hold_height(np.array([40.0, 250.0, 300.0, 900.0]), 300.0),
+                                      [300.0, 300.0, 300.0, 900.0])
+        c = cut_out()
+        blh = np.full_like(c["sfc_blh"], 900.0)
+        blh[:, : blh.shape[1] // 2] = 40.0                     # a shallow layer over the western half
+        out, text = self.make(name="floor", sfc_blh=blh)
+        zi = np.loadtxt(os.path.join(out, "hrrr_zi.xyq"))
+        held = np.loadtxt(os.path.join(out, "hrrr_zi_hold.xyq"))
+        np.testing.assert_array_equal(zi[:, :2], held[:, :2])
+        self.assertEqual(sorted(set(zi[:, 2])), [40.0, 900.0])
+        self.assertEqual(sorted(set(held[:, 2])), [300.0, 900.0])
+        np.testing.assert_array_equal(held[:, 2], np.maximum(zi[:, 2], 300.0))
+        deck = open(os.path.join(out, "patch", "inputs")).read()
+        self.assertRegex(deck, r"bc.rayleigh_zi_file\s*= ../hrrr_zi_hold.xyq\n")
+        self.assertRegex(deck, r"turb.convective_zi_file\s*= ../hrrr_zi.xyq\n")
+        self.assertIn("no lower than 300 m above ground", deck)
+        self.assertRegex(text, r"the hold starts at 300 m above ground.* at 45 % of HRRR's points")
+        self.assertEqual(json.load(open(os.path.join(out, "case.json")))["hold_floor"], 300.0)
+        # another floor, and none: the deck of before the option, HRRR's height everywhere
+        out, text = self.make("--hold-floor", "120", name="floor120", sfc_blh=blh)
+        self.assertEqual(sorted(set(np.loadtxt(os.path.join(out, "hrrr_zi_hold.xyq"))[:, 2])), [120.0, 900.0])
+        out, text = self.make("--hold-floor", "2000", name="floor2000", sfc_blh=blh)   # the largest floor
+        self.assertEqual(set(np.loadtxt(os.path.join(out, "hrrr_zi_hold.xyq"))[:, 2]), {2000.0})
+        out, text = self.make("--hold-floor", "0", name="nofloor", sfc_blh=blh)
+        self.assertFalse(os.path.exists(os.path.join(out, "hrrr_zi_hold.xyq")))
+        deck = open(os.path.join(out, "patch", "inputs")).read()
+        self.assertRegex(deck, r"bc.rayleigh_zi_file\s*= ../hrrr_zi.xyq\n")
+        self.assertNotIn("no lower than", deck)
+        self.assertNotIn("the hold starts at", text)
+
+    def test_the_ground_of_a_stable_hour(self):
+        """An hour whose ground cools takes HRRR's ground temperature; other hours, and --stable-surface heat_flux,
+        the heat flux. theta_s by hand: 280 K and 285 K at the cut-out's surface pressure with 0.01 kg/kg of vapour."""
+        c = cut_out()
+        skin = np.full_like(c["sfc_tskin"], 280.0)
+        skin[:, : skin.shape[1] // 2] = 285.0
+        night = dict(sfc_ishf=c["sfc_ishf"] - 260, sfc_tskin=skin, sfc_sh2=np.full_like(skin, 0.01))
+        np.testing.assert_allclose(c["sfc_sp"], 8.5e4)
+        out, text = self.make(name="stable", **night)
+        theta_s = np.loadtxt(os.path.join(out, "hrrr_thetas.xyq"))
+        np.testing.assert_array_equal(theta_s[:, :2], np.loadtxt(os.path.join(out, "hrrr_flux.xyq"))[:, :2])
+        factor = (1.0e5 / 8.5e4) ** 0.2857 * 1.0061             # 1.04753 * 1.0061
+        self.assertEqual(sorted(set(theta_s[:, 2])), [round(280.0 * factor, 4), round(285.0 * factor, 4)])
+        self.assertAlmostEqual(theta_s[:, 2].min(), 295.097, delta=0.005)   # 280 * 1.05392
+        west, east = theta_s[theta_s[:, 0] < -6000.0, 2], theta_s[theta_s[:, 0] > 6000.0, 2]
+        self.assertEqual((set(west), set(east)), ({round(285.0 * factor, 4)}, {round(280.0 * factor, 4)}))
+        deck = open(os.path.join(out, "patch", "inputs")).read()
+        for key, value in (("bc.surface_stability", "surface_temperature"),
+                           ("bc.surface_temperature_file", "../hrrr_thetas.xyq"),
+                           ("bc.surface_stable_functions", "qnse"), ("bc.surface_ustar_min", "1.e-4"),
+                           ("bc.surface_heat_flux_file", "../hrrr_flux.xyq")):
+            self.assertRegex(deck, rf"(?m)^{key}\s*= {value}$")
+        self.assertNotRegex(deck, r"(?m)^bc.surface_heat_flux\s*=")
+        self.assertIn("the surface layer takes the ground's temperature from HRRR", text)
+        self.assertNotIn("WARNING: the ground cools", text)
+        info = json.load(open(os.path.join(out, "case.json")))
+        self.assertEqual((info["stable_surface"], info["surface"]), ("temperature", "surface_temperature"))
+        # the flux form of before the option
+        out, text = self.make("--stable-surface", "heat_flux", name="flux", **night)
+        deck = open(os.path.join(out, "patch", "inputs")).read()
+        self.assertRegex(deck, r"(?m)^bc.surface_stability\s*= heat_flux$")
+        self.assertRegex(deck, r"(?m)^bc.surface_heat_flux\s*= -0\.\d+$")
+        for word in ("surface_temperature", "qnse", "ustar_min"):
+            self.assertNotIn(word, deck)
+        self.assertFalse(os.path.exists(os.path.join(out, "hrrr_thetas.xyq")))
+        self.assertEqual(json.load(open(os.path.join(out, "case.json")))["surface"], "heat_flux")
+        # a daytime hour keeps the flux whatever the ground's temperature
+        out, text = self.make(name="day", sfc_tskin=skin)
+        self.assertRegex(open(os.path.join(out, "patch", "inputs")).read(), r"(?m)^bc.surface_stability\s*= heat_flux$")
+        self.assertFalse(os.path.exists(os.path.join(out, "hrrr_thetas.xyq")))
+        self.assertNotIn("the ground cools", text)
+        # a cut-out of before the download kept the ground's temperature
+        old = cut_out(sfc_ishf=c["sfc_ishf"] - 260)
+        del old["sfc_tskin"]
+        path = os.path.join(self.dir, "old.npz")
+        np.savez(path, **old)
+        args = ["--lat", LAT, "--lon", LON, "--valid", "2024-02-27 21:00", "--hrrr", path, "--out"]
+        with self.assertRaisesRegex(CaseError, "has no ground temperature.*--stable-surface heat_flux"):
+            self.command(*args, os.path.join(self.dir, "oldnight"))
+        self.assertIn("WARNING: the ground cools",
+                      self.command(*args, os.path.join(self.dir, "oldflux"), "--stable-surface", "heat_flux")[1])
+
     def test_warnings(self):
         c = cut_out()
         cloud = c["nat_clwmr"].copy()
         cloud[4] = 1e-4
-        self.assertIn("WARNING: the ground cools", self.make(name="night", sfc_ishf=c["sfc_ishf"] - 260)[1])
+        self.assertIn("WARNING: the ground cools", self.make("--stable-surface", "heat_flux", name="night",
+                                                             sfc_ishf=c["sfc_ishf"] - 260)[1])
         self.assertIn("cloud water", self.make(name="cloud", nat_clwmr=cloud)[1])
         cloud[4], cloud[7] = 0.0, 1e-4                          # cloud at 12 km does not matter
         self.assertNotIn("cloud water", self.make(name="cirrus", nat_clwmr=cloud)[1])
@@ -389,6 +496,9 @@ class CaseTests(Folder):
                               ({"--valid": "2024-02-27"}, "--valid = '2024-02-27'"),
                               ({"--valid": "2024-02-27 21:30"}, "whole hours"), ({"--lead": 0}, "--lead = 0"),
                               ({"--long-tail": -1}, "--long-tail"), ({"--long-tail": "nan"}, "--long-tail"),
+                              ({"--hold-floor": -1}, "--hold-floor"), ({"--hold-floor": "nan"}, "--hold-floor"),
+                              ({"--stable-surface": "skin"}, "--stable-surface = skin"),
+                              ({"--hold-floor": 2001}, "--hold-floor"), ({"--hold-floor": 250.5}, "--hold-floor"),
                               ({"--ranks": 2}, "are for --run"), ({"--compare": ""}, "--compare needs a case"),
                               ({"--max-iterations": 0}, "--max-iterations"),
                               ({"--hrrr": "/no/file"}, "--hrrr: no file"),
@@ -402,7 +512,9 @@ class CaseTests(Folder):
         self.make(name="twice")
         with self.assertRaisesRegex(CaseError, "already holds a case"):
             self.make(name="twice")
-        for args, words in ((["--long-tail", 30, "--run"], "leave out --long-tail"), ([], "say what to do")):
+        for args, words in ((["--long-tail", 30, "--run"], "leave out --long-tail"), ([], "say what to do"),
+                            (["--hold-floor", 30, "--run"], "leave out --hold-floor"),
+                            (["--stable-surface", "heat_flux", "--run"], "leave out --stable-surface")):
             with self.assertRaisesRegex(CaseError, words):
                 self.command("--case", self.dir, *args)
         with open(npz, "wb") as f:
@@ -490,19 +602,139 @@ class ParentTests(Folder):
 LOG_LAW = lambda h: 5.0 * np.log(h / 0.1) / math.log(100.0)          # 5 m/s at 10 m over z0 = 0.1 m
 
 
-def write_plotfile(path, n=80, factor=1.0):
-    """A patch plotfile in two boxes: factor times the log law at each cell's height; the ground rises eastward."""
+def write_plotfile(path, n=80, factor=1.0, turn=0.0):
+    """A patch plotfile in two boxes: factor times the log law at each cell's height, turned by `turn` (radians); the
+    ground rises eastward."""
     dz = 10.0 * 1.08 ** np.arange(20)
     centre = np.cumsum(dz) - 0.5 * dz
     X, Y = hrrr_case.centres(n)
     z = centre[:, None, None] + 0.02 * (X + 12500.0)
     h3 = np.broadcast_to(centre[:, None, None], z.shape)
-    a = np.array([0.6 * factor * LOG_LAW(h3), -0.8 * factor * LOG_LAW(h3), z])
+    u, v = 0.6 * factor * LOG_LAW(h3), -0.8 * factor * LOG_LAW(h3)
+    a = np.array([u * np.cos(turn) - v * np.sin(turn), u * np.sin(turn) + v * np.cos(turn), z])
     os.makedirs(path)
     with open(os.path.join(path, "Header"), "w") as f:
         f.write("HyperCLaw-V1.1\n3\nu\nv\nz\n")
     write_multifab(path, "Cell", [((0, 0, 0), a[:, :, :, :n // 2]), ((n // 2, 0, 0), a[:, :, :, n // 2:])])
     return h3
+
+
+def write_states(patch, moving, numbers, size=0.3):
+    """The plotfiles a run leaves every 200 iterations, in patch/kept, and the line of a say.sh that copies them: 400
+    columns, of which `moving` are `size` m/s faster at 26.6 m above ground in every second state (one more is
+    0.2 m/s faster: not counted)."""
+    centre = np.cumsum(10.0 * 1.08 ** np.arange(20)) - 5.0 * 1.08 ** np.arange(20)
+    for i, number in enumerate(numbers):
+        factor = np.ones((20, 20, 20))
+        if i % 2:
+            factor[2].flat[:moving] += size / LOG_LAW(centre[2])
+            factor[2].flat[moving] += 0.2 / LOG_LAW(centre[2])
+        write_plotfile(os.path.join(patch, "kept", "plt%05d" % number), n=20, factor=factor)
+    return "cp -R kept/plt* .\n"
+
+
+class VerdictTests(Folder):
+    """When a patch is stopped, which states are compared, and what the comparison counts."""
+
+    @staticmethod
+    def rows(velocity, r, last=2000):
+        return [(n, velocity(n), r(n)) for n in range(10, last + 1, 10)]
+
+    def test_frozen(self):
+        flat = self.rows(lambda n: 2e-5, lambda n: 1.3e-5)
+        self.assertEqual(hrrr_case.ended(flat, 800), "frozen, residual r 1.3e-05 against 1.3e-05 400 iterations earlier")
+        self.assertEqual(hrrr_case.ended(flat, 600), hrrr_case.ended(flat, 800))
+        self.assertEqual(hrrr_case.ended(flat, 400), "")        # no rows 400 iterations earlier
+        # r fell below 1e-4 after iteration 300: frozen from the first state whose earlier rows are below it too
+        late = self.rows(lambda n: 2e-5, lambda n: 1.1e-4 if n <= 300 else 1.3e-5)
+        self.assertEqual([bool(hrrr_case.ended(late, n)) for n in (600, 800, 1000)], [False, False, True])
+        # r just above 1e-4 400 iterations earlier, and almost unchanged since: not yet
+        above = self.rows(lambda n: 2e-5, lambda n: 1.05e-4 if n <= 800 else 9.9e-5)
+        self.assertEqual([bool(hrrr_case.ended(above, n)) for n in (1200, 1400)], [False, True])
+        # r still falls: by a tenth over 400 iterations is not frozen, by less is
+        for fall, frozen in ((0.899, False), (0.901, True)):
+            falling = self.rows(lambda n: 2e-5, lambda n: 5e-5 * fall ** (n / 400))
+            self.assertEqual(bool(hrrr_case.ended(falling, 1200)), frozen, fall)
+
+    def test_stalled(self):
+        flat = self.rows(lambda n: 1e-3, lambda n: 2e-3)
+        self.assertEqual(hrrr_case.ended(flat, 1200), "stalled, residual 1.0e-03 against 1.0e-03 600 iterations earlier")
+        self.assertEqual(hrrr_case.ended(flat, 1000), "")       # not before iteration 1200
+        for fall, stalled in ((0.69, False), (0.71, True)):
+            falling = self.rows(lambda n: 1e-3 * fall ** (n / 600), lambda n: 2e-3)
+            self.assertEqual(bool(hrrr_case.ended(falling, 1400)), stalled, fall)
+        # r at 1e-4 is not above it: such a run is frozen, not stalled; just above, it is stalled
+        self.assertEqual(hrrr_case.ended(self.rows(lambda n: 1e-3, lambda n: 1e-4), 1200)[:6], "frozen")
+        self.assertEqual(hrrr_case.ended(self.rows(lambda n: 1e-3, lambda n: 1.01e-4), 1200)[:7], "stalled")
+        # the velocity residual is the one compared, and one row does not decide
+        spike = self.rows(lambda n: 1e-3 * 0.5 ** (n / 600) * (100 if n == 1400 else 1), lambda n: 2e-3)
+        self.assertEqual(hrrr_case.ended(spike, 1400), "")
+
+    def test_the_states_compared(self):
+        for n in (400, 600, 800, 1000):
+            os.makedirs(os.path.join(self.dir, "plt%05d" % n))
+            open(os.path.join(self.dir, "plt%05d" % n, "Header"), "w").close()
+        short = lambda n: [p[-8:] for p in hrrr_case.states(self.dir, n) or []]
+        self.assertEqual(short(1000), ["plt00600", "plt00800", "plt01000"])
+        self.assertEqual(short(800), ["plt00400", "plt00600", "plt00800"])
+        self.assertEqual(short(600), [])                        # iteration 200's is missing
+        os.makedirs(os.path.join(self.dir, "plt00930", "x"))    # a last iteration between two states, not whole
+        self.assertEqual(short(930), [])
+        open(os.path.join(self.dir, "plt00930", "Header"), "w").close()
+        self.assertEqual(short(930), ["plt00400", "plt00600", "plt00800", "plt00930"])
+        os.rename(os.path.join(self.dir, "plt00930"), os.path.join(self.dir, "plt00801"))
+        self.assertEqual(short(801), ["plt00400", "plt00600", "plt00800", "plt00801"])
+        os.rename(os.path.join(self.dir, "plt00801"), os.path.join(self.dir, "plt00750"))
+        self.assertEqual(short(750), [])                        # iteration 200's is missing
+
+    def test_what_is_counted(self):
+        """The largest change between any two of the states, cell by cell: a change that the middle state alone has
+        is seen, and each count has its own limit."""
+        for size, over in ((0.49, [3, 0, 0]), (0.51, [3, 3, 0]), (1.01, [3, 3, 3])):
+            say = write_states(self.dir, 3, (600, 800, 1000), size=size)
+            self.assertEqual(say, "cp -R kept/plt* .\n")
+            m = hrrr_case.movement(os.path.join(self.dir, "kept"), 1000)
+            self.assertEqual((m["states"], m["columns"], m["over"]), ([600, 800, 1000], 400, over))
+            self.assertAlmostEqual(m["largest"], size, places=12)
+            self.assertAlmostEqual(m["height"], 26.632, places=9)
+            self.assertIn("3 of 400 columns changed by more than 0.25 m/s over iterations 600, 800 and 1000",
+                          hrrr_case.moved(m))
+            self.assertIsNone(hrrr_case.movement(os.path.join(self.dir, "kept"), 1200))
+            shutil.rmtree(os.path.join(self.dir, "kept"))
+
+    def test_a_wind_that_turns_is_counted(self):
+        """7 columns turn by 10 degrees at one speed in the last state: the vector changes by 2 S sin 5 degrees."""
+        turn = np.zeros((20, 20, 20))
+        turn[5].flat[:7] = math.radians(10.0)
+        for number in (600, 800, 1000):
+            write_plotfile(os.path.join(self.dir, "plt%05d" % number), n=20, turn=turn if number == 1000 else 0.0)
+        m = hrrr_case.movement(self.dir, 1000)
+        centre = np.cumsum(10.0 * 1.08 ** np.arange(20)) - 5.0 * 1.08 ** np.arange(20)
+        size = 2 * LOG_LAW(centre[5]) * math.sin(math.radians(5.0))
+        self.assertGreater(size, 0.5)
+        self.assertEqual(m["over"][:2], [7, 7])
+        self.assertAlmostEqual(m["largest"], size, places=12)
+
+    def test_a_run_that_ended_between_two_states(self):
+        """Its last state is less than 200 iterations after the one before: one earlier state is compared as well,
+        so a change that only the state 400 iterations back shows is seen."""
+        factor = np.ones((20, 20, 20))
+        factor[2].flat[:9] += 0.3 / LOG_LAW(26.632)
+        for number in (800, 1000, 1200, 1250):
+            write_plotfile(os.path.join(self.dir, "plt%05d" % number), n=20, factor=factor if number == 800 else 1.0)
+        m = hrrr_case.movement(self.dir, 1250)
+        self.assertEqual((m["states"], m["over"]), ([800, 1000, 1200, 1250], [9, 0, 0]))
+        self.assertIn("over iterations 800, 1000, 1200 and 1250 (", hrrr_case.moved(m))
+
+    def test_the_outcome_file(self):
+        os.makedirs(os.path.join(self.dir, "patch"))
+        self.assertIsNone(hrrr_case.outcome(self.dir))
+        for text in ("[]", "{", '{"verdict": "steady"}'):
+            with open(os.path.join(self.dir, "patch", "outcome.json"), "w") as f:
+                f.write(text)
+            self.assertIsNone(hrrr_case.outcome(self.dir), text)
+        out = dict(verdict="steady", iterations=171, reason="", moved=None)
+        self.assertEqual(hrrr_case.outcome_text(out), "steady after 171 iterations")
 
 
 class CompareTests(Folder):
@@ -531,6 +763,14 @@ class CompareTests(Folder):
             self.assertAlmostEqual(float(r[1]), LOG_LAW(float(r[0])), delta=0.0051)
             if float(r[0]) in HEIGHTS:                          # between its levels HRRR is linear, not a log law
                 self.assertEqual((r[1], r[3]), (r[2], "0.00"))
+
+    def test_the_verdict_of_a_patch_kept_with_care(self):
+        """The comparison names what the tool found, not the last verdict in STEER's log (there is none)."""
+        os.makedirs(os.path.join(self.dir, "patch"))
+        with open(os.path.join(self.dir, "patch", "outcome.json"), "w") as f:
+            json.dump(dict(verdict="steady with care", iterations=171, reason="frozen, residual r 1.3e-05", moved=None), f)
+        text = self.case(1.0)[1]
+        self.assertIn("UTC: steady with care after 171 iterations (frozen, residual r 1.3e-05)\n", text)
 
     def test_a_patch_a_third_faster(self):
         text = self.case(4 / 3)[1]
@@ -611,7 +851,8 @@ class RunTests(Folder):
         line = "%s -n 3 /x/steer inputs"
         self.say("patch", "echo 'steer: steady after 12 iterations'\n")
         self.assertIn("patch: steady after 12 iterations", self.run_case())
-        self.assertEqual(self.calls(), [line % "p0", "fill", line % "p1", line % "heights", "force", line % "patch"])
+        watched = line % "patch" + " steady.plot_interval=200"     # the patch alone writes its states as it runs
+        self.assertEqual(self.calls(), [line % "p0", "fill", line % "p1", line % "heights", "force", watched])
         heights = open(os.path.join(self.dir, "heights", "inputs")).read()
         self.assertEqual(heights, "steady.max_iterations       = 1\nio.write_checkpoint         = 0\n")
         self.run_case()
@@ -620,10 +861,10 @@ class RunTests(Folder):
             f.write("turb.long_tail_length = 30.\n")
         os.makedirs(os.path.join(self.dir, "patch", "plt00005"))
         self.run_case()                                         # an edited patch is run again, with its force
-        self.assertEqual(self.calls(), [line % "heights", "force", line % "patch"])
+        self.assertEqual(self.calls(), [line % "heights", "force", watched])
         os.remove(os.path.join(self.dir, "p1.done"))            # what follows a step that was run is run again
         self.run_case()
-        self.assertEqual(self.calls(), [line % "p1", line % "heights", "force", line % "patch"])
+        self.assertEqual(self.calls(), [line % "p1", line % "heights", "force", watched])
         self.assertFalse(os.path.exists(os.path.join(self.dir, "patch", "plt00005")))   # an unfinished run's
 
     def test_a_killed_tool_takes_the_solver_with_it(self):
@@ -658,28 +899,189 @@ class RunTests(Folder):
         self.run_case()
         self.assertEqual(self.calls()[0].split()[0], "p1")
 
-    def rows(self, residual, last):
-        """A log of 2000 iterations whose residuals follow residual(n)."""
+    def rows(self, residual, last, r=None):
+        """A log of 2000 iterations whose velocity residuals follow residual(n), and whose r is last, or r(n)."""
         with open(os.path.join(self.dir, "patch", "rows.txt"), "w") as f:
             for n in range(10, 2001, 10):
-                r = residual(n)
-                f.write("  %d  1.6e+01  lusgs  %.3e  %.3e  %.3e  1e-3  0.0  1e-7  %.3e\n" % (n, r, r / 2, r / 3, last))
+                v = residual(n)
+                f.write("  %d  1.6e+01  lusgs  %.3e  %.3e  %.3e  1e-3  0.0  1e-7  %.3e\n"
+                        % (n, v, v / 2, v / 3, r(n) if r else last))
 
-    def test_a_stalled_patch_is_stopped(self):
+    def kept(self, moving, numbers=(1200, 1400, 1600, 1800, 2000)):
+        return write_states(os.path.join(self.dir, "patch"), moving, numbers)
+
+    def outcome(self):
+        return hrrr_case.outcome(self.dir)
+
+    def test_a_stalled_patch_that_still_moves_is_stopped(self):
+        """5 of 400 columns move by more than 0.25 m/s: more than 1 %."""
         self.rows(lambda n: 1e-3, 2e-3)
-        self.say("patch", "cat rows.txt\nexec sleep 20\n")
-        with self.assertRaisesRegex(CaseError, "the patch did not finish"):
+        self.say("patch", self.kept(5) + "cat rows.txt\nexec sleep 20\n")
+        with self.assertRaisesRegex(hrrr_case.Stalled, r"the patch did not finish: stopped at iteration 1800: stalled, "
+                                    r"residual 1\.0e-03 against 1\.0e-03 600 iterations earlier; 5 of 400 columns "
+                                    r"changed by more than 0\.25 m/s over iterations 1400, 1600 and 1800"):
             self.run_case()
         self.assertFalse(os.path.exists(os.path.join(self.dir, "patch.done")))
+        out = self.outcome()
+        self.assertEqual((out["verdict"], out["iterations"], out["moved"]["over"]), ("not steady", 1800, [5, 0, 0]))
 
-    def test_a_converging_or_converged_patch_is_not_stopped(self):
-        for residual, last in ((lambda n: 10 ** (-n / 800), 2e-3), (lambda n: 1e-3, 9e-5)):
-            self.rows(residual, last)
+    def test_a_stalled_patch_that_has_stopped_moving_is_kept(self):
+        """4 of 400 columns move: 1 %, the most for which the wind is kept. The states before the stop are compared;
+        the plotfile of iteration 2000, which a run that went on would have left, is not one of them."""
+        self.rows(lambda n: 1e-3, 2e-3)
+        self.say("patch", self.kept(4, (1000, 1200, 1400, 1600, 1800)) + "cat rows.txt\nexec sleep 20\n")
+        text = self.run_case()
+        self.assertIn("patch: steady with care after 1800 iterations (stalled, residual 1.0e-03 against 1.0e-03 600 "
+                      "iterations earlier; 4 of 400 columns changed by more than 0.25 m/s over iterations 1400, 1600 "
+                      "and 1800 (0 by more than 0.5, 0 by more than 1); largest change 0.30 m/s, 27 m above ground)",
+                      text)
+        self.assertIn("WARNING: STEER did not declare the patch steady. Its wind is kept, to be used with care", text)
+        self.assertTrue(os.path.exists(os.path.join(self.dir, "patch.done")))
+        out = self.outcome()
+        self.assertEqual((out["verdict"], out["iterations"], out["reason"][:8]), ("steady with care", 1800, "stalled,"))
+        self.assertEqual((out["moved"]["states"], out["moved"]["columns"], out["moved"]["over"]),
+                         ([1400, 1600, 1800], 400, [4, 0, 0]))
+        self.assertAlmostEqual(out["moved"]["largest"], 0.3, places=12)
+        self.assertAlmostEqual(out["moved"]["height"], 26.632, places=9)
+        # the earlier states are deleted: those of iterations 1000 and 1200 not compared, the other two compared
+        self.assertEqual(sorted(p for p in os.listdir(os.path.join(self.dir, "patch")) if p.startswith("plt")),
+                         ["plt01800"])
+        self.assertEqual(hrrr_case.last_plot(os.path.join(self.dir, "patch"))[-8:], "plt01800")
+
+    def test_the_state_kept_of_a_stopped_patch(self):
+        """The one that was compared, by its number: a later plotfile, which the run was writing when it was stopped,
+        is deleted. --compare of a stopped patch that is not steady is refused."""
+        for moving in (4, 5):
+            self.rows(lambda n: 1e-3, 2e-3)
+            self.say("patch", self.kept(moving, (1400, 1600, 1800)) + "mkdir plt02000\ncat rows.txt\nexec sleep 20\n")
+            if moving == 5:
+                with self.assertRaises(hrrr_case.Stalled):
+                    self.run_case()
+                with self.assertRaisesRegex(CaseError, r"patch was stopped and is not steady \(not steady after 1800 "
+                                            r"iterations .*\): its last state, plt01800, is not compared"):
+                    hrrr_case.compare(self.dir, dict(lat=35.87, lon=-100.9, top=3000.0))
+            else:
+                self.run_case()
+                os.remove(os.path.join(self.dir, "patch.done"))
+            self.assertEqual(sorted(p for p in os.listdir(os.path.join(self.dir, "patch")) if p.startswith("plt")),
+                             ["plt01800"])
+            shutil.rmtree(os.path.join(self.dir, "patch", "kept"))
+
+    def test_a_patch_that_ends_by_itself_as_it_would_be_stopped(self):
+        """Its verdict is in the log: the run is left to end, and the verdict is STEER's."""
+        self.rows(lambda n: 1e-3, 2e-3)
+        with open(os.path.join(self.dir, "patch", "rows.txt"), "a") as f:
+            f.write("steer: steady after 2003 iterations\n")       # in the log with the rows, in one write
+        self.say("patch", "mkdir plt02003\ncat rows.txt\nsleep 2\n")
+        self.assertIn("patch: steady after 2003 iterations", self.run_case())
+        self.assertEqual(self.outcome()["verdict"], "steady")
+
+    def test_states_that_cannot_be_read(self):
+        """The patch is not steady, and its outcome says why."""
+        self.rows(lambda n: 1e-3, 2e-3)
+        self.say("patch", self.kept(0, (1400, 1600, 1800)) + "rm -r plt01600/Level_0\ncat rows.txt\nexec sleep 20\n")
+        with self.assertRaisesRegex(hrrr_case.Stalled, "its states could not be compared"):
+            self.run_case()
+        out = self.outcome()
+        self.assertEqual((out["verdict"], out["moved"]), ("not steady", None))
+
+    def test_a_solver_without_the_key(self):
+        self.say("patch", "echo \"amrex::Abort::0::steady: unknown key 'plot_interval' !!!\"\nexit 6\n")
+        with self.assertRaisesRegex(CaseError, "does not know steady.plot_interval: build it from this version"):
+            self.run_case()
+
+    def test_rows_of_another_sweep(self):
+        """The rows are read whatever the word of their third column; a line that is not a row is not."""
+        with open(os.path.join(self.dir, "patch", "rows.txt"), "w") as f:
+            for n in range(10, 2001, 10):
+                f.write("  %d  1.6e+01  zjacobi  1e-3  5e-4  3e-4  1e-3  0.0  1e-7  2.0e-03\n" % n)
+            f.write("  5000  1.0  2.0  1e-9  1e-9  1e-9  1  2  3  1e-9\n")   # numbers, not a row
+        self.say("patch", "cat rows.txt\nexec sleep 20\n")
+        with self.assertRaisesRegex(hrrr_case.Stalled, "stopped at iteration 1800: stalled"):
+            self.run_case()
+
+    def test_the_outcome_of_a_patch_whose_parent_is_run_again(self):
+        """An earlier step that is run again, and fails, leaves no outcome of the patch it had."""
+        self.say("patch", "mkdir plt00012\necho 'steer: steady after 12 iterations'\n")
+        self.run_case()
+        self.assertEqual(self.outcome()["verdict"], "steady")
+        with open(os.path.join(self.dir, "p1", "inputs"), "a") as f:
+            f.write("# edited\n")
+        self.say("p1", "exit 3\n")
+        with self.assertRaises(CaseError):
+            self.run_case()
+        self.assertIsNone(self.outcome())
+
+    def test_a_frozen_patch_is_stopped_and_kept(self):
+        """r is below 1e-4 and no longer falls, while a residual of its own stays above STEER's limit."""
+        self.rows(lambda n: 1e-3 if n < 300 else 2e-5, 0, r=lambda n: 1e-3 if n < 300 else 1.3e-5)
+        self.say("patch", self.kept(0, (1400, 1600, 1800)) + "cat rows.txt\nexec sleep 20\n")
+        text = self.run_case()
+        self.assertIn("patch: steady with care after 1800 iterations (frozen, residual r 1.3e-05 against 1.3e-05 400 "
+                      "iterations earlier; 0 of 400 columns changed by more than 0.25 m/s over iterations 1400, 1600 "
+                      "and 1800", text)
+        self.assertEqual(self.outcome()["moved"]["over"], [0, 0, 0])
+
+    def test_a_patch_that_ran_to_its_last_iteration(self):
+        """Its wind is compared in the same way: kept where it has stopped moving, and not steady where not."""
+        for moving, verdict in ((4, "steady with care"), (5, "not steady")):
+            self.rows(lambda n: 10 ** (-n / 800), 2e-3)
+            self.say("patch", self.kept(moving) + "cat rows.txt\nsleep 0.5\n"
+                                                 "echo 'steer: not steady after 2000 iterations'\n")
+            text = self.run_case()
+            self.assertIn(f"patch: {verdict} after 2000 iterations (steady.max_iterations reached; {moving} of 400 "
+                          "columns changed by more than 0.25 m/s over iterations 1600, 1800 and 2000", text)
+            self.assertEqual("WARNING: the patch is not steady" in text, moving == 5)
+            self.assertEqual(os.listdir(os.path.join(self.dir, "patch")).count("plt02000"), 1)
+            self.assertFalse(os.path.exists(os.path.join(self.dir, "patch", "plt01800")))
+            os.remove(os.path.join(self.dir, "patch.done"))
+            shutil.rmtree(os.path.join(self.dir, "patch", "kept"))
+
+    def test_a_patch_whose_last_iteration_is_between_two_states(self):
+        """Four states are compared, and the earliest of them is still there when the run ends."""
+        with open(os.path.join(self.dir, "patch", "rows.txt"), "w") as f:
+            for n in range(10, 1951, 10):
+                f.write("  %d  1.6e+01  lusgs  %.3e  5e-4  3e-4  1e-3  0.0  1e-7  2e-3\n" % (n, 10 ** (-n / 800)))
+        self.say("patch", self.kept(4, (1000, 1200, 1400, 1600, 1800, 1950)) + "cat rows.txt\nsleep 0.5\n"
+                                                                             "echo 'steer: not steady after 1950 iterations'\n")
+        text = self.run_case()
+        self.assertIn("patch: steady with care after 1950 iterations (steady.max_iterations reached; 4 of 400 columns "
+                      "changed by more than 0.25 m/s over iterations 1400, 1600, 1800 and 1950 (", text)
+        self.assertEqual(os.listdir(os.path.join(self.dir, "patch")).count("plt01950"), 1)
+
+    def test_a_converging_patch_is_not_stopped(self):
+        """Nor is one whose r is below 1e-4 and still falls. Without the states to compare it is not steady."""
+        for residual, r in ((lambda n: 10 ** (-n / 800), lambda n: 2e-3), (lambda n: 1e-3, lambda n: 9e-5 * 0.999 ** n)):
+            self.rows(residual, 0, r=r)
             self.say("patch", "cat rows.txt\nsleep 0.5\necho 'steer: not steady after 2000 iterations'\n")
             text = self.run_case()
-            self.assertIn("patch: not steady after 2000 iterations", text)
+            self.assertIn("patch: not steady after 2000 iterations (steady.max_iterations reached)", text)
             self.assertIn("WARNING: the patch is not steady", text)
+            self.assertEqual(self.outcome()["moved"], None)
             os.remove(os.path.join(self.dir, "patch.done"))
+
+    def test_a_steady_patch(self):
+        """Its outcome has no reason and nothing compared; the states it left on the way are deleted."""
+        self.say("patch", self.kept(0, (200, 400)) + "mkdir plt00558\necho 'steer: not steady after 3 iterations'\n"
+                                                    "echo 'steer: steady after 558 iterations (558 over the run)'\n")
+        self.assertIn("patch: steady after 558 iterations\n", self.run_case().replace(" (", "\n"))
+        self.assertEqual(self.outcome(), dict(verdict="steady", iterations=558, reason="", moved=None))
+        self.assertEqual(sorted(p for p in os.listdir(os.path.join(self.dir, "patch")) if p.startswith("plt")),
+                         ["plt00558"])
+        # run again and ended without a verdict: the earlier outcome is not this run's
+        os.remove(os.path.join(self.dir, "patch.done"))
+        self.say("patch", "echo 'steer: done'\n")
+        self.run_case()
+        self.assertIsNone(self.outcome())
+
+    def test_a_row_with_the_share_of_cells(self):
+        """steady.confidence adds words after r, which stays the 10th word of a row."""
+        with open(os.path.join(self.dir, "patch", "rows.txt"), "w") as f:
+            for n in range(10, 2001, 10):
+                f.write("  %d  1.6e+01  lusgs  1e-3  5e-4  3e-4  1e-3  0.0  1e-7  9.0e-05  confidence 8.8e-01 zmax 2.1e+03\n" % n)
+        self.say("patch", "cat rows.txt\nexec sleep 20\n")
+        with self.assertRaisesRegex(hrrr_case.Stalled, "stopped at iteration 1800: frozen, residual r 9.0e-05"):
+            self.run_case()
 
 
 if __name__ == "__main__":

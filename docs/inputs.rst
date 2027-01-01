@@ -276,13 +276,25 @@ Quick reference
      - Wall-model reference height (0: first cell centre)
    * - ``bc.surface_stability``
      - ``neutral``
-     - ``neutral`` or ``heat_flux``
+     - ``neutral``, ``heat_flux``, ``obukhov_length`` or ``surface_temperature``
    * - ``bc.surface_heat_flux``
      - ``0``
      - Kinematic surface heat flux (K m/s)
    * - ``bc.surface_heat_flux_file``
      - none
      - Ground heat-flux map, ``x y q`` points (K m/s)
+   * - ``bc.surface_inv_obukhov_length``
+     - ``0``
+     - :math:`1/L` of the ground (1/m), ``obukhov_length`` only
+   * - ``bc.surface_inv_obukhov_length_file``
+     - none
+     - Map of :math:`1/L`, ``x y 1/L`` points (1/m)
+   * - ``bc.surface_temperature``
+     - none
+     - Potential temperature of the ground (K), ``surface_temperature`` only
+   * - ``bc.surface_temperature_file``
+     - none
+     - Map of the ground's potential temperature, ``x y theta_s`` points (K)
    * - ``bc.surface_wall_k``
      - ``dirichlet``
      - Wall treatment of the TKE
@@ -295,6 +307,12 @@ Quick reference
    * - ``bc.surface_qnse_am``, ``_bm``, ``_ah``, ``_bh``
      - ``2.5``, ``0.2``, ``2.5``, ``0.2``
      - QNSE coefficients
+   * - ``bc.surface_ustar_min``
+     - ``0``
+     - Lower limit on the wall model's :math:`u_*` (m/s)
+   * - ``bc.surface_stable_limit``
+     - ``none``
+     - Bound on a downward heat flux: ``none`` or ``fold``
    * - ``bc.nest_parent``
      - none
      - Parent run's checkpoint for ``init.first_guess = nest`` and ``nest`` faces
@@ -410,7 +428,7 @@ Quick reference
      - required for ``file``
      - Tables: ``x y azimuth tilt length chord clearance``
    * - ``pv.rows``, ``pv.pitch``
-     - required; ``pitch`` with ``rows`` > 1
+     - required; ``pitch`` with ``rows`` > 1 or ``table_wind_file``
      - Number of rows and their spacing along the facing direction (m)
    * - ``pv.chord``, ``pv.table_length``
      - required
@@ -436,6 +454,9 @@ Quick reference
    * - ``pv.force_file``
      - none
      - CSV of each table's load per unit density (m⁴/s²) and moment (m⁵/s²)
+   * - ``pv.table_wind_file``
+     - none
+     - CSV of the wind and :math:`k` at each table, resolved or porous
    * - ``pv.porous_table``
      - required for ``porous``
      - File of the porous slab's coefficients per wind angle
@@ -478,6 +499,18 @@ Quick reference
    * - ``vapour.budget_file``
      - none
      - CSV of the vapour budget at the end of the run
+   * - **Measured wind profiles** (`mast`_)
+     -
+     -
+   * - ``mast.profile_files``
+     - none
+     - Files with the wind measured at a station: u and v relax towards it near the station
+   * - ``mast.time_scale``
+     - ``30``
+     - Relaxation time at a station (s)
+   * - ``mast.horizontal_radius``, ``mast.vertical_radius``
+     - ``500``, ``25``
+     - Reach around a station, and above and below its measured heights (m)
    * - **Named set-ups** (`abl`_)
      -
      -
@@ -565,6 +598,15 @@ Quick reference
    * - ``turb.realizability``
      - ``0``
      - Eddy-viscosity cap :math:`\nu_t \le C_r k/S` (0: off; recommended 0.309 for the lee)
+   * - ``turb.realizability_low``
+     - ``0``
+     - Lower constant of the cap where production far exceeds dissipation (0: off; not part of the recommended setting)
+   * - ``turb.realizability_ramp_start``
+     - ``1.5``
+     - :math:`P/\varepsilon` where the constant starts to fall from ``turb.realizability``
+   * - ``turb.realizability_ramp_end``
+     - ``2.5``
+     - :math:`P/\varepsilon` where the constant reaches ``turb.realizability_low``
    * - ``turb.long_tail_length``
      - ``0``
      - Long-tail stable mixing: asymptotic length :math:`\lambda` (m; 0: off)
@@ -644,6 +686,9 @@ Quick reference
    * - ``steady.probes_file``
      - —
      - File of probe points ``x y h`` (h above the ground); one CSV row per iteration
+   * - ``steady.plot_interval``
+     - ``0``
+     - A plotfile of the state every so many iterations, besides the last one (0: the last one only)
    * - ``steady.switch_window``, ``steady.switch_residual``, ``steady.switch_back_growth``
      - ``20``, ``1e-4``, ``10``
      - Stage-switching rules (``simplec_newton`` only)
@@ -863,12 +908,12 @@ Quick reference
      - ``ridge_x`` (a ridge along y, varying in x), ``ridge_y`` or ``round``; ``agnesi`` only.
    * - ``terrain.idw_neighbors``
      - ``6``
-     - ≥ 1; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``bc.rayleigh_zi_file``,
+     - ≥ 1; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``bc.surface_inv_obukhov_length_file``, ``bc.surface_temperature_file``, ``bc.rayleigh_zi_file``,
        ``turb.convective_zi_file``, ``vapour.ground_flux_file`` or ``canopy.type = map`` only. Points used for each height (and each column's :math:`z_0`, :math:`q` or
        :math:`E` of the ground maps, and the canopy's maps).
    * - ``terrain.idw_power``
      - ``2``
-     - Finite, > 0; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``bc.rayleigh_zi_file``,
+     - Finite, > 0; ``xyz``, ``bc.surface_z0_file``, ``bc.surface_heat_flux_file``, ``bc.surface_inv_obukhov_length_file``, ``bc.surface_temperature_file``, ``bc.rayleigh_zi_file``,
        ``turb.convective_zi_file``, ``vapour.ground_flux_file`` or ``canopy.type = map`` only.
        Weight exponent :math:`p` in
        :math:`d^{-p}`.
@@ -1305,19 +1350,60 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
        heights of every column (m).
    * - ``bc.surface_stability``
      - ``neutral``
-     - ``neutral`` or ``heat_flux``.
+     - ``neutral``, ``heat_flux``, ``obukhov_length`` or ``surface_temperature``. ``heat_flux``: the ground's heat flux is given and
+       :math:`u_*` and :math:`L` are solved together. ``obukhov_length``: :math:`1/L` is given
+       (``bc.surface_inv_obukhov_length`` or its map), :math:`u_*` follows in closed form and the column's heat flux is
+       :math:`-u_*^3\theta_0/(\kappa g L)` (:ref:`given Obukhov length <obukhov-length>`). ``obukhov_length`` is
+       refused with ``forcing.gravity = 0``, with an immersed or hybrid ground, with ``pv.sun_zenith``, with ``bc.surface_stable_limit = fold``, with
+       any ``abl.theta`` and with a stratified column first guess (``init.column_stability``).
+       ``surface_temperature``: the ground's potential temperature is given (``bc.surface_temperature`` or its map);
+       :math:`z/L` follows from the bulk Richardson number of the reference point and the column's heat flux is
+       :math:`-u_*\theta_*` (:ref:`given ground temperature <surface-temperature>`). Refused in the same cases as
+       ``obukhov_length``.
    * - ``bc.surface_heat_flux``
      - ``0``
      - Finite (K m/s); ``heat_flux`` only. With a heat-flux map (``bc.surface_heat_flux_file`` or the PV tables'
        shadow) it is the flux of the column first guess and of the inflow, and with the shadow the sunlit ground's.
    * - ``bc.surface_heat_flux_file``
      - none
-     - ``heat_flux`` only. A file of ``x y q`` points (K m/s), interpolated to the ground columns with
+     - ``heat_flux``, or ``obukhov_length`` or ``surface_temperature`` with ``turb.convective`` (the convective
+       layer's flux; required then).
+       A file of ``x y q`` points (K m/s), interpolated to the ground columns with
        ``terrain.idw_neighbors`` and ``terrain.idw_power`` (:ref:`heat-flux map <heat-flux-map>`). Every value finite
        with :math:`|q| \le 1` K m/s, at least ``terrain.idw_neighbors`` points, and the file readable, or the run
        aborts naming the key. Refused without ``steady.stage``, with nests, with ``pv.sun_zenith`` and with
        ``init.column_stability = mol`` and a non-zero ``init.column_mol``. Not checkpointed: a restart reads the file
        again.
+   * - ``bc.surface_inv_obukhov_length``
+     - ``0``
+     - In [−1, 1] 1/m; ``obukhov_length`` only (a non-zero value with another ``bc.surface_stability`` stops the run).
+       :math:`1/L` of every ground column: > 0 stable, < 0 unstable, 0 neutral. :math:`z/L` of the wall model is
+       bounded at ±100. ``bc.surface_heat_flux`` is then refused (the flux follows from :math:`1/L` and :math:`u_*`).
+       Not given together with ``bc.surface_inv_obukhov_length_file``; one of the two is required with
+       ``obukhov_length``. Not stored in a checkpoint: a restart uses the deck's value.
+   * - ``bc.surface_inv_obukhov_length_file``
+     - none
+     - ``obukhov_length`` only. A file of ``x y 1/L`` points (1/m), interpolated to the ground columns with
+       ``terrain.idw_neighbors`` and ``terrain.idw_power`` as the heat-flux map is. Every value finite and in
+       [−1, 1] 1/m, at least ``terrain.idw_neighbors`` points, and the file readable, or the run aborts naming the
+       key. Refused without ``steady.stage`` and with nests. With ``turb.convective`` the convective layer still
+       takes its flux from ``bc.surface_heat_flux_file``, which is then required (and refused without
+       ``turb.convective``). Not checkpointed: a restart reads the file again.
+   * - ``bc.surface_temperature``
+     - none
+     - In [150, 400] K; ``surface_temperature`` only (given with another ``bc.surface_stability`` it stops the run).
+       The potential temperature :math:`\theta_s` of every ground column, in the same sense as the run's θ (virtual
+       where θ is). The roughness of heat is that of momentum. ``bc.surface_heat_flux`` is then refused (the flux
+       follows from :math:`\theta - \theta_s`). Not given together with ``bc.surface_temperature_file``; one of the
+       two is required with ``surface_temperature``. Not stored in a checkpoint: a restart uses the deck's value.
+   * - ``bc.surface_temperature_file``
+     - none
+     - ``surface_temperature`` only. A file of ``x y theta_s`` points (K), interpolated to the ground columns with
+       ``terrain.idw_neighbors`` and ``terrain.idw_power`` as the heat-flux map is. Every value finite and in
+       [150, 400] K, at least ``terrain.idw_neighbors`` points, and the file readable, or the run aborts naming the
+       key. Refused without ``steady.stage`` and with nests. With ``turb.convective`` the convective layer still
+       takes its flux from ``bc.surface_heat_flux_file``, which is then required (and refused without
+       ``turb.convective``). Not checkpointed: a restart reads the file again.
    * - ``bc.surface_wall_k``
      - ``dirichlet``
      - ``dirichlet`` or ``source``.
@@ -1329,15 +1415,35 @@ types, the inflow profile and the sounding; the other keys act in the SIMPLEC st
      - ``businger_dyer``
      - ``businger_dyer`` or ``qnse``: the stable side (:math:`z/L > 0`) of :math:`\phi_m, \phi_h, \psi_m, \psi_h`
        (:ref:`stable functions <stable-functions>`), for the wall model and the column. ``qnse`` needs
-       ``bc.surface_stability = heat_flux`` or a stratified column (``init.column_stability``), otherwise the run
-       stops.
+       a ``bc.surface_stability`` other than ``neutral``, or a stratified column (``init.column_stability``),
+       otherwise the run stops.
    * - ``bc.surface_qnse_am``, ``bc.surface_qnse_bm``
      - ``2.5``, ``0.2``
      - :math:`a_m, b_m` of :math:`\phi_m = (1 + a_m\zeta)/(1 + b_m\zeta)`: :math:`b_m > 0`, :math:`a_m \ge b_m`,
-       finite. ``qnse`` only (otherwise the run stops).
+       finite; with ``bc.surface_stability = surface_temperature`` also :math:`a_m \le 2 a_h`. ``qnse`` only (otherwise the run stops).
    * - ``bc.surface_qnse_ah``, ``bc.surface_qnse_bh``
      - ``2.5``, ``0.2``
      - :math:`a_h, b_h` of :math:`\phi_h`, as :math:`a_m, b_m`. ``qnse`` only.
+   * - ``bc.surface_ustar_min``
+     - ``0``
+     - 0 to 1 m/s; 0: no limit. A lower limit on the wall model's :math:`u_*`, applied after the solve, with any
+       ``bc.surface_stability``; :math:`1/L`, the stress and the wall value of k use the limited :math:`u_*`. For a
+       downward heat flux there is a largest flux a given wind carries (Businger-Dyer:
+       :math:`\tfrac{4}{27}\,\theta_0\kappa^2U^3/(5\,g\,d\,\ln^2((d+z_0)/z_0))`); above it :math:`u_*` falls to its
+       value at :math:`z/L = 100`, less than a hundredth of the neutral one, unless this limit holds it. WRF's MM5 surface
+       layer uses 0.1 m/s over land and its revised scheme 0.001 m/s (Jiménez et al. 2012;
+       :ref:`lower limit <ustar-floor>`). Not applied to the column guess or the inflow profile; refused with an
+       immersed or hybrid ground (no effect).
+   * - ``bc.surface_stable_limit``
+     - ``none``
+     - ``none`` or ``fold``; ``bc.surface_stability = heat_flux`` only (with ``neutral``, ``obukhov_length`` or
+       ``surface_temperature`` the run stops: no effect).
+       ``none``: :math:`z/L` of the wall model is bounded at 100. ``fold``: it is bounded at the fold, the
+       :math:`z/L` of the largest downward flux the column's wind carries (:ref:`lower limit <ustar-floor>`); a
+       column whose given flux is larger keeps the fold's :math:`u_*` (two thirds of the neutral one with
+       Businger–Dyer) and the flux that wind carries, which the θ equation, the ghost cells and the turbulence
+       plotfile's ``surface_heat_flux`` then use. Columns below the fold, and upward fluxes, are unchanged bit for
+       bit. As ERF's prescribed-flux kernels. Not applied to the column guess or the inflow profile.
    * - ``bc.nest_parent``
      - none
      - A checkpoint directory of the parent run, written by this version (checkpoint format 2, which holds the
@@ -1548,8 +1654,8 @@ See :doc:`pv_arrays`. Without ``steady.stage`` the panels are built and written 
 faces; the stage's plotfile adds the same fields. In a stage ``pv.type = panels`` is refused with ``buildings.type``,
 ``steady.stage = simplec_newton``, a ``steady.sweep`` other than ``zjacobi`` and ``solver.poisson_backend = mlmg``. Always
 refused with ``terrain.representation`` other than ``body_fitted``, ``mesh.hierarchy_levels`` above 1 and
-``nest.names``. A restart refuses another panel geometry than the checkpoint's (``pv.z0``, the heat inputs and
-``pv.force_file`` may change). With ``pv.type = porous`` the rows are a porous slab (:ref:`pv-porous`): it needs
+``nest.names``. A restart refuses another panel geometry than the checkpoint's (``pv.z0``, the heat inputs,
+``pv.force_file`` and ``pv.table_wind_file`` may change). With ``pv.type = porous`` the rows are a porous slab (:ref:`pv-porous`): it needs
 ``steady.stage = simplec`` (either ``steady.sweep``, any ``solver.poisson_backend``) and ``pv.layout = rows``, and is
 refused with ``buildings.type``, ``terrain.representation`` other than ``body_fitted``, ``mesh.hierarchy_levels``
 above 1 and ``nest.names``; a restart refuses a change between ``panels`` and ``porous``. A key that has no effect with the chosen
@@ -1568,7 +1674,7 @@ below the top layer.
      - ``none``, ``panels`` or ``porous``. ``panels``: each table is a thin plate. ``porous``: the rows of ``pv.layout = rows`` are a porous slab with the coefficients of ``pv.porous_table`` (:ref:`pv-porous`); it refuses ``pv.layout = file``, ``pv.z0``, ``pv.force_file`` and ``pv.theta_mode = ambient``, and needs ``pv.rows`` ≥ 2.
    * - ``pv.layout``
      - ``rows``
-     - ``rows`` or ``file``. With ``file`` every key below other than ``pv.file`` is refused.
+     - ``rows`` or ``file``. With ``file`` the keys below that describe rows are refused; each line of ``pv.file`` gives its table.
    * - ``pv.file``
      - required with ``file``
      - A readable file, not empty: one table per line, ``x y azimuth tilt length chord clearance``, comma or white-space separated, ``#`` comments. x and y finite (m), azimuth in [0, 360), tilt in (−90, 90) (degrees), length, chord and clearance finite and > 0 (m). At least one table, at most 100000. A relative path is taken from the directory the run starts in. Refused with ``rows``.
@@ -1579,8 +1685,8 @@ below the top layer.
      - required with ``rows``
      - An integer from 1 to 10000.
    * - ``pv.pitch``
-     - required with ``pv.rows`` > 1
-     - Finite, > 0 and larger than the panels' horizontal run, ``pv.chord`` cos(angle) (m), the angle ``pv.tilt`` or ``pv.tracker_angle``: the distance between neighbouring rows along the facing direction. Refused with ``pv.rows = 1``.
+     - required with ``pv.rows`` > 1 or ``pv.table_wind_file``
+     - Finite, > 0 and larger than the panels' horizontal run, ``pv.chord`` cos(angle) (m), the angle ``pv.tilt`` or ``pv.tracker_angle``: the distance between neighbouring rows along the facing direction. With ``pv.table_wind_file`` it is also the extent of the slab each table's ``un2`` and ``k_slab`` are taken over, so it is required and allowed with ``pv.rows = 1`` and ``pv.layout = file`` too, where it is only that: there it must exceed every table's own run, chord cos(tilt), and it may change on a restart. With ``pv.table_wind_file`` it must not exceed the domain's longer horizontal side. Refused with ``pv.rows = 1`` and ``pv.layout = file`` without ``pv.table_wind_file``.
    * - ``pv.chord``
      - required with ``rows``
      - Finite and > 0 (m): the panels' width across the row axis.
@@ -1616,7 +1722,10 @@ below the top layer.
      - Finite, > 0 and ≤ 0.1 (m): the roughness length of the panels' log law on both faces (:doc:`pv_arrays`, Wall stress). Refused without ``steady.stage``.
    * - ``pv.force_file``
      - none
-     - A file name, not empty: the CSV ``table,x,y,Fx,Fy,Fz,drag,lift,moment``, one row per table at the end of a steady run: the table's centre (m), its force per unit density (m⁴/s²), the drag along the run's mean horizontal wind, the lift (``Fz``) and the moment about the table's axis (m⁵/s²) (:doc:`pv_arrays`, Loads). With ``pv.theta_mode`` other than ``none`` two columns follow, ``theta_panel,heat``: the table's mean panel temperature (K) and its heat into the air (W). Refused without ``steady.stage`` and with ``steady.stage = unsteady``.
+     - A file name, not empty and not that of ``pv.file``: the CSV ``table,x,y,Fx,Fy,Fz,drag,lift,moment``, one row per table at the end of a steady run: the table's centre (m), its force per unit density (m⁴/s²), the drag along the run's mean horizontal wind, the lift (``Fz``) and the moment about the table's axis (m⁵/s²) (:doc:`pv_arrays`, Loads). With ``pv.theta_mode`` other than ``none`` two columns follow, ``theta_panel,heat``: the table's mean panel temperature (K) and its heat into the air (W). Refused without ``steady.stage`` and with ``steady.stage = unsteady``.
+   * - ``pv.table_wind_file``
+     - none
+     - A file name, not empty and not that of ``pv.force_file``, ``pv.file``, ``pv.porous_table`` or ``vapour.budget_file``: the CSV ``table,x,y,speed,direction,k,un2,k_slab``, one row per table at the end of a steady run (:ref:`pv-table-wind`): the table's centre (m); the horizontal wind speed (m/s), the direction it blows to (degrees counter-clockwise from x, in (−180, 180], as ``bc.inflow_direction``) and :math:`k` (m²/s²) at the table's axis; and the means of :math:`|U|u_n` and :math:`k` (m²/s²) over the slab the table stands in. With ``pv.type`` ``panels`` or ``porous`` and either ``pv.layout``; needs ``pv.pitch``. Refused without ``steady.stage`` and with ``steady.stage = unsteady``.
    * - ``pv.porous_table``
      - required with ``porous``
      - A readable file (:ref:`pv-porous`): one line ``geometry tilt pitch chord clearance`` (degrees, m), which must agree with the inputs to 1e-6 (``pv.tilt`` or ``pv.tracker_angle``, ``pv.pitch``, ``pv.chord`` and the low edge's height), and one line ``angle K_n K_t K_z C_h`` per wind angle; comma or white-space separated, ``#`` comments. The angles ascend in [0, 180] degrees; :math:`K_n`, :math:`K_t` and :math:`C_h` in [0, 10⁴], :math:`|K_z|` ≤ 10⁴. At least one angle. With ``pv.theta_mode = energy_balance`` and ``pv.emissivity = 0`` every angle needs :math:`C_h` > 0. A relative path is taken from the directory the run starts in. The coefficients are not in a checkpoint and may change on a restart; the geometry may not. Refused unless ``pv.type = porous``.
@@ -1713,6 +1822,39 @@ and written to the plotfile as ``qv``. Any ``vapour.*`` key other than ``vapour.
        ``iterations,converged,residual,reference,ground,transpiration,outflow,imbalance,qv_min,qv_max,rh_max``
        (:doc:`vapour`, Budget). The file is opened before the flow's iterations: a path that cannot be written
        stops the run there.
+
+.. _inputs-mast:
+
+``mast``
+--------
+
+See :doc:`mast_relaxation`. The solved u and v relax towards wind profiles measured at stations. Read with a steady
+stage only. Without ``mast.profile_files`` the term is absent, and the other ``mast.*`` keys are refused. All of them
+may change on a restart.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 62
+
+   * - Input
+     - Default
+     - Range and meaning
+   * - ``mast.profile_files``
+     - none
+     - 1 to 100 different file names, one per station. A file holds ``x y`` (m, the run's coordinates), then one line
+       ``z u v`` per height (m above ground, m/s), lowest first; ``#`` starts a comment. Heights above 0 and at most
+       5000 m, u and v from -150 to 150 m/s, the station inside the domain and no two at one place. The run stops when a
+       station reaches no point of the mesh. Refused with ``steady.stage = none`` or
+       ``unsteady``, with ``nest.names`` and with ``terrain.representation = immersed_forcing`` or ``hybrid``.
+   * - ``mast.time_scale``
+     - ``30``
+     - From 1 to 1e6 (s): the relaxation time :math:`\tau` where the stations' weights add up to 1 or more.
+   * - ``mast.horizontal_radius``
+     - ``500``
+     - From 1 to 1e6 (m): :math:`R_h`. The weight is 0.78 at this distance from the station and 0.37 at twice it.
+   * - ``mast.vertical_radius``
+     - ``25``
+     - From 1 to 1e4 (m): :math:`R_z`, the same below the lowest and above the highest measured height.
 
 ``abl``
 -------
@@ -1864,6 +2006,21 @@ See :doc:`turbulence_model`. Read with the SIMPLEC stage only.
      - 0 (off) or finite, ≥ 0.01 and ≤ 10: :math:`C_r` of the cap :math:`\nu_t \le C_r k/S`, applied to the new
        :math:`\nu_t` before ``turb.nut_relax`` (:ref:`nut-cap`). 0.309 is about :math:`C_{\mu 0}^2` (the log-layer
        value) for the default ``turb.Cmu0``.
+   * - ``turb.realizability_low``
+     - ``0``
+     - 0 (off) or finite, ≥ 0.01 and < ``turb.realizability``: the cap's constant falls smoothly from
+       ``turb.realizability`` to this value where the closure's uncapped :math:`P/\varepsilon` rises from
+       ``turb.realizability_ramp_start`` to ``turb.realizability_ramp_end`` (:ref:`cap-ramp`). Refused as a key with
+       no effect without ``turb.realizability`` > 0.
+   * - ``turb.realizability_ramp_start``
+     - ``1.5``
+     - Finite, ≥ 1 and ≤ 100: :math:`P/\varepsilon` up to which the cap is that of ``turb.realizability``, bit for bit.
+       Refused as a key with no effect without ``turb.realizability_low`` > 0.
+   * - ``turb.realizability_ramp_end``
+     - ``2.5``
+     - Finite, > ``turb.realizability_ramp_start`` and ≤ 100. With the two constants the ramp must keep
+       :math:`C_r(x)\sqrt{x} > C_{\mu 0}^2` from its start on (so the start must exceed 1.0023 with 0.309), or it
+       changes the steady state of neutral flat ground and the run aborts (:ref:`cap-ramp`). Refused as a key with no effect without ``turb.realizability_low`` > 0.
    * - ``turb.long_tail_length``
      - ``0``
      - 0 (off) or finite and > 0 (m): the asymptotic length :math:`\lambda` of the ECMWF long-tail functions. In
@@ -2048,6 +2205,18 @@ writes them and stops; the other ``steady.*`` keys are then refused.
        numbers of 17 digits per probe (about 110 bytes), so 2500 probes over 1500 iterations make about 0.4 GB. Aborts with
        ``steady.stage = unsteady`` (``unsteady.probes_file`` is that stage's key) and without a stage. The name
        must not be empty.
+   * - ``steady.plot_interval``
+     - ``0``
+     - 0 (off) or ≥ 1. A plotfile (``io.plot_file`` with the iteration number) after every iteration whose number in
+       the run's count is a multiple of this value, besides the plotfile at the end of the run; a last iteration
+       that is such a multiple is written once. The count goes on across a restart. The iteration does not read the
+       key: the last plotfile and the checkpoint are byte for byte those of the run without it. No checkpoint and
+       no turbulence plotfile are written at these iterations, so a run stopped from outside leaves the state of
+       the last multiple and cannot be restarted from it. The files are not deleted: one of a
+       200 × 200 × 53 mesh is about 150 MB. Needs ``io.write_plotfile = 1``. Aborts with grid sequencing
+       (``steady.sequencing = 1``), with ``nest.names`` (a joint run), with ``steady.stage = unsteady``
+       (``unsteady.plot_interval`` is that stage's key) and without a stage. A one-way patch
+       (``bc.nest_parent``) takes it.
    * - ``steady.switch_window``
      - ``20``
      - ≥ 1. Iterations below ``switch_residual`` before a switch to the next stage; no other switch within this many

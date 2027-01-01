@@ -2160,6 +2160,93 @@ the unit-test flags by ``tools/pv_porous_mutants.py`` (macOS arm64, AppleClang).
      - The rows' implicit coefficient the Picard one (half)
      - ``SinkAtEachFaceInAShearedWind``
 
+The one-line mutants of the wind at every PV table (``Source/PvTableWind.cpp``) and of its inputs
+(``Source/PvArray.cpp``), each run against ``PvTableWind.*`` and ``PvArray.*`` on two ranks with the unit-test flags by
+``tools/pv_table_wind_mutants.py`` (macOS arm64, AppleClang). All 25 are killed.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 6 50 44
+
+   * - Mutant
+     - Change
+     - Failing tests
+   * - PW1
+     - The value of the cell that holds the axis, not interpolated in x and y
+     - ``LinearWindAtTheAxis``
+   * - PW2
+     - No interpolation in the height
+     - ``FlatTable``, ``HeightAboveTheLocalGround``, ``LinearWindAtTheAxis``
+   * - PW3
+     - The heights above z = 0, not the local ground
+     - ``HeightAboveTheLocalGround``
+   * - PW4
+     - The lower column not wrapped with the cell
+     - ``AcrossTheSeamsOnce``
+   * - PW5
+     - The ghost cells of a side that is not periodic read
+     - ``BesideASideThatIsNotPeriodic``
+   * - PW6
+     - The point sampled on every box beside it
+     - ``AcrossTheSeamsOnce``, ``BelowTheFirstCellCentre`` and 4 more
+   * - PW7
+     - u_n along the facing direction
+     - ``BesideASideThatIsNotPeriodic``, ``FileHoldsOneRowPerTable`` and 3 more
+   * - PW8
+     - u_n by the sign of the panel's chord direction
+     - ``UniformWind``
+   * - PW9
+     - The slab as wide as the chord, not the pitch
+     - ``AcrossTheSeamsOnce``, ``BelowTheFirstCellCentre`` and 3 more
+   * - PW10
+     - Every cell the slab touches counted whole in the height
+     - ``AcrossTheSeamsOnce``, ``BesideASideThatIsNotPeriodic`` and 3 more
+   * - PW11
+     - No periodic images
+     - ``AcrossTheSeamsOnce``
+   * - PW12
+     - The speed in \|U\| u_n without w
+     - ``SlabMeansByTheCellsShares``, ``UniformWind``
+   * - PW13
+     - A flat table's slab without a thickness
+     - ``FlatTable``
+   * - PW14
+     - The direction the wind comes from
+     - ``DirectionIsWhereTheWindBlowsTo``, ``FileHoldsOneRowPerTable`` and 2 more
+   * - PW15
+     - The direction's -180 kept
+     - ``DirectionIsWhereTheWindBlowsTo``
+   * - PW16
+     - Un2 and k_slab exchanged in the file
+     - ``FileHoldsOneRowPerTable``
+   * - PW17
+     - A pitch below a table's horizontal run accepted
+     - ``FileHoldsOneRowPerTable``
+   * - PW25
+     - ``pv.table_wind_file`` with the name of ``pv.file`` accepted
+     - ``OptionsRangeChecks``
+   * - PW24
+     - A pitch larger than the domain accepted
+     - ``FileHoldsOneRowPerTable``
+   * - PW18
+     - An axis below the first cell centre not reported
+     - ``BelowTheFirstCellCentre``
+   * - PW19
+     - The cut slab's mean over its whole volume
+     - ``BesideASideThatIsNotPeriodic``
+   * - PW20
+     - ``pv.pitch`` of one row in the restart record
+     - ``RestartRecordHoldsTheInputsHash``
+   * - PW21
+     - ``pv.pitch`` not required for the one row's slab
+     - ``OptionsRangeChecks``
+   * - PW22
+     - ``pv.table_wind_file`` and ``pv.force_file`` the same file accepted
+     - ``OptionsRangeChecks``
+   * - PW23
+     - ``pv.pitch`` accepted with ``pv.layout = file`` alone
+     - ``OptionsRangeChecks``
+
 The one-line mutants of the PV array sweep's scripts (``Tests/Canonical_RANS/PV_Array_Sweep/pv_sweep.py``, S,
 ``pv_fit.py``, F, and ``pv_porous_table.py``, T) and of the porous array's comparison
 (``Tests/Canonical_RANS/PV_Porous_Array/pv_porous_compare.py``, C), each run against that script's ``selftest`` in a
@@ -2322,9 +2409,9 @@ varies along x were added. S31 is the density the sweep's heat coefficient used 
 The one-line mutants of the moment table's reader (``tools/pv_moment_table.py``, R), each run against its unit tests
 (``tools/test_pv_moment_table.py``), and of the case's script
 (``Tests/Canonical_RANS/PV_Moment_Table/pv_moment.py``, M), each run against that script's ``selftest``, in a scratch
-copy by ``tools/pv_moment_mutants.py``. All 68 are killed. M22 and M23 survived a first run: a pitch that ends
-at cell centres and coefficients that need more than three digits were added to the self-test. M27 survived a first
-run: a case on finer cells was added to the made-up results. A script mutant counts as killed only when the self-test
+copy by ``tools/pv_moment_mutants.py``. All 87 are killed. M2, M23 and M27 survived a first run: a
+file with a table too many, coefficients that need more than three digits and a case on another mesh were added to
+the self-test. A script mutant counts as killed only when the self-test
 reports a failed expectation.
 
 .. list-table::
@@ -2401,20 +2488,22 @@ reports a failed expectation.
      - The command line prints F_x as F_z
    * - R34
      - The listing prints C_X twice
+   * - R35
+     - A file with the two run columns on some lines accepted
+   * - R36
+     - A slab wind of zero in a run column accepted
+   * - R37
+     - The two run columns exchanged
    * - M1
-     - The slab from the axis, not the low edge
+     - The tables in the file's order
    * - M2
-     - The slab's half height by the cosine
+     - A file with a table missing accepted
    * - M3
-     - A negative angle's slab upside down
+     - A file without the column accepted
    * - M4
-     - The slab's \|U\| u without w
+     - A table at another place accepted
    * - M5
-     - The slab's speed squared, without the sign of u
-   * - M6
-     - The slab over the next row's pitch
-   * - M7
-     - The slab's top edge included one layer more
+     - The layers above 3 m growing by 1.2
    * - M8
      - The moment with the file's sign
    * - M9
@@ -2435,8 +2524,6 @@ reports a failed expectation.
      - The first row class from row 2
    * - M17
      - The table's angles in the order of the cases
-   * - M18
-     - No excluded range about a flat table
    * - M31
      - A case with an oblique wind in the table
    * - M32
@@ -2458,17 +2545,328 @@ reports a failed expectation.
    * - M30
      - A NaN difference not counted
    * - M27
-     - A case on finer cells in the table
-   * - M19
-     - The flat table's range from the widest angles
+     - A case on another mesh in the table
    * - M20
      - The geometry line with the pitch before the chord
    * - M21
      - The reference value from the nearest cell below
-   * - M22
-     - A column half inside the pitch counted whole
+   * - M35
+     - The solver's verdict alone
+   * - M36
+     - A held residual norm of twice the bound
+   * - M37
+     - The held residual norm over the whole run
+   * - M38
+     - A short log's residual norm held
+   * - M39
+     - A column of cells closed by its near edge
+   * - M40
+     - A NaN in the held residual norms passed over
+   * - M41
+     - The residual norm held for half as long
+   * - M42
+     - A missing case of the table accepted
+   * - M43
+     - A wrong count of closed faces accepted
+   * - M53
+     - Closed faces along the rows accepted
+   * - M44
+     - The layers of the table's mesh on every mesh
+   * - M45
+     - The angle's sign reversed in the keys
+   * - M46
+     - The pressure solve's limit left out on the finest cells
+   * - M47
+     - Every row with the first row's wind
+   * - M48
+     - Every row with the first row's load
+   * - M49
+     - The reference speed at 9 m
+   * - M50
+     - Another axis height in the geometry line
+   * - M51
+     - A table 0.4 m from its place accepted
+   * - M52
+     - A lone angle at the high end kept
+   * - M54
+     - The interior rows' slab wind from the first of them
+   * - M55
+     - The slab wind over the inflow's speed, not its square
    * - M23
      - The table's coefficients written with 3 digits
+
+The one-line mutants of the torsion tool (``tools/pv_torsion.py``), each run against its unit tests
+(``tools/test_pv_torsion.py``) in a scratch copy by ``tools/pv_torsion_mutants.py``. All 80 are killed. T9, T11, T30, T34, T52
+and T62 survived a first run: a static angle on another line below the commanded one, a table that rests where two
+lines meet, a level moment in a wind that turns round, a wind 9° off the back and the damper's share of the tube's
+moment were added to the tests.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 8 92
+
+   * - Mutant
+     - Change
+   * - T1
+     - The damping of the structure left out of the motion
+   * - T2
+     - The wind's damping left out of the motion
+   * - T3
+     - The wind's damping with the other sign
+   * - T4
+     - The wind's damping without the relative speed's part
+   * - T5
+     - The wind's damping without the cosine
+   * - T6
+     - The larger damping where two lines meet
+   * - T7
+     - The static angle at the end of its line
+   * - T8
+     - A table without a static angle held at the end of its range
+   * - T9
+     - The static angle sought upwards only
+   * - T10
+     - The divergence factor on the wind's square
+   * - T11
+     - The flatter line at an angle of the table
+   * - T12
+     - A jump not seen
+   * - T13
+     - The line across an excluded range counted
+   * - T14
+     - An angle inside an excluded range accepted
+   * - T15
+     - The width's ratio not squared
+   * - T16
+     - The change of UN2 left out of the curve
+   * - T17
+     - The curve not put on the commanded angle's UN2
+   * - T18
+     - Own_width without the width
+   * - T19
+     - Turning without the change of UN2
+   * - T20
+     - Every table on the first row class's line
+   * - T21
+     - Euler steps in place of Runge-Kutta
+   * - T22
+     - The middle of a step at its start
+   * - T23
+     - The gusts' variance not kept
+   * - T24
+     - The gusts' time scale halved
+   * - T25
+     - The gusts start at rest
+   * - T26
+     - A table's series by its place in the file
+   * - T27
+     - The seed not used
+   * - T28
+     - One gust held through the run
+   * - T29
+     - A gust's load linear in the wind
+   * - T30
+     - A gust that turns the wind round loads the table as before
+   * - T31
+     - The mirrored table's range not checked
+   * - T32
+     - A table that leaves its range not reported
+   * - T33
+     - The peak from the last step
+   * - T34
+     - The tube's moment without its sign
+   * - T35
+     - A wind onto the back taken as one onto the front
+   * - T36
+     - The gust's k at the axis
+   * - T37
+     - The ratio on k, not its root
+   * - T38
+     - The peak wind without the peak factor
+   * - T39
+     - The peak from the mean wind
+   * - T40
+     - The load without the half
+   * - T41
+     - The load with one chord
+   * - T42
+     - The moment table's length for the farm's
+   * - T43
+     - The arm in chords taken as metres
+   * - T44
+     - The critical damping without the inertia
+   * - T45
+     - A negative damping not reported
+   * - T46
+     - A moment above the capacity not reported
+   * - T47
+     - Another array's geometry accepted
+   * - T48
+     - Upwind and downwind exchanged
+   * - T49
+     - Upwind not turned with the wind
+   * - T50
+     - A table beside the wind's path shelters
+   * - T51
+     - The azimuth from x
+   * - T52
+     - A wind onto the back called oblique
+   * - T53
+     - A missing gust constant accepted
+   * - T54
+     - A gust constant without effect accepted
+   * - T55
+     - A time step longer than the period allows accepted
+   * - T56
+     - A table's own values not checked
+   * - T57
+     - A table's own values not used
+   * - T58
+     - A NaN in the wind file accepted
+   * - T59
+     - A table twice in the wind file accepted
+   * - T60
+     - The angle's slope from the line below
+   * - T61
+     - The margin with the slope per unit of the curve
+   * - T62
+     - The tube's moment without the damper's
+   * - T63
+     - The output's commanded angle from the command line
+   * - T64
+     - A last list entry of --first-tables left out
+   * - T65
+     - The wind's damping with the slope of a table that turns its slab
+   * - T66
+     - The motion's wind damping without the slab wind at the angle
+   * - T67
+     - The load taken as linear between the moment table's angles
+   * - T68
+     - A table without a moment never leaves its angle
+   * - T69
+     - A table without a moment leaves to the flatter side
+   * - T70
+     - A table without a moment has no limit
+   * - T71
+     - The time step not checked against what the tables met
+   * - T72
+     - The time step's check without the wind's damping
+   * - T73
+     - The time step's check without a moment that falls
+   * - T74
+     - The time step's check without the wind that turns round
+   * - T75
+     - The lowest angle met not kept
+   * - T76
+     - A mean wind above a jump not reported
+   * - T77
+     - A peak wind above a jump not reported
+   * - T78
+     - An input file overwritten by the output
+   * - T79
+     - Tables that stand end to end shelter each other
+   * - T80
+     - An empty name of a file of tables taken as none
+
+The one-line mutants of the patch of resolved tables (``Tests/Canonical_RANS/PV_Torsion_Patch/pv_patch.py``), each run
+against its self-test in a scratch copy by ``tools/pv_patch_mutants.py``. All 45 are killed.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 8 92
+
+   * - Mutant
+     - Change
+   * - L1
+     - The load turns the table the other way
+   * - L2
+     - The twist left in radians
+   * - L3
+     - The twist added to the last angle
+   * - L4
+     - Every table given the first one's angle
+   * - L5
+     - The loop ends when one table has settled
+   * - L6
+     - A loop of one run accepted
+   * - L7
+     - A loop that goes round not seen
+   * - L8
+     - An angle outside the moment table's not seen
+   * - L9
+     - A load that is not a number accepted
+   * - L10
+     - One run more than allowed
+   * - L11
+     - The low edge's height without the half
+   * - L12
+     - A negative angle lifts the low edge
+   * - L13
+     - Every table at the first row's place
+   * - L14
+     - The moment with ``pv.force_file``'s sign
+   * - L15
+     - The moment per unit density
+   * - L16
+     - ``stiff`` compares the last run with itself
+   * - L17
+     - ``stiff`` accepts a single run
+   * - L18
+     - ``stiff`` leaves the slab wind out
+   * - L19
+     - ``same`` compares the first runs
+   * - L20
+     - ``same`` leaves the angle out
+   * - L21
+     - The layouts put together by the tables' numbers
+   * - L22
+     - The layouts' loads left out
+   * - L23
+     - ``compare`` accepts any status
+   * - L24
+     - ``compare`` accepts a run that is not steady
+   * - L25
+     - ``compare`` does not count a twist outside
+   * - L26
+     - One tolerance for both curves
+   * - L27
+     - A relative difference that is a NaN accepted
+   * - L28
+     - A difference over a thousandth of the size
+   * - L29
+     - Every run at the commanded angle
+   * - L30
+     - The deck left out of the stamp
+   * - L31
+     - The keys left out of the stamp
+   * - L32
+     - The executable left out of the stamp
+   * - L33
+     - ``--force`` without effect
+   * - L34
+     - ``compare`` accepts a file without a case
+   * - L35
+     - A loop still moving collected as converged
+   * - L36
+     - The loop ends across a change of the closed faces
+   * - L37
+     - The start left at the commanded angle
+   * - L38
+     - The count of closed faces not checked
+   * - L39
+     - Every loop allowed to go round
+   * - L40
+     - Every run counted as one of the cycle's
+   * - L41
+     - A cycle found by the runs' next angles
+   * - L42
+     - ``turned`` accepts the same load
+   * - L43
+     - ``turned`` accepts the same closed faces
+   * - L44
+     - ``turned`` accepts a wrong count of closed faces
+   * - L45
+     - ``compare`` leaves the loop from 20 degrees without a verdict
 
 The one-line mutants of the MOST friction-velocity solve with a heat flux (``Source/SurfaceLayer.cpp``), each run
 against ``SurfaceLayer.*`` on two ranks with the unit-test flags by ``tools/most_ustar_mutants.py`` (macOS arm64,
@@ -3027,6 +3425,16 @@ Current tests
        reaches the θ flux through the ground and the ghost fill but not :math:`u_*`, :math:`L` or :math:`k_w`; that
        path is checked column by column by the unit test ``EachColumnTakesItsOwnFlux``. The refusals name their
        inputs.
+   * - ``mast_column_clean``, ``mast_column``, ``mast_column_profile``, ``mast_column_profile_detects_change``,
+       ``abort_mast_file_missing``, ``abort_mast_station_outside``, ``abort_mast_no_reach``, ``abort_mast_ranges``,
+       ``abort_mast_no_files``, ``abort_mast_no_stage``, ``abort_mast_unsteady``,
+       ``abort_mast_nests``, ``abort_mast_hybrid``
+     - The relaxation towards measured profiles (:doc:`mast_relaxation`, ``Tests/Canonical_RANS/Mast_Column``). A laminar
+       column that one mast's wind drives, 2 ranks, against the closed form: the largest error is 2.3e-3 m/s (second
+       order in the cell height; 3e-3 allowed), and the same check against a 3 % longer time scale fails (expected). The
+       refusals name their inputs. The rate and target at every u and v point over a hill, the source, the diagonal, periodic
+       sides, a station out of reach and the file format are the unit tests ``MastRelaxation.*``. Each of the 74 one-line mutants of
+       ``tools/mast_mutants.py`` is caught.
    * - ``vapour_clean``, ``vapour_plate``, ``vapour_plate_profile``, ``vapour_plate_profile_detects_change``,
        ``vapour_plate_budget``, ``vapour_plate_budget_detects_change``, ``vapour_plate_map``,
        ``vapour_plate_map_budget``, ``vapour_plate_chk``, ``vapour_plate_restart``, ``vapour_plate_restart_same``,
@@ -3063,14 +3471,49 @@ Current tests
        reader returns the file's points bit for bit and a moment linear in the angle exactly between them (a
        nearest-point reader fails), refuses an angle outside the range or inside an excluded range with the file's
        name and the angle, mirrors a wind onto the back, and refuses files that are not tables, naming the line. The script's
-       closed forms: the slab's mean of \|U\| u_n in a sheared wind, in a row's own pitch, for a pitch that ends at
-       cell centres and for the two-layer slab at 5°; the moment's sign and the centre of pressure of a point force
+       closed forms: the solver's per-table files put in the order of the rows, with a file that is not one refused; the
+       files of node heights; the moment's sign and the centre of pressure of a point force
        at both signs of the angle; the table from made-up results, with the excluded ranges about the flat table
-       and about a case that is not steady, and a made-up log's iterations, residual and steady verdict. The stored table is the one the stored results give, and read back it
-       gives each run's first-row moment and force and the interior rows' coefficients (1e-8; 4.1e-10 measured). The
+       and about a case that is not steady; a made-up log's iterations, residuals and steady verdict, with a run steady by
+       its held residual norm; the closed width at five angles and on three meshes. The stored table is the one the
+       stored results give, and read back it gives each run's first-row moment and force and the interior rows' coefficients (1e-8; 4.6e-10 measured). The
        25° deck for 30 iterations on 1, 2 and 4 ranks gives the same rows (1e-6; the 10 digits written agree); the
        same comparison against the stored steady rows reports a difference in a load or in the slab's wind. Nightly: 25° and −25° to the steady verdict
        give the stored rows (1e-4). The other cases are run by hand (README).
+   * - ``pv_torsion_selftest`` (unit), ``pv_torsion_solver_file``
+     - The torsion of the tables (:ref:`pv-torsion`), registered when Python has numpy. Against closed forms: the static
+       twist and the divergence speed for a moment linear in the angle; the frequency and the logarithmic decrement of a free
+       decay; the amplitude and phase of the answer to a harmonic moment, with the error at half the step 1/16; the
+       wind's damping against the moment on the relative wind; the variance and the correlation of the gust series
+       (fixed seed), and the variance of the angle under them (4 %). The mirror image for a wind onto the back, the row classes,
+       a wind above a jump, the longest time step, every range check and refusal. In a farm of 1000 tables the front row's tables have the answer they have alone,
+       with each gust type. The second test runs the tool on the wind file that ``pv_moment_short_np4`` writes.
+   * - ``pv_patch_selftest``, ``pv_patch_stored_compare``, ``pv_patch_clean``, ``pv_patch_stiff``, ``pv_patch_stiff_collect``,
+       ``pv_patch_stiff_same_loads``, ``pv_patch_rows``, ``pv_patch_layouts``, ``pv_patch_turned_run``, ``pv_patch_turned``; nightly: ``pv_patch_u030``,
+       ``pv_patch_u030_collect``, ``pv_patch_u030_stored``
+     - Resolved tables that turn (:ref:`pv-patch`, ``Tests/Canonical_RANS/PV_Torsion_Patch``). The script's closed
+       forms: a moment linear in the angle ends the loop at the exact twist, from below and from above; a load that jumps
+       ends in ``cycle``, one that grows in ``left_range``; the faces a table closes on either side of an angle where they
+       change; a loop that would end across such a change goes on; made-up runs with a wrong count of closed faces, a loop
+       that has not settled and files without a case are refused. The stored loops end as recorded (three winds, one of them in
+       a cycle, which gets no verdict) and the first row is within the tolerances set before the runs (with numpy). Two runs of 30 iterations on 4 ranks with tables too stiff to turn have the same loads (1e-5), and the same tables
+       from ``pv.layout = rows`` have the loads and winds of those from ``pv.file`` (1e-6; 2e-8 measured, with
+       ``simplec.pressure_reltol`` = 1e-6 in both). Tables at 14°, 12° and 13.5° close other faces, each at its own angle's,
+       and every row's moment differs by at least 5 %. Nightly: the loop at the lower wind to its end gives the
+       stored numbers (1e-3).
+   * - ``pv_wind_selftest``, ``pv_wind_panels_ranks``, ``pv_wind_porous_ranks``, ``pv_wind_hill_ranks``,
+       ``pv_wind_panels_plotfile``, ``pv_wind_porous_plotfile``, ``pv_wind_plotfile_detects_change``,
+       ``pv_wind_porous_force`` (regression only), ``abort_pv_table_wind_no_stage``, ``abort_pv_table_wind_unsteady``,
+       ``pv_wind_file_layout``, ``pv_wind_file_layout_off``, ``pv_wind_file_layout_same_flow``, ``abort_pv_table_wind_pitch``
+     - The wind at every PV table (:ref:`pv-table-wind`), in the files that ``pv_moment_short_np*``,
+       ``pv_porous_short_np*``, ``pv_porous_hill_short_np*`` and ``pv_porous_coarse`` write. The files of 1, 2 and 4
+       ranks agree (1e-6) for eight resolved trackers, ten porous rows and the 600 tables on the hill. The check's
+       own loops over the plotfile of the first two give every number of the file (1e-10; 1.4e-15 measured); the same
+       check with a pitch of 5.9 m instead of 6 m fails (expected). At the coarse porous array's steady state
+       :math:`\tfrac{1}{2} A K_n \sum_t \overline{|U|u_n}(t)` is the force the solver put on the array within 3 %
+       (1.4 % low: the solver applies the force at the faces). The refusals without a stage, in an unsteady run and
+       with one name for both files name the inputs. Six turned tables from ``pv.file`` for 5 iterations give the same
+       plotfile with and without the file (zero tolerance), and a pitch below their horizontal run is refused.
    * - ``pv_sweep_selftest``, ``pv_sweep_fit_selftest``, ``pv_sweep_relations``, ``pv_sweep_clean``,
        ``pv_sweep_short_np3``, ``pv_sweep_short_np3_row``, ``pv_sweep_short_np2``, ``pv_sweep_short_np2_row``,
        ``pv_sweep_short_same``, ``pv_sweep_short_same_detects_change``; nightly: ``pv_sweep_base_np1``, ``pv_sweep_base_np2``, ``pv_sweep_base_np4`` (each
@@ -3832,6 +4275,20 @@ Current tests
        ``mean`` not passed on in ``sample``, in ``check``, in ``rushil.py compare``. ``rushil.py plot --mean`` is
        not run (it needs matplotlib). The Hill 5 and Askervein comparisons of :ref:`urans-time-mean` are not
        CTests. Label ``regression;smoke``; double only.
+   * - ``rt_steady_hill2d_plot_interval``, ``abort_steady_plot_interval_negative``,
+       ``abort_steady_plot_interval_no_plotfile``, ``abort_steady_plot_interval_sequencing``,
+       ``abort_steady_plot_interval_no_stage``, ``abort_steady_plot_interval_unsteady``,
+       ``abort_steady_plot_interval_joint``
+     - ``steady.plot_interval`` on the steady 2-D hill (``check_plot_interval.py``, 2 ranks): 12 iterations with an
+       interval of 5 leave the plotfiles of iterations 5, 10 and 12, and with 4 those of 4, 8 and 12 (the last
+       iteration once); the plotfile of iteration 10 is byte for byte the last one of a 10-iteration run; the last
+       plotfile and the checkpoint's fields are byte for byte those of the run without the key; five iterations and
+       a restart to 12 with an interval of 4 write the plotfiles of iterations 8 and 12, and that of iteration 8 is
+       byte for byte the straight run's. Mutants that fail:
+       the last iteration written twice; the plotfile one iteration late; five of the six
+       refusals removed, one at a time (the one without a stage is the check every ``steady.*`` key has). The six refusals: a negative value,
+       ``io.write_plotfile = 0``, grid sequencing, no stage, the unsteady stage and a joint run. Label
+       ``regression;smoke``.
    * - ``rt_steady_hill2d_probes``, ``abort_steady_probes_with_unsteady``, ``abort_steady_probes_missing``,
        ``abort_steady_probes_empty``
      - ``steady.probes_file`` on the steady 2-D hill with the four
@@ -4039,9 +4496,51 @@ Current tests
        hand, the pressure force of a known slope over level and sloping ground, the download's cut-out, each value
        written into the parent checkpoint (two boxes, ghosts and other fields untouched), the force file's layout, the
        three decks and their maps, that every key is in ``Tests/inputs_reference``, the comparison of a log-law patch,
-       the order of the runs, what is run again after a change, the stop of a stalled patch, a stopped tool taking the
-       solver with it, and the refused options. Registered when Python has numpy, scipy and PyYAML. Label ``unit``. Each
-       of the 59 one-line mutants of ``tools/hrrr_case_mutants.py`` fails it.
+       the order of the runs, what is run again after a change, a stopped tool taking the
+       solver with it, the patch that STEER does not declare steady (the frozen and the stalled stop and their limits
+       on rows of a log, by hand; the three states compared, and four for a run that ended between two; the columns
+       counted on plotfiles with 3, 4 and 5 of 400 columns moved by a known amount on either side of each limit, a
+       wind turned by 10° at one speed, 1 % kept and more not; a patch stopped, one that ran to its last iteration,
+       a converging one left alone, a steady one, one whose verdict is in the log as it would be stopped; the states
+       deleted and the compared one kept by its number; states that cannot be read; ``--compare`` of a stopped patch
+       refused; a solver without ``steady.plot_interval``; rows of another sweep; the outcome removed when an
+       earlier step is run again; a log row with a share of cells after :math:`r`), the base of the hold (``--hold-floor``: boundary layers of 40 and 900 m with floors of 300, 120
+       and 0 m, by hand; the daytime mixing keeps HRRR's height), the ground of a stable hour (``--stable-surface``:
+       :math:`\theta_s` by hand from 280 and 285 K at 85 kPa with vapour, the deck's keys, the heat flux in daytime and
+       with ``heat_flux``, a cut-out without the ground temperature refused, the download's name of that field), and
+       the refused options. Registered when Python has
+       numpy, scipy and PyYAML. Label ``unit``. Each of the 117 one-line mutants of ``tools/hrrr_case_mutants.py`` fails
+       it.
+   * - ``hrrr_hours_selftest``
+     - ``tools/make_hrrr_hours.py`` on the cut-outs, terrain and plotfiles of ``hrrr_case_selftest``, with a stand-in for
+       ``mpiexec``: no network and no STEER. The hours of ``--first`` (across midnight, with a lead of 2) and of
+       ``--cycle``; one terrain download shared by the hours; one mesh for boundary layers of 2900 m and 900 m (48
+       layers, where the shallow hour alone has 44); the mass-consistent deck (the patch's mesh, faces and parent, no
+       stage, no key that needs one, every key in ``Tests/inputs_reference``) and its absence from
+       ``make_hrrr_case.py``; a set-up that stopped going on; ``--hold-floor`` and ``--stable-surface`` in every hour, and a folder of before the
+       options going on only with ``--hold-floor 0 --stable-surface heat_flux``; the refused options. Three hours of which one is steady,
+       one stalls and one aborts: the mass-consistent wind of every hour before the first solve (the order of the runs,
+       and the table as the first solve finds it), then every patch in order, the verdicts, iterations and notes of the
+       table, the solved wind in the steady hour's row and the first wind kept in the other two; a stopped patch with
+       1 % of its columns moving (steady with care, its wind in the row, the count in ``moving`` and the note) and
+       one with more (not steady, run again with ``--retry``); a kept patch that could not be compared; an hour run
+       before the outcome file existed; a row kept from before the ``moving`` column; a run stopped between
+       the stages (the next one only solves); an hour that reaches its last
+       iteration; a patch with no verdict; a failed parent (no wind, the next hour is run); a failed mass-consistent
+       run and its ``--retry``; what is run again (nothing, the stopped hour with ``--retry``, the hour of an edited
+       deck, an hour finished from its own folder); a parent that fails when run again (the older parent is not used);
+       errors that are not refusals, in a parent, in a solve and in the comparisons (the other hours are run); an hour that another process
+       runs (no row, the sequence stops); a damaged row and a damaged request file; a row written whole; files of an
+       earlier run of the hour deleted; a stalled patch whose launcher exits with 0; a patch that diverged (aborted, not
+       marked as done) and the last verdict of a log; ``--retry`` of a steady patch that was not compared; an hour that
+       another process runs keeps its files and the table its rows, also when it is taken between the stages; a run
+       stopped in an hour that is run again, and in a solve (the first wind is not made again); the table written
+       whole; an hour folder that is not whole and a damaged ``case.json`` refused before any run; no launcher (the
+       signal handlers as before); hours kept from other cut-outs (two
+       meshes refused); one run at a time; the exit status, also through the command itself, and ``--table`` (it
+       writes the csv); the divergence in the row's note; the comparison of the mass-consistent wind (its own plotfile,
+       log and file, and the numbers returned). Registered when Python has numpy, scipy and PyYAML. Label ``unit``. Each
+       of the 112 mutants of ``tools/hrrr_hours_mutants.py`` fails it.
    * - ``hybrid_width_selftest``
      - ``tools/hybrid_width.py``: the envelope against a direct loop over each node's square (cut and periodic
        faces), zero width giving the terrain, the envelope never above the terrain, the closed form on a ramp
@@ -4219,6 +4718,10 @@ Current tests
        meets the closed forms the YAML file asks for (``fast``: its plotfile equals that of a hand-written deck byte
        for byte). Not on Windows; registered only when the configure's Python
        has PyYAML and numpy.
+   * - ``rt_station_matching_*``
+     - ``Tests/Infrastructure/Station_Matching``, four parts on 2 ranks: ``one``, ``fast``, ``spread`` and ``uniform``. Stations sampled from a run
+       of a known wind over a hill, one held out; ``tools/make_station_run.py``'s matching finds that wind again (0.5 % and 0.5
+       degrees), and stations that report one wind start the run of that wind (1 %). Label ``regression``.
    * - ``rt_library_hill``
      - The wind library (``Tests/Infrastructure/Library_Hill``, :doc:`case_setup`): a hill sweep of five
        directions on 2 ranks; libraries of 260/280 and 265/275 degrees blended at 270 against the 270 run (more
@@ -4308,6 +4811,16 @@ Current tests
        statement each, in a scratch copy; each fails it: R1 to R20, R68 and R69 the WRF reader, R21 to R23 the request, R24 to R30
        the wind between the model's points, R31 to R44, R59 and R62 to R67 the folders, R45 to R58, R60 and R61 the finished
        runs, R70 to R91 the factor.
+   * - ``steer_station_runs_selftest``
+     - ``tools/steer_library/station_runs.py`` and ``tools/make_station_run.py`` (:doc:`case_setup`), with a stand-in for STEER
+       whose wind has a closed form that changes with the direction (35 tests). The height step and the weights against values worked by hand;
+       stations with one wind at three heights give the deck of ``make_steer_case.py`` for it, byte for byte; the rasters, true
+       north, and what is refused before a folder is written. The next driving wind against closed forms and a search over
+       every angle. Stations sampled from a known run give back its driving wind, for one wind and for a spread one; stations
+       held out, the limit on the runs, runs made elsewhere, runs that fail, are not steady or were
+       given other arguments, damaged files, and the command. Needs PyYAML and
+       numpy. Label ``unit``. ``tools/station_runs_mutants.py`` runs the test without a mutant first, then 100 mutants of one
+       statement each, in a scratch copy; each fails it.
    * - ``steer_north_selftest``
      - Latitude and longitude points, EPSG:4326 grids and directions from true north: ``wind.direction_north`` of the
        case tool, and ``tools/steer_library/geographic.py`` with the options ``--point-coordinates``,
@@ -4372,6 +4885,16 @@ Current tests
        field's top speed checked before the grids, the byte-order mark, an empty ``.prj``), G75 to G79 the
        command line. All 95 are killed. One more (the archive's system byte left to the platform) is
        equivalent on Linux and macOS and is not in the table.
+   * - ``steer_turbulence_selftest``
+     - ``tools/steer_library/turbulence.py`` and ``jsongrid.py`` and the options ``--turbulence``, ``--turbulence-column``,
+       ``--uv`` and ``--formats json`` of ``tools/make_steer_library.py`` (:doc:`case_setup`), on the hand-written two-sector library
+       with three heights out of order and a :math:`k` that peaks at another height in each sector (16 tests).
+       :math:`\sqrt{2k/3}` of known values, in m/s and mph. The column maximum of a blend, where the mean of the two sectors' maxima would differ, and
+       of a profile with its peak inside the column. The components against the closed form, against speed and direction, from true
+       north, on geographic cells and for the vector mean of an ensemble. The JSON file against one written by hand from
+       WindNinja's ``write_json_Grid``, and value for value against the ``.asc`` grid. The default files unchanged, the ``.atm``, and the refused
+       options with no file written. Needs PyYAML and numpy. Label ``unit``. ``tools/turbulence_mutants.py`` runs the test without a
+       mutant first, then 36 mutants of one statement each, in a scratch copy; each fails it.
    * - ``steer_package_selftest``
      - What the Windows package adds to the tools (:doc:`packaging`), with a stand-in for STEER:
        ``make_steer_case.py --run`` (every direction in its folder, a failed step ends the run, finished directions
@@ -4383,10 +4906,10 @@ Current tests
        killed.
    * - ``steer_input_checker_selftest``, ``steer_case_selftest``, ``steer_dem_selftest``, ``steer_window_selftest``,
        ``steer_projects_selftest``, ``steer_site_selftest``, ``steer_library_selftest``, ``steer_ensemble_selftest``, ``steer_stations_selftest``, ``steer_forecast_selftest``,
-       ``steer_hourly_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
+       ``steer_hourly_selftest``, ``steer_station_runs_selftest``, ``steer_resume_selftest``, ``steer_fetch_selftest``,
        ``steer_gryning_selftest``, ``steer_jet_selftest``, ``steer_wind_grid_selftest``,
        ``steer_presets_selftest``, ``steer_slope_wind_selftest``, ``steer_stability_selftest``,
-       ``steer_landscape_selftest``
+       ``steer_landscape_selftest``, ``steer_vegetation_heights_selftest``
      - The Python unit tests of the deck checker (standard library only), the case set-up tool, the terrain
        download (on tiles made in the test, no network), the STEER window (offscreen; the tests of its pages
        skip without PySide6: they type wrong values into every field, open project files with wrong types in every setting, run a stand-in for steer that settles, diverges,
@@ -4427,7 +4950,10 @@ Current tests
        test and against GDAL's driver, the heights by hand from the fuel tables, the order of the rules, the canopy,
        the averages, the units and the refusals; the landscape GeoTIFF tests and the comparison with GDAL skip
        without rasterio, which the CI jobs do not have; ``tools/landscape_mutants.py`` runs 82
-       one-line mutants, all killed). The last thirteen need PyYAML and numpy. Label
+       one-line mutants, all killed), and the heights above the vegetation (``wind.height_above``, ``build --heights-above``:
+       the friction velocity of WindNinja's law by hand, the interpolation against a search of every point, columns of grass, of trees
+       and of a canopy, the refusals, and the file names and the words of every command; ``tools/vegetation_heights_mutants.py`` runs 56 one-line
+       mutants, all killed). The last fourteen need PyYAML and numpy. Label
        ``unit``.
        ``steer_case_selftest`` also checks that ``Tests/inputs_yaml_reference`` is what
        ``tools/make_steer_case.py --write-yaml-reference`` writes and that, uncommented, it is YAML holding every key
@@ -4674,6 +5200,70 @@ GoogleTest suite
        16 speeds from 0.1 to 10.7 m/s, q from −0.15 to −0.01 K m/s, z₀ from 0.1 mm to 1 m, first centres 0.5 and
        5 m, both stable functions and both floors (81 920 columns); every u* lies within 1e-10 (single 2e-3) of a
        root of the scan (any root where there are several). Both tests stop the run on ``main`` before December 2026 (the step u* − F/2).
+   * - ``SurfaceLayer.StableFrictionVelocityAtTheLargestFlux``
+     - Downward fluxes within 1e-5 to 1e-13 of the largest one the wind carries,
+       (4/27) θ₀ κ² U³ / (5 g d ln²((d + z₀)/z₀)), below and above it, for 8 winds from 0.5 to 3.1 m/s and z₀ of
+       0.01, 0.1 and 0.5 m (14 400 solves; first centre 0.5 m): every solve returns a u*, within 1 % of the double
+       root (2/3) κ U / ln, or above the largest flux at κ U / (ln + 500) to 1e-8. Without the stop on a residual at
+       round-off some of these solves end the run. The same fluxes with ``bc.surface_stable_limit = fold``: every
+       solve returns a u* within 1 % of the double root (without the direct root above the largest flux, solves
+       just above it do not converge). Skipped in single precision (the offsets need double).
+   * - ``SurfaceLayer.FrictionVelocityFloor``
+     - ``bc.surface_ustar_min``: at 1 m/s over z₀ = 0.1 m with q = −0.3 K m/s (above the largest flux, 0.095) u* is
+       κ U / (ln 6 + 500) without the limit and exactly 0.1 m/s with a limit of 0.1; 1/L, the drag u*²/U and the wall
+       k are those of 0.1. With q = −0.05 (u* = 0.20) and with the default 0 nothing changes, bit for bit. Neutral
+       at 0.2 m/s: 0.0458 becomes 0.1, 1/L stays 0. The key is read, and refused below 0, above 1 and as NaN.
+   * - ``SurfaceLayer.ZetaAtTheFold``, ``SurfaceLayer.StableLimitFold``, ``SurfaceLayer.StableLimitFoldSweep``
+     - ``bc.surface_stable_limit = fold``. The fold's z/L against a scan for the first minimum of the supported
+       wind (step 0.02 %): Businger–Dyer ln/10 and the kink (1 − ln)/5 under the floor 1, QNSE's first zero, 100
+       for ln = 11, to 3e-4. At 1 m/s over z₀ = 0.1 m with q = −0.3 K m/s (largest flux 0.0949): u* =
+       (2/3) κ U / ln 6 = 0.1525 (0.00082 with ``none``), the column's flux −0.0949, 1/L = ln 6 / 5; QNSE's u*,
+       flux and 1/L from the scanned fold. At q = ∓0.05 everything equals ``none`` bit for bit. Across 41 fluxes
+       from 0.5 to 1.5 of the largest one u* never rises and steps by less than 15 % (a factor above 100 with
+       ``none``). The sweep of ``StableFrictionVelocitySweep`` (81 920 columns): every u* is at or above the
+       fold's; a reduced flux equals the one that u* carries (0.2 %) and a kept flux has the upper root of
+       ``none``; more than 20 000 columns of each kind. The key is read; another value, and ``fold`` with a
+       neutral surface, stop the run naming it.
+   * - ``SurfaceLayer.FixedObukhovLength``
+     - ``bc.surface_stability = obukhov_length``. At 3 m/s over z₀ = 0.1 m with 1/L = 0.2 1/m: u* =
+       κ U / (ln + 5 d/L), the column's flux −u*³ θ₀/(κ g L) and 1/L in closed form; QNSE's ψ likewise. Given that
+       flux, the ``heat_flux`` kernel returns the same u* for 1/L = 0.2, 0.05, −0.5 and −0.02 with both stable
+       function sets. u* is linear in the wind speed (no fold), the wall k is raised when unstable, and at low wind
+       the flux stays finite. In a first cell 300 m deep with 1/L = 1 1/m, z/L is held at 100. The keys are read; a 1/L beyond ±1 1/m or NaN, a 1/L or its file with another
+       stability, a heat flux or ``fold`` with this one, and both keys together stop the run naming the key.
+   * - ``SurfaceTemperature.ZetaOfTheBulkRichardsonNumber``, ``.FrictionVelocityAndFlux``,
+       ``.LowWindUnderAColdGround``, ``.MapAndReferenceHeightOverSeveralBoxes``, ``.OptionsAndKeys``, ``.NeedsGravity``
+     - ``bc.surface_stability = surface_temperature``. z/L from the bulk Richardson number: Businger-Dyer's closed
+       form Ri_b ln/(1 − 5 Ri_b) for four roughness ratios, the bound of 100 at and above Ri_b = 0.2, and the
+       relation ζ D_h = Ri_b D_m² with the stability functions written out in the test, on both sides and with QNSE
+       coefficients for heat that differ from momentum's. On a flat column at 3 m/s: the log law and no flux when the
+       ground is as warm as the air; u*, 1/L and the flux in closed form for a ground 2 K colder; an independent
+       fixed-point solve of u*, θ* and 1/L for QNSE and for a warmer ground; the wall k raised when unstable; and
+       the ``heat_flux`` kernel given the column's flux returns the same u* and 1/L. Under a ground 3 K colder, u*
+       and the downward flux fall with the wind from 12 to 0.2 m/s, with u* = κ U/(ln + 500) past the critical
+       Richardson number, and the u* limit applies. A map over four boxes with a wind and an air temperature that
+       differ by column and a reference height between two cell centres: each column has the closed form of its own
+       data. The keys are read; a temperature outside 150 to 400 K or NaN, a temperature or its file with another
+       stability, a heat flux or ``fold`` with this one, both keys together and zero gravity stop the run naming
+       the key.
+   * - ``surface_temperature``, ``surface_temperature_check``, ``surface_temperature_map``,
+       ``surface_temperature_map_check`` (and two ``_detects_change``), ``abort_temperature_*``
+     - ``Tests/Canonical_RANS/Surface_Temperature``: a flat boundary layer with θ solved from 300 K, 40 iterations on
+       2 ranks, with a ground at 299.5 K and with a map θ_s = 299 + 0.02 x (colder than the air upstream, warmer
+       downstream). In every ground column of the turbulence plotfile u* equals κ U / D_m and ``surface_heat_flux``
+       equals −u* κ (θ − θ_s)/D_h, to 1e-9, with z/L solved in the check script from the first cell's wind and θ
+       (ζ D_h = Ri_b D_m²). A check with a ground 0.05 K warmer fails. Nine refusals: a stratified column first
+       guess, zero gravity, the shadow, a flux map without ``turb.convective``, ``turb.convective`` without a flux
+       map, the map with nests, the map without a stage, a temperature outside 150 to 400 K and a map with points
+       below 150 K.
+   * - ``surface_obukhov_length``, ``surface_obukhov_length_check``, ``surface_obukhov_length_map``,
+       ``surface_obukhov_length_map_check`` (and two ``_detects_change``), ``abort_obukhov_*``
+     - ``Tests/Canonical_RANS/Surface_Obukhov_Length``: a flat boundary layer with θ solved, 40 iterations on
+       2 ranks, with 1/L = 0.02 1/m and with a map 1/L = 0.03 − 0.0005 x (stable upstream, unstable downstream).
+       In every ground column of the turbulence plotfile u* equals κ U / (ln − ψ_m(d/L)) and ``surface_heat_flux``
+       equals −u*³ θ₀/(κ g L), to 1e-9, from the first cell's wind. A check with another 1/L fails. Seven refusals:
+       a stratified column first guess, zero gravity, the shadow, a flux map without ``turb.convective``, ``turb.convective`` without a flux map, the
+       map with nests and the map without a stage.
    * - ``SurfaceLayer.WallKAndWallViscosity``
      - :math:`k_w = u_*^2/C_{\mu0}^2` exactly (neutral); Axell's buoyant form with a heat flux; the wall eddy viscosity
        equals :math:`C_{\mu0}\sqrt{k_w}\,\kappa(d+z_0)`.
@@ -6165,9 +6755,12 @@ GoogleTest suite
        ambient walls exchange nothing at the reference profile; the implicit diagonal is the derivative of the
        exchange; the diffusive flux is closed on blocked faces; the wall heat is the sum of the cells' exchange;
        the norm and the confidence leave solid cells out; option defaults and refusals.
-   * - ``LeeWake.*`` (14 tests)
+   * - ``LeeWake.*`` (18 tests), CTests ``abort_realizability_low_needs_cap``,
+       ``abort_realizability_ramp_two_states``
      - The lee-wake additions (:doc:`turbulence_model`): the realizability cap is the minimum with its closed
-       form and comes before the relaxation; the blend towards upwind and the update of :math:`\sigma` against
+       form and comes before the relaxation; its strain-dependent constant (``turb.realizability_low``) against the
+       closed form below, on and above the ramp, with the derivative the Newton stage reads, the buildings' weight and
+       the refusals; the blend towards upwind and the update of :math:`\sigma` against
        its closed form, with its ghost cells at an open boundary; the residual blend limits, thresholds and
        verdict flags; the confidence stop counts the converged cells; the relaxation ends below
        ``turb.nut_relax_end`` and a restart restores that from the history; the range checks.
