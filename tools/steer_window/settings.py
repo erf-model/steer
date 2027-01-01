@@ -15,7 +15,7 @@ import numpy as np
 
 from steer_case import CaseError, nlcd, presets
 
-from . import stability, windfile
+from . import clock, stability, windfile
 
 DEFAULTS = {
     "place": "", "lat": None, "lon": None,          # what was typed; the point it stands for
@@ -25,6 +25,7 @@ DEFAULTS = {
     "forest": False, "tree_file": "", "density": "medium",
     "wind_from": "described", "speed": 8.0, "height": 10.0, "direction": 240.0, "air": "neutral", "wind_file": "",
     "strength_from": "length", "obukhov_length": 100.0, "heat_flux": -0.02,         # of stable and unstable air
+    "local_time": "", "utc_offset": "", "air_temperature": "", "cloud_cover": "",       # of air = clock; asked for, not guessed
     # the temperature over the layer the ground sets: automatic, or an inversion and the lapse rate (K/km) over it
     "theta_from": "auto", "ground_theta": 300.0, "inversion_base": 1000.0, "inversion_width": 200.0, "inversion_strength": 5.0,
     "lapse_rate": 3.0,
@@ -33,7 +34,7 @@ DEFAULTS = {
 }
 
 NUMBERS = ("lat", "lon", "width_km", "length_km", "z0", "speed", "height", "direction", "obukhov_length", "heat_flux",
-           "ground_theta", "inversion_base", "inversion_width", "inversion_strength", "lapse_rate")
+           "ground_theta", "inversion_base", "inversion_width", "inversion_strength", "lapse_rate", *clock.NUMBERS)
 WIDTHS = (2, 20)                    # km, each way
 SPEEDS = (0.5, 60.0)                # m/s
 HEIGHTS = (2.0, 200.0)              # m
@@ -45,7 +46,7 @@ SEASONS = nlcd.SEASONS
 DETAILS = tuple(presets.MESH)
 MAP_Z0 = 0.1                        # m: the ground of a map in the first check of a calm night of a given L
 DENSITIES = {"sparse": 1.0, "medium": 3.0, "dense": 5.0}         # leaf area index
-AIRS = stability.AIRS
+AIRS = (*stability.AIRS, clock.AIR)
 # how the arriving wind is given: a speed and a direction with the shape the air gives it (wind.profile), the wind at
 # several heights from a file (wind.profile: table), or a column run that finds it (wind.drive: geostrophic_inflow)
 WIND_SOURCES = ("described", "file", "column")
@@ -175,6 +176,12 @@ def ground_roughness(settings):
     return None if code is None else nlcd.classes(settings["season"])[code]
 
 
+def _site_z0(s):
+    """The site's one roughness length (m) when it can be used, else None: check_site refuses a wrong one, and a map has none."""
+    z0 = ground_roughness(s) if s["ground"] in GROUND_KINDS and s["season"] in SEASONS else None
+    return z0 if z0 is not None and Z0[0] <= z0 <= Z0[1] else None
+
+
 def _choice(settings, name, choices, problems):
     if settings[name] not in choices:
         problems[name] = "%s: choose one of %s." % (_LABELS[name], ", ".join(map(str, choices)))
@@ -232,13 +239,17 @@ def check_site(s):
 
 def uses(s):
     """The settings of the wind that its source needs; the others have no effect and are not checked."""
-    return {"file": ("wind_file",), "column": ("speed", "height", "direction")}.get(
-        s["wind_from"], ("speed", "height", "direction", "air", "strength_from", "obukhov_length", "heat_flux", "theta_from", *PROFILE))
+    point = ("speed", "height", "direction")
+    if s["wind_from"] in ("file", "column"):
+        return ("wind_file",) if s["wind_from"] == "file" else point
+    if clock.used(s):
+        return (*point, "air", *clock.FIELDS)
+    return (*point, "air", "strength_from", "obukhov_length", "heat_flux", "theta_from", *PROFILE)
 
 
 def in_effect(s):
     """The settings without those of the wind that have no effect: a result is that of these."""
-    unused = {"wind_file", *uses(dict(s, wind_from="described"))} - set(uses(s))
+    unused = {"wind_file", *(name for air in AIRS for name in uses(dict(s, wind_from="described", air=air)))} - set(uses(s))
     if s["wind_from"] == "described":
         if not has_layers(s):
             unused.update(("strength_from", *stability.GIVEN.values()))
@@ -286,16 +297,20 @@ def is_stable(s):
 
 def gives_theta(s):
     """Whether the user gives the temperature with height."""
-    return s["wind_from"] == "described" and s["theta_from"] == "given"
+    return s["wind_from"] == "described" and s["theta_from"] == "given" and not clock.used(s)
 
 
 def asks_temperature(s):
-    """Whether the temperature may be held or solved: that of unstable air is always held, and neutral air has none."""
+    """Whether the temperature may be held or solved: that of unstable air is always held, and neutral air has none. The air
+    of a time may be stable at night."""
+    if clock.used(s):
+        return clock.may_be_stable(s, _site_z0(s))
     return is_stable(s) or gives_theta(s) and s["air"] == "neutral"
 
 
 def solves_theta(s):
-    return asks_temperature(s) and s["temperature"] == "solved"
+    """Whether the window writes a temperature to be solved; that of a time is known with the ground upwind (clock.with_length)."""
+    return not clock.used(s) and asks_temperature(s) and s["temperature"] == "solved"
 
 
 def _surface_theta(s):
@@ -335,7 +350,7 @@ def _check_wind_file(s, problems):
         text = "; ".join(err.problems)
         problems["wind_file"] = text[0].upper() + text[1:] + "."
         return
-    z0 = ground_roughness(s) if s["ground"] in GROUND_KINDS and s["season"] in SEASONS else None
+    z0 = _site_z0(s)
     if z0 is not None and rough_ground_refusal(got.height[0], z0):
         problems["wind_file"] = "The lowest height of the wind file, " + rough_ground_refusal(got.height[0], z0)
 
@@ -356,12 +371,13 @@ def check_wind(s):
     described = s["wind_from"] != "column"
     if described:
         _choice(s, "air", AIRS, problems)
-        _choice(s, "theta_from", THETA_SOURCES, problems)
+        if not clock.used(s):                       # not asked there, so not shown either
+            _choice(s, "theta_from", THETA_SOURCES, problems)
         if asks_temperature(s):
             _choice(s, "temperature", TEMPERATURES, problems)
         if gives_theta(s):
             _check_profile(s, problems)
-    z0 = ground_roughness(s) if s["ground"] in GROUND_KINDS and s["season"] in SEASONS else None
+    z0 = _site_z0(s)
     height = number(s["height"])
     if "height" not in problems and z0 is not None and rough_ground_refusal(height, z0):
         problems["height"] = rough_ground_refusal(height, z0)
@@ -369,6 +385,13 @@ def check_wind(s):
     if not described:
         if lat is not None and abs(lat) < COLUMN_LATITUDE:
             problems["wind_from"] = "The column model needs a place at least %g degrees from the equator." % COLUMN_LATITUDE
+        return problems
+    if clock.used(s):
+        clock.check(s, problems)
+        if not problems and lat is not None and number(s["lon"]) is not None and z0 is not None:
+            why = clock.refusal(s, z0)
+            if why:
+                problems["local_time"] = why
         return problems
     if not has_layers(s):
         return problems
@@ -379,7 +402,7 @@ def check_wind(s):
             problems[stability.GIVEN[s["strength_from"]]] = why
     if lat is not None and abs(lat) < stability.LATITUDE:
         problems["air"] = "Stable and unstable air need a place at least %g degrees from the equator." % stability.LATITUDE
-    if lat is not None and not {"air", "speed", "height", "z0", "strength_from", "obukhov_length", "heat_flux", "ground_theta"} & set(problems):
+    if lat is not None and not {"air", "speed", "height", "strength_from", "obukhov_length", "heat_flux", "ground_theta"} & set(problems):
         if z0 is None and s["air"] == "stable" and s["strength_from"] == "length":
             z0 = MAP_Z0                      # a first look; the map's own roughness upwind decides (prepare.arriving_refusal)
         why = "" if z0 is None else air_refusal(s, z0)
@@ -442,6 +465,8 @@ def _strength(s):
 
 def air_refusal(s, z0):
     """Why the chosen air cannot arrive with this wind over ground of roughness ``z0``, or ''."""
+    if clock.used(s):
+        return clock.refusal(s, z0)
     if not has_layers(s):
         return ""
     return stability.refusal(s["air"], s["strength_from"], _strength(s), float(s["speed"]), float(s["height"]), z0, float(s["lat"]),
@@ -449,7 +474,9 @@ def air_refusal(s, z0):
 
 
 def air_words(s, z0):
-    """What the strength given comes to over ground of roughness ``z0``."""
+    """What the strength given comes to over ground of roughness ``z0``, or what the time does."""
+    if clock.used(s):
+        return clock.words(s, z0)
     return stability.words(arriving_air(s, z0), _surface_theta(s))
 
 
@@ -475,6 +502,7 @@ def quick_refusal(s):
     reasons = [what for on, what in ((s["forest"], "forest"), (is_stable(s), "stable air (it has no temperature in it)"),
                                       (has_layers(s) and s["air"] == "unstable", "unstable air (it has no temperature in it)"),
                                       (gives_theta(s) and s["air"] == "neutral", "an inversion (it has no temperature in it)"),
+                                      (clock.used(s), "the air of a date and time (it has no temperature in it)"),
                                       (s["wind_from"] == "column", "the column model")) if on]
     return "Not available with %s." % " or ".join(reasons) if reasons else ""
 
@@ -588,6 +616,7 @@ def case_description(s, title, files, relief, upstream=None, solver=None, rim="m
     problems = check(s)
     if problems:
         raise ValueError("; ".join(problems.values()))
+    s = clock.with_length(s, upstream or ground_roughness(s) or MAP_Z0)
     size, width, top = domain_size(s), mean_width(s), domain_top(relief, s, base)
     stable, quick = is_stable(s), s["method"] == "quick"
     case = {
@@ -638,6 +667,8 @@ def case_description(s, title, files, relief, upstream=None, solver=None, rim="m
         heights, theta = arriving_sounding(s, air, top, base if solved else 0.0)
         case["atmosphere"] = {"theta": THETA_KEYS["solved" if solved else "frozen"], "sounding": {
             "heights": heights, "theta": theta}}
+    elif clock.used(s):
+        case["stability"] = clock.section(s)
     if quick:
         case["solver"]["mode"] = "mass_consistent"
         case["output"]["checkpoint"] = False
@@ -675,6 +706,8 @@ def _kind_of_air(s):
     if s["wind_from"] == "column":
         return ", by the column model"
     out = ""
+    if clock.used(s):
+        return ", " + clock.label(s)
     if has_layers(s):
         out = ", %s air (%s)" % (s["air"], "L %g m" % _strength(s) if s["strength_from"] == "length" else "Q %g K m/s" % _strength(s))
     if gives_theta(s):

@@ -4,17 +4,22 @@ how stable the arriving air is, the names of a place on the plots, and an area w
 
     cd tools && python3 -m unittest -v test_steer_site
 """
+import datetime
 import json
 import math
 import os
+import re
+import shutil
 import unittest
+from unittest import mock
 
 import numpy as np
 
 import test_steer_projects as projects_tests
-from steer_case import atmosphere, geo, gryning
+from steer_case import atmosphere, build, geo, gryning, surface_air, validate
+from steer_case import stability as tool
 from steer_library import grids
-from steer_window import axes, prepare, project, results, settings, stability
+from steer_window import axes, clock, prepare, project, results, settings, stability
 
 LAT, LON = projects_tests.LAT, projects_tests.LON
 F45 = gryning.wind.coriolis_parameter(45.0)
@@ -329,11 +334,230 @@ class AirCaseTests(projects_tests.PrepareBase):
         self.assertIn("with this heat flux", why)
 
 
+class ClockTests(projects_tests.PrepareBase):
+    """The air from the date, the time and the clouds (steer_window/clock.py)."""
+    SKY = dict(air="clock", utc_offset=-6.0, air_temperature=20.0, cloud_cover=0.1)
+    DAY, NIGHT = "2026-07-15 14:00", "2026-07-15 23:00"
+
+    def at(self, time, **changes):
+        return dict(self.SKY, local_time=time, speed=4.0, **changes)
+
+    def files(self, folder):
+        """The deck's keys and every table beside it."""
+        out = {}
+        for name in sorted(os.listdir(folder)):
+            if name.endswith(".dat"):
+                out[name] = np.loadtxt(os.path.join(folder, name)).tolist()
+        with open(os.path.join(folder, "inputs"), encoding="utf-8") as handle:
+            out["inputs"] = [line.split("#")[0].rstrip() for line in handle if line.split("#")[0].strip()]
+        return out
+
+    def tool_air(self, hour, z0, speed=4.0):
+        """The case tool's own answer for 2026-07-15, ``hour`` UTC of that day (over 24: the next)."""
+        utc = datetime.datetime(2026, 7, 15) + datetime.timedelta(hours=hour)
+        return tool.Air(utc, LAT, LON, 293.15, 0.1, 0.25, 1.0, 0.15, speed, 10.0, z0)
+
+    def test_the_decks_are_the_case_tools(self):
+        """By day, in a windy night and in a held one the deck is that of the case tool with the keys given by hand."""
+        for ground in ("grass", "nlcd"):
+            for time, hour, speed, kind in ((self.DAY, 20.0, 4.0, "unstable"), (self.NIGHT, 29.0, 8.0, "neutral"),
+                                            (self.NIGHT, 29.0, 4.0, "stable")):
+                with self.subTest(ground=ground, kind=kind):
+                    asked = dict(self.at(time, ground=ground, temperature="frozen"), speed=speed)
+                    self.assertFalse(self.prepare(**asked).result.errors)
+                    got, z0 = self.files(self.p.run_dir), float(self.deck()["bc.inflow_z0"])
+                    with open(self.p.case_file, encoding="utf-8") as handle:
+                        raw = projects_tests.yaml.safe_load(handle)
+                    self.assertEqual(raw.pop("stability"), {"time": time, "utc_offset": -6.0, "air_temperature": 20.0, "cloud_cover": 0.1})
+                    if ground == "nlcd":
+                        self.assertAlmostEqual(raw["wind"]["upstream_roughness"], z0, places=8)
+                        z0 = raw["wind"]["upstream_roughness"]
+                    air = self.tool_air(hour, z0, speed)
+                    self.assertEqual(air.kind, kind)
+                    if kind == "unstable":
+                        raw["atmosphere"] = {"theta": "surface_flux", "surface_heat_flux": float("%.6g" % air.kinematic_flux)}
+                    elif kind == "stable":
+                        length = float("%.6g" % (1.0 / air.inverse_length))
+                        prof = gryning.solve(speed, 10.0, z0, f=gryning.wind.coriolis_parameter(LAT), obukhov=length)
+                        heights, theta = surface_air.sounding(prof, raw["domain"]["top"])
+                        raw["wind"].update(profile="gryning", obukhov_length=length)
+                        raw["atmosphere"] = {"theta": "frozen", "sounding": {"heights": [round(z, 3) for z in heights],
+                                                                             "theta": [round(v, 5) for v in theta]}}
+                    raw["case"]["name"] = "by_hand"
+                    build(*validate(raw), self.p.folder, overwrite=True)
+                    hand = os.path.join(self.p.folder, "by_hand")
+                    self.assertEqual(self.files(hand), got)
+                    shutil.rmtree(hand)
+
+    def test_a_solved_night_is_that_of_its_length(self):
+        """The window's own case of stable air with the Obukhov length of this time, over the rim and not from the case's zero."""
+        for ground in ("grass", "nlcd"):
+            with self.subTest(ground=ground):
+                self.assertFalse(self.prepare(**self.at(self.NIGHT, ground=ground)).result.errors)
+                got, deck = self.files(self.p.run_dir), self.deck()
+                self.assertEqual(deck["abl.theta"], "capped")
+                length = 1.0 / self.tool_air(29.0, float(deck["bc.inflow_z0"])).inverse_length
+                self.prepare(air="stable", speed=4.0, obukhov_length=float("%.6g" % length), ground=ground)
+                self.assertEqual(self.files(self.p.run_dir), got)
+
+    def test_an_inversion_of_the_other_airs_has_no_part(self):
+        """One given for neutral air before the choice was changed does not raise the domain or enter the case."""
+        for time in (self.DAY, self.NIGHT):
+            self.prepare(**self.at(time, ground="grass"))
+            got = self.files(self.p.run_dir)
+            self.prepare(**self.at(time, ground="grass", theta_from="given", inversion_base=4000.0, ground_theta=280.0))
+            self.assertEqual(self.files(self.p.run_dir), got)
+
+    def test_the_description_names_the_time(self):
+        self.prepare(**self.at(self.NIGHT, ground="grass"))
+        with open(self.p.case_file, encoding="utf-8") as handle:
+            text = projects_tests.yaml.safe_load(handle)["case"]["description"]
+        self.assertIn("air of 2026-07-15 23:00 (UTC-6, 20 °C, cloud cover 0.1). Stable air, Pasquill class E", text)
+
+    def test_the_fields(self):
+        good = dict(self.at(self.DAY), ground="grass")
+        self.assertEqual(settings.check(given(**good)), {})
+        for name, value, words in (("local_time", "", "year-month-day"), ("local_time", "15/07/2026 14:00", "year-month-day"),
+                                   ("local_time", "2026-02-30 14:00", "year-month-day"), ("local_time", "1949-12-31 23:00", "1950 and 2050"),
+                                   ("utc_offset", "", "must be a number"), ("utc_offset", -12.5, "between -12 and 14 h"),
+                                   ("utc_offset", 14.5, "between -12 and 14 h"), ("air_temperature", "", "must be a number"),
+                                   ("air_temperature", 293.0, "between -60 and 60 degrees C"), ("cloud_cover", 30.0, "between 0 and 1."),
+                                   ("cloud_cover", -0.1, "between 0 and 1.")):
+            got = settings.check(given(**dict(good, **{name: value})))
+            self.assertEqual(list(got), [name])
+            self.assertIn(words, got[name])
+        for name, value in (("utc_offset", 14.0), ("utc_offset", -12.0), ("cloud_cover", 1.0), ("air_temperature", 60.0),
+                            ("local_time", "2050-12-31 12:00")):
+            self.assertEqual(settings.check(given(**dict(good, **{name: value}))), {}, (name, value))
+        # nothing is guessed: a project that only chose the air asks for the rest
+        self.assertEqual(sorted(settings.check(given(air="clock", ground="grass"))), ["air_temperature", "cloud_cover", "local_time", "utc_offset"])
+
+    def test_a_night_too_calm(self):
+        """L is under 10 m for 2 m/s over grass: refused, and the wind that is named is accepted and the one below it is not."""
+        s = given(**dict(self.at(self.NIGHT, ground="grass"), speed=2.0))
+        why = settings.check(s)
+        self.assertEqual(list(why), ["local_time"])
+        self.assertIn("Pasquill class F, Obukhov length 6.2 m", why["local_time"])
+        self.assertIn("at least 2.4 m/s", why["local_time"])
+        self.assertEqual(settings.check(dict(s, speed=2.4)), {})
+        self.assertIn("local_time", settings.check(dict(s, speed=2.3)))
+        self.assertGreaterEqual(1.0 / self.tool_air(29.0, 0.1, 2.4).inverse_length, 10.0)
+        self.assertLess(1.0 / self.tool_air(29.0, 0.1, 2.3).inverse_length, 10.0)
+        self.assertEqual(settings.check(dict(s, local_time=self.DAY)), {})
+        self.refused("too calm", **dict(self.at(self.NIGHT), speed=1.0))                   # and over the land cover's roughness
+        self.assertIn("too calm", prepare.upwind_roughness(self.p.settings, self.p.data_dir, self.server)[1])
+
+    def test_the_least_wind_of_a_wind_given_high_up(self):
+        """At 100 m the profile must reach the height too: the wind named is accepted, and the one below it is not."""
+        for speed, why in ((1.4, "too calm"), (6.3, "does not reach 100 m")):
+            s = given(**dict(self.at(self.NIGHT, ground="grass", height=100.0), speed=speed, cloud_cover=0.0))
+            got = settings.check(s)["local_time"]
+            self.assertIn(why, got)
+            self.assertIn("at a lower height such as 10 m", got)
+            least = float(re.search(r"at least ([\d.]+) m/s", got).group(1))
+            self.assertEqual(settings.check(dict(s, speed=least)), {})
+            self.assertIn("local_time", settings.check(dict(s, speed=round(least - 0.1, 1))))
+
+    def test_values_on_the_way_to_others(self):
+        """What is typed on the way is refused beside its own field, and raises nothing: the project is saved with it."""
+        for z0 in (0.0, -0.05, "", 1.0e9):
+            for air, length in (("clock", 100.0), ("stable", 100.0), ("unstable", -100.0)):
+                for time in (self.DAY, self.NIGHT):
+                    s = given(**dict(self.at(time, ground="other", z0=z0, obukhov_length=length), air=air))
+                    self.assertEqual(list(settings.check(s)), ["z0"], (z0, air, time))
+        for name, value in (("air_temperature", -273.15), ("cloud_cover", -0.1), ("cloud_cover", 30.0)):
+            for time in (self.DAY, self.NIGHT):
+                s = given(**dict(self.at(time, ground="grass"), **{name: value}))
+                self.assertEqual(list(settings.check(s)), [name])
+                self.assertFalse(settings.asks_temperature(s))
+                settings.in_effect(s)
+
+    def test_a_wind_on_the_way_to_another(self):
+        """A speed or a height out of its range is refused without the night's balance, which takes seconds to fail on it."""
+        for name, value in (("speed", 0.0), ("speed", -3.0), ("speed", 1.0e300), ("speed", ""), ("height", 0.0), ("height", -5.0)):
+            s = given(**dict(self.at(self.NIGHT, ground="grass"), **{name: value}))
+            with mock.patch.object(clock, "air", side_effect=AssertionError("the balance of a wind that is not right")):
+                self.assertEqual(list(settings.check(s)), [name], value)
+                self.assertTrue(settings.asks_temperature(s))
+                settings.in_effect(s)
+
+    def test_a_setting_that_is_not_asked(self):
+        """The temperature with height is not on the page with the air of a time, so a wrong one cannot stop the run."""
+        s = given(**self.at(self.NIGHT, ground="grass", theta_from="x"))
+        self.assertEqual(settings.check(s), {})
+        self.assertEqual(list(settings.check(dict(s, air="neutral"))), ["theta_from"])
+
+    def test_the_wind_at_10_m_of_the_profile_that_arrives(self):
+        """6.1 m/s at 80 m: 2.4 m/s at 10 m in the ground's balance, under 2 m/s in the profile of the case."""
+        s = given(**dict(self.at("2026-07-15 23:00", ground="grass", height=80.0), speed=6.1, cloud_cover=0.0))
+        self.assertGreater(clock.air(s, 0.1).speed_10m, 2.3)
+        self.assertLess(settings.arriving_air(clock.with_length(s, 0.1), 0.1).speed(10.0), 2.0)
+        self.assertIn("With less than 2 m/s at 10 m in stable air", clock.warning(s, 0.1))
+
+    def test_the_time_as_it_was_read(self):
+        self.assertEqual(clock.section(given(**self.at(" 2026-07-15\n14:00")))["time"], self.DAY)
+        self.assertIn("air of 2026-07-15 14:00:30 (", clock.label(given(**self.at("2026-07-15T14:00:30"))))
+
+    def test_near_the_equator(self):
+        """Stable air has no known depth there; the day's log law needs none."""
+        s = dict(given(**self.at(self.NIGHT, ground="grass")), lat=15.0)
+        self.assertIn("at least 20 degrees", settings.check(s)["local_time"])
+        self.assertEqual(settings.check(dict(s, local_time=self.DAY)), {})
+
+    def test_more_cooling_than_a_length_typed_by_hand_may_have(self):
+        """Over 1 m of roughness the night's own balance gives 0.053 K m/s, over the 0.048 that bounds a length typed by hand."""
+        s = dict(self.at(self.NIGHT, ground="other", z0=1.0), speed=4.5)
+        air = self.tool_air(29.0, 1.0, 4.5)
+        self.assertLess(air.kinematic_flux, stability.FLUXES["stable"][0])
+        self.assertIn("air", settings.check(given(**dict(s, air="stable", obukhov_length=1.0 / air.inverse_length))))
+        self.assertFalse(self.prepare(**s).result.errors)
+        self.assertEqual(self.deck()["abl.theta"], "capped")
+
+    def test_what_is_asked_and_what_counts(self):
+        day, night = given(**self.at(self.DAY)), given(**self.at(self.NIGHT))
+        self.assertEqual([settings.asks_temperature(s) for s in (day, night)], [False, True])
+        effect = settings.in_effect
+        self.assertEqual(effect(day), effect(dict(day, obukhov_length=20.0, theta_from="given", temperature="frozen", strength_from="flux")))
+        self.assertNotEqual(effect(night), effect(dict(night, temperature="frozen")))
+        for name, value in (("local_time", self.NIGHT), ("utc_offset", -7.0), ("air_temperature", 5.0), ("cloud_cover", 0.5)):
+            self.assertNotEqual(effect(day), effect(dict(day, **{name: value})), name)
+            self.assertEqual(effect(given()), effect(given(**{name: value})), name)
+        windy = given(**dict(self.at(self.NIGHT, ground="grass", width_km=2.0, length_km=13.0, detail="coarse"), speed=9.0))
+        self.assertFalse(settings.asks_temperature(windy))                        # neutral over this ground: nothing to hold
+        self.assertEqual(settings.check(dict(windy, temperature="frozen")), {})
+        self.assertEqual(effect(windy), effect(dict(windy, temperature="frozen")))
+        self.assertTrue(settings.asks_temperature(dict(windy, speed=4.0)))
+        self.assertIn("the air of a date and time", settings.quick_refusal(day))
+        self.assertIn("method", settings.check(dict(day, method="quick", ground="grass")))
+        self.assertIn("too few", settings.narrow_refusal(dict(night, temperature="frozen", width_km=2.0, length_km=13.0, detail="coarse")))
+        self.assertIn("air of 2026-07-15 14:00 (UTC-6, 20 °C, cloud cover 0.1)", settings.summary(day))
+
+    def test_the_words(self):
+        day, night = given(**self.at(self.DAY)), given(**self.at(self.NIGHT))
+        self.assertEqual(clock.words(day, 0.1), "Unstable air, Pasquill class B. The sun is 68° above the horizon. The ground warms the "
+                                                "air by 217 W/m² (0.18 K m/s).")
+        self.assertIn("Stable air, Pasquill class E. The sun is 16° below", clock.words(night, 0.1))
+        self.assertIn("cools the air by 36 W/m² (0.03 K m/s), Obukhov length 66.9 m.", clock.words(night, 0.1))
+        self.assertIn("which the run leaves out.", clock.words(dict(night, speed=8.0), 0.1))
+        self.assertIn("The class alone would give unstable air, but the ground cools it", clock.words(dict(day, local_time="2026-07-15 20:20"), 0.1))
+        for s, z0, words in ((dict(day, utc_offset=6.0), 0.1, "UTC-8"), (dict(day, speed=1.5), 0.1, "less than 2 m/s"),
+                             (day, 0.1, "steep hills"), (night, 0.1, "upper estimate")):
+            self.assertIn(words, clock.warning(s, z0))
+        self.assertNotIn("UTC", clock.warning(day, 0.1))
+        self.assertIn("is UTC+0.", clock.warning(dict(day, lon=-2.0, utc_offset=8.0), 0.1))
+        self.assertNotIn("UTC", clock.warning(dict(day, lon=-175.2, lat=-21.1, utc_offset=13.0), 0.1))          # Tonga, over the date line
+        self.assertIn("that of land", clock.warning(dict(day, ground="water"), 0.001))
+        self.assertNotIn("that of land", clock.warning(day, 0.1))
+        self.assertNotIn("less than", clock.warning(day, 0.1))
+        self.assertEqual(clock.warning(dict(night, speed=8.0), 0.1), "")
+
+
 class OldProjectTests(projects_tests.PrepareBase):
     def test_a_project_of_the_version_before(self):
         """Without the new settings a square area opens with its result, but not that of stable air: its temperature is another now."""
-        new = ("length_km", "strength_from", "obukhov_length", "heat_flux", "theta_from", *settings.PROFILE)
-        for air, status in (("neutral", "not steady"), ("stable", "changed")):
+        new = ("length_km", "strength_from", "obukhov_length", "heat_flux", "theta_from", *settings.PROFILE, *clock.FIELDS)
+        for air, status, new in (("neutral", "not steady", new), ("stable", "changed", new), ("neutral", "not steady", clock.FIELDS),
+                                 ("stable", "not steady", clock.FIELDS)):
             self.p.settings = given(air=air, speed=4.0, width_km=6.0, length_km=6.0)
             self.p.save()
             path = os.path.join(self.p.folder, "steer_project.json")
