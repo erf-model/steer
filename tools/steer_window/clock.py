@@ -62,6 +62,7 @@ def air(s, z0):
 def may_be_stable(s, z0):
     """Whether the air of this time is stable over ground of roughness ``z0``. Without it (None: a map, not read yet), or with a
     wind that is not right yet, whether no sunlight reaches the ground: only then can the air be stable."""
+    from .settings import HEIGHTS, SPEEDS, number
     wrong = {}
     check(s, wrong)
     if wrong:
@@ -71,6 +72,10 @@ def may_be_stable(s, z0):
             return False
     except (CaseError, ArithmeticError, TypeError, ValueError):                 # a place that is not right yet
         return False
+    for name, (low, high) in (("speed", SPEEDS), ("height", HEIGHTS)):
+        value = number(s[name])                     # the night's balance does not settle without a wind, and takes seconds to say so
+        if value is None or not low <= value <= high:
+            return True
     try:
         return z0 is None or air(s, z0).kind == "stable"
     except (CaseError, ArithmeticError, TypeError, ValueError):
@@ -144,14 +149,22 @@ def words(s, z0):
     return out
 
 
+def _speed_10m(s, got, z0):
+    """The wind (m/s) at 10 m: the lower of the ground's balance and, in stable air, of the profile that arrives."""
+    if got.kind != "stable":
+        return got.speed_10m
+    arrives = stability.profile(float(s["speed"]), float(s["height"]), z0, float(s["lat"]), "length", length(got))
+    return min(got.speed_10m, float(arrives.speed(tool.CLASS_HEIGHT)))
+
+
 def warning(s, z0):
     """What to look at again, or ''."""
     got, own, out = air(s, z0), float(s["lon"]) / 15.0, []
     if abs((float(s["utc_offset"]) - own + 12.0) % 24.0 - 12.0) > tool.OFFSET_MAX:       # a day apart across the date line
-        out.append("The sun's own time at this place is UTC%+.0f. Check the UTC offset and its sign." % own)
+        out.append("The sun's own time at this place is UTC%+d. Check the UTC offset and its sign." % round(own))
     if s["ground"] == "water":
         out.append("The heat flux is that of land: water warms and cools the air much less.")
-    if got.kind != "neutral" and got.speed_10m < tool.CALM:
+    if got.kind != "neutral" and _speed_10m(s, got, z0) < tool.CALM:
         out.append("With less than %g m/s at 10 m in %s air the run may not become steady." % (tool.CALM, got.kind))
     if got.kind == "unstable":
         out.append("The ground of the site warms the air too. Over steep hills such a run may not become steady.")

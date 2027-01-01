@@ -371,7 +371,8 @@ def check_wind(s):
     described = s["wind_from"] != "column"
     if described:
         _choice(s, "air", AIRS, problems)
-        _choice(s, "theta_from", THETA_SOURCES, problems)
+        if not clock.used(s):                       # not asked there, so not shown either
+            _choice(s, "theta_from", THETA_SOURCES, problems)
         if asks_temperature(s):
             _choice(s, "temperature", TEMPERATURES, problems)
         if gives_theta(s):

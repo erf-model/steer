@@ -2978,11 +2978,12 @@ air, and from -100 m or 0.1 K m/s in unstable air. These values are a choice, no
 air that arrives: the run has no heat flux at the ground of the site.
 
 **From the date, time and clouds** works the air out in place of a strength. It asks for the local date and time, the local time less UTC, the air
-temperature and the cloud cover, and guesses none of them: all four start empty. The method, with its table and its limits, is that of
+temperature and the cloud cover, and guesses none of them: all four start empty. The air temperature serves the heat balance of the ground only; the
+temperature of the run starts from 300 K, as for any other automatic profile. The method, with its table and its limits, is that of
 :ref:`stability-from-time`; the albedo, the Bowen ratio and the soil's share keep their defaults there. Once the roughness upwind is known the page shows the kind of
 air, the Pasquill class, the height of the sun, the heat flux of the ground and, in stable air, the Obukhov length. In stable air the case takes only :math:`L` from this
-balance: the profile that arrives has a friction velocity, and so a heat flux, of its own. In trials the two fluxes differed by up to 12 % for a wind given at 10 m and air of 20 °C, and by more for a wind given
-high up (6.2 m/s at 100 m over a roughness length of 0.9 m: 0.012 K m/s on the page, 0.006 in the profile) or in very cold air. The balance is that of land; over water, which warms and cools the air much less, the page
+balance: the profile that arrives has a friction velocity, and so a heat flux, of its own. In trials the two fluxes differed by up to 23 % for a wind given at 10 m and air of 20 °C, the most near 20° latitude over rough ground (12 % at 40°
+over a roughness length of 0.5 m, 23 % at 20° over 1.5 m), and by more for a wind given high up (6.2 m/s at 100 m over a roughness length of 0.9 m: 0.012 K m/s on the page, 0.006 in the profile) or in very cold air. The balance is that of land; over water, which warms and cools the air much less, the page
 says so. What ``case.yaml`` then holds depends on the air:
 
 .. list-table::

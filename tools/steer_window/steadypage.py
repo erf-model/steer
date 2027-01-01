@@ -25,7 +25,7 @@ PROFILE_TITLES = {"ground_theta": "Temperature at the ground (K)", "inversion_ba
                   "lapse_rate": "Lapse rate above it (K per km)"}
 CLOCK_TITLES = (("local_time", "Local date and time", ""),
                 ("utc_offset", "Local time less UTC (hours)", "-7 for Mountain Standard Time, -6 for Mountain Daylight Time."),
-                ("air_temperature", "Air temperature (°C)", ""),
+                ("air_temperature", "Air temperature (°C)", "For the heat balance of the ground only. The run's temperature starts from 300 K."),
                 ("cloud_cover", "Cloud cover (0 to 1)", "0 is a clear sky, 1 is overcast."))
 COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 DETAIL_NOTES = {"coarse": "For a first look.", "medium": "Good for most sites.", "fine": "Takes the longest."}

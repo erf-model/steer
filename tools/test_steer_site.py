@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -471,6 +472,28 @@ class ClockTests(projects_tests.PrepareBase):
                 self.assertFalse(settings.asks_temperature(s))
                 settings.in_effect(s)
 
+    def test_a_wind_on_the_way_to_another(self):
+        """A speed or a height out of its range is refused without the night's balance, which takes seconds to fail on it."""
+        for name, value in (("speed", 0.0), ("speed", -3.0), ("speed", 1.0e300), ("speed", ""), ("height", 0.0), ("height", -5.0)):
+            s = given(**dict(self.at(self.NIGHT, ground="grass"), **{name: value}))
+            with mock.patch.object(clock, "air", side_effect=AssertionError("the balance of a wind that is not right")):
+                self.assertEqual(list(settings.check(s)), [name], value)
+                self.assertTrue(settings.asks_temperature(s))
+                settings.in_effect(s)
+
+    def test_a_setting_that_is_not_asked(self):
+        """The temperature with height is not on the page with the air of a time, so a wrong one cannot stop the run."""
+        s = given(**self.at(self.NIGHT, ground="grass", theta_from="x"))
+        self.assertEqual(settings.check(s), {})
+        self.assertEqual(list(settings.check(dict(s, air="neutral"))), ["theta_from"])
+
+    def test_the_wind_at_10_m_of_the_profile_that_arrives(self):
+        """6.1 m/s at 80 m: 2.4 m/s at 10 m in the ground's balance, under 2 m/s in the profile of the case."""
+        s = given(**dict(self.at("2026-07-15 23:00", ground="grass", height=80.0), speed=6.1, cloud_cover=0.0))
+        self.assertGreater(clock.air(s, 0.1).speed_10m, 2.3)
+        self.assertLess(settings.arriving_air(clock.with_length(s, 0.1), 0.1).speed(10.0), 2.0)
+        self.assertIn("With less than 2 m/s at 10 m in stable air", clock.warning(s, 0.1))
+
     def test_the_time_as_it_was_read(self):
         self.assertEqual(clock.section(given(**self.at(" 2026-07-15\n14:00")))["time"], self.DAY)
         self.assertIn("air of 2026-07-15 14:00:30 (", clock.label(given(**self.at("2026-07-15T14:00:30"))))
@@ -521,6 +544,7 @@ class ClockTests(projects_tests.PrepareBase):
                              (day, 0.1, "steep hills"), (night, 0.1, "upper estimate")):
             self.assertIn(words, clock.warning(s, z0))
         self.assertNotIn("UTC", clock.warning(day, 0.1))
+        self.assertIn("is UTC+0.", clock.warning(dict(day, lon=-2.0, utc_offset=8.0), 0.1))
         self.assertNotIn("UTC", clock.warning(dict(day, lon=-175.2, lat=-21.1, utc_offset=13.0), 0.1))          # Tonga, over the date line
         self.assertIn("that of land", clock.warning(dict(day, ground="water"), 0.001))
         self.assertNotIn("that of land", clock.warning(day, 0.1))
